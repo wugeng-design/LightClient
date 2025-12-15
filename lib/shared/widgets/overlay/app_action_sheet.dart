@@ -127,10 +127,12 @@ class _ActionSheetWidget extends StatelessWidget {
     const textDisabled = Color(0xFFBBBBBB);
     const dividerColor = Color(0xFFEEEEEE);
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-        child: Column(
+    // 获取底部安全区域高度，确保不被导航栏遮挡
+    final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(10, 0, 10, 10 + bottomPadding),
+      child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             // 主体容器
@@ -267,7 +269,6 @@ class _ActionSheetWidget extends StatelessWidget {
             ],
           ],
         ),
-      ),
     );
   }
 }
