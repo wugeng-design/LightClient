@@ -123,10 +123,13 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(classSelectorProvider);
 
+    // 获取底部安全区域高度，确保不被导航栏遮挡
+    final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
+
     // 计算面板高度：最少4行，最多5行
     final itemCount = state.classes.length.clamp(_minVisibleRows, _maxVisibleRows);
-    // 顶部圆角拖拽指示器 20px + 列表内容
-    final panelHeight = 20.0 + (itemCount * _itemHeight);
+    // 顶部圆角拖拽指示器 20px + 列表内容 + 底部安全区域
+    final panelHeight = 20.0 + (itemCount * _itemHeight) + bottomPadding;
 
     return Container(
       height: panelHeight,
@@ -143,6 +146,8 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
           Expanded(
             child: _buildContent(context, state, l10n),
           ),
+          // 底部安全区域占位
+          SizedBox(height: bottomPadding),
         ],
       ),
     );

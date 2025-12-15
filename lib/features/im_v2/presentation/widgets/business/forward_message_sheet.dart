@@ -67,8 +67,11 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
     final colors = ImDesignTokens.colorSchemeOf(context);
     final conversationsAsync = ref.watch(conversationProvider);
 
+    // 获取底部安全区域高度，确保不被导航栏遮挡
+    final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
+
     return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
+      height: MediaQuery.of(context).size.height * 0.75 + bottomPadding,
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
@@ -158,6 +161,8 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
               ),
             ),
           ),
+          // 底部安全区域占位
+          SizedBox(height: bottomPadding),
         ],
       ),
     );

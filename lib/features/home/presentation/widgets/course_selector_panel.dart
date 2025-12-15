@@ -119,9 +119,12 @@ class _CourseSelectorPanelState extends ConsumerState<CourseSelectorPanel> {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(courseListProvider);
 
+    // 获取底部安全区域高度，确保不被导航栏遮挡
+    final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
+
     // 根据课程数量计算面板高度，最少4项，最多5项
     final itemCount = state.courses.length.clamp(_minVisibleItems, _maxVisibleItems);
-    final panelHeight = _titleBarHeight + (itemCount * _itemHeight);
+    final panelHeight = _titleBarHeight + (itemCount * _itemHeight) + bottomPadding;
 
     return Container(
       height: panelHeight,
@@ -139,6 +142,9 @@ class _CourseSelectorPanelState extends ConsumerState<CourseSelectorPanel> {
           Expanded(
             child: _buildContent(context, state, l10n),
           ),
+
+          // 底部安全区域占位
+          SizedBox(height: bottomPadding),
         ],
       ),
     );
