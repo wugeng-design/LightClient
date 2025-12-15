@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../../core/core.dart';
@@ -191,12 +192,14 @@ class _LessonTypeTag extends StatelessWidget {
 
 /// 课节操作按钮组件
 ///
-/// 按钮规则（始终显示）：
-/// - 讨论课：显示 "参与讨论"
-/// - 直播课：显示 "进入直播"
-/// - 作业课：显示 "交作业"
-/// - 录播课/图文课：显示 "学习"
-class _LessonAction extends StatelessWidget {
+/// 按钮规则：
+/// - 教师/管理员：不显示按钮
+/// - 学生：
+///   - 讨论课：显示 "参与讨论"
+///   - 直播课：显示 "进入直播"
+///   - 作业课：显示 "交作业"
+///   - 录播课/图文课：显示 "学习"
+class _LessonAction extends ConsumerWidget {
   const _LessonAction({
     required this.lesson,
     required this.theme,
@@ -210,7 +213,16 @@ class _LessonAction extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(currentUserProvider);
+
+    // 教师或管理员不显示操作按钮
+    final isTeacherOrAdmin =
+        (user?.isTeacher ?? false) || (user?.isAdmin ?? false);
+    if (isTeacherOrAdmin) {
+      return const SizedBox.shrink();
+    }
+
     final buttonText = _getButtonText();
     return _buildActionButton(buttonText, theme.primary);
   }
