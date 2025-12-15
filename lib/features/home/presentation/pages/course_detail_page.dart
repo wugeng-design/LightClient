@@ -217,8 +217,9 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
     AppLocalizations l10n,
   ) {
     final chapters = detail.chapters ?? [];
+    final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: EdgeInsets.only(top: 8, bottom: 8 + bottomPadding),
       itemCount: chapters.length,
       itemBuilder: (context, index) {
         final chapter = chapters[index];

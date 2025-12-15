@@ -429,8 +429,9 @@ class HomeworkDetailPage extends ConsumerWidget {
 
   /// 底部区域
   Widget _buildBottomSection(BuildContext context, WidgetRef ref) {
+    final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
     return Container(
-      padding: const EdgeInsets.fromLTRB(30, 16, 30, 34),
+      padding: EdgeInsets.fromLTRB(30, 16, 30, 16 + bottomPadding),
       color: _background,
       child: Column(
         children: [

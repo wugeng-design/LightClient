@@ -122,12 +122,13 @@ class HomeworkListPage extends ConsumerWidget {
       );
     }
 
+    final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
     return RefreshIndicator(
       onRefresh: () =>
           ref.read(_homeworkListProvider.notifier).loadAssignments(),
       color: theme.primary,
       child: ListView.separated(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomPadding),
         itemCount: state.assignments.length,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {

@@ -121,7 +121,7 @@ class LessonDetailPage extends ConsumerWidget {
         Expanded(
           child: Stack(
             children: [
-              _buildDetail(context, ref, displayDetail, theme, l10n),
+              _buildDetail(context, ref, displayDetail, theme, l10n, hasBottomButton: showBottomButton),
               // 如果正在加载且使用的是加速数据，显示顶部加载指示
               if (state.isLoading && detail == null)
                 Positioned(
@@ -288,8 +288,12 @@ class LessonDetailPage extends ConsumerWidget {
     WidgetRef ref,
     Lesson detail,
     AppThemeExtension theme,
-    AppLocalizations l10n,
-  ) {
+    AppLocalizations l10n, {
+    bool hasBottomButton = false,
+  }) {
+    // 无底部按钮时需要添加底部安全区域
+    final bottomPadding = hasBottomButton ? 32.0 : MediaQuery.of(context).viewPadding.bottom + 32;
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -314,7 +318,7 @@ class LessonDetailPage extends ConsumerWidget {
           if (detail.lessonType == LessonType.assignment)
             _buildAssignmentHintSection(ref, detail, theme, l10n),
 
-          const SizedBox(height: 32),
+          SizedBox(height: bottomPadding),
         ],
       ),
     );

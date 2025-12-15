@@ -66,6 +66,7 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage> {
       backgroundColor: theme.background,
       appBar: _buildAppBar(theme, l10n),
       body: SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewPadding.bottom),
         child: Container(
           color: theme.surface,
           padding: const EdgeInsets.all(20),

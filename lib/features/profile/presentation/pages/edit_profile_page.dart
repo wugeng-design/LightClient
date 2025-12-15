@@ -93,7 +93,8 @@ class EditProfilePage extends ConsumerWidget {
             ),
           ),
 
-          const SizedBox(height: 90), // 底部安全区域
+          // 底部安全区域
+          SizedBox(height: MediaQuery.of(context).viewPadding.bottom + 20),
         ],
       ),
     );
