@@ -580,8 +580,11 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
   }
 
   Widget _buildBottomButtons(AppLocalizations l10n) {
+    // 获取底部安全区域高度
+    final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 34),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + bottomPadding),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: HomeworkFormColors.dividerColor)),
