@@ -61,9 +61,9 @@ class LessonActionUtils {
     required AppLocalizations l10n,
   }) {
     // 教师或管理员不显示按钮
-    final isTeacherOrMonitor =
-        (user?.isTeacher ?? false) || (user?.isClassMonitor ?? false);
-    if (isTeacherOrMonitor) {
+    final isTeacherOrAdmin =
+        (user?.isTeacher ?? false) || (user?.isAdmin ?? false);
+    if (isTeacherOrAdmin) {
       return LessonActionConfig.noButton;
     }
 
@@ -116,8 +116,8 @@ class LessonActionUtils {
     required User? user,
     required AppLocalizations l10n,
   }) {
-    final isTeacherOrMonitor =
-        (user?.isTeacher ?? false) || (user?.isClassMonitor ?? false);
+    final isTeacherOrAdmin =
+        (user?.isTeacher ?? false) || (user?.isAdmin ?? false);
 
     switch (lessonType) {
       // 讨论课：所有角色显示 "参与讨论"
@@ -138,7 +138,7 @@ class LessonActionUtils {
 
       // 作业课：仅学员显示 "交作业"
       case LessonType.assignment:
-        if (isTeacherOrMonitor) {
+        if (isTeacherOrAdmin) {
           return LessonActionConfig.noButton;
         }
         return LessonActionConfig(
@@ -168,8 +168,8 @@ class LessonActionUtils {
     required AppLocalizations l10n,
     bool isCurrentlyAvailable = true,
   }) {
-    final isTeacherOrMonitor =
-        (user?.isTeacher ?? false) || (user?.isClassMonitor ?? false);
+    final isTeacherOrAdmin =
+        (user?.isTeacher ?? false) || (user?.isAdmin ?? false);
 
     switch (lessonType) {
       // 讨论课：所有角色显示 "参与讨论"
@@ -190,7 +190,7 @@ class LessonActionUtils {
 
       // 作业课：学员显示 "交作业"，老师/大使显示 "去学习" 文字
       case LessonType.assignment:
-        if (isTeacherOrMonitor) {
+        if (isTeacherOrAdmin) {
           return LessonActionConfig(
             showButton: true,
             buttonText: l10n.lessonActionStudy,
@@ -209,7 +209,7 @@ class LessonActionUtils {
         return LessonActionConfig(
           showButton: true,
           buttonText: l10n.lessonActionStudy,
-          isPrimaryButton: isCurrentlyAvailable && !isTeacherOrMonitor,
+          isPrimaryButton: isCurrentlyAvailable && !isTeacherOrAdmin,
         );
     }
   }
