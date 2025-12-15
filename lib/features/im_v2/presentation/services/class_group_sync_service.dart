@@ -154,10 +154,12 @@ class ClassGroupSyncService {
           tag: 'ClassGroupSync',
         );
 
+        // 使用班级名称作为群组显示名称
         final result = await joinGroupUseCase.execute(
           JoinGroupRequest(
             groupBareJid: normalizedJid,
             nickname: nickname,
+            displayName: classInfo.name,  // ⭐ 班级群使用班级名称
           ),
         );
 

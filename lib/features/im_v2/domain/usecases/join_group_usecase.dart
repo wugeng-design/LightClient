@@ -25,9 +25,13 @@ class JoinGroupRequest {
   /// 我的昵称（在群组中显示）
   final String nickname;
 
+  /// 群组显示名称（可选，用于班级群等已知名称的场景）
+  final String? displayName;
+
   const JoinGroupRequest({
     required this.groupBareJid,
     required this.nickname,
+    this.displayName,
   });
 }
 
@@ -91,6 +95,7 @@ class JoinGroupUseCase {
       await _groupRepository.joinGroup(
         request.groupBareJid,
         request.nickname.trim(),
+        displayName: request.displayName,
       );
 
       // 4. 获取更新后的群组信息

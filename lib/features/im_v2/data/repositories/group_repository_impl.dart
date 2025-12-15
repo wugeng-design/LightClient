@@ -148,8 +148,8 @@ class GroupRepositoryImpl implements GroupRepository {
   }
 
   @override
-  Future<void> joinGroup(String groupBareJid, String nickname) async {
-    imLog('加入群组: $groupBareJid', tag: 'GroupRepo');
+  Future<void> joinGroup(String groupBareJid, String nickname, {String? displayName}) async {
+    imLog('加入群组: $groupBareJid${displayName != null ? " ($displayName)" : ""}', tag: 'GroupRepo');
 
     // Phase 13.2.4: XMPP MUC 加入群组
     await _sendCoordinator.joinRoom(groupBareJid, nickname);
@@ -158,15 +158,24 @@ class GroupRepositoryImpl implements GroupRepository {
     final existingGroup = await getGroupByJid(groupBareJid);
 
     if (existingGroup != null) {
+      // 已有群组记录，更新状态
+      // 如果提供了 displayName 且当前名称是 JID localpart，则更新名称
+      final currentName = existingGroup.name;
+      final jidLocalpart = JidHelper.getJidLocalpart(groupBareJid);
+      final shouldUpdateName = displayName != null &&
+          (currentName == jidLocalpart || currentName == groupBareJid);
+
       await saveGroup(existingGroup.copyWith(
         isJoined: true,
         myNickname: nickname,
+        name: shouldUpdateName ? displayName : null,
       ));
     } else {
       // 新群组，创建基础记录
+      // 优先使用 displayName，否则使用 JID localpart
       await saveGroup(ImGroup(
         roomBareJid: groupBareJid,
-        name: JidHelper.getJidLocalpart(groupBareJid) ?? groupBareJid,
+        name: displayName ?? JidHelper.getJidLocalpart(groupBareJid) ?? groupBareJid,
         isJoined: true,
         myNickname: nickname,
         createdAt: DateTime.now().toUtc(),

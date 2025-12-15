@@ -51,7 +51,8 @@ abstract class GroupRepository {
   ///
   /// [groupBareJid] 群组 JID
   /// [nickname] 我的昵称（在群组中显示）
-  Future<void> joinGroup(String groupBareJid, String nickname);
+  /// [displayName] 群组显示名称（可选，用于班级群等已知名称的场景）
+  Future<void> joinGroup(String groupBareJid, String nickname, {String? displayName});
 
   /// 离开群组
   ///
