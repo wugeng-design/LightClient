@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:crypto/crypto.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'dart:convert';
 
 import '../../../core/http/http_client_adapter_io.dart'
@@ -73,6 +74,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   bool _isDownloading = false;
   double _downloadProgress = 0.0;
   String? _error;
+  bool _usedCache = false; // 是否使用了缓存文件
 
   @override
   void initState() {
@@ -137,17 +139,82 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     return false;
   }
 
+  /// 检查是否使用 WiFi 连接
+  Future<bool> _isWifiConnected() async {
+    try {
+      final results = await Connectivity().checkConnectivity();
+      return results.contains(ConnectivityResult.wifi) ||
+          results.contains(ConnectivityResult.ethernet);
+    } catch (e) {
+      return true; // 检测失败时默认允许
+    }
+  }
+
+  /// 显示非 WiFi 网络下载提示
+  Future<bool> _showMobileDataWarning() async {
+    if (!mounted) return false;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('流量提示'),
+        content: const Text('当前使用移动数据网络，下载视频可能消耗较多流量。\n\n建议连接 WiFi 后再播放。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('继续下载'),
+          ),
+        ],
+      ),
+    );
+
+    return result ?? false;
+  }
+
   /// 下载视频到本地缓存
-  Future<String> _downloadVideo(String url) async {
+  ///
+  /// [forceDownload] 为 true 时强制重新下载，忽略缓存
+  Future<String> _downloadVideo(String url, {bool forceDownload = false}) async {
     final cacheDir = await getTemporaryDirectory();
     final fileName = _getCacheFileName(url);
     final localPath = '${cacheDir.path}/video_cache/$fileName';
     final file = File(localPath);
 
-    // 如果已缓存，直接返回
+    // 强制下载时先删除旧缓存
+    if (forceDownload && await file.exists()) {
+      debugPrint('🎬 VideoPlayerWidget: 强制重新下载，删除旧缓存');
+      await file.delete();
+    }
+
+    // 如果已缓存，验证文件有效性
     if (await file.exists()) {
-      debugPrint('🎬 VideoPlayerWidget: 使用缓存 $localPath');
-      return localPath;
+      final fileSize = await file.length();
+      // 视频文件至少应该大于 10KB，否则可能是损坏的
+      if (fileSize > 10 * 1024) {
+        debugPrint('🎬 VideoPlayerWidget: 使用缓存 $localPath (${fileSize ~/ 1024}KB)');
+        _usedCache = true;
+        return localPath;
+      } else {
+        // 文件太小，可能是损坏的，删除重新下载
+        debugPrint('🎬 VideoPlayerWidget: 缓存文件无效 (${fileSize}B)，重新下载');
+        await file.delete();
+      }
+    }
+
+    _usedCache = false;
+
+    // 需要下载，检查网络状态
+    final isWifi = await _isWifiConnected();
+    if (!isWifi) {
+      // 非 WiFi 网络，提示用户
+      final shouldContinue = await _showMobileDataWarning();
+      if (!shouldContinue) {
+        throw Exception('用户取消下载');
+      }
     }
 
     // 创建目录
@@ -177,7 +244,16 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
       },
     );
 
-    debugPrint('🎬 VideoPlayerWidget: 下载完成 $localPath');
+    // 验证下载的文件
+    final downloadedFile = File(localPath);
+    final downloadedSize = await downloadedFile.length();
+    if (downloadedSize < 10 * 1024) {
+      // 文件太小，下载可能失败
+      await downloadedFile.delete();
+      throw Exception('下载的视频文件无效 (${downloadedSize}B)');
+    }
+
+    debugPrint('🎬 VideoPlayerWidget: 下载完成 $localPath (${downloadedSize ~/ 1024}KB)');
 
     if (mounted) {
       setState(() {
@@ -188,13 +264,13 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     return localPath;
   }
 
-  Future<void> _initializePlayer() async {
+  Future<void> _initializePlayer({bool forceRedownload = false}) async {
     try {
       String videoSource = widget.videoUrl;
 
       // 如果是 HTTPS，先下载到本地（解决自签名证书问题）
       if (_needsDownload(widget.videoUrl)) {
-        videoSource = await _downloadVideo(widget.videoUrl);
+        videoSource = await _downloadVideo(widget.videoUrl, forceDownload: forceRedownload);
         _videoPlayerController = VideoPlayerController.file(File(videoSource));
       } else if (widget.videoUrl.startsWith('/')) {
         // 本地文件路径
@@ -298,10 +374,41 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
         _isInitialized = true;
       });
     } catch (e) {
+      debugPrint('🎬 VideoPlayerWidget: 播放初始化失败 $e');
       setState(() {
         _error = e.toString();
       });
     }
+  }
+
+  /// 显示重试选项对话框
+  Future<void> _showRetryDialog() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('视频加载失败'),
+        content: const Text('是否清除缓存重新下载？\n\n清除缓存会重新下载视频文件，可能消耗较多流量。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('直接重试'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('清除缓存'),
+          ),
+        ],
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    setState(() {
+      _error = null;
+      _isInitialized = false;
+    });
+
+    _initializePlayer(forceRedownload: result);
   }
 
   @override
@@ -396,11 +503,17 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
               const SizedBox(height: 12),
               TextButton(
                 onPressed: () {
-                  setState(() {
-                    _error = null;
-                    _isInitialized = false;
-                  });
-                  _initializePlayer();
+                  // 如果使用了缓存且是 HTTPS 视频，弹出对话框让用户选择
+                  if (_usedCache && _needsDownload(widget.videoUrl)) {
+                    _showRetryDialog();
+                  } else {
+                    // 没有使用缓存，直接重试
+                    setState(() {
+                      _error = null;
+                      _isInitialized = false;
+                    });
+                    _initializePlayer();
+                  }
                 },
                 child: const Text('重试', style: TextStyle(color: Colors.white)),
               ),
