@@ -41,7 +41,8 @@ import 'senders/bookmarks_sender.dart';
 import 'senders/sender_types.dart';
 
 // 重新导出类型供外部使用
-export 'senders/sender_types.dart' show SendStanzaCallback;
+export 'senders/sender_types.dart'
+    show SendStanzaCallback, IsConnectionAvailableCallback, NotifySendFailureCallback;
 
 /// 发送协调器
 ///
@@ -56,6 +57,10 @@ class SendCoordinator {
   /// 构造函数
   ///
   /// 创建内部 Sender 实例
+  ///
+  /// 连接管理回调（可选，由 ConnectionGuardian 提供）：
+  /// - [isConnectionAvailable]: 快速检查连接可用性（不发 ping）
+  /// - [notifySendFailure]: 发送失败时通知（触发重连）
   SendCoordinator({
     required PersistenceQueue queue,
     required MessageSerializer serializer,
@@ -63,6 +68,8 @@ class SendCoordinator {
     required EventBus eventBus,
     required ImConfig config,
     ImMetricsCollector? metrics,
+    IsConnectionAvailableCallback? isConnectionAvailable,
+    NotifySendFailureCallback? notifySendFailure,
   })  : _messageSender = MessageSender(
           queue: queue,
           serializer: serializer,
@@ -70,6 +77,8 @@ class SendCoordinator {
           eventBus: eventBus,
           config: config,
           metrics: metrics,
+          isConnectionAvailable: isConnectionAvailable,
+          notifySendFailure: notifySendFailure,
         ),
         _roomSender = RoomSender(
           serializer: serializer,

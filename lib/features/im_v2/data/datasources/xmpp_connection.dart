@@ -137,6 +137,12 @@ class XmppConnection {
   String? _lastPassword;
   String? _lastWebsocketUrl;
 
+  /// 凭证刷新回调（重连时调用）
+  ///
+  /// 返回新密码/token，如果返回 null 则使用缓存凭证
+  /// 抛出异常则中止重连
+  Future<String?> Function(String bareJid)? _credentialRefresher;
+
   // 事件流控制器 - 使用带缓冲的广播控制器，防止事件丢失
   final _BufferedBroadcastController<Message> _messageController =
       _BufferedBroadcastController<Message>();
@@ -409,6 +415,35 @@ class XmppConnection {
   /// 取消重连计时器
   void cancelReconnect() => _reconnectManager.cancel();
 
+  /// 调度重连（由 ConnectionGuardian 调用）
+  ///
+  /// 与 manualReconnect() 区别：
+  /// - manualReconnect: 立即重连，用于用户手动触发
+  /// - scheduleReconnect: 按指数退避调度重连，用于自动恢复
+  void scheduleReconnect({DisconnectReason reason = DisconnectReason.unknown}) {
+    _reconnectManager.scheduleReconnect(reason: reason);
+  }
+
+  /// 设置凭证刷新回调
+  ///
+  /// 重连时会调用此回调获取最新凭证（如刷新 IM Token）
+  /// - 返回新密码/token: 使用新凭证连接
+  /// - 返回 null: 使用缓存的旧凭证（fallback）
+  /// - 抛出异常: 中止重连，标记为认证失败
+  ///
+  /// 示例:
+  /// ```dart
+  /// xmppConnection.setCredentialRefresher((bareJid) async {
+  ///   final password = await secureStorage.read(passwordKey);
+  ///   return password;
+  /// });
+  /// ```
+  void setCredentialRefresher(
+    Future<String?> Function(String bareJid)? refresher,
+  ) {
+    _credentialRefresher = refresher;
+  }
+
   // ===========================================================================
   // 公开接口 - 底层发送
   // ===========================================================================
@@ -671,6 +706,11 @@ class XmppConnection {
   // ===========================================================================
 
   /// 内部重连方法
+  ///
+  /// 流程：
+  /// 1. 检查缓存凭证是否存在
+  /// 2. 尝试刷新凭证（如果设置了 credentialRefresher）
+  /// 3. 使用新凭证或缓存凭证连接
   Future<void> _reconnect() async {
     if (_lastJid == null ||
         _lastPassword == null ||
@@ -680,9 +720,36 @@ class XmppConnection {
     }
 
     imLog('🔄 正在重连...', tag: 'XMPP');
+
+    // 尝试刷新凭证
+    String password = _lastPassword!;
+    final refresher = _credentialRefresher;
+    if (refresher != null) {
+      try {
+        imLog('正在刷新凭证...', tag: 'XMPP');
+        final newPassword = await refresher(_lastJid!);
+        if (newPassword != null && newPassword.isNotEmpty) {
+          password = newPassword;
+          _lastPassword = newPassword; // 更新缓存
+          imLog('凭证刷新成功', tag: 'XMPP');
+        } else {
+          imLog('凭证刷新返回空，使用缓存凭证', tag: 'XMPP');
+        }
+      } catch (e) {
+        imLogError('凭证刷新失败，中止重连', tag: 'XMPP', error: e);
+        // 凭证刷新失败视为认证错误，不应继续重连
+        _reconnectManager.markManualDisconnect();
+        _eventBus.emit(ConnectionStateChanged(
+          ConnectionState.error,
+          errorMessage: '凭证已失效，请重新登录',
+        ));
+        return;
+      }
+    }
+
     await connect(
       fullJid: _lastJid!,
-      password: _lastPassword!,
+      password: password,
       websocketUrl: _lastWebsocketUrl!,
     );
   }

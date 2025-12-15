@@ -7,6 +7,11 @@
 /// - retractMessage: 撤回消息
 ///
 /// 这些操作需要数据库状态追踪
+///
+/// 连接管理策略：
+/// - 发送前：快速检查连接可用性（不发 ping）
+/// - 发送失败：通知 ConnectionGuardian（由其决定是否重连）
+/// - 不主动做 ping 或重连（交给 Guardian 统一管理）
 library;
 
 import 'dart:async';
@@ -34,6 +39,12 @@ class MessageSender {
   final ImConfig _config;
   final ImMetricsCollector? _metrics;
 
+  /// 连接可用性检查（快速，不发网络请求）
+  final IsConnectionAvailableCallback? _isConnectionAvailable;
+
+  /// 发送失败通知（通知 Guardian 触发重连）
+  final NotifySendFailureCallback? _notifySendFailure;
+
   MessageSender({
     required PersistenceQueue queue,
     required MessageSerializer serializer,
@@ -41,21 +52,26 @@ class MessageSender {
     required EventBus eventBus,
     required ImConfig config,
     ImMetricsCollector? metrics,
+    IsConnectionAvailableCallback? isConnectionAvailable,
+    NotifySendFailureCallback? notifySendFailure,
   })  : _queue = queue,
         _serializer = serializer,
         _send = send,
         _eventBus = eventBus,
         _config = config,
-        _metrics = metrics;
+        _metrics = metrics,
+        _isConnectionAvailable = isConnectionAvailable,
+        _notifySendFailure = notifySendFailure;
 
   /// 发送聊天消息
   ///
   /// 流程：
   /// 1. 保存消息到数据库 (status=sending)
-  /// 2. 序列化为 Stanza
-  /// 3. 发送到 XMPP 服务器
-  /// 4. 发送成功后更新状态为 sent
-  /// 5. 如果发送失败，更新状态为 failed
+  /// 2. 检查连接可用性（快速检查，不发 ping）
+  /// 3. 序列化为 Stanza
+  /// 4. 发送到 XMPP 服务器
+  /// 5. 发送成功后更新状态为 sent
+  /// 6. 如果发送失败，通知 Guardian 并更新状态为 failed
   Future<void> send(ImMessage message) async {
     final watch = _metrics?.startOperation('outbound_message');
 
@@ -66,13 +82,16 @@ class MessageSender {
 
       imLog('保存消息 - ${message.id}', tag: 'MessageSender');
 
-      // 2. 序列化为类型化 Stanza
+      // 2. 检查连接可用性（快速检查）
+      _checkConnectionAvailable(message.id);
+
+      // 3. 序列化为类型化 Stanza
       final stanza = _serializer.serializeMessage(message, config: _config);
 
-      // 3. 发送（带超时）
+      // 4. 发送（带超时）
       await _sendWithTimeout(stanza, message.id);
 
-      // 4. 发送成功，更新状态为 sent
+      // 5. 发送成功，更新状态为 sent
       await _queue.enqueue([
         UpdateMessageStatus(
           messageId: message.id,
@@ -114,13 +133,16 @@ class MessageSender {
 
       imLog('重发消息 - ${message.id}', tag: 'MessageSender');
 
-      // 2. 序列化为类型化 Stanza
+      // 2. 检查连接可用性（快速检查）
+      _checkConnectionAvailable(message.id);
+
+      // 3. 序列化为类型化 Stanza
       final stanza = _serializer.serializeMessage(message, config: _config);
 
-      // 3. 发送（带超时）
+      // 4. 发送（带超时）
       await _sendWithTimeout(stanza, message.id);
 
-      // 4. 发送成功，更新状态为 sent
+      // 5. 发送成功，更新状态为 sent
       await _queue.enqueue([
         UpdateMessageStatus(
           messageId: message.id,
@@ -254,6 +276,28 @@ class MessageSender {
   // 私有辅助方法
   // ===========================================================================
 
+  /// 检查连接可用性
+  ///
+  /// 发送前快速检查连接状态（不发网络请求）
+  /// 如果不可用，立即抛出异常
+  ///
+  /// 如果没有提供检查回调，则跳过检查（向后兼容）
+  void _checkConnectionAvailable(String operationId) {
+    final isConnectionAvailable = _isConnectionAvailable;
+
+    // 没有配置连接回调，跳过检查
+    if (isConnectionAvailable == null) {
+      return;
+    }
+
+    if (!isConnectionAvailable()) {
+      imLogWarn('连接不可用 - $operationId', tag: 'MessageSender');
+      throw StateError('连接不可用，请检查网络后重试');
+    }
+
+    imLog('连接可用 - $operationId', tag: 'MessageSender');
+  }
+
   /// 带超时发送
   Future<void> _sendWithTimeout(Stanza stanza, String operationId) async {
     await _send(stanza).timeout(
@@ -286,6 +330,9 @@ class MessageSender {
     }
 
     imLogError('$source 失败 - $messageId', tag: 'MessageSender', error: error, stackTrace: stack);
+
+    // 通知 Guardian 发送失败（触发重连）
+    _notifySendFailure?.call(error);
 
     // 更新状态为 failed
     _queue.enqueue([

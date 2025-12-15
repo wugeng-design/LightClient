@@ -1,6 +1,10 @@
 /// Repository Providers - DataSource 和 Repository 的依赖注入
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:arise_edx/core/storage/secure_storage_service.dart';
+import 'package:arise_edx/features/auth/data/repositories/auth_repository_impl.dart';
+import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+
 import '../../data/datasources/xmpp_connection.dart';
 import '../../data/outbound/message_serializer.dart';
 import '../../data/repositories/connection_repository_impl.dart';
@@ -27,10 +31,27 @@ final messageSerializerProvider = Provider<MessageSerializer>((ref) {
 ///
 /// Phase 15.1: eventBusProvider 已监听 imUserBareJidProvider
 /// 业务用户切换时 EventBus 失效 → XmppConnection 也会被重建
+///
+/// Phase R16: 设置凭证刷新回调，重连时自动获取最新密码
 final xmppConnectionProvider = Provider<XmppConnection>((ref) {
   final eventBus = ref.watch(eventBusProvider);
   final config = ref.watch(imConfigProvider);
   final connection = XmppConnection(eventBus: eventBus, config: config);
+
+  // Phase R16: 设置凭证刷新回调
+  // 重连时从 SecureStorage 获取最新密码
+  final secureStorage = ref.watch(secureStorageServiceProvider);
+  connection.setCredentialRefresher((bareJid) async {
+    imLog('凭证刷新: 从 SecureStorage 读取密码', tag: 'XmppProvider');
+    final password = await secureStorage.read(
+      AuthRepositoryImpl.imAuthPasswordKey,
+    );
+    if (password == null || password.isEmpty) {
+      throw StateError('未找到存储的登录密码，请重新登录');
+    }
+    return password;
+  });
+
   ref.onDispose(() => connection.disconnect());
   return connection;
 });

@@ -37,6 +37,7 @@ import 'package:arise_edx/features/im_v2/data/coordinators/muc_rejoin_handler.da
 import 'package:arise_edx/features/im_v2/data/coordinators/xmpp_stream_bridge.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/receipt_handler.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/im_lifecycle_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/datasources/connection_guardian.dart';
 import 'package:arise_edx/features/im_v2/data/processors/message_processor.dart';
 import 'package:arise_edx/features/im_v2/data/processors/presence_processor.dart';
 import 'package:arise_edx/features/im_v2/data/processors/iq_processor.dart';
@@ -116,6 +117,27 @@ final persistenceQueueProvider = Provider<PersistenceQueue>((ref) {
 // SendCoordinator Provider
 // ===========================================================================
 
+/// ConnectionGuardian Provider
+///
+/// 连接守护者，统一管理连接状态：
+/// - 提供快速连接可用性检查
+/// - 发送失败时触发重连（带节流）
+/// - 委托实际心跳检测给 HeartbeatManager
+/// - 委托重连调度给 ReconnectManager
+final connectionGuardianProvider = Provider<ConnectionGuardian>((ref) {
+  final xmppConnection = ref.watch(xmppConnectionProvider);
+
+  return ConnectionGuardian(
+    isConnected: () => xmppConnection.isConnected,
+    isConnectionHealthy: () => xmppConnection.isConnectionHealthy,
+    triggerReconnect: (reason) {
+      // 委托给 XmppConnection 内部的 ReconnectManager
+      imLog('ConnectionGuardian 触发重连: ${reason.name}', tag: 'Guardian');
+      xmppConnection.scheduleReconnect(reason: reason);
+    },
+  );
+});
+
 /// SendCoordinator Provider
 ///
 /// 发送协调器，处理消息发送的完整流程：
@@ -124,6 +146,11 @@ final persistenceQueueProvider = Provider<PersistenceQueue>((ref) {
 /// - 发送到服务器
 /// - 处理失败情况
 ///
+/// 连接管理策略：
+/// - 发送前：快速检查连接可用性（不发 ping）
+/// - 发送失败：通知 ConnectionGuardian（由其决定是否重连）
+/// - 定时心跳：由 HeartbeatManager 统一管理（30秒周期）
+///
 /// 历史：outboundPipelineProvider → sendCoordinatorProvider (Phase R1)
 final sendCoordinatorProvider = Provider<SendCoordinator>((ref) {
   final queue = ref.watch(persistenceQueueProvider);
@@ -131,6 +158,7 @@ final sendCoordinatorProvider = Provider<SendCoordinator>((ref) {
   final xmppConnection = ref.watch(xmppConnectionProvider);
   final eventBus = ref.watch(eventBusProvider);
   final config = ref.watch(imConfigProvider);
+  final guardian = ref.watch(connectionGuardianProvider);
 
   return SendCoordinator(
     queue: queue,
@@ -138,6 +166,9 @@ final sendCoordinatorProvider = Provider<SendCoordinator>((ref) {
     send: xmppConnection.send,
     eventBus: eventBus,
     config: config,
+    // 连接管理回调（由 Guardian 提供）
+    isConnectionAvailable: () => guardian.isAvailable,
+    notifySendFailure: guardian.notifySendFailure,
   );
 });
 
