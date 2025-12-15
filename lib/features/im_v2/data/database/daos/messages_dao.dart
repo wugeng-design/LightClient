@@ -169,9 +169,31 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
       }
     }
 
-    // 3. 不存在（或没有 stanzaId），插入新消息
+    // 3. 检查消息 ID 是否已存在（处理群聊回显场景）
+    //
+    // 场景：用户发送群聊消息时，消息无 stanzaId
+    // 服务器回显时，消息带有 stanzaId 但使用相同的消息 ID
+    // 需要更新原消息的 stanzaId，但不增加未读数
+    final messageId = message.id.value;
+    if (messageId.isNotEmpty) {
+      final existingById = await getById(messageId);
+      if (existingById != null) {
+        // 消息已存在，更新 stanzaId（如果有新值）
+        imLogInfo('📝 MessagesDao: 消息已存在 (id: $messageId)，更新 stanzaId', tag: 'MessagesDao');
+        if (stanzaId != null && stanzaId.isNotEmpty) {
+          await (update(messages)..where((m) => m.id.equals(messageId)))
+              .write(MessagesCompanion(
+                stanzaId: Value(stanzaId),
+                stanzaIdBy: message.stanzaIdBy,
+              ));
+        }
+        return false; // 消息已存在，返回 false
+      }
+    }
+
+    // 4. 消息不存在，插入新消息
     await into(messages).insert(message, mode: InsertMode.insertOrIgnore);
-    return true; // Phase 6: 消息是新插入的，返回 true
+    return true; // 消息是新插入的，返回 true
   }
 
   /// 批量插入消息（幂等操作，自动去重）
