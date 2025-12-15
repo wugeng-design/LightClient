@@ -148,6 +148,11 @@ class SmartAuthInterceptor extends Interceptor {
       await _attemptTokenRefresh();
       Logger.info('✅ SmartAuthInterceptor: Token 刷新成功，重试原请求');
 
+      // 🔥 关键修复：在重试请求之前重置 _isRefreshing
+      // 否则 _retryRequest() 会通过同一个 Dio 实例再次经过 onRequest，
+      // 而 onRequest 中的 _waitForRefresh() 会因为 _isRefreshing=true 无限等待
+      _isRefreshing = false;
+
       // 重试当前请求
       final retryResponse = await _retryRequest(requestOptions);
       handler.resolve(retryResponse);
@@ -258,6 +263,11 @@ class SmartAuthInterceptor extends Interceptor {
       await _attemptTokenRefresh();
       Logger.info('✅ SmartAuthInterceptor: Token刷新成功，重试原请求');
 
+      // 🔥 关键修复：在重试请求之前重置 _isRefreshing
+      // 否则 _retryRequest() 会通过同一个 Dio 实例再次经过 onRequest，
+      // 而 onRequest 中的 _waitForRefresh() 会因为 _isRefreshing=true 无限等待
+      _isRefreshing = false;
+
       // 重试当前请求
       final retryResponse = await _retryRequest(requestOptions);
       handler.resolve(retryResponse);
@@ -318,9 +328,25 @@ class SmartAuthInterceptor extends Interceptor {
   }
 
   /// 等待刷新完成
+  ///
+  /// 添加超时保护，防止因代码缺陷导致无限等待
   Future<void> _waitForRefresh() async {
+    const maxWaitTime = Duration(seconds: 30);
+    const pollInterval = Duration(milliseconds: 100);
+    final startTime = DateTime.now();
+
     while (_isRefreshing) {
-      await Future.delayed(const Duration(milliseconds: 100));
+      if (DateTime.now().difference(startTime) > maxWaitTime) {
+        Logger.warning(
+          '⚠️ SmartAuthInterceptor: 等待刷新超时 (${maxWaitTime.inSeconds}s)，强制重置状态',
+          tag: 'AuthInterceptor',
+        );
+        // 强制重置状态，避免后续请求也被阻塞
+        _isRefreshing = false;
+        _failPendingRequests();
+        break;
+      }
+      await Future.delayed(pollInterval);
     }
   }
 
