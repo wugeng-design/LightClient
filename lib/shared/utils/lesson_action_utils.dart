@@ -29,21 +29,16 @@ class LessonActionConfig {
 
 /// 课节操作按钮工具类
 ///
-/// ## 按钮文案规则
+/// ## 首页卡片按钮规则
 ///
-/// ### 讨论课（直播讨论和社群讨论）
-/// - 所有角色（老师/大使/学员）：显示 "参与讨论"
+/// ### 教师/管理员
+/// - 所有课程类型：不显示按钮
 ///
-/// ### 直播课
-/// - 所有角色（老师/大使/学员）：显示 "进入直播"（带播放图标）
-///
-/// ### 作业课
-/// - 学员：显示 "交作业"
-/// - 老师/大使：不显示按钮
-///
-/// ### 录播课/图文课
-/// - 学员：显示 "学习"
-/// - 老师/大使：不显示按钮
+/// ### 学员
+/// - 讨论课：显示 "参与讨论"
+/// - 直播课：显示 "进入直播"（带播放图标）
+/// - 作业课：显示 "交作业"
+/// - 录播课/图文课：显示 "学习"
 class LessonActionUtils {
   LessonActionUtils._();
 
@@ -53,16 +48,25 @@ class LessonActionUtils {
   /// [user] 当前用户（用于判断角色）
   /// [l10n] 本地化
   ///
-  /// 所有课程类型都显示按钮：
-  /// - 讨论课：显示 "参与讨论"
-  /// - 直播课：显示 "进入直播"（带图标）
-  /// - 作业课：显示 "交作业"
-  /// - 录播课/图文课：显示 "学习"
+  /// 按钮显示规则：
+  /// - 教师/管理员：不显示按钮
+  /// - 学员：
+  ///   - 讨论课：显示 "参与讨论"
+  ///   - 直播课：显示 "进入直播"（带图标）
+  ///   - 作业课：显示 "交作业"
+  ///   - 录播课/图文课：显示 "学习"
   static LessonActionConfig getHomeCardConfig({
     required LessonType lessonType,
     required User? user,
     required AppLocalizations l10n,
   }) {
+    // 教师或管理员不显示按钮
+    final isTeacherOrMonitor =
+        (user?.isTeacher ?? false) || (user?.isClassMonitor ?? false);
+    if (isTeacherOrMonitor) {
+      return LessonActionConfig.noButton;
+    }
+
     switch (lessonType) {
       // 讨论课：显示 "参与讨论"
       case LessonType.discussion:
