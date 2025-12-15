@@ -34,6 +34,7 @@ class Lesson extends Equatable {
     this.sort,
     this.liveLink,
     this.liveProvider,
+    this.videoFile,
     this.attachments = const [],
     this.content,
     this.remark,
@@ -61,6 +62,7 @@ class Lesson extends Equatable {
   final int? sort;
   final String? liveLink;
   final String? liveProvider;
+  final Attachment? videoFile; // 录播课视频文件
   final List<Attachment> attachments;
   final String? content;
   final String? remark;
@@ -101,6 +103,7 @@ class Lesson extends Equatable {
     sort,
     liveLink,
     liveProvider,
+    videoFile,
     attachments,
     content,
     remark,

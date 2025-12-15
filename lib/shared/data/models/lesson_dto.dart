@@ -7,6 +7,18 @@ import 'member_info_dto.dart';
 
 part 'lesson_dto.g.dart';
 
+/// 处理 videoFile 字段：后端可能返回空对象 {}，需要转换为 null
+AttachmentDto? _videoFileFromJson(Map<String, dynamic>? json) {
+  if (json == null || json.isEmpty) {
+    return null;
+  }
+  // 检查必需字段是否存在
+  if (json['filename'] == null || json['fullpath'] == null) {
+    return null;
+  }
+  return AttachmentDto.fromJson(json);
+}
+
 /// 统一的 LessonDto
 ///
 /// 列表和详情共用同一个 DTO，字段按需填充：
@@ -38,6 +50,7 @@ class LessonDto {
     this.sort,
     this.liveLink,
     this.liveProvider,
+    this.videoFile,
     this.attachments,
     this.content,
     this.remark,
@@ -65,6 +78,8 @@ class LessonDto {
   final int? sort;
   final String? liveLink;
   final String? liveProvider;
+  @JsonKey(fromJson: _videoFileFromJson)
+  final AttachmentDto? videoFile; // 录播课视频文件
   final List<AttachmentDto>? attachments;
   final String? content;
   final String? remark;
@@ -127,6 +142,7 @@ class LessonDto {
       sort: sort,
       liveLink: liveLink,
       liveProvider: liveProvider,
+      videoFile: videoFile?.toEntity(),
       attachments: attachments?.map((e) => e.toEntity()).toList() ?? [],
       content: content,
       remark: remark,

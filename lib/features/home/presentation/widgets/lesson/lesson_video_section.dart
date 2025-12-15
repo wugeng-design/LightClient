@@ -43,9 +43,14 @@ class LessonVideoSection extends StatelessWidget {
     );
   }
 
-  /// 从附件中获取视频 URL，无视频时返回 null
+  /// 获取视频 URL，优先使用 videoFile 字段，其次从 attachments 查找
   String? _getVideoUrl() {
-    // 从附件中查找视频文件
+    // 优先使用 videoFile 字段（录播课专用字段）
+    if (detail.videoFile != null && detail.videoFile!.fullpath.isNotEmpty) {
+      return detail.videoFile!.fullpath;
+    }
+
+    // 兼容旧数据：从附件中查找视频文件
     final videoAttachment = detail.attachments
         .where((a) => _isVideoFile(a.filename))
         .firstOrNull;
@@ -98,8 +103,14 @@ class LessonVideoSection extends StatelessWidget {
     );
   }
 
-  /// 获取视频附件
+  /// 获取视频附件，优先使用 videoFile 字段
   Attachment? _getVideoAttachment() {
+    // 优先使用 videoFile 字段
+    if (detail.videoFile != null) {
+      return detail.videoFile;
+    }
+
+    // 兼容旧数据：从 attachments 查找
     try {
       return detail.attachments.firstWhere((a) => _isVideoFile(a.filename));
     } catch (_) {
