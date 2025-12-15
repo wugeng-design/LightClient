@@ -97,10 +97,19 @@ class CourseLessonItem extends StatelessWidget {
     if (startTimestamp == 0) return '';
 
     final start = DateTime.fromMillisecondsSinceEpoch(startTimestamp * 1000);
+    final dateFormat = DateFormat('yyyy年M月d日');
+
+    // 只有讨论课和直播课显示时间，其他类型只显示日期
+    final showTime = lesson.lessonType == domain.LessonType.discussion ||
+        lesson.lessonType == domain.LessonType.live;
 
     final endTimestamp = lesson.endTime;
     if (endTimestamp == 0) {
-      return DateFormat('yyyy年M月d日').format(start);
+      // 只有开始时间
+      if (showTime) {
+        return '${dateFormat.format(start)} ${DateFormat('HH:mm').format(start)}';
+      }
+      return dateFormat.format(start);
     }
 
     final end = DateTime.fromMillisecondsSinceEpoch(endTimestamp * 1000);
@@ -109,11 +118,15 @@ class CourseLessonItem extends StatelessWidget {
         start.day == end.day;
 
     if (isSameDay) {
-      // 同一天：2025年9月1日 9:00-12:00
-      return '${DateFormat('yyyy年M月d日').format(start)} ${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
+      if (showTime) {
+        // 讨论/直播：2025年9月1日 9:00-12:00
+        return '${dateFormat.format(start)} ${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
+      }
+      // 其他类型：2025年9月1日
+      return dateFormat.format(start);
     } else {
       // 跨天：2025年9月1日 - 2025年10月1日
-      return '${DateFormat('yyyy年M月d日').format(start)} – ${DateFormat('yyyy年M月d日').format(end)}';
+      return '${dateFormat.format(start)} – ${dateFormat.format(end)}';
     }
   }
 }

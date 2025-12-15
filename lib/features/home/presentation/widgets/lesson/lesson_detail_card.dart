@@ -173,11 +173,32 @@ class LessonDetailCard extends StatelessWidget {
   }
 
   /// 格式化时间范围
+  ///
+  /// 只有讨论课和直播课显示时间，其他类型只显示日期
   String _formatTimeRange() {
     final dateFormat = DateFormat('yyyy年M月d日');
     final start = DateTime.fromMillisecondsSinceEpoch(detail.startTime * 1000);
     final end = DateTime.fromMillisecondsSinceEpoch(detail.endTime * 1000);
-    return '${dateFormat.format(start)} - ${dateFormat.format(end)}';
+
+    // 只有讨论课和直播课显示时间
+    final showTime = detail.lessonType == LessonType.discussion ||
+        detail.lessonType == LessonType.live;
+
+    final isSameDay = start.year == end.year &&
+        start.month == end.month &&
+        start.day == end.day;
+
+    if (isSameDay) {
+      if (showTime) {
+        // 讨论/直播：2025年9月1日 9:00-12:00
+        return '${dateFormat.format(start)} ${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
+      }
+      // 其他类型：2025年9月1日
+      return dateFormat.format(start);
+    } else {
+      // 跨天：2025年9月1日 - 2025年10月1日
+      return '${dateFormat.format(start)} - ${dateFormat.format(end)}';
+    }
   }
 }
 
