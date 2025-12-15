@@ -177,9 +177,9 @@ class LessonDetailCard extends StatelessWidget {
 
   /// 格式化时间范围
   ///
-  /// 只有讨论课和直播课显示时间，其他类型只显示日期
+  /// 直播课和讨论课显示: "今天 19:00-20:00" 或 "9月1日 周一 19:00-20:00"
+  /// 其他类型只显示日期
   String _formatTimeRange() {
-    final dateFormat = DateFormat('yyyy年M月d日');
     final start = DateTime.fromMillisecondsSinceEpoch(detail.startTime * 1000);
     final end = DateTime.fromMillisecondsSinceEpoch(detail.endTime * 1000);
 
@@ -193,14 +193,40 @@ class LessonDetailCard extends StatelessWidget {
 
     if (isSameDay) {
       if (showTime) {
-        // 讨论/直播：2025年9月1日 9:00-12:00
-        return '${dateFormat.format(start)} ${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
+        // 讨论/直播：今天 19:00-20:00 或 9月1日 周一 19:00-20:00
+        final dateStr = _formatRelativeDate(start);
+        final timeRange = '${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
+        return '$dateStr $timeRange';
       }
       // 其他类型：2025年9月1日
-      return dateFormat.format(start);
+      return DateFormat('yyyy年M月d日').format(start);
     } else {
       // 跨天：2025年9月1日 - 2025年10月1日
+      final dateFormat = DateFormat('yyyy年M月d日');
       return '${dateFormat.format(start)} - ${dateFormat.format(end)}';
+    }
+  }
+
+  /// 格式化相对日期
+  ///
+  /// 今天 → "今天"
+  /// 明天 → "明天"
+  /// 其他 → "9月1日 周一"
+  String _formatRelativeDate(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final targetDay = DateTime(date.year, date.month, date.day);
+    final difference = targetDay.difference(today).inDays;
+
+    if (difference == 0) {
+      return '今天';
+    } else if (difference == 1) {
+      return '明天';
+    } else {
+      // 9月1日 周一
+      final weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+      final weekday = weekdays[date.weekday - 1];
+      return '${date.month}月${date.day}日 $weekday';
     }
   }
 }
