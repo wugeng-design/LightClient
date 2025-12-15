@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/i18n/app_localizations.dart';
 import '../../../core/themes/themes.dart';
 import '../../../core/utils/url_validator.dart';
 
@@ -7,6 +8,7 @@ import '../../../core/utils/url_validator.dart';
 ///
 /// 功能职责：
 /// - 显示用户头像和欢迎语
+/// - 根据用户角色显示不同的欢迎语副标题
 /// - 显示"全部课程"链接
 ///
 /// 设计规范：
@@ -21,6 +23,7 @@ class HomeHeader extends ConsumerWidget {
     super.key,
     required this.userName,
     this.avatarUrl,
+    this.isTeacherOrAdmin = false,
     this.onAllCoursesPressed,
   });
 
@@ -29,6 +32,11 @@ class HomeHeader extends ConsumerWidget {
 
   /// 头像URL
   final String? avatarUrl;
+
+  /// 是否是教师或管理员（大使/教师/管理员）
+  /// - true: 显示"继续您的教学之旅~"
+  /// - false: 显示"继续您的学习之旅~"
+  final bool isTeacherOrAdmin;
 
   /// 点击"全部课程"回调
   final VoidCallback? onAllCoursesPressed;
@@ -76,7 +84,7 @@ class HomeHeader extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Hi，$userName',
+                  AppLocalizations.of(context).homeGreeting(userName),
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w600,
@@ -86,7 +94,9 @@ class HomeHeader extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '继续您的学习之旅~',
+                  isTeacherOrAdmin
+                      ? AppLocalizations.of(context).homeGreetingSubtitleTeaching
+                      : AppLocalizations.of(context).homeGreetingSubtitle,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w400,
@@ -112,7 +122,7 @@ class HomeHeader extends ConsumerWidget {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '全部课程',
+                  AppLocalizations.of(context).allCourses,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w500,

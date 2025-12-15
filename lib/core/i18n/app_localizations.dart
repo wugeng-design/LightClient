@@ -61,6 +61,11 @@ class AppLocalizations {
   String get homeGreetingSubtitle =>
       _localizedValues[locale.languageCode]?['homeGreetingSubtitle'] ??
       '继续您的学习之旅~';
+
+  /// 教师/管理员版本的欢迎语副标题
+  String get homeGreetingSubtitleTeaching =>
+      _localizedValues[locale.languageCode]?['homeGreetingSubtitleTeaching'] ??
+      '继续您的教学之旅~';
   String get greetingMorning =>
       _localizedValues[locale.languageCode]?['greetingMorning'] ?? '早上好';
   String get greetingAfternoon =>
@@ -1066,6 +1071,7 @@ class AppLocalizations {
       'homeWelcome': '欢迎使用',
       'homeGreeting': 'Hi，{name}',
       'homeGreetingSubtitle': '继续您的学习之旅~',
+      'homeGreetingSubtitleTeaching': '继续您的教学之旅~',
       'greetingMorning': '早上好',
       'greetingAfternoon': '下午好',
       'greetingEvening': '晚上好',
@@ -1456,6 +1462,7 @@ class AppLocalizations {
       'homeWelcome': 'Welcome',
       'homeGreeting': 'Hi, {name}',
       'homeGreetingSubtitle': 'Continue your learning journey~',
+      'homeGreetingSubtitleTeaching': 'Continue your teaching journey~',
       'greetingMorning': 'Good morning',
       'greetingAfternoon': 'Good afternoon',
       'greetingEvening': 'Good evening',
