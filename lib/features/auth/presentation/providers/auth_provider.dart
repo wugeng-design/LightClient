@@ -354,6 +354,19 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     }
   }
 
+  /// 跳过修改密码（调试用）
+  ///
+  /// 将 isFirstLogin 设为 false，允许用户跳过强制修改密码流程
+  /// 仅用于调试目的，生产环境应移除此功能
+  void skipPasswordChange() {
+    if (!state.isAuthenticated) {
+      Logger.warning('AuthNotifier: Cannot skip password change, not authenticated');
+      return;
+    }
+    state = state.copyWith(isFirstLogin: false);
+    Logger.info('AuthNotifier: Password change skipped (debug)');
+  }
+
   /// Change password
   ///
   /// 使用 isOperationLoading 而非 AuthStatus.loading

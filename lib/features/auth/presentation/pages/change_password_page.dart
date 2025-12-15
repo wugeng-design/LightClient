@@ -200,7 +200,9 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
 
   /// 跳过修改密码（调试用）
   void _handleSkip() {
-    // 直接跳转到首页，跳过修改密码流程
+    // 先设置 isFirstLogin=false，避免路由守卫又跳回来
+    ref.read(authProvider.notifier).skipPasswordChange();
+    // 然后跳转到首页
     context.go('/');
   }
 
