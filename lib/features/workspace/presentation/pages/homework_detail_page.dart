@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/core.dart';
 import '../../../../shared/utils/file_utils.dart';
 import '../../../../shared/widgets/common/file_type_icon.dart';
 import '../../../../shared/widgets/content/html_content_widget.dart';
@@ -106,6 +107,9 @@ class HomeworkDetailPage extends ConsumerWidget {
 
   /// 交作业回调（可选，如果不提供且有 classBareJid 则自动跳转群聊）
   final VoidCallback? onSubmitHomework;
+
+  /// 是否显示"交作业"按钮（默认 true，设为 false 时只显示提示文字）
+  final bool showSubmitButton;
 
   // Figma 设计稿颜色 (1432:2400)
   static const _textDark = Color(0xFF222222);
@@ -428,7 +432,22 @@ class HomeworkDetailPage extends ConsumerWidget {
   }
 
   /// 底部区域
+  ///
+  /// 角色判断：
+  /// - 老师/管理员：不显示提示文字和按钮
+  /// - 学员：显示提示文字和按钮
+  /// - 预览模式：显示但按钮禁用
   Widget _buildBottomSection(BuildContext context, WidgetRef ref) {
+    // 角色判断：老师/管理员不显示底部区域
+    final user = ref.watch(currentUserProvider);
+    final isTeacherOrAdmin =
+        (user?.isTeacher ?? false) || (user?.isAdmin ?? false);
+
+    // 老师/管理员不显示底部提示和按钮
+    if (isTeacherOrAdmin && !isPreviewMode) {
+      return const SizedBox.shrink();
+    }
+
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
     return Container(
       padding: EdgeInsets.fromLTRB(30, 16, 30, 16 + bottomPadding),
