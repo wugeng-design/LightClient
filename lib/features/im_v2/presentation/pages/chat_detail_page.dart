@@ -141,12 +141,20 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   /// - 班级群：从业务 API 批量获取
   /// - 普通群：从 ImUserCache 获取已有数据
   ///
-  /// 这是 fire-and-forget 操作，不阻塞 UI
+  /// 同步完成后会触发消息列表重建，使头像正确显示
   Future<void> _ensureGroupMembersInfo() async {
     try {
       final syncedCount = await ref.read(ensureGroupMembersInfoProvider(conversationId).future);
       if (syncedCount > 0) {
-        imLogInfo('群成员信息同步完成: $syncedCount 人', tag: 'ChatDetail');
+        imLogInfo('群成员信息同步完成: $syncedCount 人，刷新消息列表', tag: 'ChatDetail');
+        // 重置 chatController，触发消息列表重建以显示正确的头像
+        // 原因：首次渲染时 ImUserCache 可能还没有数据，头像显示为文字占位符
+        // 同步完成后需要重新构建消息，让 resolveUser 使用新的缓存数据
+        if (mounted) {
+          chatController?.dispose();
+          chatController = null;
+          setState(() {});
+        }
       }
     } catch (e) {
       // 同步失败不影响聊天功能，仅记录日志
