@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/logging/logger.dart';
 
 /// 响应式布局助手 - 专注两种布局模式
 ///
@@ -30,13 +29,6 @@ class ResponsiveHelper {
     // 🎯 标准断点判断 - 基于 Flutter 最佳实践
     final layoutMode = _getLayoutModeByScreenWidth(context, screenWidth);
 
-    // 调试信息
-    Logger.debug('LayoutMode Debug:');
-    Logger.debug('  - Screen Width: $screenWidth');
-    Logger.debug('  - Layout Mode: ${layoutMode.name}');
-    Logger.debug('  - Mobile Breakpoint: 600.0');
-    Logger.debug('  - Tablet Breakpoint: 840.0');
-
     _updateLayoutCache(layoutMode, screenWidth);
     return layoutMode;
   }
@@ -48,11 +40,25 @@ class ResponsiveHelper {
     _layoutCacheValid = true;
   }
 
-  /// 清除布局缓存（在窗口大小变化时调用）
-  static void clearLayoutCache() {
-    _layoutCacheValid = false;
-    _cachedLayoutMode = null;
-    _cachedScreenWidth = null;
+  /// 检查屏幕尺寸变化是否会导致布局模式改变
+  ///
+  /// 返回 true 表示需要重建 UI，false 表示可以跳过
+  static bool checkLayoutModeChanged(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+
+    // 如果缓存无效或宽度变化，需要重新计算
+    if (!_layoutCacheValid || _cachedScreenWidth != screenWidth) {
+      final newLayoutMode = _getLayoutModeByScreenWidth(context, screenWidth);
+      final oldLayoutMode = _cachedLayoutMode;
+
+      // 更新缓存
+      _updateLayoutCache(newLayoutMode, screenWidth);
+
+      // 只有布局模式真正改变时才返回 true
+      return oldLayoutMode != null && oldLayoutMode != newLayoutMode;
+    }
+
+    return false;
   }
 
   /// 根据屏幕宽度判断布局模式

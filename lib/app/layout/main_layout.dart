@@ -43,10 +43,13 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
 
   @override
   void didChangeMetrics() {
-    // 窗口大小变化时清除布局缓存
-    ResponsiveHelper.clearLayoutCache();
+    // 只在布局模式真正改变时才重建 UI
+    // 避免因系统 UI 变化（键盘、导航栏等）导致不必要的重建
     if (mounted) {
-      setState(() {});
+      final layoutChanged = ResponsiveHelper.checkLayoutModeChanged(context);
+      if (layoutChanged) {
+        setState(() {});
+      }
     }
   }
 
