@@ -182,40 +182,58 @@ class LessonDetailPage extends ConsumerWidget {
         return LessonDiscussionButton(detail: detail, theme: theme, l10n: l10n);
       default:
         // 其他类型使用通用按钮
-        return _buildGenericActionButton(context, ref, detail, config, theme);
+        return _buildGenericActionButton(context, ref, detail, config, theme, l10n);
     }
   }
 
-  /// 通用操作按钮（讨论课、作业课）
+  /// 通用操作按钮（作业课）
   Widget _buildGenericActionButton(
     BuildContext context,
     WidgetRef ref,
     Lesson detail,
     LessonActionConfig config,
     AppThemeExtension theme,
+    AppLocalizations l10n,
   ) {
-    return SizedBox(
-      width: double.infinity,
-      height: 50,
-      child: ElevatedButton(
-        onPressed: () => _handleActionButtonTap(context, ref, detail),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: theme.primary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(30),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 提示文字（仅作业课显示）
+        if (detail.lessonType == LessonType.assignment)
+          Text(
+            l10n.lessonHintAssignmentSubmit,
+            style: AppTypography.bodySmall.copyWith(
+              color: theme.textSecondary,
+              fontSize: 12,
+            ),
           ),
-          elevation: 0,
-        ),
-        child: Text(
-          config.buttonText!,
-          style: AppTypography.labelLarge.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-            fontSize: 17,
+        if (detail.lessonType == LessonType.assignment)
+          const SizedBox(height: 12),
+        // 按钮
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: ElevatedButton(
+            onPressed: () => _handleActionButtonTap(context, ref, detail),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: theme.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
+              ),
+              elevation: 0,
+            ),
+            child: Text(
+              config.buttonText!,
+              style: AppTypography.labelLarge.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontSize: 17,
+              ),
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 

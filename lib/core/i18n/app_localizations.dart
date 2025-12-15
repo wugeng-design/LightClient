@@ -153,6 +153,12 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['lessonActionLiveEnded'] ?? '直播已结束';
   String get lessonActionDiscussionEnded =>
       _localizedValues[locale.languageCode]?['lessonActionDiscussionEnded'] ?? '讨论已结束';
+  String get lessonHintLiveZoom =>
+      _localizedValues[locale.languageCode]?['lessonHintLiveZoom'] ?? '将前往zoom参加直播课';
+  String get lessonHintDiscussionChat =>
+      _localizedValues[locale.languageCode]?['lessonHintDiscussionChat'] ?? '进入群聊参与讨论';
+  String get lessonHintAssignmentSubmit =>
+      _localizedValues[locale.languageCode]?['lessonHintAssignmentSubmit'] ?? '请前往班级群聊上传作业';
   String get liveLinkUnavailable =>
       _localizedValues[locale.languageCode]?['liveLinkUnavailable'] ?? '直播链接不可用';
   String get cannotOpenLiveLink =>
@@ -1117,6 +1123,9 @@ class AppLocalizations {
       'lessonActionJoinDiscussion': '参与讨论',
       'lessonActionLiveEnded': '直播已结束',
       'lessonActionDiscussionEnded': '讨论已结束',
+      'lessonHintLiveZoom': '将前往zoom参加直播课',
+      'lessonHintDiscussionChat': '进入群聊参与讨论',
+      'lessonHintAssignmentSubmit': '请前往班级群聊上传作业',
       'liveLinkUnavailable': '直播链接不可用',
       'cannotOpenLiveLink': '无法打开直播链接，请检查是否安装了相应的应用',
       'openLiveFailed': '打开直播失败',
@@ -1511,6 +1520,9 @@ class AppLocalizations {
       'lessonActionJoinDiscussion': 'Join Discussion',
       'lessonActionLiveEnded': 'Live Ended',
       'lessonActionDiscussionEnded': 'Discussion Ended',
+      'lessonHintLiveZoom': 'You will join the live class via Zoom',
+      'lessonHintDiscussionChat': 'Enter group chat to participate in discussion',
+      'lessonHintAssignmentSubmit': 'Please go to class group chat to submit assignment',
       'liveLinkUnavailable': 'Live link unavailable',
       'cannotOpenLiveLink': 'Cannot open live link, please check if you have the required app installed',
       'openLiveFailed': 'Failed to open live',

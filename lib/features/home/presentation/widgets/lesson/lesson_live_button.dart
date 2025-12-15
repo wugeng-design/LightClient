@@ -44,34 +44,49 @@ class LessonLiveButton extends StatelessWidget {
     final canEnter = canEnterLive(detail);
     final isEnded = isLiveEnded(detail);
 
-    return SizedBox(
-      width: double.infinity,
-      height: 50,
-      child: Opacity(
-        // 根据 Figma 设计：不可进入时透明度为 40%
-        opacity: canEnter ? 1.0 : 0.4,
-        child: ElevatedButton(
-          onPressed: canEnter ? () => _enterLiveRoom(context) : null,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: theme.primary,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: theme.primary,
-            disabledForegroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(30),
-            ),
-            elevation: 0,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 提示文字
+        Text(
+          l10n.lessonHintLiveZoom,
+          style: AppTypography.bodySmall.copyWith(
+            color: theme.textSecondary,
+            fontSize: 12,
           ),
-          child: Text(
-            isEnded ? l10n.lessonActionLiveEnded : l10n.lessonActionEnterLive,
-            style: AppTypography.labelLarge.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 17,
+        ),
+        const SizedBox(height: 12),
+        // 按钮
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: Opacity(
+            // 根据 Figma 设计：不可进入时透明度为 40%
+            opacity: canEnter ? 1.0 : 0.4,
+            child: ElevatedButton(
+              onPressed: canEnter ? () => _enterLiveRoom(context) : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: theme.primary,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: theme.primary,
+                disabledForegroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                elevation: 0,
+              ),
+              child: Text(
+                isEnded ? l10n.lessonActionLiveEnded : l10n.lessonActionEnterLive,
+                style: AppTypography.labelLarge.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 17,
+                ),
+              ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 
