@@ -23,6 +23,7 @@ import '../../../core/im_logger.dart';
 import '../../../data/mappers/message_mapper.dart';
 import '../../../domain/entities/contact_info.dart';
 import '../../../domain/entities/conversation.dart';
+import '../../../domain/entities/group_member.dart';
 import '../../widgets/business/message_long_press_menu.dart';
 import '../../widgets/business/forward_message_sheet.dart';
 import '../../widgets/business/message_input_models.dart' show MentionableMember;
@@ -293,6 +294,172 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
       MaterialPageRoute(
         builder: (_) => ContactDetailPage(contact: contact),
       ),
+    );
+  }
+
+  /// 头像长按处理 - 显示 Debug 信息
+  ///
+  /// 群聊中 authorId 是 occupant JID，展示原始信息和匹配结果
+  void handleAvatarLongPress(String authorId) {
+    String? resolvedBareJid;
+    String? nickname;
+    ImGroupMember? matchedMember;
+    String matchStatus = '未匹配';
+
+    // 检查是否是 occupant JID（群聊格式：room@conference/nickname）
+    if (isGroupChat && JidHelper.isOccupantFullJid(authorId)) {
+      // 从 occupant JID 提取昵称
+      nickname = JidHelper.getJidResource(authorId);
+
+      // 尝试通过昵称查找群成员的真实 bare JID
+      final membersMapAsync = ref.read(groupMemberMapProvider(conversationId));
+      matchedMember = membersMapAsync.whenOrNull(
+        data: (membersMap) {
+          for (final m in membersMap.values) {
+            if (m.nickname == nickname) {
+              return m;
+            }
+          }
+          return null;
+        },
+      );
+
+      if (matchedMember != null) {
+        resolvedBareJid = JidHelper.normalizeBareJid(matchedMember.memberXmppJid);
+        matchStatus = matchedMember.isAnonymous ? '匿名成员' : '已匹配';
+      } else {
+        matchStatus = '未找到成员';
+      }
+    } else {
+      // 单聊或已经是 bare JID
+      resolvedBareJid = JidHelper.normalizeBareJid(authorId);
+      matchStatus = '直接解析';
+    }
+
+    // 显示 Debug 对话框
+    _showAvatarDebugDialog(
+      authorId: authorId,
+      nickname: nickname,
+      resolvedBareJid: resolvedBareJid,
+      matchedMember: matchedMember,
+      matchStatus: matchStatus,
+    );
+  }
+
+  /// 显示头像 Debug 信息对话框
+  void _showAvatarDebugDialog({
+    required String authorId,
+    String? nickname,
+    String? resolvedBareJid,
+    ImGroupMember? matchedMember,
+    required String matchStatus,
+  }) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.bug_report, size: 24),
+            SizedBox(width: 8),
+            Text('Avatar Debug Info', style: TextStyle(fontSize: 16)),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildDebugSection('原始信息', [
+                'authorId: $authorId',
+                'isOccupantJid: ${JidHelper.isOccupantFullJid(authorId)}',
+                'extractedNickname: ${nickname ?? "N/A"}',
+              ]),
+              const SizedBox(height: 12),
+              _buildDebugSection('匹配结果', [
+                'status: $matchStatus',
+                'resolvedBareJid: ${resolvedBareJid ?? "N/A"}',
+              ]),
+              if (matchedMember != null) ...[
+                const SizedBox(height: 12),
+                _buildDebugSection('匹配到的成员', [
+                  'memberXmppJid: ${matchedMember.memberXmppJid}',
+                  'nickname: ${matchedMember.nickname}',
+                  'role: ${matchedMember.role.name}',
+                  'isOwner: ${matchedMember.isOwner}',
+                  'isAdmin: ${matchedMember.isAdmin}',
+                  'isAnonymous: ${matchedMember.isAnonymous}',
+                  'userId: ${matchedMember.userId}',
+                ]),
+              ],
+              const SizedBox(height: 12),
+              _buildDebugSection('会话信息', [
+                'conversationId: $conversationId',
+                'isGroupChat: $isGroupChat',
+              ]),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              // 复制所有信息到剪贴板
+              final info = '''
+authorId: $authorId
+isOccupantJid: ${JidHelper.isOccupantFullJid(authorId)}
+extractedNickname: ${nickname ?? "N/A"}
+matchStatus: $matchStatus
+resolvedBareJid: ${resolvedBareJid ?? "N/A"}
+${matchedMember != null ? '''
+memberXmppJid: ${matchedMember.memberXmppJid}
+memberNickname: ${matchedMember.nickname}
+role: ${matchedMember.role.name}
+isOwner: ${matchedMember.isOwner}
+isAdmin: ${matchedMember.isAdmin}
+isAnonymous: ${matchedMember.isAnonymous}
+userId: ${matchedMember.userId}
+''' : ''}
+conversationId: $conversationId
+isGroupChat: $isGroupChat
+''';
+              Clipboard.setData(ClipboardData(text: info));
+              Navigator.of(dialogContext).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Debug info copied to clipboard')),
+              );
+            },
+            child: const Text('Copy'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建 Debug 信息区域
+  Widget _buildDebugSection(String title, List<String> items) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+            color: Colors.blue,
+          ),
+        ),
+        const SizedBox(height: 4),
+        ...items.map((item) => Padding(
+          padding: const EdgeInsets.only(left: 8, bottom: 2),
+          child: SelectableText(
+            item,
+            style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+          ),
+        )),
+      ],
     );
   }
 

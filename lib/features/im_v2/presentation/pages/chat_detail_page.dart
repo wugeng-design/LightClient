@@ -252,6 +252,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       selectionProvider: this,
       isGroupChat: isGroupChat,
       onAvatarTap: isGroupChat ? handleAvatarTap : null,
+      onAvatarLongPress: isGroupChat ? handleAvatarLongPress : null,
     );
 
     return Chat(

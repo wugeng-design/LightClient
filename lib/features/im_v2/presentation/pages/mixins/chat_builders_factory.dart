@@ -45,6 +45,9 @@ abstract class SelectionModeProvider {
 /// 头像点击回调类型
 typedef OnAvatarTap = void Function(String authorId);
 
+/// 头像长按回调类型（用于显示 debug 信息）
+typedef OnAvatarLongPress = void Function(String authorId);
+
 /// 聊天组件 Builders 工厂
 class ChatBuildersFactory {
   ChatBuildersFactory({
@@ -52,6 +55,7 @@ class ChatBuildersFactory {
     required this.selectionProvider,
     this.isGroupChat = false,
     this.onAvatarTap,
+    this.onAvatarLongPress,
   }) : _bubbleBuilders = MessageBubbleBuilders(
          selectionProvider: selectionProvider,
        );
@@ -67,6 +71,9 @@ class ChatBuildersFactory {
 
   /// 头像点击回调
   final OnAvatarTap? onAvatarTap;
+
+  /// 头像长按回调（显示 debug 信息）
+  final OnAvatarLongPress? onAvatarLongPress;
 
   /// 消息气泡构建器
   final MessageBubbleBuilders _bubbleBuilders;
@@ -213,6 +220,9 @@ class ChatBuildersFactory {
                 size: _avatarSize,
                 onTap: onAvatarTap != null
                     ? () => onAvatarTap!(message.authorId)
+                    : null,
+                onLongPress: onAvatarLongPress != null
+                    ? () => onAvatarLongPress!(message.authorId)
                     : null,
               ),
             )
