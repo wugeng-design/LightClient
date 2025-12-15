@@ -140,11 +140,8 @@ class _CourseSelectorPanelState extends ConsumerState<CourseSelectorPanel> {
 
           // 内容列表（带滚动条）
           Expanded(
-            child: _buildContent(context, state, l10n),
+            child: _buildContent(context, state, l10n, bottomPadding),
           ),
-
-          // 底部安全区域占位
-          SizedBox(height: bottomPadding),
         ],
       ),
     );
@@ -162,6 +159,7 @@ class _CourseSelectorPanelState extends ConsumerState<CourseSelectorPanel> {
     BuildContext context,
     CourseListState state,
     AppLocalizations l10n,
+    double bottomPadding,
   ) {
     if (state.isLoading) {
       return const Center(
@@ -199,7 +197,7 @@ class _CourseSelectorPanelState extends ConsumerState<CourseSelectorPanel> {
     final showScrollbar = state.courses.length > _maxVisibleItems;
 
     final listView = ListView.builder(
-      padding: EdgeInsets.zero,
+      padding: EdgeInsets.only(bottom: bottomPadding),
       itemCount: state.courses.length,
       itemBuilder: (context, index) {
         final course = state.courses[index];

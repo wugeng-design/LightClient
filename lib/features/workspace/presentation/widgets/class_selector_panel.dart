@@ -144,10 +144,8 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
           _buildDragHandle(),
           // 内容列表
           Expanded(
-            child: _buildContent(context, state, l10n),
+            child: _buildContent(context, state, l10n, bottomPadding),
           ),
-          // 底部安全区域占位
-          SizedBox(height: bottomPadding),
         ],
       ),
     );
@@ -173,6 +171,7 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
     BuildContext context,
     ClassListState state,
     AppLocalizations l10n,
+    double bottomPadding,
   ) {
     if (state.isLoading) {
       return const Center(
@@ -208,7 +207,7 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
 
     // 班级列表，点击直接选中并关闭
     return ListView.builder(
-      padding: EdgeInsets.zero,
+      padding: EdgeInsets.only(bottom: bottomPadding),
       itemCount: state.classes.length,
       itemBuilder: (context, index) {
         final classInfo = state.classes[index];

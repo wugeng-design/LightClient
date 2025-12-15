@@ -144,6 +144,7 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
                   );
                 }
                 return ListView.builder(
+                  padding: EdgeInsets.only(bottom: bottomPadding),
                   itemCount: filtered.length,
                   itemBuilder: (context, index) => _ConversationTile(
                     conversation: filtered[index],
@@ -161,8 +162,6 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
               ),
             ),
           ),
-          // 底部安全区域占位
-          SizedBox(height: bottomPadding),
         ],
       ),
     );
