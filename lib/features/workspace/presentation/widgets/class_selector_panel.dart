@@ -114,6 +114,9 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
   /// 每行高度
   static const _itemHeight = 48.0;
 
+  /// 拖拽指示器高度
+  static const _dragHandleHeight = 20.0;
+
   /// 显示行数范围
   static const _minVisibleRows = 4;
   static const _maxVisibleRows = 5;
@@ -123,13 +126,12 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(classSelectorProvider);
 
-    // 获取底部安全区域高度，确保不被导航栏遮挡
+    // 获取底部安全区域高度（backgroundColor: transparent 时 SafeArea 不生效）
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
 
-    // 计算面板高度：最少4行，最多5行
+    // 根据班级数量计算面板高度，最少4项，最多5项
     final itemCount = state.classes.length.clamp(_minVisibleRows, _maxVisibleRows);
-    // 顶部圆角拖拽指示器 20px + 列表内容 + 底部安全区域
-    final panelHeight = 20.0 + (itemCount * _itemHeight) + bottomPadding;
+    final panelHeight = _dragHandleHeight + (itemCount * _itemHeight) + bottomPadding;
 
     return Container(
       height: panelHeight,
