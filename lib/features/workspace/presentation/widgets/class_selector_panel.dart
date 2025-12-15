@@ -138,7 +138,6 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
           // 顶部拖拽指示器
           _buildDragHandle(),

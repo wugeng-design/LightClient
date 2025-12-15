@@ -133,7 +133,6 @@ class _CourseSelectorPanelState extends ConsumerState<CourseSelectorPanel> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
           // 标题栏
           _buildTitleBar(context, l10n),
