@@ -50,6 +50,7 @@ class HomeworkDetailPage extends ConsumerWidget {
     this.classBareJid,
     this.className,
     this.onSubmitHomework,
+    this.showSubmitButton = true,
   });
 
   /// 预览模式构造器 - 用于新建作业预览
@@ -65,6 +66,7 @@ class HomeworkDetailPage extends ConsumerWidget {
     this.attachments = const [],
   })  : isPreviewMode = true,
         showAllCoursesButton = false,
+        showSubmitButton = false,
         classBareJid = null,
         className = null,
         onSubmitHomework = null;
