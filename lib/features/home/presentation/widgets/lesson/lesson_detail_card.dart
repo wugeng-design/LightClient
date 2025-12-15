@@ -138,9 +138,7 @@ class LessonDetailCard extends StatelessWidget {
           // 教学备注
           _buildInfoField(
             label: '教学备注',
-            value: detail.displayDescription.isNotEmpty
-                ? detail.displayDescription
-                : '-',
+            value: detail.remark ?? '',
           ),
         ],
       ),
