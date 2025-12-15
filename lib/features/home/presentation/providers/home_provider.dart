@@ -1,0 +1,161 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/logging/logger.dart';
+import '../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../shared/domain/entities/lesson.dart';
+
+/// Home page status enum
+enum HomeStatus { initial, loading, loaded, error }
+
+/// Home state data class
+class HomeState {
+  const HomeState({
+    required this.status,
+    this.lessons = const [],
+    this.error,
+    this.currentDate,
+  });
+
+  final HomeStatus status;
+  final List<Lesson> lessons;
+  final String? error;
+
+  /// 当前日期（用于判断"今天"标签，日期变化时触发 UI 刷新）
+  final DateTime? currentDate;
+
+  bool get isLoading => status == HomeStatus.loading;
+  bool get isLoaded => status == HomeStatus.loaded;
+  bool get isError => status == HomeStatus.error;
+  bool get isEmpty => isLoaded && lessons.isEmpty;
+
+  HomeState copyWith({
+    HomeStatus? status,
+    List<Lesson>? lessons,
+    String? error,
+    DateTime? currentDate,
+  }) {
+    return HomeState(
+      status: status ?? this.status,
+      lessons: lessons ?? this.lessons,
+      error: error ?? this.error,
+      currentDate: currentDate ?? this.currentDate,
+    );
+  }
+}
+
+/// Home state notifier
+class HomeNotifier extends StateNotifier<HomeState> {
+  HomeNotifier(this._ref) : super(const HomeState(status: HomeStatus.initial)) {
+    _initCurrentDate();
+    _scheduleMidnightRefresh();
+    loadLessons();
+  }
+
+  final Ref _ref;
+  Timer? _midnightTimer;
+
+  /// 初始化当前日期
+  void _initCurrentDate() {
+    state = state.copyWith(currentDate: _getDateOnly(DateTime.now()));
+  }
+
+  /// 安排午夜刷新（计算到下一个 00:00:00 的时间）
+  void _scheduleMidnightRefresh() {
+    _midnightTimer?.cancel();
+
+    final now = DateTime.now();
+    // 计算下一个午夜时间（明天 00:00:00）
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    // 增加 1 秒缓冲，确保跨越午夜
+    final durationUntilMidnight = nextMidnight.difference(now) + const Duration(seconds: 1);
+
+    Logger.info('HomeNotifier: Scheduled midnight refresh in ${durationUntilMidnight.inMinutes} minutes');
+
+    _midnightTimer = Timer(durationUntilMidnight, () {
+      _onMidnightReached();
+    });
+  }
+
+  /// 午夜到达时触发
+  void _onMidnightReached() {
+    Logger.info('HomeNotifier: Midnight reached, refreshing UI...');
+    state = state.copyWith(currentDate: _getDateOnly(DateTime.now()));
+    // 重新安排下一个午夜刷新
+    _scheduleMidnightRefresh();
+  }
+
+  /// 获取日期部分（去除时间）
+  DateTime _getDateOnly(DateTime dateTime) {
+    return DateTime(dateTime.year, dateTime.month, dateTime.day);
+  }
+
+  /// 判断两个日期是否相同
+  bool _isSameDate(DateTime a, DateTime b) {
+    return a.year == b.year && a.month == b.month && a.day == b.day;
+  }
+
+  /// App 恢复前台时调用
+  /// - Timer 始终重置（系统时间可能被调整）
+  /// - State 只在日期变化时更新（避免无效 UI 刷新）
+  void onAppResumed() {
+    // 始终重置 Timer（时间可能被调整，到午夜的时长需要重新计算）
+    _scheduleMidnightRefresh();
+
+    // 只在日期变化时更新 state
+    final newDate = _getDateOnly(DateTime.now());
+    final currentDate = state.currentDate;
+    if (currentDate == null || !_isSameDate(currentDate, newDate)) {
+      Logger.info('HomeNotifier: Date changed on app resumed, refreshing UI...');
+      state = state.copyWith(currentDate: newDate);
+    }
+  }
+
+  /// Load homepage lessons
+  Future<void> loadLessons() async {
+    try {
+      state = state.copyWith(status: HomeStatus.loading);
+      Logger.info('HomeNotifier: Loading homepage lessons...');
+
+      final lessonRepository = _ref.read(lessonRepositoryProvider);
+      final lessons = await lessonRepository.getHomepageLessons();
+
+      state = HomeState(
+        status: HomeStatus.loaded,
+        lessons: lessons,
+        currentDate: _getDateOnly(DateTime.now()),
+      );
+
+      Logger.info('HomeNotifier: Loaded ${lessons.length} lessons');
+    } catch (e) {
+      Logger.error('HomeNotifier: Failed to load lessons', error: e);
+      state = HomeState(
+        status: HomeStatus.error,
+        error: e.toString(),
+        currentDate: state.currentDate,
+      );
+    }
+  }
+
+  /// Refresh lessons (pull to refresh)
+  Future<void> refresh() async {
+    await loadLessons();
+  }
+
+  @override
+  void dispose() {
+    _midnightTimer?.cancel();
+    super.dispose();
+  }
+}
+
+/// Home provider
+final homeProvider = StateNotifierProvider<HomeNotifier, HomeState>((ref) {
+  return HomeNotifier(ref);
+});
+
+/// Home notifier provider (for calling methods)
+final homeNotifierProvider = Provider<HomeNotifier>((ref) {
+  return ref.watch(homeProvider.notifier);
+});

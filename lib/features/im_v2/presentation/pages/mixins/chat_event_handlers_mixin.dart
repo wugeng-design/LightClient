@@ -1,0 +1,527 @@
+/// 聊天事件处理 Mixin
+///
+/// Phase 12: 聊天核心功能
+///
+/// 职责：
+/// - 消息长按菜单处理
+/// - 消息转发
+/// - @提及点击
+/// - 更多按钮导航
+/// - 图片发送
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
+
+import '../../../../../core/i18n/app_localizations.dart';
+import '../../../../../shared/widgets/overlay/overlay.dart';
+import '../../../core/jid_helper.dart';
+import '../../../core/im_logger.dart';
+import '../../../data/mappers/message_mapper.dart';
+import '../../../domain/entities/contact_info.dart';
+import '../../../domain/entities/conversation.dart';
+import '../../widgets/business/message_long_press_menu.dart';
+import '../../widgets/business/forward_message_sheet.dart';
+import '../../widgets/business/message_input_models.dart' show MentionableMember;
+import '../../providers/messages_provider.dart';
+import '../../providers/connection_provider.dart' show connectedImJidProvider;
+import '../../providers/conversation_provider.dart' show conversationRepositoryProvider;
+import '../../providers/group_members_provider.dart';
+import '../../providers/upload_providers.dart';
+import '../chat_detail_page.dart';
+import '../contact_detail_page.dart';
+import '../group_detail/group_detail_page.dart';
+import '../chat_settings_page.dart';
+import 'chat_detail_base.dart';
+
+/// 聊天事件处理 Mixin
+///
+/// 提供聊天页面的事件处理逻辑，包括：
+/// - 消息长按菜单
+/// - 消息转发
+/// - @提及点击
+/// - 更多按钮导航
+/// - 图片发送
+mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
+    on ChatDetailStateBase<T> {
+  /// 消息长按处理
+  Future<void> handleMessageLongPress(
+    chat_core.Message message,
+    LongPressStartDetails? details,
+    String currentUserBareJid,
+    Conversation conversation,
+  ) async {
+    // 系统消息（时间分隔线等）不显示菜单
+    if (message is chat_core.SystemMessage) return;
+
+    // 已撤回的消息不显示菜单
+    if (message.metadata?['isRetracted'] == true) return;
+
+    final position = details?.globalPosition ?? Offset.zero;
+    if (position == Offset.zero) return;
+
+    final isSentByMe = message.authorId == currentUserBareJid;
+    final action = await MessageLongPressMenu.show(
+      context: context,
+      message: message,
+      isSentByMe: isSentByMe,
+      position: position,
+    );
+
+    if (action == null || !mounted) return;
+
+    switch (action) {
+      case MessageMenuAction.copy:
+        showSnackBar('已复制');
+        break;
+      case MessageMenuAction.edit:
+        onStartEditing(message);
+        break;
+      case MessageMenuAction.reply:
+        // 获取发送者名称
+        final l10n = AppLocalizations.of(context);
+        final senderName = isSentByMe
+            ? l10n.me
+            : (isGroupChat
+                ? ref.read(groupMemberNicknameProvider((
+                    groupBareJid: conversationId,
+                    memberJid: message.authorId,
+                  )))
+                : conversation.name);
+        onStartReplying(message, senderName: senderName);
+        break;
+      case MessageMenuAction.forward:
+        await handleForwardMessage(message);
+        break;
+      case MessageMenuAction.retract:
+        await onRetractMessage(message.id);
+        break;
+      case MessageMenuAction.delete:
+        await onDeleteMessage(message.id);
+        break;
+      case MessageMenuAction.retry:
+        await onRetryMessage(message.id);
+        break;
+      case MessageMenuAction.multiSelect:
+        // Phase 21: 进入多选模式并选中当前消息
+        toggleSelectionMode();
+        toggleMessageSelection(message.id);
+        break;
+      case MessageMenuAction.debug:
+        await _handleDebugCopyMessage(message.id);
+        break;
+    }
+  }
+
+  /// Debug: 复制消息 JSON 到剪贴板
+  Future<void> _handleDebugCopyMessage(String messageId) async {
+    try {
+      final messagesDao = ref.read(messagesDaoProvider);
+      final dbMessage = await messagesDao.getById(messageId);
+
+      if (dbMessage == null) {
+        showSnackBar('消息未找到: $messageId');
+        return;
+      }
+
+      // 转换为 ImMessage 并获取 JSON
+      final imMessage = MessageMapper.toDomain(dbMessage);
+      final json = imMessage.toJson();
+
+      // 格式化 JSON（便于阅读）
+      const encoder = JsonEncoder.withIndent('  ');
+      final formattedJson = encoder.convert(json);
+
+      // 复制到剪贴板
+      await Clipboard.setData(ClipboardData(text: formattedJson));
+      showSnackBar('已复制消息 JSON');
+
+      // 同时打印到控制台（方便开发调试）
+      imLog('Debug Message JSON:\n$formattedJson', tag: 'Debug');
+    } catch (e) {
+      showSnackBar('获取消息失败: $e');
+      imLogError('Debug error', tag: 'Debug', error: e);
+    }
+  }
+
+  /// 转发消息处理
+  Future<void> handleForwardMessage(chat_core.Message message) async {
+    final l10n = AppLocalizations.of(context);
+    // 获取消息预览文本
+    String messagePreview;
+    if (message is chat_core.TextMessage) {
+      messagePreview = message.text;
+    } else if (message is chat_core.ImageMessage) {
+      messagePreview = l10n.imageMessage;
+    } else if (message is chat_core.FileMessage) {
+      messagePreview = l10n.fileMessage;
+    } else {
+      messagePreview = l10n.messageText;
+    }
+
+    // 显示转发选择器
+    final targetJid = await ForwardMessageSheet.show(
+      context: context,
+      ref: ref,
+      messagePreview: messagePreview,
+    );
+
+    if (targetJid == null || !mounted) return;
+
+    // 执行转发：发送相同内容到目标会话
+    final isTargetGroup = JidHelper.isGroupJid(targetJid);
+
+    try {
+      if (message is chat_core.TextMessage) {
+        // 转发文本消息
+        await ref.read(messageActionsProvider).sendMessage(
+          toBareJid: targetJid,
+          body: message.text,
+          isGroupChat: isTargetGroup,
+        );
+      }
+      // TODO: 支持转发图片、文件等媒体消息
+
+      // 显示带 "查看" 按钮的 SnackBar
+      if (mounted) {
+        _showForwardSuccessSnackBar(targetJid);
+      }
+    } catch (e) {
+      showSnackBar('${l10n.forwardFailed}: $e');
+    }
+  }
+
+  /// 显示转发成功的 SnackBar（带 "查看" 按钮）
+  void _showForwardSuccessSnackBar(String targetJid) {
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(l10n.forwarded),
+        action: SnackBarAction(
+          label: l10n.view,
+          onPressed: () => _navigateToTargetConversation(targetJid),
+        ),
+      ),
+    );
+  }
+
+  /// 跳转到目标会话
+  Future<void> _navigateToTargetConversation(String targetJid) async {
+    try {
+      final repository = ref.read(conversationRepositoryProvider);
+      final conversation = await repository.getConversationByJid(targetJid);
+
+      if (conversation != null && mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => ChatDetailPage(conversation: conversation),
+          ),
+        );
+      }
+    } catch (e) {
+      // 获取会话失败，忽略
+    }
+  }
+
+  /// @提及点击处理
+  ///
+  /// 跳转到联系人详情页
+  void handleMentionTap(String mentionedBareJid, String displayName) {
+    // 规范化确保格式正确
+    final bareJid = JidHelper.normalizeBareJid(mentionedBareJid);
+
+    // 创建 ContactInfo（使用 displayName 覆盖默认昵称）
+    final contact = ContactInfo.fromJid(bareJid).copyWith(
+      nickname: displayName.isNotEmpty ? displayName : null,
+    );
+
+    // 跳转到联系人详情页
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ContactDetailPage(contact: contact),
+      ),
+    );
+  }
+
+  /// 头像点击处理
+  ///
+  /// 群聊中 authorId 是 occupant JID，需要转换为 bare JID
+  void handleAvatarTap(String authorId) {
+    String bareJid;
+    String? displayName;
+
+    // 检查是否是 occupant JID（群聊格式：room@conference/nickname）
+    if (isGroupChat && JidHelper.isOccupantFullJid(authorId)) {
+      // 从 occupant JID 提取昵称
+      displayName = JidHelper.getJidResource(authorId);
+
+      // 尝试通过昵称查找群成员的真实 bare JID
+      final membersMapAsync = ref.read(groupMemberMapProvider(conversationId));
+      final member = membersMapAsync.whenOrNull(
+        data: (membersMap) {
+          for (final m in membersMap.values) {
+            if (m.nickname == displayName) {
+              return m;
+            }
+          }
+          return null;
+        },
+      );
+
+      if (member != null && !member.isAnonymous) {
+        // 找到成员且非匿名，使用其真实 bare JID
+        bareJid = JidHelper.normalizeBareJid(member.memberXmppJid);
+      } else {
+        // 未找到或匿名成员，无法打开详情页
+        imLog('无法打开联系人详情: 未找到成员或匿名成员', tag: 'ChatEvents');
+        return;
+      }
+    } else {
+      // 单聊或已经是 bare JID
+      bareJid = JidHelper.normalizeBareJid(authorId);
+    }
+
+    // 创建 ContactInfo 并跳转
+    final contact = ContactInfo.fromJid(bareJid).copyWith(
+      nickname: displayName,
+    );
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ContactDetailPage(contact: contact),
+      ),
+    );
+  }
+
+  /// 更多按钮点击
+  void handleMorePressed(Conversation conversation) {
+    if (conversation.isGroup) {
+      // 群聊：跳转群详情页
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => GroupDetailPage(
+            groupBareJid: conversation.id,
+            groupName: conversation.name,
+          ),
+        ),
+      );
+    } else {
+      // 单聊：跳转会话设置页
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ChatSettingsPage(conversation: conversation),
+        ),
+      );
+    }
+  }
+
+  /// Phase 19: 单图选择处理（拍照）
+  /// Phase 20: 乐观发送 - 立即显示占位消息，后台处理上传
+  ///
+  /// 图片发送是后台任务，成功/失败通过消息状态和上传进度遮罩显示
+  Future<void> handleImageSelected(File imageFile) async {
+    imLog('📷 图片选择，开始发送', tag: 'UI');
+
+    final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
+    final messageType = isGroupChat ? 'groupchat' : 'chat';
+
+    final sender = ref.read(mediaMessageSenderProvider);
+
+    try {
+      // Phase 20: 使用乐观发送，立即返回（<500ms）
+      // 消息气泡立即显示本地图片，上传进度通过 MediaUploadOverlay 显示
+      await sender.sendImageOptimistic(
+        file: imageFile,
+        toJid: conversationId,
+        fromJid: currentUserBareJid,
+        type: messageType,
+      );
+
+      imLog('📷 乐观发送已返回', tag: 'UI');
+    } catch (e) {
+      // 校验失败（格式、大小、Magic Bytes）需要提示用户
+      if (mounted) {
+        AppToast.error(context, e.toString());
+      }
+    }
+  }
+
+  /// Phase 19: 多图选择处理（相册多选，最多9张）
+  /// Phase 20: 乐观发送 - 每张图片立即显示占位消息，后台处理上传
+  ///
+  /// 图片发送是后台任务，成功/失败通过消息状态和上传进度遮罩显示
+  Future<void> handleMultipleImagesSelected(List<File> imageFiles) async {
+    if (imageFiles.isEmpty) return;
+
+    imLog('📷 多图选择，开始发送 ${imageFiles.length} 张图片', tag: 'UI');
+
+    final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
+    final messageType = isGroupChat ? 'groupchat' : 'chat';
+
+    final sender = ref.read(mediaMessageSenderProvider);
+
+    // 逐张发送图片（按选择顺序）
+    for (final imageFile in imageFiles) {
+      try {
+        // Phase 20: 使用乐观发送，立即返回（<500ms）
+        // 消息气泡立即显示本地图片，上传进度通过 MediaUploadOverlay 显示
+        await sender.sendImageOptimistic(
+          file: imageFile,
+          toJid: conversationId,
+          fromJid: currentUserBareJid,
+          type: messageType,
+        );
+      } catch (e) {
+        // 单张图片校验失败（格式、大小、Magic Bytes）需要提示用户
+        if (mounted) {
+          AppToast.error(context, e.toString());
+        }
+      }
+    }
+
+    imLog('📷 多图乐观发送已完成', tag: 'UI');
+  }
+
+  /// Phase 19: 视频选择处理
+  /// Phase 20: 乐观发送 - 立即显示占位消息，后台处理上传
+  ///
+  /// 视频发送是后台任务，成功/失败通过消息状态和上传进度遮罩显示
+  Future<void> handleVideoSelected(File videoFile) async {
+    imLog('🎬 视频选择，开始发送', tag: 'UI');
+
+    final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
+    final messageType = isGroupChat ? 'groupchat' : 'chat';
+
+    final sender = ref.read(mediaMessageSenderProvider);
+
+    try {
+      // Phase 20: 使用乐观发送，立即返回
+      // 消息气泡立即显示本地视频缩略图，上传进度通过 MediaUploadOverlay 显示
+      await sender.sendVideoOptimistic(
+        file: videoFile,
+        toJid: conversationId,
+        fromJid: currentUserBareJid,
+        type: messageType,
+      );
+
+      imLog('🎬 乐观发送已返回', tag: 'UI');
+    } catch (e) {
+      // 校验失败（格式、大小、Magic Bytes）需要提示用户
+      if (mounted) {
+        AppToast.error(context, e.toString());
+      }
+    }
+  }
+
+  /// Phase 19: 文件选择处理
+  /// Phase 20: 乐观发送 - 立即显示占位消息，后台处理上传
+  ///
+  /// 文件发送是后台任务，成功/失败通过消息状态和上传进度遮罩显示
+  Future<void> handleFileSelected(File file) async {
+    imLog('📁 文件选择，开始发送', tag: 'UI');
+
+    final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
+    final messageType = isGroupChat ? 'groupchat' : 'chat';
+
+    final sender = ref.read(mediaMessageSenderProvider);
+
+    try {
+      // Phase 20: 使用乐观发送，立即返回
+      // 消息气泡立即显示文件信息，上传进度通过 MediaUploadOverlay 显示
+      await sender.sendFileOptimistic(
+        file: file,
+        toJid: conversationId,
+        fromJid: currentUserBareJid,
+        type: messageType,
+      );
+
+      imLog('📁 乐观发送已返回', tag: 'UI');
+    } catch (e) {
+      // 校验失败（格式、大小）需要提示用户
+      if (mounted) {
+        AppToast.error(context, e.toString());
+      }
+    }
+  }
+
+  /// Phase 13: 获取可提及的群成员列表
+  ///
+  /// Fix: 添加去重和过滤逻辑
+  /// - 根据 JID 去重（避免重复数据）
+  /// - 过滤群聊 JID（只保留个人用户）
+  List<MentionableMember> getMentionableMembers() {
+    if (!isGroupChat) return const [];
+
+    final membersAsync = ref.watch(groupMembersProvider(conversationId));
+    return membersAsync.when(
+      data: (members) {
+        // 使用 Set 去重
+        final seenJids = <String>{};
+        final result = <MentionableMember>[];
+
+        for (final m in members) {
+          // 使用 bareJid，不需要 resource 部分
+          final memberBareJid = JidHelper.normalizeBareJid(m.memberXmppJid);
+
+          // 过滤：跳过群聊 JID（只保留个人用户）
+          if (JidHelper.isGroupJid(memberBareJid)) {
+            continue;
+          }
+
+          // 去重：跳过已添加的 JID
+          if (seenJids.contains(memberBareJid)) {
+            continue;
+          }
+          seenJids.add(memberBareJid);
+
+          result.add(MentionableMember(
+            userBareJid: memberBareJid,
+            nickname: m.nickname.isNotEmpty
+                ? m.nickname
+                : JidHelper.getJidLocalpart(memberBareJid) ?? memberBareJid,
+            avatarUrl: null, // TODO: 添加成员头像
+          ));
+        }
+
+        return result;
+      },
+      loading: () => const [],
+      error: (e, s) => const [],
+    );
+  }
+
+  // ===========================================================================
+  // 需要子类或其他 Mixin 提供的方法
+  // ===========================================================================
+
+  /// 显示 SnackBar
+  void showSnackBar(String message);
+
+  /// 开始编辑消息（由 ChatMessageActionsMixin 提供）
+  void onStartEditing(chat_core.Message message);
+
+  /// 开始回复消息（由 ChatMessageActionsMixin 提供）
+  void onStartReplying(chat_core.Message message, {required String senderName});
+
+  /// 撤回消息（由 ChatMessageActionsMixin 提供）
+  Future<void> onRetractMessage(String messageId);
+
+  /// 删除消息（由 ChatMessageActionsMixin 提供）
+  Future<void> onDeleteMessage(String messageId);
+
+  /// 重试发送消息（由 ChatMessageActionsMixin 提供）
+  Future<void> onRetryMessage(String messageId);
+
+  /// 切换多选模式（由 ChatMultiSelectMixin 提供）
+  void toggleSelectionMode();
+
+  /// 切换消息选中状态（由 ChatMultiSelectMixin 提供）
+  void toggleMessageSelection(String messageId);
+
+  /// 更新状态
+  @override
+  void setState(VoidCallback fn);
+}

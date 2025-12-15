@@ -1,0 +1,165 @@
+{
+  "_comment": "课程数据 - 关联班级和教师",
+  "courses": [
+    {
+      "id": 1,
+      "name": "婚后幸福10讲",
+      "description": "专业的婚恋辅导课程，帮助夫妻建立更好的沟通方式，维护亲密关系，处理家庭矛盾。",
+      "classId": 1,
+      "className": "2024级婚恋辅导1班",
+      "teacherId": 10,
+      "teacherName": "张明老师",
+      "assistantId": 11,
+      "assistantName": "李芳老师",
+      "status": "ongoing",
+      "startDate": "2024-10-01",
+      "endDate": "2025-03-01",
+      "lessonCount": 10,
+      "chapters": [
+        {
+          "id": 1,
+          "name": "第一单元：沟通基础",
+          "order": 1,
+          "lessons": [
+            {
+              "id": 101,
+              "name": "夫妻的有效沟通",
+              "lessonType": 1,
+              "order": 1,
+              "status": 3,
+              "duration": 90
+            },
+            {
+              "id": 102,
+              "name": "亲密关系的建立",
+              "lessonType": 2,
+              "order": 2,
+              "status": 2,
+              "duration": 0
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "name": "第二单元：情感培养",
+          "order": 2,
+          "lessons": [
+            {
+              "id": 103,
+              "name": "情感培训婚姻辅导（直播）",
+              "lessonType": 3,
+              "order": 1,
+              "status": 2,
+              "duration": 120
+            },
+            {
+              "id": 104,
+              "name": "如何处理家庭矛盾（讨论）",
+              "lessonType": 4,
+              "order": 2,
+              "status": 1,
+              "duration": 0
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "name": "第三单元：实践练习",
+          "order": 3,
+          "lessons": [
+            {
+              "id": 105,
+              "name": "第一周作业：婚姻沟通练习",
+              "lessonType": 5,
+              "order": 1,
+              "status": 2,
+              "duration": 0
+            }
+          ]
+        }
+      ],
+      "createdAt": "2024-09-15T00:00:00Z",
+      "updatedAt": "2025-01-01T00:00:00Z"
+    },
+    {
+      "id": 2,
+      "name": "Flutter 开发实战",
+      "description": "从零开始学习 Flutter 移动应用开发，包括 Dart 语言基础、Widget 系统、状态管理等核心内容。",
+      "classId": 2,
+      "className": "2024级软件工程1班",
+      "teacherId": 12,
+      "teacherName": "王建国老师",
+      "assistantId": null,
+      "assistantName": null,
+      "status": "ongoing",
+      "startDate": "2024-10-01",
+      "endDate": "2025-02-01",
+      "lessonCount": 8,
+      "chapters": [
+        {
+          "id": 11,
+          "name": "第一章：Dart 语言基础",
+          "order": 1,
+          "lessons": [
+            {
+              "id": 201,
+              "name": "变量与类型",
+              "lessonType": 1,
+              "order": 1,
+              "status": 3,
+              "duration": 60
+            },
+            {
+              "id": 202,
+              "name": "流程控制",
+              "lessonType": 1,
+              "order": 2,
+              "status": 3,
+              "duration": 80
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "name": "第二章：Widget 基础",
+          "order": 2,
+          "lessons": [
+            {
+              "id": 203,
+              "name": "StatelessWidget 与 StatefulWidget",
+              "lessonType": 1,
+              "order": 1,
+              "status": 2,
+              "duration": 90
+            },
+            {
+              "id": 204,
+              "name": "Widget 练习作业",
+              "lessonType": 5,
+              "order": 2,
+              "status": 2,
+              "duration": 0
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "name": "第三章：状态管理",
+          "order": 3,
+          "lessons": [
+            {
+              "id": 205,
+              "name": "Riverpod 入门（直播）",
+              "lessonType": 3,
+              "order": 1,
+              "status": 1,
+              "duration": 120
+            }
+          ]
+        }
+      ],
+      "createdAt": "2024-09-15T00:00:00Z",
+      "updatedAt": "2025-01-01T00:00:00Z"
+    }
+  ]
+}

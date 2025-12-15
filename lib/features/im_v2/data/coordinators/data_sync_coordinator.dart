@@ -1,0 +1,1246 @@
+/// 数据同步协调器
+///
+/// 职责：
+/// - 协调连接成功后的数据同步流程
+/// - 管理 Roster、Bookmarks、MAM 的同步顺序
+/// - 提供同步状态供 UI 展示
+///
+/// 架构位置：
+/// ```
+/// session_start → DataSyncCoordinator.startSync()
+///                        ↓
+///         ┌──────────────┼──────────────┐
+///         ↓              ↓              ↓
+///     Roster         Bookmarks        MAM
+///     Request        Request       (per conversation)
+///         ↓              ↓              ↓
+///     IQProcessor    IQProcessor    Messages
+///         ↓              ↓              ↓
+///     Contacts DB    Groups DB     Messages DB
+/// ```
+library;
+
+import 'dart:async';
+
+import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show Conversation, Group, GroupsCompanion, GroupMembersCompanion, ImUserCacheCompanion;
+import 'package:arise_edx/features/im_v2/data/database/daos/im_roster_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/groups_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/im_user_cache_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/retracted_originals_dao.dart';
+import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+import 'package:whixp/whixp.dart' show BookmarksManager, ConferenceBookmark;
+import 'send_coordinator.dart';
+import 'mam_sync_manager.dart';
+
+/// 同步状态
+enum SyncStatus {
+  idle,
+  syncing,
+  completed,
+  failed,
+}
+
+/// 同步进度
+class SyncProgress {
+  final SyncStatus status;
+  final String? currentStep;
+  final int completedSteps;
+  final int totalSteps;
+  final String? errorMessage;
+
+  const SyncProgress({
+    this.status = SyncStatus.idle,
+    this.currentStep,
+    this.completedSteps = 0,
+    this.totalSteps = 3,
+    this.errorMessage,
+  });
+
+  SyncProgress copyWith({
+    SyncStatus? status,
+    String? currentStep,
+    int? completedSteps,
+    int? totalSteps,
+    String? errorMessage,
+  }) {
+    return SyncProgress(
+      status: status ?? this.status,
+      currentStep: currentStep ?? this.currentStep,
+      completedSteps: completedSteps ?? this.completedSteps,
+      totalSteps: totalSteps ?? this.totalSteps,
+      errorMessage: errorMessage,
+    );
+  }
+
+  bool get isCompleted => status == SyncStatus.completed;
+  bool get isSyncing => status == SyncStatus.syncing;
+  double get progress => totalSteps > 0 ? completedSteps / totalSteps : 0;
+}
+
+/// 数据同步协调器
+class DataSyncCoordinator {
+  final SendCoordinator _sendCoordinator;
+  final EventBus _eventBus;
+  final ImRosterDao _imRosterDao;
+  final ConversationsDao _conversationsDao;
+  final ConversationSyncMetaDao _syncMetaDao;
+  final GroupsDao _groupsDao;
+  // v7: 用户缓存 DAO（必需）
+  final ImUserCacheDao _imUserCacheDao;
+  final ImConfig _config;
+
+  /// 用于等待数据库写入完成的回调
+  /// 由外部注入，通常是 ReceiveCoordinator.flush
+  final Future<void> Function()? _flushCallback;
+
+  /// 当前用户 JID（用于加入 MUC 房间时作为昵称）
+  final String? _currentUserBareJid;
+
+  /// Phase 24: 撤回消息原文 DAO（用于定期清理过期记录）
+  final RetractedOriginalsDao? _retractedOriginalsDao;
+
+  /// MAM 完整性同步管理器
+  ///
+  /// 负责实现时间片隔离的 MAM 同步
+  /// 如果为 null，则使用旧的简单同步逻辑
+  final MamSyncManager? _mamSyncManager;
+
+  /// Phase 5: 初始化性能收集器
+  final InitPerformanceCollector? _perfCollector;
+
+  /// 班级 JID 获取器
+  ///
+  /// 从业务 API (/api/v1/classes) 获取当前用户的班级列表
+  /// 返回班级的 classId、classBareJid 和 name
+  ///
+  /// 用途：
+  /// 1. 补全 Bookmarks 可能缺失的班级群聊
+  /// 2. 建立 classId ↔ classBareJid 映射，用于后续调用成员 API
+  final Future<List<({String classId, String classBareJid, String name})>> Function()? _classJidsFetcher;
+
+  /// 班级成员获取器
+  ///
+  /// 从业务 API (/api/v1/classes/{classId}/members) 获取班级成员列表
+  /// 返回所有成员信息（包含 bareJid, nickname, avatar, role）
+  final Future<List<({String memberBareJid, int uid, String nickname, String? avatar, String role})>> Function(String classId)? _classMembersFetcher;
+
+  /// 同步进度流
+  final _progressController = StreamController<SyncProgress>.broadcast();
+  Stream<SyncProgress> get progressStream => _progressController.stream;
+
+  SyncProgress _currentProgress = const SyncProgress();
+  SyncProgress get currentProgress => _currentProgress;
+
+  /// Phase 6: 是否已被 dispose
+  ///
+  /// 用于后台任务检查，避免访问已释放的资源
+  bool _isDisposed = false;
+
+  /// 后台同步任务 Future
+  ///
+  /// Phase R9: 用于 dispose 时等待任务完成
+  Future<void>? _backgroundSyncFuture;
+
+  /// 会话列表缓存
+  ///
+  /// Phase R9: 避免同步周期内多次查询数据库
+  /// 在 _runBackgroundSync 开始时加载，同步结束时清空
+  List<Conversation>? _conversationsCache;
+
+  DataSyncCoordinator({
+    required SendCoordinator sendCoordinator,
+    required EventBus eventBus,
+    required ImRosterDao imRosterDao,
+    required ConversationsDao conversationsDao,
+    required ConversationSyncMetaDao syncMetaDao,
+    required GroupsDao groupsDao,
+    required ImConfig config,
+    // v7: ImUserCacheDao 必需
+    required ImUserCacheDao imUserCacheDao,
+    Future<void> Function()? flushCallback,
+    String? currentUserBareJid,
+    RetractedOriginalsDao? retractedOriginalsDao,
+    MamSyncManager? mamSyncManager,
+    InitPerformanceCollector? perfCollector,
+    Future<List<({String classId, String classBareJid, String name})>> Function()? classJidsFetcher,
+    Future<List<({String memberBareJid, int uid, String nickname, String? avatar, String role})>> Function(String classId)? classMembersFetcher,
+  })  : _sendCoordinator = sendCoordinator,
+        _eventBus = eventBus,
+        _imRosterDao = imRosterDao,
+        _conversationsDao = conversationsDao,
+        _syncMetaDao = syncMetaDao,
+        _groupsDao = groupsDao,
+        _imUserCacheDao = imUserCacheDao,
+        _config = config,
+        _flushCallback = flushCallback,
+        _currentUserBareJid = currentUserBareJid,
+        _retractedOriginalsDao = retractedOriginalsDao,
+        _mamSyncManager = mamSyncManager,
+        _perfCollector = perfCollector,
+        _classJidsFetcher = classJidsFetcher,
+        _classMembersFetcher = classMembersFetcher;
+
+  /// 首屏优先会话数量
+  static const int _firstScreenLimit = 10;
+
+  /// 停止当前同步
+  ///
+  /// 断开连接时调用，停止所有后台任务
+  /// 与 dispose() 不同，stopSync() 不会关闭 StreamController
+  /// 这样重新连接时可以继续使用
+  ///
+  /// Phase R10: 解决"断开连接后仍有请求"的问题
+  void stopSync() {
+    if (_isDisposed) {
+      imLog('已停止，无需再次停止', tag: 'DataSync');
+      return;
+    }
+
+    imLog('🛑 停止后台同步...', tag: 'DataSync');
+    _isDisposed = true;
+
+    // 清理缓存
+    _conversationsCache = null;
+    _processedConversationJids.clear();
+
+    // 重置进度状态
+    _updateProgress(const SyncProgress(
+      status: SyncStatus.idle,
+      currentStep: null,
+      completedSteps: 0,
+    ));
+
+    imLogSuccess('后台同步已停止', tag: 'DataSync');
+  }
+
+  /// 已处理的会话 JID（用于去重）
+  final Set<String> _processedConversationJids = {};
+
+  /// 开始数据同步
+  ///
+  /// 新架构：首屏优先 + 渐进刷新
+  ///
+  /// 1. 立即返回（不阻塞启动）
+  /// 2. 首屏优先：置顶 + 最近 N 条会话优先拉取 MAM
+  /// 3. 后台并行：Roster + Bookmarks 同步
+  /// 4. 新老合并：发现新会话后与历史会话合并排序，分批拉取 MAM
+  ///
+  /// 核心理念：连接成功 = 启动成功，用户首屏可见会话优先刷新
+  Future<void> startSync() async {
+    if (_currentProgress.isSyncing) {
+      imLogWarn('同步已在进行中', tag: 'DataSync');
+      return;
+    }
+
+    imLog('🚀 启动后台同步（首屏优先模式）...', tag: 'DataSync');
+
+    // 重置状态（允许从 stopSync 后重新启动）
+    _isDisposed = false;
+    _processedConversationJids.clear();
+
+    _updateProgress(const SyncProgress(
+      status: SyncStatus.syncing,
+      currentStep: '首屏刷新',
+      completedSteps: 0,
+      totalSteps: 3,
+    ));
+
+    // 标记初始化成功（连接成功 = 启动成功）
+    _perfCollector?.endInit(success: true);
+
+    // 发送同步开始事件（UI 可以显示本地数据）
+    _eventBus.emit(DataSyncCompleted(mamPending: true));
+
+    // 后台清理过期撤回原文
+    _cleanupExpiredRetractedOriginals();
+
+    // 全部后台执行，不阻塞 startSync 返回
+    _runBackgroundSync();
+  }
+
+  /// 同步特定班级群的成员
+  ///
+  /// 用于新加入班级群时立即同步成员信息：
+  /// 1. 调用业务 API 获取班级成员
+  /// 2. 保存成员到 GroupMembers 表
+  /// 3. 保存用户信息到 ImUserCache 表
+  /// 4. 更新群组的 memberSyncTime
+  ///
+  /// [roomBareJid] 群组的 bareJid
+  /// [classId] 班级 ID（从 JID 中提取，如 class123@domain 中的 "123"）
+  ///
+  /// 返回同步的成员数量，失败返回 0
+  Future<int> syncClassGroupMembers(String roomBareJid, String classId) async {
+    final membersFetcher = _classMembersFetcher;
+    if (membersFetcher == null) {
+      imLogWarn('👥 未配置 classMembersFetcher，无法同步班级群成员', tag: 'DataSync');
+      return 0;
+    }
+
+    final normalizedRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+    imLog('👥 同步班级群成员: $normalizedRoomJid (classId=$classId)', tag: 'DataSync');
+
+    try {
+      // 1. 调用业务 API 获取成员
+      final members = await membersFetcher(classId);
+
+      if (members.isEmpty) {
+        imLog('👥 班级群成员列表为空: $normalizedRoomJid', tag: 'DataSync');
+        return 0;
+      }
+
+      // 2. 保存成员到 GroupMembers 表 + ImUserCache 表
+      await _saveGroupMembers(normalizedRoomJid, members);
+
+      // 3. 更新群组的 memberSyncTime
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      await _groupsDao.updateMemberSyncTime(normalizedRoomJid, now);
+
+      imLogSuccess('👥 班级群成员同步完成: $normalizedRoomJid (${members.length} 个成员)', tag: 'DataSync');
+      return members.length;
+    } catch (e) {
+      imLogWarn('👥 班级群成员同步失败: $normalizedRoomJid - $e', tag: 'DataSync');
+      return 0;
+    }
+  }
+
+  /// 后台执行完整同步流程
+  ///
+  /// 流程：
+  /// 1. 首屏会话优先拉取 MAM（置顶 + 最近 N 条）
+  /// 2. 同时启动 Roster + Bookmarks 同步
+  /// 3. 发现新会话后与剩余历史会话合并，分批拉取 MAM
+  void _runBackgroundSync() {
+    imLog('🔄 _runBackgroundSync 开始，_isDisposed=$_isDisposed', tag: 'DataSync');
+    _backgroundSyncFuture = Future(() async {
+      imLog('🔄 Future 开始执行，_isDisposed=$_isDisposed', tag: 'DataSync');
+      if (_isDisposed) {
+        imLogWarn('🔄 _isDisposed=true，提前返回', tag: 'DataSync');
+        return;
+      }
+
+      try {
+        // === 阶段 1: 首屏优先 ===
+        imLog('📱 阶段1: 首屏会话优先刷新...', tag: 'DataSync');
+        _perfCollector?.startPhase(InitPhase.mamSync);
+
+        final firstScreenJids = await _getFirstScreenConversationJids();
+        if (firstScreenJids.isNotEmpty) {
+          imLog('📱 首屏会话: ${firstScreenJids.length} 个', tag: 'DataSync');
+          await _fetchMamForConversations(firstScreenJids, priority: true);
+          _processedConversationJids.addAll(firstScreenJids);
+        }
+
+        if (_isDisposed) return;
+
+        // === 阶段 2: 后台同步 Roster + Bookmarks（与剩余 MAM 并行） ===
+        imLog('🔄 阶段2: 后台同步 Roster + Bookmarks...', tag: 'DataSync');
+        _updateProgress(_currentProgress.copyWith(
+          currentStep: 'Roster + Bookmarks',
+          completedSteps: 1,
+        ));
+
+        _perfCollector?.startPhase(InitPhase.rosterSync);
+        _perfCollector?.startPhase(InitPhase.bookmarksSync);
+
+        // 并行执行：Roster + Bookmarks + 剩余历史会话 MAM
+        final newConversationJids = <String>{};
+
+        await Future.wait([
+          // Roster 同步（不等待事件，直接发请求）
+          _syncRosterQuick().then((newJids) {
+            _perfCollector?.endPhase(InitPhase.rosterSync);
+            newConversationJids.addAll(newJids);
+          }),
+          // Bookmarks 同步 + 加入群聊
+          _syncBookmarksQuick().then((newJids) {
+            _perfCollector?.endPhase(InitPhase.bookmarksSync);
+            newConversationJids.addAll(newJids);
+          }),
+          // 同时拉取剩余历史会话的 MAM
+          _fetchRemainingHistoricalMam(),
+        ]);
+
+        if (_isDisposed) return;
+
+        // === 阶段 3: 新会话 MAM ===
+        // 过滤掉已处理的会话
+        final trulyNewJids = newConversationJids
+            .where((jid) => !_processedConversationJids.contains(jid))
+            .toList();
+
+        if (trulyNewJids.isNotEmpty) {
+          imLog('🆕 阶段3: 发现 ${trulyNewJids.length} 个新会话，拉取 MAM...', tag: 'DataSync');
+          await _fetchMamForConversations(trulyNewJids, priority: false);
+        }
+
+        _perfCollector?.endPhase(InitPhase.mamSync);
+
+        // === 阶段 4: 后台同步班级群成员 ===
+        // 不阻塞主流程，异步执行
+        _syncGroupMembersBackground();
+
+        // 完成
+        _updateProgress(_currentProgress.copyWith(
+          status: SyncStatus.completed,
+          currentStep: null,
+          completedSteps: 3,
+        ));
+
+        imLogSuccess('✅ 后台同步全部完成', tag: 'DataSync');
+        _eventBus.emit(DataSyncCompleted(mamPending: false));
+
+      } catch (e, stack) {
+        if (_isDisposed) return;
+
+        imLogError('后台同步失败', tag: 'DataSync', error: e, stackTrace: stack);
+        _updateProgress(_currentProgress.copyWith(
+          status: SyncStatus.failed,
+          errorMessage: e.toString(),
+        ));
+
+        _eventBus.emit(SystemError(
+          source: 'DataSyncCoordinator',
+          error: e,
+          stackTrace: stack,
+          severity: ErrorSeverity.warning,
+          recoverable: true,
+        ));
+      } finally {
+        // Phase R9: 同步结束，清空会话缓存
+        _clearConversationsCache();
+      }
+    });
+  }
+
+  /// 获取首屏会话 JID 列表
+  ///
+  /// 优先级：置顶会话 > 最近消息的会话
+  /// 限制：最多 [_firstScreenLimit] 个
+  Future<List<String>> _getFirstScreenConversationJids() async {
+    imLog('📱 _getFirstScreenConversationJids 开始', tag: 'DataSync');
+    try {
+      final conversations = await _getConversationsCached();
+      imLog('🔍 数据库查询到 ${conversations.length} 个会话', tag: 'DataSync');
+      if (conversations.isEmpty) {
+        imLog('⚠️ 数据库没有会话，跳过首屏 MAM 同步', tag: 'DataSync');
+        return [];
+      }
+
+      // 按优先级排序：置顶优先，然后按最后消息时间
+      final sorted = conversations.toList()
+        ..sort((a, b) {
+          // 置顶优先
+          if (a.isPinned && !b.isPinned) return -1;
+          if (!a.isPinned && b.isPinned) return 1;
+          // 然后按时间倒序（lastMessageTimestamp 是 int）
+          return b.lastMessageTimestamp.compareTo(a.lastMessageTimestamp);
+        });
+
+      return sorted
+          .take(_firstScreenLimit)
+          .map((c) => c.bareJid)
+          .toList();
+    } catch (e) {
+      imLogWarn('获取首屏会话失败: $e', tag: 'DataSync');
+      return [];
+    }
+  }
+
+  /// 快速 Roster 同步（事件驱动）
+  ///
+  /// 返回新发现的联系人 JID 列表（与本地去重后）
+  ///
+  /// 流程：
+  /// 1. 发送 Roster 请求
+  /// 2. 等待 RosterSyncCompleted 事件（由 IQProcessor 发送）
+  /// 3. 查询数据库获取联系人列表
+  Future<Set<String>> _syncRosterQuick() async {
+    imLog('📥 请求 Roster...', tag: 'DataSync');
+
+    try {
+      // 先订阅事件，再发送请求，避免竞态
+      final completer = Completer<void>();
+      final subscription = _eventBus.on<RosterSyncCompleted>().listen((event) {
+        imLog('📥 收到 RosterSyncCompleted (${event.contactCount} 个联系人)', tag: 'DataSync');
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
+      });
+
+      // 发送请求
+      await _sendCoordinator.requestRoster();
+
+      // 等待事件（带超时保护）
+      await completer.future.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          imLogWarn('Roster 同步超时', tag: 'DataSync');
+        },
+      );
+
+      // 清理订阅
+      await subscription.cancel();
+
+      // 等待数据库写入完成
+      await _flushCallback?.call();
+
+      // 获取所有好友关系，与已处理列表去重
+      final rosters = await _imRosterDao.getAll();
+      final newJids = <String>{};
+
+      for (final roster in rosters) {
+        if (!_processedConversationJids.contains(roster.bareJid)) {
+          newJids.add(roster.bareJid);
+        }
+      }
+
+      imLogSuccess('Roster 完成: ${rosters.length} 个联系人，${newJids.length} 个新', tag: 'DataSync');
+      return newJids;
+    } catch (e) {
+      imLogWarn('Roster 同步失败: $e', tag: 'DataSync');
+      return {};
+    }
+  }
+
+  /// 快速 Bookmarks 同步
+  ///
+  /// 返回新发现的群聊 JID 列表（与本地去重后）
+  ///
+  /// 流程：
+  /// 1. 获取 Bookmarks 数据（使用 whixp 高层 API）
+  /// 2. ⭐ 保存到数据库（Groups 表 + Conversations 表）
+  /// 3. 班级发现：调用业务 API 获取班级列表，补全缺失的书签
+  /// 4. 加入群聊
+  /// 5. 返回新发现的群组 JID
+  ///
+  /// ⭐ Phase R15 修复：
+  /// - 原问题：whixp 高层 API 不触发 stanza handler，书签数据未保存
+  /// - 解决方案：手动获取数据并保存到数据库
+  Future<Set<String>> _syncBookmarksQuick() async {
+    imLog('📥 请求 Bookmarks...', tag: 'DataSync');
+
+    try {
+      // ⭐ Phase R15: 直接获取书签数据（而非等待事件）
+      // whixp 高层 API 直接返回结果，不触发 stanza handler
+      final bookmarks = await _sendCoordinator.getBookmarks();
+      imLog('📥 获取到 ${bookmarks.length} 个 Bookmarks', tag: 'DataSync');
+
+      // ⭐ Phase R15: 手动保存到数据库
+      // 这是关键修复：原来数据只获取但未持久化
+      await _saveBookmarksToDatabase(bookmarks);
+
+      // 发送同步完成事件（供其他组件监听）
+      _eventBus.emit(BookmarksSyncCompleted(bookmarks.length));
+
+      // === 班级发现：补全缺失的群聊书签 ===
+      await _discoverAndAddClassBookmarks();
+
+      // 加入群聊
+      await _joinBookmarkedRooms();
+
+      // 获取所有群组，与已处理列表去重
+      final groups = await _groupsDao.getAllGroups();
+      final newJids = <String>{};
+
+      for (final group in groups) {
+        if (!_processedConversationJids.contains(group.roomBareJid)) {
+          newJids.add(group.roomBareJid);
+        }
+      }
+
+      imLogSuccess('Bookmarks 完成: ${groups.length} 个群组，${newJids.length} 个新', tag: 'DataSync');
+      return newJids;
+    } catch (e) {
+      imLogWarn('Bookmarks 同步失败: $e', tag: 'DataSync');
+      return {};
+    }
+  }
+
+  /// 保存 Bookmarks 到数据库
+  ///
+  /// ⭐ Phase R15: 关键修复方法
+  /// 将 whixp 高层 API 返回的书签数据保存到：
+  /// 1. Groups 表 - 群组基本信息
+  /// 2. Conversations 表 - 创建会话条目（用于会话列表显示）
+  Future<void> _saveBookmarksToDatabase(List<ConferenceBookmark> bookmarks) async {
+    if (bookmarks.isEmpty) {
+      imLog('📥 无 Bookmarks 需要保存', tag: 'DataSync');
+      return;
+    }
+
+    imLog('📥 保存 ${bookmarks.length} 个 Bookmarks 到数据库...', tag: 'DataSync');
+
+    // 批量构建 GroupsCompanion
+    final groupCompanions = <GroupsCompanion>[];
+
+    for (final bookmark in bookmarks) {
+      final roomBareJid = JidHelper.normalizeBareJid(bookmark.jid);
+
+      groupCompanions.add(GroupsCompanion(
+        roomBareJid: Value(roomBareJid),
+        name: Value(bookmark.name ?? JidHelper.getJidLocalpart(roomBareJid) ?? roomBareJid),
+        // autojoin 作为是否已加入的初始值（实际加入状态由 Presence 更新）
+        syncedAt: Value(DateTime.now()),
+      ));
+
+      // 同时创建会话条目（确保会话列表能显示）
+      await _conversationsDao.ensureExists(roomBareJid);
+    }
+
+    // 批量保存群组
+    await _groupsDao.insertGroups(groupCompanions);
+
+    imLogSuccess('📥 已保存 ${bookmarks.length} 个 Bookmarks 到数据库', tag: 'DataSync');
+  }
+
+  /// 班级发现：从业务 API 获取班级列表，补全缺失的书签并保存 classId 映射
+  ///
+  /// 场景：用户通过 Affiliation 被添加到群聊，但 Bookmarks 未同步
+  /// 解决：调用 /api/v1/classes 获取班级信息，与本地群组对比，添加缺失的书签
+  ///
+  /// 流程：
+  /// 1. 调用 _classJidsFetcher 获取班级列表（含 classId）
+  /// 2. 获取本地已有的群组 JID
+  /// 3. 找出缺失的班级 JID，添加书签
+  /// 4. 为所有班级群保存 classId 映射（用于后续调用成员 API）
+  Future<void> _discoverAndAddClassBookmarks() async {
+    final fetcher = _classJidsFetcher;
+    if (fetcher == null) {
+      imLog('📚 班级发现：未配置 classJidsFetcher，跳过', tag: 'DataSync');
+      return;
+    }
+
+    try {
+      imLog('📚 班级发现：开始获取班级列表...', tag: 'DataSync');
+
+      // 1. 获取班级列表（含 classId）
+      final classes = await fetcher();
+      if (classes.isEmpty) {
+        imLog('📚 班级发现：无班级', tag: 'DataSync');
+        return;
+      }
+      imLog('📚 班级发现：获取到 ${classes.length} 个班级', tag: 'DataSync');
+
+      // 2. 获取本地已有的群组 JID（已规范化为小写）
+      final existingGroups = await _groupsDao.getAllGroups();
+      final existingJids = existingGroups.map((g) => g.roomBareJid.toLowerCase()).toSet();
+
+      // 3. 找出缺失的班级，添加书签
+      final missingClasses = classes.where((c) {
+        final normalizedJid = c.classBareJid.toLowerCase();
+        return !existingJids.contains(normalizedJid);
+      }).toList();
+
+      if (missingClasses.isNotEmpty) {
+        imLog('📚 班级发现：${missingClasses.length} 个班级需要添加书签', tag: 'DataSync');
+
+        for (final classInfo in missingClasses) {
+          try {
+            final bookmark = ConferenceBookmark(
+              jid: JidHelper.normalizeBareJid(classInfo.classBareJid),
+              name: classInfo.name,
+              autojoin: true,
+            );
+            await BookmarksManager.addBookmarkSafe(bookmark);
+            imLog('📚 已添加班级书签: ${classInfo.name}', tag: 'DataSync');
+          } catch (e) {
+            imLogWarn('📚 添加班级书签失败 (${classInfo.name}): $e', tag: 'DataSync');
+          }
+        }
+      } else {
+        imLog('📚 班级发现：所有班级已在书签中', tag: 'DataSync');
+      }
+
+      // 4. 为所有班级群保存 classId 映射（不论是否新增）
+      imLog('📚 保存 classId 映射...', tag: 'DataSync');
+      for (final classInfo in classes) {
+        try {
+          final normalizedJid = JidHelper.normalizeBareJid(classInfo.classBareJid);
+          await _groupsDao.updateClassId(normalizedJid, classInfo.classId);
+        } catch (e) {
+          imLogWarn('📚 保存 classId 失败 (${classInfo.classBareJid}): $e', tag: 'DataSync');
+        }
+      }
+
+      imLogSuccess('📚 班级发现完成：${missingClasses.length} 个新书签，${classes.length} 个 classId 映射', tag: 'DataSync');
+    } catch (e) {
+      imLogWarn('📚 班级发现失败: $e', tag: 'DataSync');
+      // 班级发现失败不影响正常 Bookmarks 同步流程
+    }
+  }
+
+  /// 后台同步班级群成员
+  ///
+  /// 异步执行，不阻塞主同步流程
+  /// 条件：
+  /// - classId 不为空（是班级群）
+  /// - 成员为空 或 memberSyncTime 超过 1 天
+  ///
+  /// 流程：
+  /// 1. 获取需要同步成员的班级群列表
+  /// 2. 逐个调用 /api/v1/classes/{classId}/members
+  /// 3. 转换并保存成员到数据库
+  /// 4. 更新 memberSyncTime
+  void _syncGroupMembersBackground() {
+    Future(() async {
+      if (_isDisposed) return;
+
+      final membersFetcher = _classMembersFetcher;
+      if (membersFetcher == null) {
+        imLog('👥 成员同步：未配置 classMembersFetcher，跳过', tag: 'DataSync');
+        return;
+      }
+
+      try {
+        imLog('👥 成员同步：开始后台同步班级群成员...', tag: 'DataSync');
+
+        // 计算 1 天前的时间戳
+        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        final oneDayAgo = now - 86400; // 86400 秒 = 1 天
+
+        // 获取需要同步的班级群
+        final groupsNeedingSync = await _groupsDao.getGroupsNeedingMemberSync(oneDayAgo);
+        if (groupsNeedingSync.isEmpty) {
+          imLog('👥 成员同步：无班级群需要同步成员', tag: 'DataSync');
+          return;
+        }
+
+        imLog('👥 成员同步：${groupsNeedingSync.length} 个班级群需要同步成员', tag: 'DataSync');
+
+        int successCount = 0;
+        int failCount = 0;
+
+        for (final group in groupsNeedingSync) {
+          if (_isDisposed) break;
+
+          final classId = group.classId;
+          if (classId == null) continue;
+
+          try {
+            // 调用业务 API 获取成员
+            final members = await membersFetcher(classId);
+
+            if (members.isEmpty) {
+              imLog('👥 成员同步：${group.name} 成员列表为空', tag: 'DataSync');
+              continue;
+            }
+
+            // 转换并保存成员
+            await _saveGroupMembers(group.roomBareJid, members);
+
+            // 更新同步时间
+            await _groupsDao.updateMemberSyncTime(group.roomBareJid, now);
+
+            successCount++;
+            imLog('👥 成员同步：${group.name} 同步完成 (${members.length} 个成员)', tag: 'DataSync');
+          } catch (e) {
+            failCount++;
+            imLogWarn('👥 成员同步：${group.name} 同步失败: $e', tag: 'DataSync');
+            // 单个群失败不影响其他群
+          }
+
+          // 批次间短暂延迟，避免请求过于密集
+          await Future.delayed(const Duration(milliseconds: 100));
+        }
+
+        imLogSuccess('👥 成员同步完成：成功 $successCount，失败 $failCount', tag: 'DataSync');
+      } catch (e) {
+        imLogWarn('👥 成员同步失败: $e', tag: 'DataSync');
+      }
+    });
+  }
+
+  /// 保存群成员到数据库
+  ///
+  /// 将业务 API 返回的成员数据转换为 GroupMembersCompanion 并批量保存
+  /// 同时保存用户信息到 ImUserProfiles 表（通讯录 + 群成员共用）
+  Future<void> _saveGroupMembers(
+    String roomBareJid,
+    List<({String memberBareJid, int uid, String nickname, String? avatar, String role})> members,
+  ) async {
+    final normalizedRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final companions = members.map((m) {
+      final normalizedMemberJid = JidHelper.normalizeBareJid(m.memberBareJid);
+
+      // 业务角色映射到 XMPP 角色
+      // seniorTeacher/teacher → admin
+      // classMonitor → member (特殊标记)
+      // student → member
+      final xmppRole = _mapBusinessRoleToXmppRole(m.role);
+
+      return GroupMembersCompanion.insert(
+        roomBareJid: normalizedRoomJid,
+        memberJid: normalizedMemberJid,
+        uid: Value(m.uid),
+        nickname: m.nickname,
+        role: xmppRole,
+        isOnline: const Value(false), // 默认离线，等 Presence 更新
+        isAnonymous: const Value(false),
+        joinedAt: Value(DateTime.now()),
+      );
+    }).toList();
+
+    // 批量插入（替换模式）
+    await _groupsDao.insertMembers(companions);
+
+    // v6: 同时保存用户信息到 ImUserProfiles（通讯录 + 群成员共用）
+    await _saveUserProfiles(members);
+  }
+
+  /// 保存用户信息到 ImUserCache
+  ///
+  /// v7: 统一管理用户信息（通讯录 + 群成员共用）
+  /// 用于消息显示发送者头像和昵称
+  Future<void> _saveUserProfiles(
+    List<({String memberBareJid, int uid, String nickname, String? avatar, String role})> members,
+  ) async {
+    try {
+      final cacheEntries = members.map((m) {
+        final normalizedJid = JidHelper.normalizeBareJid(m.memberBareJid);
+        return ImUserCacheCompanion(
+          bareJid: Value(normalizedJid),
+          uid: Value(m.uid),
+          nickname: Value(m.nickname),
+          avatar: Value(m.avatar),
+          // gender 暂时不从成员 API 获取
+          updatedAt: Value(DateTime.now()),
+        );
+      }).toList();
+
+      await _imUserCacheDao.batchUpsert(cacheEntries);
+      imLog('👤 已保存 ${cacheEntries.length} 个用户信息到 ImUserCache', tag: 'DataSync');
+    } catch (e) {
+      imLogWarn('👤 保存用户信息到 ImUserCache 失败: $e', tag: 'DataSync');
+      // 保存失败不影响主流程
+    }
+  }
+
+  /// 业务角色映射到 XMPP 角色
+  ///
+  /// | 业务角色 | XMPP 角色 |
+  /// |---------|----------|
+  /// | seniorTeacher | owner |
+  /// | teacher | admin |
+  /// | classMonitor | member |
+  /// | student | member |
+  String _mapBusinessRoleToXmppRole(String businessRole) {
+    switch (businessRole.toLowerCase()) {
+      case 'seniorteacher':
+        return 'owner';
+      case 'teacher':
+        return 'admin';
+      case 'classmonitor':
+      case 'student':
+      default:
+        return 'member';
+    }
+  }
+
+  /// 拉取剩余历史会话的 MAM
+  ///
+  /// 跳过首屏已处理的会话
+  Future<void> _fetchRemainingHistoricalMam() async {
+    try {
+      final conversations = await _getConversationsCached();
+
+      // 过滤掉首屏已处理的
+      final remaining = conversations
+          .where((c) => !_processedConversationJids.contains(c.bareJid))
+          .map((c) => c.bareJid)
+          .toList();
+
+      if (remaining.isEmpty) {
+        imLog('📥 无剩余历史会话需要刷新', tag: 'DataSync');
+        return;
+      }
+
+      imLog('📥 拉取 ${remaining.length} 个剩余历史会话 MAM...', tag: 'DataSync');
+      await _fetchMamForConversations(remaining, priority: false);
+      _processedConversationJids.addAll(remaining);
+    } catch (e) {
+      imLogWarn('拉取剩余历史 MAM 失败: $e', tag: 'DataSync');
+    }
+  }
+
+  /// 为指定会话列表拉取 MAM
+  ///
+  /// [jids] 会话 JID 列表
+  /// [priority] 是否优先（优先会话并发数更高）
+  Future<void> _fetchMamForConversations(
+    List<String> jids, {
+    bool priority = false,
+  }) async {
+    if (jids.isEmpty) return;
+
+    // 分离单聊和群聊
+    final chatJids = <String>[];
+    final mucJids = <String>[];
+
+    for (final jid in jids) {
+      if (_isMucBareJid(jid)) {
+        mucJids.add(jid);
+      } else {
+        chatJids.add(jid);
+      }
+    }
+
+    // 优先会话用更高的并发数
+    final batchSize = priority ? 10 : _config.mamBatchConcurrency;
+    final delayMs = priority ? 50 : _config.mamBatchDelayMs;
+
+    // 单聊和群聊 MAM 并发拉取（而非串行）
+    await Future.wait([
+      // 单聊 MAM 批量拉取
+      _batchFetchMam(chatJids, batchSize, delayMs, _requestChatMam),
+      // 群聊 MAM 批量拉取
+      _batchFetchMam(mucJids, batchSize, delayMs, _requestMucMam),
+    ]);
+
+    // 等待数据库写入完成
+    final flushCallback = _flushCallback;
+    if (flushCallback != null) {
+      await flushCallback();
+    }
+  }
+
+  /// 自动加入所有已收藏的 MUC 房间
+  ///
+  /// MUC 规范要求：
+  /// - 必须发送 presence 到房间才能成为 occupant
+  /// - 只有 occupant 才能发送消息、获取成员列表、查询 MAM
+  ///
+  /// Phase R14: 修复 MAM forbidden 错误
+  /// - 所有群聊必须同步加入完成后，才能发送 MAM 请求
+  /// - 原来普通群后台加入导致 MAM 请求在加入前发出，服务器返回 forbidden
+  /// - 现在改为全部同步等待加入完成
+  ///
+  /// 昵称策略：
+  /// - 使用当前用户 JID 的 localpart（如 test1@domain → test1）
+  /// - 如果无法获取，使用 "user" 作为默认昵称
+  Future<void> _joinBookmarkedRooms() async {
+    imLog('🚪 开始自动加入群聊...', tag: 'DataSync');
+
+    // 获取所有群组
+    final groups = await _groupsDao.getAllGroups();
+    if (groups.isEmpty) {
+      imLog('🚪 没有需要加入的群聊', tag: 'DataSync');
+      return;
+    }
+
+    // 获取昵称（从 JID 的 localpart 提取）
+    final currentJid = _currentUserBareJid;
+    final nickname = currentJid != null
+        ? (JidHelper.getJidLocalpart(currentJid) ?? 'user')
+        : 'user';
+
+    // Phase R14: 分离置顶群和普通群
+    // 置顶状态存储在 Conversations 表中，需要查询
+    final pinnedConversationJids = await _getPinnedConversationJids();
+    final pinnedGroups = <Group>[];
+    final regularGroups = <Group>[];
+
+    for (final group in groups) {
+      if (pinnedConversationJids.contains(group.roomBareJid)) {
+        pinnedGroups.add(group);
+      } else {
+        regularGroups.add(group);
+      }
+    }
+
+    imLog('🚪 准备加入 ${groups.length} 个群聊（置顶: ${pinnedGroups.length}, 普通: ${regularGroups.length}），昵称: $nickname', tag: 'DataSync');
+
+    // 置顶群：同步并发加入（阻塞等待）
+    if (pinnedGroups.isNotEmpty) {
+      imLog('🚪 同步加入 ${pinnedGroups.length} 个置顶群...', tag: 'DataSync');
+      await _joinGroupsConcurrent(pinnedGroups, nickname, concurrent: 5);
+      imLogSuccess('置顶群加入完成', tag: 'DataSync');
+    }
+
+    // Phase R14: 普通群也必须同步加入（等待完成）
+    // 原因：MAM 查询需要先成为房间成员，否则服务器返回 forbidden
+    if (regularGroups.isNotEmpty) {
+      imLog('🚪 同步加入 ${regularGroups.length} 个普通群...', tag: 'DataSync');
+      await _joinGroupsConcurrent(regularGroups, nickname, concurrent: 5);
+      imLogSuccess('普通群加入完成', tag: 'DataSync');
+    }
+
+    // Phase R14: 等待服务器处理所有加入请求
+    // XMPP 的 joinRoom 是异步的：发送 presence 后需要等待服务器响应
+    // 增加短暂延迟确保服务器有时间处理加入请求
+    if (groups.isNotEmpty) {
+      imLog('🚪 等待服务器处理加入请求...', tag: 'DataSync');
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+
+    imLogSuccess('自动加入群聊流程完成（所有群聊已加入）', tag: 'DataSync');
+  }
+
+  /// 获取所有置顶会话的 JID 列表
+  ///
+  /// 用于分离置顶群和普通群
+  Future<Set<String>> _getPinnedConversationJids() async {
+    try {
+      final conversations = await _getConversationsCached();
+      return conversations
+          .where((c) => c.isPinned)
+          .map((c) => c.bareJid)
+          .toSet();
+    } catch (e) {
+      imLogWarn('获取置顶会话失败: $e', tag: 'DataSync');
+      return <String>{};
+    }
+  }
+
+  /// 并发加入群聊（阻塞等待）
+  ///
+  /// [groups] 要加入的群组列表
+  /// [nickname] 加入时使用的昵称
+  /// [concurrent] 并发数（默认 5）
+  ///
+  /// 特点：
+  /// - 分批并发执行，控制服务器压力
+  /// - 批次间有短暂延迟
+  /// - 单个群失败不影响其他群
+  Future<void> _joinGroupsConcurrent(
+    List<Group> groups,
+    String nickname, {
+    int concurrent = 5,
+  }) async {
+    imLogInfo('🚪 准备加入 ${groups.length} 个群聊, nickname=$nickname', tag: 'DataSync');
+    for (final g in groups) {
+      imLog('   📋 待加入: ${g.name} (${g.roomBareJid})', tag: 'DataSync');
+    }
+    for (var i = 0; i < groups.length; i += concurrent) {
+      final batch = groups.skip(i).take(concurrent);
+      await Future.wait(
+        batch.map((group) => _joinSingleRoom(group.roomBareJid, group.name, nickname)),
+      );
+      // 批次间短暂延迟，避免服务器限流
+      if (i + concurrent < groups.length) {
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
+    }
+  }
+
+  /// 加入单个群聊房间
+  ///
+  /// 封装单个群聊加入逻辑，包含错误处理
+  Future<void> _joinSingleRoom(String roomBareJid, String name, String nickname) async {
+    imLog('🚪 正在加入群聊: $name ($roomBareJid) as $nickname', tag: 'DataSync');
+    try {
+      await _sendCoordinator.joinRoom(
+        roomBareJid,
+        nickname,
+        maxHistoryStanzas: 0, // 不请求历史，MAM 同步会单独处理
+      );
+      imLogInfo('✅ 已发送加入群聊 presence: $name ($roomBareJid)', tag: 'DataSync');
+    } catch (e) {
+      imLogWarn('❌ 加入群聊失败 ($roomBareJid): $e', tag: 'DataSync');
+      // 单个群聊加入失败不阻塞其他群聊
+    }
+  }
+
+  /// 判断 bareJid 是否是群聊 (MUC)
+  ///
+  /// 通过检查是否包含 conference 子域名判断
+  bool _isMucBareJid(String bareJid) {
+    return bareJid.contains('@conference.');
+  }
+
+  /// 请求单聊的 MAM 历史（增量同步）
+  ///
+  /// Phase R13: 最小重复同步优化
+  /// - 有 lastOnlineStanzaId → 使用 afterId 只获取新消息（0 重复）
+  /// - 无 lastOnlineStanzaId → 使用 beforeId 从最新开始（首次同步）
+  ///
+  /// 查询自己的 archive，使用 with 过滤对方 bareJid
+  Future<void> _requestChatMam(String bareJid) async {
+    try {
+      final normalizedBareJid = JidHelper.normalizeBareJid(bareJid);
+
+      // 查询本地同步状态
+      final meta = await _syncMetaDao.get(normalizedBareJid);
+      final lastStanzaId = meta?.lastOnlineStanzaId;
+
+      if (lastStanzaId != null && lastStanzaId.isNotEmpty) {
+        // 增量同步：只获取 lastStanzaId 之后的新消息
+        imLog('📥 单聊增量MAM请求: jid=$normalizedBareJid, afterId=$lastStanzaId, max=${_config.mamInitialSyncLimit}', tag: 'DataSync');
+        await _sendCoordinator.requestMamHistory(
+          with_: normalizedBareJid,
+          max: _config.mamInitialSyncLimit,
+          afterId: lastStanzaId,
+        );
+        imLogSuccess('📤 单聊增量MAM请求已发送: $normalizedBareJid', tag: 'DataSync');
+      } else {
+        // 首次同步：从最新开始反向分页
+        imLog('📥 单聊首次MAM请求: jid=$normalizedBareJid, beforeId=\'\', max=${_config.mamInitialSyncLimit}', tag: 'DataSync');
+        await _sendCoordinator.requestMamHistory(
+          with_: normalizedBareJid,
+          max: _config.mamInitialSyncLimit,
+          beforeId: '', // 空字符串表示从最新开始
+        );
+        imLogSuccess('📤 单聊首次MAM请求已发送: $normalizedBareJid', tag: 'DataSync');
+      }
+    } catch (e, stack) {
+      imLogError('单聊 MAM 请求失败 ($bareJid)', tag: 'DataSync', error: e, stackTrace: stack);
+      // 单个会话失败不阻塞其他会话
+    }
+  }
+
+  /// 请求群聊 (MUC) 的 MAM 历史（增量同步）
+  ///
+  /// Phase R13: 最小重复同步优化
+  /// - 有 lastOnlineStanzaId → 使用 afterId 只获取新消息（0 重复）
+  /// - 无 lastOnlineStanzaId → 使用 beforeId 从最新开始（首次同步）
+  ///
+  /// 查询群聊房间的 archive，IQ 发送到群聊房间的 bareJid
+  Future<void> _requestMucMam(String mucBareJid) async {
+    try {
+      final normalizedMucBareJid = JidHelper.normalizeBareJid(mucBareJid);
+
+      // 查询本地同步状态
+      final meta = await _syncMetaDao.get(normalizedMucBareJid);
+      final lastStanzaId = meta?.lastOnlineStanzaId;
+
+      if (lastStanzaId != null && lastStanzaId.isNotEmpty) {
+        // 增量同步：只获取 lastStanzaId 之后的新消息
+        imLog('📥 群聊增量MAM请求: jid=$normalizedMucBareJid, afterId=$lastStanzaId, max=${_config.mamInitialSyncLimit}', tag: 'DataSync');
+        await _sendCoordinator.requestMucMamHistory(
+          mucBareJid: normalizedMucBareJid,
+          max: _config.mamInitialSyncLimit,
+          afterId: lastStanzaId,
+        );
+        imLogSuccess('📤 群聊增量MAM请求已发送: $normalizedMucBareJid', tag: 'DataSync');
+      } else {
+        // 首次同步：从最新开始反向分页
+        imLog('📥 群聊首次MAM请求: jid=$normalizedMucBareJid, beforeId=\'\', max=${_config.mamInitialSyncLimit}', tag: 'DataSync');
+        await _sendCoordinator.requestMucMamHistory(
+          mucBareJid: normalizedMucBareJid,
+          max: _config.mamInitialSyncLimit,
+          beforeId: '', // 空字符串表示从最新开始
+        );
+        imLogSuccess('📤 群聊首次MAM请求已发送: $normalizedMucBareJid', tag: 'DataSync');
+      }
+    } catch (e, stack) {
+      imLogError('群聊 MAM 请求失败 ($mucBareJid)', tag: 'DataSync', error: e, stackTrace: stack);
+      // 单个会话失败不阻塞其他会话
+    }
+  }
+
+  /// 批量拉取 MAM 历史（通用方法）
+  ///
+  /// [jids] JID 列表
+  /// [batchSize] 每批并发数
+  /// [delayMs] 批次间延迟
+  /// [requestFn] 请求函数
+  Future<void> _batchFetchMam(
+    List<String> jids,
+    int batchSize,
+    int delayMs,
+    Future<void> Function(String) requestFn,
+  ) async {
+    for (var i = 0; i < jids.length; i += batchSize) {
+      if (_isDisposed) return;
+      final batch = jids.skip(i).take(batchSize);
+      await Future.wait(batch.map(requestFn));
+      if (i + batchSize < jids.length) {
+        await Future.delayed(Duration(milliseconds: delayMs));
+      }
+    }
+  }
+
+  void _updateProgress(SyncProgress progress) {
+    _currentProgress = progress;
+    _progressController.add(progress);
+  }
+
+  // ===========================================================================
+  // Phase R9: 会话缓存管理
+  // ===========================================================================
+
+  /// 获取会话列表（优先使用缓存）
+  ///
+  /// 同一同步周期内只查询一次数据库
+  Future<List<Conversation>> _getConversationsCached() async {
+    imLog('🔍 _getConversationsCached: 缓存=${_conversationsCache?.length}', tag: 'DataSync');
+    if (_conversationsCache != null) {
+      return _conversationsCache!;
+    }
+    try {
+      imLog('🔍 正在查询数据库...', tag: 'DataSync');
+      _conversationsCache = await _conversationsDao.getAllConversations();
+      imLog('🔍 数据库查询完成: ${_conversationsCache!.length} 条', tag: 'DataSync');
+      return _conversationsCache!;
+    } catch (e, stack) {
+      imLogError('🔍 数据库查询失败', tag: 'DataSync', error: e, stackTrace: stack);
+      rethrow;
+    }
+  }
+
+  /// 清空会话缓存
+  ///
+  /// 在同步周期结束时调用
+  void _clearConversationsCache() {
+    _conversationsCache = null;
+  }
+
+  /// Phase 24: 清理过期的撤回消息原文
+  ///
+  /// Phase: 启动性能优化
+  /// - 移到后台执行，不阻塞主同步流程
+  /// - 清理失败不影响正常同步
+  void _cleanupExpiredRetractedOriginals() {
+    final dao = _retractedOriginalsDao;
+    if (dao == null) return;
+
+    // 后台执行，不阻塞主流程
+    Future(() async {
+      try {
+        final deletedCount = await dao.cleanupExpired();
+        if (deletedCount > 0) {
+          imLog('🧹 清理了 $deletedCount 条过期的撤回原文', tag: 'DataSync');
+        }
+      } catch (e) {
+        imLogWarn('清理撤回原文失败: $e', tag: 'DataSync');
+        // 清理失败不影响正常同步
+      }
+    });
+  }
+
+  /// 释放资源
+  ///
+  /// Phase R9: 等待后台任务完成后再关闭
+  /// 这避免了 dispose 后后台任务仍在访问资源的问题
+  Future<void> dispose() async {
+    // 1. 标记已 dispose，阻止后台任务继续执行
+    _isDisposed = true;
+
+    // 2. 等待后台同步完成（带超时保护）
+    final bgFuture = _backgroundSyncFuture;
+    if (bgFuture != null) {
+      try {
+        await bgFuture.timeout(
+          const Duration(seconds: 5),
+          onTimeout: () {
+            imLogWarn('后台同步等待超时，强制关闭', tag: 'DataSync');
+          },
+        );
+      } catch (_) {
+        // 忽略错误，确保 dispose 完成
+      }
+    }
+
+    // 3. 关闭资源
+    _progressController.close();
+  }
+}

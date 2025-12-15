@@ -1,0 +1,840 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../../core/storage/secure_storage_service.dart';
+import '../../../../../features/auth/data/repositories/auth_repository_impl.dart';
+// MVP 临时方案：注释掉 authRemoteDatasourceProvider 导入
+// TODO: 服务器 IM Token 支持修复后恢复
+// import '../../../../../features/auth/di/auth_dependency_injection.dart';
+import '../../../../../shared/widgets/overlay/overlay.dart';
+import '../../providers/im_session_provider.dart';
+import '../../../core/im_config.dart';
+import '../../../core/im_logger.dart';
+import '../../../core/jid_helper.dart';
+import '../../../domain/events/im_event.dart' show ConnectionState, AppResumedEvent, NetworkRestoredEvent;
+import '../../providers/connection_provider.dart';
+import '../../../data/coordinators/data_sync_coordinator.dart' show SyncProgress;
+import '../../providers/coordinator_providers.dart'
+    show syncProgressProvider, dataSyncCoordinatorProvider, imLifecycleCoordinatorProvider;
+import '../../theme/im_design_tokens.dart';
+
+/// IM 连接状态横幅
+///
+/// 显示在会话列表顶部，用于：
+/// - 显示当前连接状态（已连接/连接中/未连接/错误）
+/// - 未连接时提供快速登录入口（仅 Debug 模式）
+///
+/// 设计说明:
+/// - 输入用户 ID 后自动拼接 @domain
+/// - 密码从 ImConfig.debugCredentials 自动查找
+/// - 连接成功后自动隐藏
+class ImConnectionBanner extends ConsumerStatefulWidget {
+  const ImConnectionBanner({super.key});
+
+  @override
+  ConsumerState<ImConnectionBanner> createState() => _ImConnectionBannerState();
+}
+
+class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
+    with WidgetsBindingObserver {
+  final _userIdController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _isConnecting = false;
+  String? _errorMessage;
+
+  /// 是否使用 TLS（仅 Web 端显示开关）
+  bool _useTLS = false; // 默认关闭，测试服务器通常用 ws
+
+  /// 是否显示密码输入框（点击展开）
+  bool _showPasswordField = false;
+
+  /// 是否已自动填充过 Token
+  bool _hasAutoFilledToken = false;
+
+  /// Phase R15: 上次进入后台的时间
+  DateTime? _lastPausedTime;
+
+  /// Phase R15: 后台超时阈值（超过此时间回前台需要验证连接）
+  static const _backgroundThreshold = Duration(seconds: 30);
+
+  /// Phase R15: 网络连接监听订阅
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+
+  /// Phase R15: 上次网络状态是否断开
+  bool _wasDisconnected = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Phase R15: 注册生命周期监听
+    WidgetsBinding.instance.addObserver(this);
+
+    // Phase R10: 激活 ImLifecycleCoordinator
+    // 协调器通过 EventBus 监听连接状态变化，自动处理初始化和清理
+    // 使用 addPostFrameCallback 确保在 build 后执行
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(imLifecycleCoordinatorProvider);
+        imLog('ImLifecycleCoordinator 已激活', tag: 'ConnectionBanner');
+
+        // 初始化默认值：优先使用 Auth 下发的 bareJid
+        _initDefaultCredentials();
+      }
+    });
+
+    // Phase R15: 监听网络连接状态变化
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
+      _onConnectivityChanged,
+    );
+  }
+
+  /// Phase R15: 应用生命周期变化回调
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+        // 记录进入后台时间
+        _lastPausedTime = DateTime.now();
+        imLog('应用进入后台', tag: 'Lifecycle');
+
+      case AppLifecycleState.resumed:
+        // 从后台回前台
+        _onAppResumed();
+
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+        // 忽略
+        break;
+    }
+  }
+
+  /// Phase R15: 从后台回前台时验证连接
+  void _onAppResumed() {
+    imLog('应用回到前台', tag: 'Lifecycle');
+
+    final connectionState = ref.read(connectionProvider);
+    if (!connectionState.isConnected) {
+      imLog('当前未连接，跳过验证', tag: 'Lifecycle');
+      return;
+    }
+
+    // 检查是否在后台停留过长时间
+    final lastPaused = _lastPausedTime;
+    if (lastPaused != null) {
+      final elapsed = DateTime.now().difference(lastPaused);
+      imLog('后台停留时间: ${elapsed.inSeconds}s', tag: 'Lifecycle');
+
+      if (elapsed > _backgroundThreshold) {
+        // 超过阈值，验证连接
+        imLog('后台停留超过 ${_backgroundThreshold.inSeconds}s，验证连接...', tag: 'Lifecycle');
+        _verifyConnectionAfterResume();
+      }
+    }
+  }
+
+  /// Phase R15: 验证连接（后台回前台/网络恢复时调用）
+  Future<void> _verifyConnectionAfterResume() async {
+    try {
+      final eventBus = ref.read(eventBusProvider);
+
+      // 发送事件通知 XmppConnection 验证连接
+      eventBus.emit(AppResumedEvent());
+      imLog('已发送 AppResumedEvent，等待连接验证...', tag: 'Lifecycle');
+    } catch (e) {
+      imLogError('验证连接失败', tag: 'Lifecycle', error: e);
+    }
+  }
+
+  /// Phase R15: 网络连接状态变化回调
+  void _onConnectivityChanged(List<ConnectivityResult> results) {
+    final hasConnection = results.isNotEmpty &&
+        results.any((r) => r != ConnectivityResult.none);
+
+    imLog('网络状态变化: $results, hasConnection=$hasConnection', tag: 'Network');
+
+    if (!hasConnection) {
+      // 记录断开状态
+      _wasDisconnected = true;
+      imLog('网络断开', tag: 'Network');
+      return;
+    }
+
+    // 网络恢复
+    if (_wasDisconnected) {
+      _wasDisconnected = false;
+      imLog('网络恢复，检查 IM 连接状态...', tag: 'Network');
+
+      // 检查当前是否已连接
+      final connectionState = ref.read(connectionProvider);
+      if (connectionState.isConnected) {
+        // 已连接状态，发送事件验证连接是否真的可用
+        _verifyConnectionAfterNetworkRestored();
+      } else {
+        imLog('当前未连接 IM，跳过验证', tag: 'Network');
+      }
+    }
+  }
+
+  /// Phase R15: 网络恢复后验证连接
+  Future<void> _verifyConnectionAfterNetworkRestored() async {
+    try {
+      final eventBus = ref.read(eventBusProvider);
+
+      // 发送事件通知 XmppConnection 验证连接
+      eventBus.emit(NetworkRestoredEvent());
+      imLog('已发送 NetworkRestoredEvent，等待连接验证...', tag: 'Network');
+    } catch (e) {
+      imLogError('网络恢复后验证连接失败', tag: 'Network', error: e);
+    }
+  }
+
+  /// 初始化默认凭据
+  ///
+  /// 优先级：
+  /// 1. ImSession 已初始化 → 使用 ImSession 的 bareJid（提取 localpart 作为用户 ID）
+  /// 2. Debug 模式 → 回退到 test1
+  void _initDefaultCredentials() {
+    final session = ref.read(imSessionProvider);
+    if (session != null && session.isValid) {
+      // 从 bareJid 提取 localpart 作为用户 ID
+      final bareJid = session.userBareJid;
+      final localpart = JidHelper.getJidLocalpart(bareJid);
+      if (localpart != null && localpart.isNotEmpty) {
+        _userIdController.text = localpart;
+        imLog('使用 ImSession 的 JID localpart: $localpart', tag: 'ConnectionBanner');
+        return;
+      }
+    }
+
+    // 回退：Debug 模式默认填充 XMPP 测试账号
+    if (kDebugMode) {
+      _userIdController.text = 'test1';
+      imLog('回退到测试账号: test1', tag: 'ConnectionBanner');
+    }
+  }
+
+  @override
+  void dispose() {
+    // Phase R15: 移除生命周期监听
+    WidgetsBinding.instance.removeObserver(this);
+    // Phase R15: 取消网络连接监听
+    _connectivitySubscription?.cancel();
+    _userIdController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connectionState = ref.watch(connectionProvider);
+    final colors = ImDesignTokens.colorSchemeOf(context);
+
+    // Phase R10: 初始化逻辑已迁移到 ImLifecycleCoordinator
+    // 协调器通过 EventBus 监听 ConnectionStateChanged 事件自动处理
+
+    // 已连接时：Debug 模式显示同步按钮，否则不显示
+    if (connectionState.isConnected) {
+      if (kDebugMode) {
+        return _buildDebugSyncBanner(colors);
+      }
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _getBannerColor(connectionState, colors),
+        border: Border(
+          bottom: BorderSide(color: colors.divider, width: 0.5),
+        ),
+      ),
+      child: _buildContent(connectionState, colors),
+    );
+  }
+
+  Color _getBannerColor(ImConnectionState state, ImColorScheme colors) {
+    switch (state.status) {
+      case ConnectionState.connected:
+        return Colors.transparent;
+      case ConnectionState.connecting:
+      case ConnectionState.reconnecting:
+        return colors.warning.withValues(alpha: 0.1);
+      case ConnectionState.error:
+        return colors.error.withValues(alpha: 0.1);
+      case ConnectionState.disconnected:
+        return colors.surface;
+    }
+  }
+
+  Widget _buildContent(ImConnectionState state, ImColorScheme colors) {
+    switch (state.status) {
+      case ConnectionState.connecting:
+      case ConnectionState.reconnecting:
+        return _buildConnectingView(state, colors);
+      case ConnectionState.error:
+        return _buildErrorView(state, colors);
+      case ConnectionState.disconnected:
+        return _buildDisconnectedView(colors);
+      case ConnectionState.connected:
+        return const SizedBox.shrink();
+    }
+  }
+
+  /// 连接中视图
+  Widget _buildConnectingView(ImConnectionState state, ImColorScheme colors) {
+    final text = state.isReconnecting
+        ? '重连中... (${state.reconnectAttempts})'
+        : '连接中...';
+    return Row(
+      children: [
+        SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            valueColor: AlwaysStoppedAnimation(colors.warning),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 14,
+            color: colors.warning,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 错误视图
+  Widget _buildErrorView(ImConnectionState state, ImColorScheme colors) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.error_outline, size: 16, color: colors.error),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '连接失败: ${state.errorMessage ?? '未知错误'}',
+                style: TextStyle(fontSize: 14, color: colors.error),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _buildLoginForm(colors),
+      ],
+    );
+  }
+
+  /// 未连接视图 - 显示登录表单
+  Widget _buildDisconnectedView(ImColorScheme colors) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.cloud_off, size: 16, color: colors.textSecondary),
+            const SizedBox(width: 8),
+            Text(
+              '未连接 IM 服务器',
+              style: TextStyle(fontSize: 14, color: colors.textSecondary),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _buildLoginForm(colors),
+      ],
+    );
+  }
+
+  /// 登录表单
+  Widget _buildLoginForm(ImColorScheme colors) {
+    final config = ref.read(imConfigProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 用户 ID 输入行
+        Row(
+          children: [
+            // 用户 ID 输入
+            Expanded(
+              child: SizedBox(
+                height: 36,
+                child: TextField(
+                  controller: _userIdController,
+                  enabled: !_isConnecting,
+                  decoration: InputDecoration(
+                    hintText: '用户 ID',
+                    hintStyle: TextStyle(
+                      color: colors.textTertiary,
+                      fontSize: 14,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: colors.divider),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: colors.divider),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: colors.primary),
+                    ),
+                  ),
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: colors.textPrimary,
+                  ),
+                  onChanged: (_) {
+                    if (_errorMessage != null) {
+                      setState(() => _errorMessage = null);
+                    }
+                  },
+                  onSubmitted: (_) => _connect(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            // 域名后缀显示
+            Text(
+              '@${config.xmppDomain}',
+              style: TextStyle(
+                fontSize: 12,
+                color: colors.textTertiary,
+              ),
+            ),
+            const SizedBox(width: 8),
+            // 展开/收起密码输入按钮
+            IconButton(
+              icon: Icon(
+                _showPasswordField ? Icons.expand_less : Icons.key,
+                size: 20,
+                color: _showPasswordField ? colors.primary : colors.textSecondary,
+              ),
+              tooltip: _showPasswordField ? '收起' : '自定义密码',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              onPressed: _isConnecting
+                  ? null
+                  : () {
+                      setState(() {
+                        _showPasswordField = !_showPasswordField;
+                        // 展开时自动填充缓存的 Token（仅首次）
+                        if (_showPasswordField && !_hasAutoFilledToken) {
+                          final cachedToken = ref.read(lastUsedImTokenProvider);
+                          if (cachedToken != null && cachedToken.isNotEmpty) {
+                            _passwordController.text = cachedToken;
+                            _hasAutoFilledToken = true;
+                            imLog('已自动填充缓存的 IM Token', tag: 'ConnectionBanner');
+                          }
+                        }
+                      });
+                    },
+            ),
+            // 连接按钮
+            SizedBox(
+              height: 36,
+              child: ElevatedButton(
+                onPressed: _isConnecting ? null : _connect,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: _isConnecting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : const Text('连接'),
+              ),
+            ),
+          ],
+        ),
+        // 密码输入框（展开时显示）
+        if (_showPasswordField) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 36,
+            child: TextField(
+              controller: _passwordController,
+              enabled: !_isConnecting,
+              obscureText: true,
+              decoration: InputDecoration(
+                hintText: '输入密码（留空则使用预设）',
+                hintStyle: TextStyle(
+                  color: colors.textTertiary,
+                  fontSize: 14,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                prefixIcon: Icon(Icons.lock_outline, size: 18, color: colors.textSecondary),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: colors.divider),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: colors.divider),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: colors.primary),
+                ),
+              ),
+              style: TextStyle(
+                fontSize: 14,
+                color: colors.textPrimary,
+              ),
+              onSubmitted: (_) => _connect(),
+            ),
+          ),
+        ],
+        // 错误提示
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            _errorMessage!,
+            style: TextStyle(fontSize: 12, color: colors.error),
+          ),
+        ],
+        // Web 端：TLS 开关
+        if (kIsWeb) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text(
+                '使用 TLS (wss)',
+                style: TextStyle(fontSize: 12, color: colors.textSecondary),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 24,
+                child: Switch(
+                  value: _useTLS,
+                  onChanged: _isConnecting
+                      ? null
+                      : (value) => setState(() => _useTLS = value),
+                  activeThumbColor: colors.primary,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                _useTLS ? 'wss://5443/ws' : 'ws://5280/ws',
+                style: TextStyle(fontSize: 11, color: colors.textTertiary),
+              ),
+            ],
+          ),
+        ],
+        // Debug 提示（仅 kDebugMode）
+        if (kDebugMode) ...[
+          const SizedBox(height: 4),
+          Text(
+            '预设账号: ${config.debugCredentials.keys.join(', ')}',
+            style: TextStyle(fontSize: 11, color: colors.textTertiary),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Debug 模式：已连接状态下的同步控制横幅
+  ///
+  /// Phase: 启动性能优化
+  /// - 显示更详细的同步状态
+  /// - MAM 后台同步时显示 "消息同步中..."
+  Widget _buildDebugSyncBanner(ImColorScheme colors) {
+    final syncProgressAsync = ref.watch(syncProgressProvider);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.1),
+        border: Border(
+          bottom: BorderSide(color: colors.divider, width: 0.5),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.check_circle, size: 16, color: colors.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: syncProgressAsync.when(
+              data: (progress) => _buildSyncStatusText(progress, colors),
+              loading: () => Text(
+                '已连接',
+                style: TextStyle(fontSize: 13, color: colors.primary),
+              ),
+              error: (e, _) => Text(
+                '已连接 (同步异常)',
+                style: TextStyle(fontSize: 13, color: colors.warning),
+              ),
+            ),
+          ),
+          // 手动同步按钮
+          TextButton.icon(
+            onPressed: _triggerManualSync,
+            icon: Icon(Icons.sync, size: 16, color: colors.primary),
+            label: Text(
+              '同步',
+              style: TextStyle(fontSize: 13, color: colors.primary),
+            ),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+          // 断开连接按钮
+          TextButton.icon(
+            onPressed: _disconnect,
+            icon: Icon(Icons.power_settings_new, size: 16, color: colors.error),
+            label: Text(
+              '断开',
+              style: TextStyle(fontSize: 13, color: colors.error),
+            ),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建同步状态文本
+  ///
+  /// Phase: 启动性能优化
+  /// - 显示更友好的进度信息
+  /// - MAM 后台同步时显示进度指示
+  Widget _buildSyncStatusText(SyncProgress progress, ImColorScheme colors) {
+    if (progress.isSyncing) {
+      // 检查是否在 MAM 后台同步阶段
+      final isMamPhase = progress.currentStep?.contains('Messages') == true ||
+          progress.currentStep?.contains('后台') == true;
+
+      if (isMamPhase) {
+        // MAM 后台同步：显示更友好的提示
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '已连接 ✓',
+              style: TextStyle(fontSize: 13, color: colors.primary),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation(colors.textTertiary),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              '消息同步中...',
+              style: TextStyle(fontSize: 11, color: colors.textTertiary),
+            ),
+          ],
+        );
+      }
+
+      // 其他同步阶段：显示详细进度
+      return Text(
+        '同步中: ${progress.currentStep} (${progress.completedSteps}/${progress.totalSteps})',
+        style: TextStyle(fontSize: 13, color: colors.primary),
+      );
+    }
+
+    if (progress.isCompleted) {
+      return Text(
+        '已连接 ✓ 同步完成',
+        style: TextStyle(fontSize: 13, color: colors.primary),
+      );
+    }
+
+    // 未同步或其他状态
+    return Text(
+      '已连接',
+      style: TextStyle(fontSize: 13, color: colors.primary),
+    );
+  }
+
+  // Phase R10: _onConnectedSuccess() 逻辑已迁移到 ImLifecycleCoordinator
+  // 见 data/coordinators/im_lifecycle_coordinator.dart
+
+  /// 手动触发数据同步
+  Future<void> _triggerManualSync() async {
+    imLog('🔄 [按钮点击] 同步按钮', tag: 'ConnectionBanner');
+    try {
+      final coordinator = ref.read(dataSyncCoordinatorProvider);
+      await coordinator.startSync();
+      imLogSuccess('手动同步已触发', tag: 'ConnectionBanner');
+    } catch (e) {
+      imLogError('手动同步失败', tag: 'ConnectionBanner', error: e);
+      if (mounted) {
+        AppToast.error(context, '同步失败: $e');
+      }
+    }
+  }
+
+  /// 断开连接
+  Future<void> _disconnect() async {
+    imLog('⏹️ [按钮点击] 断开按钮', tag: 'ConnectionBanner');
+    // Phase R10: 同步状态由 ImLifecycleCoordinator 管理
+    await ref.read(connectionProvider.notifier).disconnect();
+  }
+
+  /// 执行连接
+  Future<void> _connect() async {
+    imLog('🔗 [按钮点击] 连接按钮', tag: 'ConnectionBanner');
+    final userId = _userIdController.text.trim();
+    if (userId.isEmpty) {
+      setState(() => _errorMessage = '请输入用户 ID');
+      return;
+    }
+
+    final config = ref.read(imConfigProvider);
+    final bareJid = config.buildJid(userId);
+
+    // 获取密码的优先级：
+    // 1. 手动输入的密码
+    // 2. Auth 用户 → 从服务器获取 IM Token
+    // 3. 预设配置的测试密码
+    final manualPassword = _passwordController.text.trim();
+    String? password;
+
+    if (manualPassword.isNotEmpty) {
+      // 使用手动输入的密码
+      password = manualPassword;
+      imLog('使用手动输入的密码', tag: 'ConnectionBanner');
+    } else {
+      // 检查是否是 ImSession 用户（通过比较 bareJid）
+      final session = ref.read(imSessionProvider);
+      final sessionBareJid = session?.userBareJid;
+
+      if (session != null &&
+          session.isValid &&
+          sessionBareJid != null &&
+          JidHelper.equalsBareJid(bareJid, sessionBareJid)) {
+        // =====================================================================
+        // MVP 临时方案：使用用户登录密码替代 IM Token
+        // TODO: 服务器 IM Token 支持修复后，恢复使用 getImToken()
+        // =====================================================================
+        imLog('检测到 ImSession 用户，正在获取登录凭证...', tag: 'ConnectionBanner');
+        setState(() {
+          _isConnecting = true;
+          _errorMessage = null;
+        });
+
+        try {
+          // MVP: 从 SecureStorage 读取存储的用户密码
+          final secureStorage = ref.read(secureStorageServiceProvider);
+          final storedPassword = await secureStorage.read(
+            AuthRepositoryImpl.imAuthPasswordKey,
+          );
+
+          if (storedPassword == null || storedPassword.isEmpty) {
+            setState(() {
+              _errorMessage = '未找到登录凭证，请重新登录';
+              _isConnecting = false;
+            });
+            return;
+          }
+
+          password = storedPassword;
+          // 缓存用于手动重试
+          ref.read(lastUsedImTokenProvider.notifier).state = password;
+          imLog('登录凭证获取成功（MVP临时方案：使用用户密码）', tag: 'ConnectionBanner');
+
+          // 原代码（IM Token 方案）- 服务器支持后恢复
+          // final authDatasource = ref.read(authRemoteDatasourceProvider);
+          // final tokenResult = await authDatasource.getImToken();
+          // password = tokenResult.token;
+        } catch (e) {
+          setState(() {
+            _errorMessage = '获取登录凭证失败: $e';
+            _isConnecting = false;
+          });
+          return;
+        }
+      } else {
+        // 非 ImSession 用户，尝试从预设配置获取密码
+        password = config.getDebugPassword(userId);
+        if (password == null) {
+          setState(() => _errorMessage = '未找到预设密码，请点击🔑输入密码');
+          return;
+        }
+        imLog('使用预设密码', tag: 'ConnectionBanner');
+      }
+    }
+
+    setState(() {
+      _isConnecting = true;
+      _errorMessage = null;
+      // Phase R10: 同步状态由 ImLifecycleCoordinator 管理
+    });
+
+    try {
+      final notifier = ref.read(connectionProvider.notifier);
+      final result = await notifier.connect(
+        userBareJid: bareJid,
+        password: password,
+        useTLS: _useTLS,
+      );
+
+      if (!result.success) {
+        setState(() {
+          _errorMessage = result.errorMessage ?? '连接失败';
+          _isConnecting = false;
+        });
+      }
+      // 连接成功后的初始化操作会在 ref.listen() 回调中处理（_onConnectedSuccess）
+      // 当 connectionProvider 状态变为 connected 时（session_start 事件后）触发
+    } catch (e) {
+      setState(() {
+        _errorMessage = '连接异常: $e';
+        _isConnecting = false;
+      });
+    } finally {
+      if (mounted && _isConnecting) {
+        setState(() => _isConnecting = false);
+      }
+    }
+  }
+}

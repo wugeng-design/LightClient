@@ -1,0 +1,429 @@
+/// 消息列表构建 Mixin
+///
+/// Phase 12: 聊天核心功能
+/// Phase 优化: 代码拆分重构 (2025-12-07)
+///
+/// 职责：
+/// - 构建消息列表 UI
+/// - 管理 ChatController
+/// - 协调滚动模式和 Builders 工厂
+///
+/// 相关文件：
+/// - [ChatScrollModeMixin] - 滚动状态机
+/// - [ChatBuildersFactory] - 消息渲染 Builders
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
+
+import '../../../core/jid_helper.dart';
+import '../../../domain/entities/im_message.dart';
+import '../../theme/im_design_tokens.dart';
+import '../../widgets/business/chat_state_widgets.dart';
+import '../../providers/messages_provider.dart'
+    show conversationMessagesProvider, JumpToMessageParams, jumpToMessagesProvider;
+import '../../../core/im_logger.dart';
+import '../../providers/connection_provider.dart' show connectedImJidProvider;
+import '../../../domain/entities/group_member.dart' show ImGroupMember;
+import '../../providers/group_members_provider.dart'
+    show groupMemberNicknameProvider, cachedUserCacheProvider, groupMemberMapProvider;
+import '../../mappers/message_mapper.dart' show MessageMapper, GroupMemberResolver;
+import '../../utils/date_separator_helper.dart';
+import 'chat_detail_base.dart';
+import 'chat_scroll_mode_mixin.dart';
+import 'chat_builders_factory.dart';
+
+/// 消息列表构建 Mixin
+///
+/// 提供消息列表的构建逻辑，包括：
+/// - 消息数据加载和转换
+/// - ChatController 管理
+/// - 协调 [ChatScrollModeMixin] 和 [ChatBuildersFactory]
+///
+/// ## 依赖关系
+///
+/// 此 Mixin 需要与 [ChatScrollModeMixin] 一起使用：
+/// ```dart
+/// class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
+///     with
+///         ChatScrollModeMixin<ChatDetailPage>,
+///         ChatMessageListMixin<ChatDetailPage>,
+///         // ... 其他 mixins
+/// ```
+mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
+    on ChatDetailStateBase<T>, ChatScrollModeMixin<T>
+    implements SelectionModeProvider {
+  // ===========================================================================
+  // 消息列表构建
+  // ===========================================================================
+
+  /// 构建消息列表
+  Widget buildMessageList(ImColorScheme colors) {
+    final currentUserBareJid = ref.watch(connectedImJidProvider) ?? '';
+
+    // 根据当前模式选择不同的 Provider
+    if (scrollMode == ScrollMode.jumpMode && scrollToMessageId != null) {
+      return _buildJumpModeList(colors, currentUserBareJid);
+    } else {
+      return _buildNormalModeList(colors, currentUserBareJid);
+    }
+  }
+
+  /// 正常模式：使用 Stream 实时更新
+  Widget _buildNormalModeList(ImColorScheme colors, String currentUserBareJid) {
+    final messagesAsync = ref.watch(conversationMessagesProvider(conversationId));
+
+    return messagesAsync.when(
+      data: (messages) {
+        imLog('Provider 数据更新, 消息数=${messages.length}', tag: 'ChatMessages');
+        return _buildMessageListContent(messages, colors, currentUserBareJid);
+      },
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, stack) => ChatErrorState(error: error, colors: colors),
+    );
+  }
+
+  /// 跳转模式：加载目标消息及上下文
+  Widget _buildJumpModeList(ImColorScheme colors, String currentUserBareJid) {
+    final params = JumpToMessageParams(
+      conversationBareJid: conversationId,
+      targetMessageId: scrollToMessageId!,
+    );
+    final messagesAsync = ref.watch(jumpToMessagesProvider(params));
+
+    return messagesAsync.when(
+      data: (messages) {
+        if (messages.isEmpty) {
+          // 目标消息不存在，安排切换到正常模式
+          handleTargetMessageNotFound();
+          return const Center(child: CircularProgressIndicator());
+        }
+        return _buildMessageListContent(messages, colors, currentUserBareJid);
+      },
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, stack) => ChatErrorState(error: error, colors: colors),
+    );
+  }
+
+  /// 构建消息列表内容（公共逻辑）
+  Widget _buildMessageListContent(
+    List<ImMessage> messages,
+    ImColorScheme colors,
+    String currentUserBareJid,
+  ) {
+    if (messages.isEmpty) {
+      return ChatEmptyState(colors: colors);
+    }
+
+    // 按时间升序排序（最老的在前，最新的在后）
+    messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+
+    // 构建群成员解析器（群聊时使用，用于判断 isSentByMe）
+    final groupMemberResolver = _buildGroupMemberResolver();
+
+    // 转换为 flutter_chat_core 消息格式
+    var chatMessages = MessageMapper.toChatCoreMessages(
+      messages,
+      currentUserBareJid,
+      groupMemberResolver: groupMemberResolver,
+    );
+
+    // 插入日期分隔符
+    chatMessages = DateSeparatorHelper.insertDateSeparators(chatMessages, currentUserBareJid);
+
+    // 初始化或更新 ChatController
+    _updateChatController(chatMessages, messages);
+
+    // 跳转模式：首次加载后滚动到目标消息
+    if (chatController != null) {
+      triggerScrollToTarget();
+    }
+
+    return buildChatWidget(colors, currentUserBareJid);
+  }
+
+  // ===========================================================================
+  // ChatController 管理
+  // ===========================================================================
+
+  /// 更新 ChatController
+  ///
+  /// 智能更新策略：
+  /// - 消息数量变化（新增/删除）: 使用 setMessages 全量更新
+  /// - 仅消息内容变化: 使用 updateMessage 增量更新，避免跳动
+  void _updateChatController(
+    List<chat_core.Message> messages,
+    List<ImMessage> originalMessages,
+  ) {
+    imLog('updateChatController, 消息数=${messages.length}', tag: 'ChatMessages');
+    if (chatController == null) {
+      imLog('创建新的 InMemoryChatController', tag: 'ChatMessages');
+      chatController = chat_core.InMemoryChatController(messages: messages);
+    } else {
+      final controller = chatController as chat_core.InMemoryChatController;
+      final oldMessages = controller.messages;
+
+      // 判断是否只是内容更新
+      final isContentUpdateOnly = _isContentUpdateOnly(oldMessages, messages);
+
+      if (isContentUpdateOnly) {
+        imLog('增量更新 (updateMessage)', tag: 'ChatMessages');
+        _applyIncrementalUpdates(controller, oldMessages, messages);
+      } else {
+        imLog('全量更新 (setMessages)', tag: 'ChatMessages');
+        controller.setMessages(messages, animated: false);
+      }
+    }
+
+    // 更新分页用的最旧消息 ID
+    if (this is ChatPaginationUpdater) {
+      (this as ChatPaginationUpdater).updateOldestMessageId(originalMessages);
+    }
+  }
+
+  /// 判断是否只是消息内容更新（ID 列表完全相同）
+  bool _isContentUpdateOnly(
+    List<chat_core.Message> oldMessages,
+    List<chat_core.Message> newMessages,
+  ) {
+    if (oldMessages.length != newMessages.length) return false;
+
+    for (var i = 0; i < oldMessages.length; i++) {
+      if (oldMessages[i].id != newMessages[i].id) return false;
+    }
+    return true;
+  }
+
+  /// 应用增量更新
+  void _applyIncrementalUpdates(
+    chat_core.InMemoryChatController controller,
+    List<chat_core.Message> oldMessages,
+    List<chat_core.Message> newMessages,
+  ) {
+    for (var i = 0; i < oldMessages.length; i++) {
+      final oldMsg = oldMessages[i];
+      final newMsg = newMessages[i];
+
+      if (oldMsg != newMsg) {
+        imLog('更新消息: ${newMsg.id.substring(0, 8)}...', tag: 'ChatMessages');
+        controller.updateMessage(oldMsg, newMsg);
+      }
+    }
+  }
+
+  // ===========================================================================
+  // 抽象方法（由子类实现）
+  // ===========================================================================
+
+  /// 构建 Chat widget
+  ///
+  /// 子类需要使用 [ChatBuildersFactory] 构建 builders：
+  /// ```dart
+  /// @override
+  /// Widget buildChatWidget(ImColorScheme colors, String currentUserBareJid) {
+  ///   final factory = ChatBuildersFactory(
+  ///     scrollController: chatScrollController,
+  ///     selectionProvider: this,
+  ///   );
+  ///   return Chat(
+  ///     builders: factory.build(colors, ...),
+  ///     theme: ChatBuildersFactory.buildTheme(colors),
+  ///     ...
+  ///   );
+  /// }
+  /// ```
+  Widget buildChatWidget(ImColorScheme colors, String currentUserBareJid);
+
+  // ===========================================================================
+  // SelectionModeProvider 实现（委托给 ChatMultiSelectMixin）
+  // ===========================================================================
+
+  @override
+  bool get isSelectionMode;
+
+  @override
+  Set<String> get selectedMessageIds;
+
+  @override
+  void toggleMessageSelection(String messageId);
+
+  // ===========================================================================
+  // 用户信息解析
+  // ===========================================================================
+
+  /// 用户信息解析器
+  ///
+  /// v6 更新：从 ImUserProfiles 获取用户信息（包含头像）
+  /// v7 更新：正确处理群聊 occupant JID（room@conference/nickname）
+  Future<chat_core.User> resolveUser(
+    String id,
+    String currentUserBareJid,
+    String conversationName,
+  ) async {
+    // 当前用户
+    if (JidHelper.equalsBareJid(id, currentUserBareJid)) {
+      // 尝试获取当前用户头像
+      final userCache = ref.read(cachedUserCacheProvider(currentUserBareJid));
+      return chat_core.User(
+        id: id,
+        name: '我',
+        imageSource: userCache?.avatar,
+      );
+    }
+
+    // 群聊: 需要特殊处理 occupant JID
+    if (isGroupChat) {
+      return _resolveGroupMemberUser(id);
+    }
+
+    // 单聊: 使用会话名称或 UserCache 昵称
+    final userCache = ref.read(cachedUserCacheProvider(id));
+    return chat_core.User(
+      id: id,
+      name: userCache?.nickname ?? conversationName,
+      imageSource: userCache?.avatar,
+    );
+  }
+
+  /// 解析群成员用户信息
+  ///
+  /// 群聊消息的 authorId 格式为 occupant JID：`room@conference.server/nickname`
+  /// 需要：
+  /// 1. 从 occupant JID 提取昵称（resource 部分）
+  /// 2. 尝试通过昵称在群成员列表中查找真实用户，获取头像和昵称
+  ///
+  /// 非匿名成员（能获取 bare JID）：
+  /// - 头像：从 ImUserCache 获取业务头像
+  /// - 昵称：业务昵称 > XMPP 群昵称 > occupant 昵称
+  ///
+  /// 匿名成员（只有 occupant JID）：
+  /// - 头像：无法获取，显示占位符
+  /// - 昵称：XMPP 群昵称 > occupant 昵称
+  chat_core.User _resolveGroupMemberUser(String occupantJidOrBareJid) {
+    // 检测是否是 occupant JID（群 JID + 昵称）
+    final isOccupantJid = JidHelper.isOccupantFullJid(occupantJidOrBareJid);
+
+    if (isOccupantJid) {
+      // 从 occupant JID 提取昵称
+      final xmppNickname = JidHelper.getJidResource(occupantJidOrBareJid) ?? '';
+
+      // 尝试通过昵称查找群成员，获取其 bareJid 和头像
+      final member = _findGroupMemberByNickname(xmppNickname);
+      if (member != null) {
+        // 找到成员
+        String? avatarUrl;
+        String? businessNickname;
+
+        // 只有非匿名成员才能获取业务数据（匿名成员的 memberXmppJid 是 occupant JID）
+        if (!member.isAnonymous) {
+          // 非匿名成员：memberXmppJid 是 bare JID，可以查询用户缓存
+          final userCache = ref.read(cachedUserCacheProvider(member.memberXmppJid));
+          avatarUrl = userCache?.avatar;
+          businessNickname = userCache?.nickname;
+        }
+
+        // 昵称优先级：业务昵称 > XMPP 群昵称 > occupant 昵称
+        final displayName = businessNickname?.isNotEmpty == true
+            ? businessNickname!
+            : (member.nickname.isNotEmpty ? member.nickname : xmppNickname);
+
+        return chat_core.User(
+          id: occupantJidOrBareJid,
+          name: displayName,
+          imageSource: avatarUrl,
+        );
+      }
+
+      // 未找到成员，仅使用 XMPP 昵称
+      return chat_core.User(
+        id: occupantJidOrBareJid,
+        name: xmppNickname,
+        imageSource: null,
+      );
+    }
+
+    // 不是 occupant JID，按 bareJid 查找（兼容旧数据或非匿名群）
+    final userCache = ref.read(cachedUserCacheProvider(occupantJidOrBareJid));
+    final xmppNickname = ref.read(groupMemberNicknameProvider((
+      groupBareJid: conversationId,
+      memberJid: occupantJidOrBareJid,
+    )));
+    return chat_core.User(
+      id: occupantJidOrBareJid,
+      name: userCache?.nickname ?? xmppNickname,
+      imageSource: userCache?.avatar,
+    );
+  }
+
+  /// 通过 XMPP 昵称查找群成员
+  ///
+  /// XMPP 昵称 = occupant JID 的 resource 部分 = 用户入群时使用的昵称
+  ///
+  /// 匹配逻辑：
+  /// 1. 优先按 memberJid 的 localpart 匹配（因为入群昵称 = JID localpart）
+  /// 2. 如果匹配失败，尝试按 nickname 字段匹配（兼容旧数据）
+  ///
+  /// 例如：
+  /// - 消息 occupant JID: `room@conference/user52`
+  /// - 提取 xmppNickname = `user52`
+  /// - 匹配 memberJid = `user52@domain`，localpart = `user52` ✅
+  ImGroupMember? _findGroupMemberByNickname(String xmppNickname) {
+    final membersMapAsync = ref.read(groupMemberMapProvider(conversationId));
+    return membersMapAsync.whenOrNull(
+      data: (membersMap) {
+        // 优先按 memberJid 的 localpart 匹配
+        for (final member in membersMap.values) {
+          final memberLocalpart = JidHelper.getJidLocalpart(member.memberXmppJid);
+          if (memberLocalpart == xmppNickname) {
+            return member;
+          }
+        }
+        // 兼容：按 nickname 字段匹配（旧数据或特殊配置）
+        for (final member in membersMap.values) {
+          if (member.nickname == xmppNickname) {
+            return member;
+          }
+        }
+        return null;
+      },
+    );
+  }
+
+  /// 构建群成员解析器
+  ///
+  /// 用于 [MessageMapper.toChatCoreMessages] 解析群聊消息的发送者身份
+  ///
+  /// 返回一个函数，该函数：
+  /// - 输入：发送者昵称（occupant JID 的 resource 部分）
+  /// - 输出：发送者的真实 bare JID（如果能解析），或 null（匿名/未找到）
+  ///
+  /// 单聊时返回 null（不需要解析）
+  GroupMemberResolver? _buildGroupMemberResolver() {
+    // 单聊不需要解析器
+    if (!isGroupChat) {
+      return null;
+    }
+
+    // 群聊：返回基于 GroupMembers 的解析器
+    return (String nickname) {
+      final member = _findGroupMemberByNickname(nickname);
+
+      // 未找到成员
+      if (member == null) {
+        return null;
+      }
+
+      // 匿名成员：memberXmppJid 是 occupant JID，无法获取真实 bare JID
+      if (member.isAnonymous) {
+        return null;
+      }
+
+      // 非匿名成员：返回真实 bare JID
+      return JidHelper.normalizeBareJid(member.memberXmppJid);
+    };
+  }
+}
+
+/// 分页更新接口（避免循环依赖）
+abstract class ChatPaginationUpdater {
+  void updateOldestMessageId(List<ImMessage> originalMessages);
+}

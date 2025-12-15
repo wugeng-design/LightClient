@@ -1,0 +1,392 @@
+/// 上传相关 Providers
+///
+/// Phase 19: 媒体消息支持
+/// Phase 20: 媒体消息乐观更新
+///
+/// 提供文件上传服务的 Provider
+library;
+
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/data/database/app_database.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/upload_tasks_dao.dart';
+import 'package:arise_edx/features/im_v2/data/upload/http_upload_service.dart';
+import 'package:arise_edx/features/im_v2/data/services/image_processor.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/senders/media_message_sender.dart';
+import 'package:arise_edx/features/im_v2/data/upload/media_upload_queue.dart';
+import 'package:arise_edx/features/im_v2/data/upload/media_uploader.dart';
+import 'package:arise_edx/features/im_v2/data/upload/media_validator.dart';
+
+import 'usecase_providers.dart';
+import 'coordinator_providers.dart';
+import 'connection_provider.dart';
+import 'conversation_provider.dart' show appDatabaseProvider;
+
+// ===========================================================================
+// HttpUploadService - 文件上传服务
+// ===========================================================================
+
+/// HttpUploadService Provider
+///
+/// HTTP 文件上传服务 (XEP-0363)
+/// 用于上传图片、文件等媒体内容
+///
+/// 使用方式：
+/// ```dart
+/// final uploadService = ref.watch(httpUploadServiceProvider);
+/// final result = await uploadService.upload(
+///   filename: 'image.jpg',
+///   data: imageBytes,
+///   contentType: 'image/jpeg',
+///   onProgress: (sent, total) => print('$sent / $total'),
+/// );
+/// ```
+final httpUploadServiceProvider = Provider<HttpUploadService>((ref) {
+  final config = ref.watch(imConfigProvider);
+  final xmppConnection = ref.watch(xmppConnectionProvider);
+
+  final service = HttpUploadService(
+    config: config,
+    send: xmppConnection.send,
+    iqStream: xmppConnection.onIQ,
+  );
+
+  ref.onDispose(() {
+    service.dispose();
+  });
+
+  return service;
+});
+
+// ===========================================================================
+// ImageProcessor - 图片处理服务
+// ===========================================================================
+
+/// ImageProcessor Provider
+///
+/// 图片处理服务
+/// 用于压缩图片和生成缩略图
+///
+/// 使用方式：
+/// ```dart
+/// final processor = ref.watch(imageProcessorProvider);
+/// final compressed = await processor.compress(file: imageFile);
+/// final thumbnail = await processor.generateThumbnail(file: imageFile);
+/// ```
+final imageProcessorProvider = Provider<ImageProcessor>((ref) {
+  final config = ref.watch(imConfigProvider);
+  return ImageProcessor(config: config);
+});
+
+// ===========================================================================
+// UploadTasksDao - 上传任务 DAO
+// ===========================================================================
+
+/// UploadTasksDao Provider
+///
+/// 上传任务数据访问对象
+/// 用于持久化上传任务状态（媒体消息乐观更新）
+final uploadTasksDaoProvider = Provider<UploadTasksDao?>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  if (db == null) return null;
+  return UploadTasksDao(db);
+});
+
+// ===========================================================================
+// UploadTasksNotifier - 上传任务状态管理
+// ===========================================================================
+
+/// 内存中的上传任务状态
+///
+/// 用于 UI 层快速访问上传进度，避免频繁数据库查询
+/// 结构: `Map<messageId, UploadTask>`（messageId 是客户端生成的 UUID）
+typedef UploadTasksState = Map<String, UploadTask>;
+
+/// 上传任务状态管理器
+///
+/// 单一 Provider 管理所有上传任务
+/// - 启动时从数据库加载未完成任务
+/// - 实时更新内存状态供 UI 使用
+/// - 状态变更同步到数据库
+class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
+  UploadTasksNotifier(this._dao) : super({}) {
+    _loadPendingTasks();
+  }
+
+  final UploadTasksDao _dao;
+
+  /// 启动时加载未完成的任务
+  Future<void> _loadPendingTasks() async {
+    final tasks = await _dao.getPendingTasks();
+    state = {for (final task in tasks) task.messageId: task};
+  }
+
+  /// 创建上传任务
+  ///
+  /// [messageId] 客户端生成的消息 UUID（不是 MAM stanzaId）
+  ///
+  /// 1. 保存到数据库
+  /// 2. 更新内存状态
+  Future<void> createTask({
+    required String messageId,
+    required String conversationBareJid,
+    required String localFilePath,
+    required String contentType,
+    required int totalBytes,
+  }) async {
+    final companion = UploadTasksCompanion.insert(
+      messageId: messageId,
+      conversationBareJid: conversationBareJid,
+      localFilePath: localFilePath,
+      contentType: contentType,
+      totalBytes: totalBytes,
+    );
+
+    await _dao.insert(companion);
+
+    // 更新内存状态
+    final task = UploadTask(
+      messageId: messageId,
+      conversationBareJid: conversationBareJid,
+      localFilePath: localFilePath,
+      contentType: contentType,
+      totalBytes: totalBytes,
+      status: UploadTaskStatus.pending.name,
+      progress: 0.0,
+      errorMessage: null,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+      uploadedBytes: 0,
+      uploadSessionId: null,
+    );
+    state = {...state, messageId: task};
+  }
+
+  /// 更新任务状态
+  Future<void> updateStatus(
+    String messageId,
+    UploadTaskStatus status, {
+    String? errorMessage,
+  }) async {
+    await _dao.updateStatus(messageId, status, errorMessage: errorMessage);
+
+    final existing = state[messageId];
+    if (existing != null) {
+      state = {
+        ...state,
+        messageId: existing.copyWith(
+          status: status.name,
+          errorMessage: Value(errorMessage),
+          updatedAt: DateTime.now(),
+        ),
+      };
+    }
+  }
+
+  /// 更新上传进度
+  ///
+  /// 只更新内存状态，不写数据库（高频操作）
+  void updateProgress(String messageId, double progress) {
+    final existing = state[messageId];
+    if (existing != null) {
+      state = {
+        ...state,
+        messageId: existing.copyWith(progress: progress),
+      };
+    }
+  }
+
+  /// 持久化进度到数据库（低频调用）
+  Future<void> persistProgress(String messageId, double progress) async {
+    await _dao.updateProgress(messageId, progress);
+  }
+
+  /// 完成任务并清理
+  Future<void> completeTask(String messageId) async {
+    await _dao.deleteByMessageId(messageId);
+    state = Map.from(state)..remove(messageId);
+  }
+
+  /// 标记任务失败
+  ///
+  /// [messageId] 消息 ID
+  /// [errorMessage] 错误信息
+  /// [canRetry] 是否可重试（网络错误等可重试，文件不存在等不可重试）
+  Future<void> failTask(
+    String messageId,
+    String errorMessage, {
+    required bool canRetry,
+  }) async {
+    // 不可重试时使用 failed 状态，但通过 errorMessage 标识不可重试
+    final status = UploadTaskStatus.failed;
+    await _dao.updateStatus(messageId, status, errorMessage: errorMessage);
+
+    final existing = state[messageId];
+    if (existing != null) {
+      state = {
+        ...state,
+        messageId: existing.copyWith(
+          status: status.name,
+          errorMessage: Value(errorMessage),
+          updatedAt: DateTime.now(),
+        ),
+      };
+    }
+  }
+
+  /// 重试失败的任务
+  Future<void> retryTask(String messageId) async {
+    await _dao.resetForRetry(messageId);
+
+    final existing = state[messageId];
+    if (existing != null) {
+      state = {
+        ...state,
+        messageId: existing.copyWith(
+          status: UploadTaskStatus.pending.name,
+          progress: 0.0,
+          errorMessage: const Value(null),
+          updatedAt: DateTime.now(),
+        ),
+      };
+    }
+  }
+
+  /// 获取任务（用于外部检查）
+  UploadTask? getTask(String messageId) => state[messageId];
+}
+
+/// 上传任务 Provider
+///
+/// 单一 Provider 管理所有上传任务
+/// UI 层通过 select 获取特定消息的上传状态：
+///
+/// ```dart
+/// final uploadTask = ref.watch(
+///   uploadTasksProvider.select((tasks) => tasks[message.id]),
+/// );
+/// ```
+final uploadTasksProvider =
+    StateNotifierProvider<UploadTasksNotifier, UploadTasksState>((ref) {
+  final dao = ref.watch(uploadTasksDaoProvider);
+  if (dao == null) {
+    throw StateError('uploadTasksProvider requires appDatabaseProvider to be initialized');
+  }
+  return UploadTasksNotifier(dao);
+});
+
+// ===========================================================================
+// MediaValidator - 媒体文件校验器
+// ===========================================================================
+
+/// MediaValidator Provider
+///
+/// 媒体文件校验器
+/// 发送前校验文件：存在性、格式、Magic Bytes、大小
+final mediaValidatorProvider = Provider<MediaValidator>((ref) {
+  final config = ref.watch(imConfigProvider);
+  return MediaValidator(config: config);
+});
+
+// ===========================================================================
+// MediaUploader - 媒体文件上传器
+// ===========================================================================
+
+/// MediaUploader Provider
+///
+/// 实际执行文件上传的组件
+/// 支持图片（含缩略图）、视频（含缩略图）、普通文件
+final mediaUploaderProvider = Provider<MediaUploader>((ref) {
+  final imageProcessor = ref.watch(imageProcessorProvider);
+  final uploadService = ref.watch(httpUploadServiceProvider);
+  final config = ref.watch(imConfigProvider);
+
+  return MediaUploader(
+    imageProcessor: imageProcessor,
+    uploadService: uploadService,
+    config: config,
+  );
+});
+
+// ===========================================================================
+// MediaUploadQueue - 媒体上传队列
+// ===========================================================================
+
+/// MediaUploadQueue Provider
+///
+/// 媒体文件并行上传队列
+/// - 最大 9 个并发任务
+/// - 委托 MediaUploader 执行上传
+/// - 独立任务互不阻塞
+///
+/// 使用方式：
+/// ```dart
+/// final queue = ref.watch(mediaUploadQueueProvider);
+/// final result = await queue.enqueueImage(
+///   messageId: message.id,  // 客户端生成的 UUID
+///   localFilePath: '/path/to/image.jpg',
+///   onProgress: (progress) => print('Progress: $progress'),
+/// );
+/// ```
+final mediaUploadQueueProvider = Provider<MediaUploadQueue>((ref) {
+  final uploader = ref.watch(mediaUploaderProvider);
+  final uploadTasksNotifier = ref.watch(uploadTasksProvider.notifier);
+
+  final queue = MediaUploadQueue(
+    uploader: uploader,
+    uploadTasksNotifier: uploadTasksNotifier,
+  );
+
+  ref.onDispose(() {
+    queue.dispose();
+  });
+
+  return queue;
+});
+
+// ===========================================================================
+// MediaMessageSender - 统一媒体消息发送器
+// ===========================================================================
+
+/// MediaMessageSender Provider
+///
+/// 统一的媒体消息发送器
+/// 整合了图片/视频/文件的发送逻辑
+///
+/// 使用方式：
+/// ```dart
+/// final sender = ref.watch(mediaMessageSenderProvider);
+///
+/// // 发送图片（内部自动校验）
+/// try {
+///   final messageId = await sender.sendImageOptimistic(
+///     file: file,
+///     toJid: 'user@server',
+///     fromJid: currentUserBareJid,
+///   );
+/// } catch (e) {
+///   // 校验失败（格式、大小、Magic Bytes）
+///   showError(e.toString());
+/// }
+/// ```
+final mediaMessageSenderProvider = Provider<MediaMessageSender>((ref) {
+  final sendCoordinator = ref.watch(sendCoordinatorProvider);
+  final eventBus = ref.watch(eventBusProvider);
+  final uploadQueue = ref.watch(mediaUploadQueueProvider);
+  final validator = ref.watch(mediaValidatorProvider);
+  final uploadTasksNotifier = ref.watch(uploadTasksProvider.notifier);
+  final queue = ref.watch(persistenceQueueProvider);
+  final imageProcessor = ref.watch(imageProcessorProvider);
+
+  return MediaMessageSender(
+    sendCoordinator: sendCoordinator,
+    eventBus: eventBus,
+    uploadQueue: uploadQueue,
+    validator: validator,
+    uploadTasksNotifier: uploadTasksNotifier,
+    queue: queue,
+    imageProcessor: imageProcessor,
+  );
+});

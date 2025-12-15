@@ -1,0 +1,5 @@
+/* Permission descriptions for macOS - Simplified Chinese */
+
+"NSCameraUsageDescription" = "需要访问相机来拍摄照片和视频";
+"NSMicrophoneUsageDescription" = "需要访问麦克风来录制视频音频";
+"NSPhotoLibraryUsageDescription" = "需要访问照片库来选择和保存图片";

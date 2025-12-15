@@ -1,0 +1,227 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../../core/i18n/app_localizations.dart';
+import '../../../domain/entities/conversation.dart';
+import '../../providers/group_members_provider.dart';
+import '../../theme/im_design_tokens.dart';
+import '../base/cached_group_avatar.dart';
+import '../base/im_avatar.dart';
+import '../base/im_group_avatar.dart';
+
+/// 聊天页 AppBar
+///
+/// 提取自 ChatDetailPage，支持单聊和群聊
+///
+/// 功能:
+/// - 显示头像和名称
+/// - 返回按钮
+/// - 更多按钮（进入会话设置）
+/// - 群聊可扩展显示成员数等（自动获取成员数据）
+/// - Phase 12.1.3.4: 显示对方输入状态
+/// - Phase 21: 多选模式操作按钮
+class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
+  const ChatAppBar({
+    super.key,
+    required this.conversation,
+    this.memberPreviews,
+    this.memberCount,
+    this.onBackPressed,
+    this.onMorePressed,
+    this.isTyping = false,
+    // Phase 21: 多选模式
+    this.isSelectionMode = false,
+    this.selectedCount = 0,
+    this.onMultiSelectToggle,
+  });
+
+  /// 会话信息
+  final Conversation conversation;
+
+  /// Phase 13: 群成员预览 (用于组合头像)
+  final List<GroupAvatarMember>? memberPreviews;
+
+  /// Phase 13: 群成员总数
+  final int? memberCount;
+
+  /// 返回按钮回调（默认 Navigator.pop）
+  final VoidCallback? onBackPressed;
+
+  /// 更多按钮回调
+  final VoidCallback? onMorePressed;
+
+  /// Phase 12.1.3.4: 对方是否正在输入
+  final bool isTyping;
+
+  // ===========================================================================
+  // Phase 21: 多选模式
+  // ===========================================================================
+
+  /// 是否处于多选模式
+  final bool isSelectionMode;
+
+  /// 已选中的消息数量
+  final int selectedCount;
+
+  /// 多选模式切换回调
+  final VoidCallback? onMultiSelectToggle;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ImDesignTokens.colorSchemeOf(context);
+
+    // Phase 21: 多选模式下显示不同的 AppBar
+    if (isSelectionMode) {
+      return _buildSelectionModeAppBar(context, colors);
+    }
+
+    return AppBar(
+      backgroundColor: colors.surface,
+      elevation: 0,
+      leading: IconButton(
+        icon: Icon(Icons.arrow_back_ios, color: colors.textPrimary),
+        onPressed: onBackPressed ?? () => Navigator.of(context).pop(),
+      ),
+      title: _buildTitle(ref, colors),
+      centerTitle: true,
+      actions: [
+        IconButton(
+          icon: Icon(Icons.more_horiz, color: colors.textPrimary),
+          onPressed: onMorePressed,
+        ),
+      ],
+    );
+  }
+
+  /// Phase 21: 构建多选模式 AppBar
+  ///
+  /// 简化版：只显示关闭按钮和选中数量，操作按钮在底部栏
+  Widget _buildSelectionModeAppBar(BuildContext context, ImColorScheme colors) {
+    return AppBar(
+      backgroundColor: colors.surface,
+      elevation: 0,
+      leading: IconButton(
+        icon: Icon(Icons.close, color: colors.textPrimary),
+        onPressed: onMultiSelectToggle, // 退出多选模式
+      ),
+      title: Text(
+        selectedCount > 0
+            ? AppLocalizations.of(context).selectedCount(selectedCount)
+            : AppLocalizations.of(context).selectMessages,
+        style: TextStyle(
+          color: colors.textPrimary,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      centerTitle: true,
+    );
+  }
+
+  /// 构建标题区域（头像 + 名称 + 输入状态）
+  Widget _buildTitle(WidgetRef ref, ImColorScheme colors) {
+    // 获取群成员数（用于显示"群聊 (N)"）
+    final effectiveMemberCount = _getEffectiveMemberCount(ref);
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 头像 (群聊使用组合头像)
+        _buildAvatar(ref),
+        const SizedBox(width: 8),
+        // 名称 + 输入状态
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                conversation.name,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+              // Phase 12.1.3.4: 显示输入状态
+              if (isTyping)
+                Builder(
+                  builder: (context) => Text(
+                    AppLocalizations.of(context).typing,
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              // Phase 13: 群聊显示成员数
+              if (conversation.isGroup && !isTyping && effectiveMemberCount != null)
+                Builder(
+                  builder: (context) => Text(
+                    AppLocalizations.of(context).groupMembersCount(effectiveMemberCount),
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 获取有效的成员数
+  int? _getEffectiveMemberCount(WidgetRef ref) {
+    // 优先使用外部传入的
+    if (memberCount != null) return memberCount;
+
+    // 群聊时从 Provider 获取
+    if (conversation.isGroup) {
+      final membersAsync = ref.watch(groupMembersProvider(conversation.id));
+      return membersAsync.valueOrNull?.length;
+    }
+
+    return null;
+  }
+
+  /// Phase 13: 构建头像 (单聊/群聊)
+  ///
+  /// 群聊优先使用群专属头像，没有则用九宫格兜底
+  Widget _buildAvatar(WidgetRef ref) {
+    if (conversation.isGroup) {
+      // 优先使用群专属头像
+      if (conversation.avatarUrl != null && conversation.avatarUrl!.isNotEmpty) {
+        return ImAvatar(
+          bareJid: conversation.id,
+          name: conversation.name,
+          avatarUrl: conversation.avatarUrl,
+          size: ImDesignTokens.avatarSizeSmall,
+        );
+      }
+      // 兼容旧调用方式：外部传入的 memberPreviews
+      if (memberPreviews != null && memberPreviews!.isNotEmpty) {
+        return ImGroupAvatar(
+          roomBareJid: conversation.id,
+          members: memberPreviews!,
+          size: ImDesignTokens.avatarSizeSmall,
+        );
+      }
+      // 兜底：缓存的九宫格头像
+      return CachedGroupAvatar.small(roomBareJid: conversation.id);
+    }
+
+    // 单聊使用普通头像
+    return ImAvatar(
+      bareJid: conversation.id,
+      name: conversation.name,
+      avatarUrl: conversation.avatarUrl,
+      size: ImDesignTokens.avatarSizeSmall,
+    );
+  }
+}

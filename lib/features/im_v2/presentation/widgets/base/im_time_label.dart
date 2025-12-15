@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+import '../../theme/im_design_tokens.dart';
+
+/// IM 时间标签组件
+///
+/// 功能:
+/// - 显示微信风格的时间标签
+/// - 自动格式化时间（相对时间/绝对时间）
+/// - 接收 UTC 时间戳，内部自动转本地时区
+///
+/// 时间格式规则（会话列表）:
+/// - 今天：14:30
+/// - 昨天：昨天
+/// - 本周：周一
+/// - 本年：11/07
+/// - 更早：2023/11/07
+class ImTimeLabel extends StatelessWidget {
+  const ImTimeLabel({
+    super.key,
+    required this.utcTime,
+    this.style,
+    this.format = TimeLabelFormat.conversation,
+  });
+
+  /// UTC 时间戳（内部自动转本地时区）
+  final DateTime utcTime;
+
+  /// 文本样式（可选）
+  final TextStyle? style;
+
+  /// 时间格式类型
+  final TimeLabelFormat format;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ImDesignTokens.colorSchemeOf(context);
+    final localTime = utcTime.toLocal(); // 转本地时区
+    final formatted = _formatTime(localTime, format);
+
+    return Text(
+      formatted,
+      style: style ??
+          TextStyle(
+            fontSize: ImDesignTokens.fontSizeCaption,
+            color: colors.textSecondary,
+          ),
+    );
+  }
+
+  /// 格式化时间
+  String _formatTime(DateTime localTime, TimeLabelFormat format) {
+    switch (format) {
+      case TimeLabelFormat.conversation:
+        return _formatConversationTime(localTime);
+      case TimeLabelFormat.detailed:
+        return _formatDetailedTime(localTime);
+      case TimeLabelFormat.relative:
+        return _formatRelativeTime(localTime);
+    }
+  }
+
+  /// 格式化会话列表时间（紧凑格式）
+  ///
+  /// - 今天：14:30
+  /// - 昨天：昨天
+  /// - 本周：周一
+  /// - 本年：11/07
+  /// - 更早：2023/11/07
+  String _formatConversationTime(DateTime localTime) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final messageDate =
+        DateTime(localTime.year, localTime.month, localTime.day);
+
+    if (messageDate == today) {
+      // 今天：显示时间
+      return _formatHourMinute(localTime);
+    } else if (messageDate == yesterday) {
+      // 昨天
+      return '昨天';
+    } else if (today.difference(messageDate).inDays < 7) {
+      // 本周：周一
+      return _getShortWeekday(localTime.weekday);
+    } else if (localTime.year == now.year) {
+      // 本年：11/07
+      return _formatMonthDay(localTime);
+    } else {
+      // 更早：2023/11/07
+      return _formatYearMonthDay(localTime);
+    }
+  }
+
+  /// 格式化详细时间（完整格式）
+  ///
+  /// - 今天：今天 14:30
+  /// - 昨天：昨天 14:30
+  /// - 本周：周一 14:30
+  /// - 本年：11/07 14:30
+  /// - 更早：2023/11/07 14:30
+  String _formatDetailedTime(DateTime localTime) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final messageDate =
+        DateTime(localTime.year, localTime.month, localTime.day);
+
+    final time = _formatHourMinute(localTime);
+
+    if (messageDate == today) {
+      return '今天 $time';
+    } else if (messageDate == yesterday) {
+      return '昨天 $time';
+    } else if (today.difference(messageDate).inDays < 7) {
+      return '${_getShortWeekday(localTime.weekday)} $time';
+    } else if (localTime.year == now.year) {
+      return '${_formatMonthDay(localTime)} $time';
+    } else {
+      return '${_formatYearMonthDay(localTime)} $time';
+    }
+  }
+
+  /// 格式化相对时间
+  ///
+  /// - 刚刚（< 1分钟）
+  /// - 3分钟前（1-59分钟）
+  /// - 1小时前（1-23小时）
+  /// - 回退到会话列表格式
+  String _formatRelativeTime(DateTime localTime) {
+    final now = DateTime.now();
+    final difference = now.difference(localTime);
+
+    if (difference.inSeconds < 60) {
+      return '刚刚';
+    } else if (difference.inMinutes < 60) {
+      return '${difference.inMinutes}分钟前';
+    } else if (difference.inHours < 24) {
+      return '${difference.inHours}小时前';
+    } else {
+      // 超过 24 小时，回退到会话列表格式
+      return _formatConversationTime(localTime);
+    }
+  }
+
+  /// 格式化时分（HH:mm）
+  String _formatHourMinute(DateTime dateTime) {
+    final hour = dateTime.hour.toString().padLeft(2, '0');
+    final minute = dateTime.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  /// 格式化月日（MM/DD）
+  String _formatMonthDay(DateTime dateTime) {
+    final month = dateTime.month.toString().padLeft(2, '0');
+    final day = dateTime.day.toString().padLeft(2, '0');
+    return '$month/$day';
+  }
+
+  /// 格式化年月日（YYYY/MM/DD）
+  String _formatYearMonthDay(DateTime dateTime) {
+    final year = dateTime.year.toString();
+    final month = dateTime.month.toString().padLeft(2, '0');
+    final day = dateTime.day.toString().padLeft(2, '0');
+    return '$year/$month/$day';
+  }
+
+  /// 获取星期几简称（周一）
+  String _getShortWeekday(int weekday) {
+    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    return weekdays[weekday - 1];
+  }
+}
+
+/// 时间标签格式类型
+enum TimeLabelFormat {
+  /// 会话列表格式（紧凑）
+  conversation,
+
+  /// 详细格式（带时间）
+  detailed,
+
+  /// 相对时间格式（刚刚、X分钟前）
+  relative,
+}

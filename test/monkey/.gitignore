@@ -1,0 +1,8 @@
+# Monkey测试日志目录
+logs/
+*.log
+*.out
+
+# 临时文件
+*.tmp
+*.bak

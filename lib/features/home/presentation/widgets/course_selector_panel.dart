@@ -1,0 +1,247 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/core.dart';
+import '../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../shared/widgets/overlay/bottom_sheet_title.dart';
+
+/// 课程列表状态
+enum CourseListStatus { initial, loading, loaded, error }
+
+/// 课程列表 State
+class CourseListState {
+  const CourseListState({
+    required this.status,
+    this.courses = const [],
+    this.error,
+  });
+
+  final CourseListStatus status;
+  final List<Course> courses;
+  final String? error;
+
+  bool get isLoading => status == CourseListStatus.loading;
+  bool get isLoaded => status == CourseListStatus.loaded;
+  bool get isError => status == CourseListStatus.error;
+  bool get isEmpty => isLoaded && courses.isEmpty;
+}
+
+/// 课程列表 Provider
+final courseListProvider =
+    StateNotifierProvider<CourseListNotifier, CourseListState>((ref) {
+  return CourseListNotifier(ref);
+});
+
+/// 课程列表 Notifier
+class CourseListNotifier extends StateNotifier<CourseListState> {
+  CourseListNotifier(this._ref)
+      : super(const CourseListState(status: CourseListStatus.initial)) {
+    loadCourses();
+  }
+
+  final Ref _ref;
+
+  Future<void> loadCourses() async {
+    try {
+      state = const CourseListState(status: CourseListStatus.loading);
+      final courseRepository = _ref.read(courseRepositoryProvider);
+      final courses = await courseRepository.getCourses();
+      state = CourseListState(
+        status: CourseListStatus.loaded,
+        courses: courses,
+      );
+    } catch (e) {
+      state = CourseListState(
+        status: CourseListStatus.error,
+        error: e.toString(),
+      );
+    }
+  }
+}
+
+/// 课程选择面板
+///
+/// 基于 Figma 设计稿 (1295:12461)
+/// iOS Picker 风格的课程选择器
+///
+/// [onCourseSelected] 课程选择回调
+/// [selectedCourseId] 当前选中的课程ID
+class CourseSelectorPanel extends ConsumerStatefulWidget {
+  const CourseSelectorPanel({
+    super.key,
+    this.onCourseSelected,
+    this.selectedCourseId,
+  });
+
+  /// 课程选择回调（courseId）
+  final void Function(int courseId)? onCourseSelected;
+
+  /// 当前选中的课程ID
+  final int? selectedCourseId;
+
+  /// 显示为 BottomSheet
+  static Future<void> show(
+    BuildContext context, {
+    void Function(int courseId)? onCourseSelected,
+    int? selectedCourseId,
+  }) {
+    return showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => CourseSelectorPanel(
+        onCourseSelected: onCourseSelected,
+        selectedCourseId: selectedCourseId,
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<CourseSelectorPanel> createState() =>
+      _CourseSelectorPanelState();
+}
+
+class _CourseSelectorPanelState extends ConsumerState<CourseSelectorPanel> {
+  // Figma 设计稿颜色常量 (1295:12461)
+  static const _textDark = Color(0xFF222222);
+  static const _textGray = Color(0xFF666666);
+  static const _selectedBlue = Color(0xFF007AFF);
+  static const _borderColor = Color(0xFFF2F2F2);
+
+  // 显示的课程项数量范围
+  static const _minVisibleItems = 4;
+  static const _maxVisibleItems = 5;
+  static const _titleBarHeight = 56.0;
+  static const _itemHeight = 56.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final state = ref.watch(courseListProvider);
+
+    // 根据课程数量计算面板高度，最少4项，最多5项
+    final itemCount = state.courses.length.clamp(_minVisibleItems, _maxVisibleItems);
+    final panelHeight = _titleBarHeight + (itemCount * _itemHeight);
+
+    return Container(
+      height: panelHeight,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 标题栏
+          _buildTitleBar(context, l10n),
+
+          // 内容列表（带滚动条）
+          Expanded(
+            child: _buildContent(context, state, l10n),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建标题栏 - 使用统一的 BottomSheetTitle 组件
+  Widget _buildTitleBar(BuildContext context, AppLocalizations l10n) {
+    return BottomSheetTitle(
+      title: l10n.otherCourses,
+      onClose: () => Navigator.pop(context),
+    );
+  }
+
+  Widget _buildContent(
+    BuildContext context,
+    CourseListState state,
+    AppLocalizations l10n,
+  ) {
+    if (state.isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: _selectedBlue),
+      );
+    }
+
+    if (state.isError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 16),
+            Text(l10n.networkError,
+                style: const TextStyle(color: _textGray)),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () =>
+                  ref.read(courseListProvider.notifier).loadCourses(),
+              child: Text(l10n.retry),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (state.isEmpty) {
+      return Center(
+        child: Text(l10n.noData, style: const TextStyle(color: _textGray)),
+      );
+    }
+
+    // 课程列表，超过5项时显示滚动条
+    final showScrollbar = state.courses.length > _maxVisibleItems;
+
+    final listView = ListView.builder(
+      padding: EdgeInsets.zero,
+      itemCount: state.courses.length,
+      itemBuilder: (context, index) {
+        final course = state.courses[index];
+        return _buildCourseItem(course);
+      },
+    );
+
+    if (showScrollbar) {
+      return Scrollbar(
+        thumbVisibility: true,
+        thickness: 4,
+        radius: const Radius.circular(2),
+        child: listView,
+      );
+    }
+
+    return listView;
+  }
+
+  /// 构建课程列表项 - 点击直接选中并关闭
+  Widget _buildCourseItem(Course course) {
+    final isSelected = course.id == widget.selectedCourseId;
+
+    return GestureDetector(
+      onTap: () {
+        Navigator.pop(context);
+        widget.onCourseSelected?.call(course.id);
+      },
+      child: Container(
+        height: 56,
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: _borderColor, width: 1),
+          ),
+        ),
+        child: Center(
+          child: Text(
+            course.name,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w400,
+              color: isSelected ? _selectedBlue : _textGray,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+    );
+  }
+}

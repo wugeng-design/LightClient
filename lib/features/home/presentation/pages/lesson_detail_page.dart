@@ -1,0 +1,271 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/core.dart';
+import '../../../im_v2/presentation/services/im_navigation_service.dart';
+import '../providers/lesson_detail_provider.dart';
+import '../widgets/lesson/lesson_attachments_list.dart';
+import '../widgets/lesson/lesson_detail_card.dart';
+import '../widgets/lesson/lesson_live_button.dart';
+import '../widgets/lesson/lesson_video_section.dart';
+import 'course_detail_page.dart';
+
+/// 小节详情页
+///
+/// 支持两种入口方式：
+/// 1. 从有完整 Lesson 数据的地方进入（如首页、课程详情、作业列表）- 使用 [lesson] 参数
+/// 2. 从只有 lessonId 的地方进入 - 使用 [lessonId] + [initialName]
+class LessonDetailPage extends ConsumerWidget {
+  /// 从完整 Lesson 数据进入
+  const LessonDetailPage.fromLesson({super.key, required Lesson this.lesson, this.showAllCoursesButton = true})
+    : lessonId = null,
+      initialName = null;
+
+  /// 从 lessonId 进入（兼容旧代码）
+  const LessonDetailPage({super.key, required int this.lessonId, this.initialName, this.showAllCoursesButton = true})
+    : lesson = null;
+
+  /// 完整的 Lesson 数据（从列表进入时传入）
+  final Lesson? lesson;
+
+  /// Lesson ID（当没有完整数据时使用）
+  final int? lessonId;
+
+  /// 初始名称（用于只有 lessonId 的场景，在详情加载前显示）
+  final String? initialName;
+
+  /// 是否显示"全部课程"按钮
+  final bool showAllCoursesButton;
+
+  /// 获取实际的 lessonId
+  int get _lessonId => lesson?.id ?? lessonId!;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = AppTheme.of(ref);
+    final l10n = AppLocalizations.of(context);
+    final state = ref.watch(lessonDetailProvider(_lessonId));
+
+    return Scaffold(
+      backgroundColor: theme.background,
+      appBar: _buildAppBar(context, state, theme, l10n),
+      body: _buildContent(context, ref, state, theme, l10n),
+    );
+  }
+
+  /// 获取显示用的名称：优先 API 数据 > 传入的 Lesson > initialName > fallback
+  String _getDisplayName(LessonDetailState state, AppLocalizations l10n) {
+    return state.lesson?.name ?? lesson?.name ?? initialName ?? l10n.lessonDetail;
+  }
+
+  PreferredSizeWidget _buildAppBar(
+    BuildContext context,
+    LessonDetailState state,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
+    // 优先用 API 数据，否则用传入的 Lesson 数据
+    final courseId = state.lesson?.courseId ?? lesson?.courseId;
+
+    return AppBar(
+      title: Text(_getDisplayName(state, l10n)),
+      backgroundColor: theme.surface,
+      foregroundColor: theme.textPrimary,
+      elevation: 0,
+      actions: showAllCoursesButton && courseId != null
+          ? [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => CourseDetailPage(courseId: courseId)));
+                },
+                child: Text(l10n.allCourses, style: AppTypography.labelMedium.copyWith(color: theme.primary)),
+              ),
+            ]
+          : null,
+    );
+  }
+
+  Widget _buildContent(
+    BuildContext context,
+    WidgetRef ref,
+    LessonDetailState state,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
+    // 优先使用 API 返回的详情，否则用传入的 Lesson 加速显示
+    final detail = state.lesson;
+    final displayDetail = detail ?? lesson;
+
+    if (state.isError) {
+      return _buildError(ref, theme, l10n);
+    }
+
+    if (displayDetail == null) {
+      // 没有任何数据，显示加载中
+      return Center(child: CircularProgressIndicator(color: theme.primary));
+    }
+
+    final showBottomButton = displayDetail.lessonType == LessonType.live;
+
+    return Column(
+      children: [
+        Expanded(
+          child: Stack(
+            children: [
+              _buildDetail(context, ref, displayDetail, theme, l10n),
+              // 如果正在加载且使用的是加速数据，显示顶部加载指示
+              if (state.isLoading && detail == null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: LinearProgressIndicator(backgroundColor: Colors.transparent, color: theme.primary),
+                ),
+            ],
+          ),
+        ),
+        // 底部固定按钮（直播课进入按钮）
+        if (showBottomButton) _buildBottomButton(displayDetail, theme, l10n),
+      ],
+    );
+  }
+
+  /// 底部固定按钮区域
+  Widget _buildBottomButton(Lesson detail, AppThemeExtension theme, AppLocalizations l10n) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(30, 16, 30, 34),
+      decoration: BoxDecoration(color: theme.background),
+      child: SafeArea(
+        top: false,
+        child: LessonLiveButton(detail: detail, theme: theme, l10n: l10n),
+      ),
+    );
+  }
+
+  Widget _buildError(WidgetRef ref, AppThemeExtension theme, AppLocalizations l10n) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline, size: 64, color: theme.error),
+            const SizedBox(height: 16),
+            Text(l10n.networkError, style: AppTypography.titleMedium.copyWith(color: theme.textPrimary)),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () => ref.read(lessonDetailProvider(_lessonId).notifier).refresh(),
+              icon: const Icon(Icons.refresh),
+              label: Text(l10n.retry),
+              style: ElevatedButton.styleFrom(backgroundColor: theme.primary, foregroundColor: Colors.white),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetail(
+    BuildContext context,
+    WidgetRef ref,
+    Lesson detail,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 录播课视频区域（仅录播课显示）
+          if (detail.lessonType == LessonType.video) LessonVideoSection(detail: detail, theme: theme),
+
+          // 课程详情卡片
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: LessonDetailCard(detail: detail, theme: theme, l10n: l10n),
+          ),
+
+          // 附件列表（图文课、讨论课、作业显示）
+          if (_shouldShowAttachments(detail))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: LessonAttachmentsList(attachments: detail.attachments, theme: theme),
+            ),
+
+          // 作业提交区域（仅作业类型显示）
+          if (detail.lessonType == LessonType.assignment)
+            _buildAssignmentSubmitSection(context, ref, detail, theme, l10n),
+
+          const SizedBox(height: 32),
+        ],
+      ),
+    );
+  }
+
+  /// 作业提交区域
+  Widget _buildAssignmentSubmitSection(
+    BuildContext context,
+    WidgetRef ref,
+    Lesson detail,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        children: [
+          // 提示文字
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, color: theme.primary, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(l10n.goToChatToSubmit, style: TextStyle(color: theme.primary, fontSize: 13)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 交作业按钮
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () => _submitAssignment(context, ref, detail),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: theme.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: Text(l10n.submitAssignment, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 交作业操作 - 跳转到班级群聊
+  Future<void> _submitAssignment(BuildContext context, WidgetRef ref, Lesson detail) async {
+    await ImNavigationService.openGroupChat(
+      context: context,
+      ref: ref,
+      groupBareJid: detail.classBareJid,
+      groupName: detail.className,
+    );
+  }
+
+  bool _shouldShowAttachments(Lesson detail) {
+    return (detail.lessonType == LessonType.text ||
+            detail.lessonType == LessonType.discussion ||
+            detail.lessonType == LessonType.assignment) &&
+        detail.attachments.isNotEmpty;
+  }
+}

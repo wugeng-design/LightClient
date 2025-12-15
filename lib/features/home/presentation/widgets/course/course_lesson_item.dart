@@ -1,0 +1,266 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../../../../core/core.dart';
+import '../../../../../shared/domain/enums/enums.dart' as domain;
+import '../../pages/lesson_detail_page.dart';
+
+/// 课节列表项组件
+class CourseLessonItem extends StatelessWidget {
+  const CourseLessonItem({
+    super.key,
+    required this.lesson,
+    required this.theme,
+    required this.l10n,
+  });
+
+  final Lesson lesson;
+  final AppThemeExtension theme;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: InkWell(
+        onTap: () => _navigateToLessonDetail(context),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: theme.surface,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              // 左侧：类型标签和内容
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 类型标签
+                    _LessonTypeTag(
+                      type: lesson.lessonType,
+                      theme: theme,
+                      l10n: l10n,
+                    ),
+                    const SizedBox(height: 8),
+
+                    // 课节名称
+                    Text(
+                      lesson.name,
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: theme.textPrimary,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+
+                    // 时间信息
+                    if (lesson.startTime > 0)
+                      Text(
+                        _formatLessonTime(),
+                        style: AppTypography.bodySmall.copyWith(
+                          color: theme.textSecondary,
+                          height: 1.2,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+
+              // 右侧：操作按钮/状态文本
+              _LessonAction(
+                lesson: lesson,
+                theme: theme,
+                l10n: l10n,
+                onTap: () => _navigateToLessonDetail(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _navigateToLessonDetail(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => LessonDetailPage.fromLesson(lesson: lesson),
+      ),
+    );
+  }
+
+  String _formatLessonTime() {
+    final startTimestamp = lesson.startTime;
+    if (startTimestamp == 0) return '';
+
+    final start = DateTime.fromMillisecondsSinceEpoch(startTimestamp * 1000);
+
+    final endTimestamp = lesson.endTime;
+    if (endTimestamp == 0) {
+      return DateFormat('yyyy年M月d日').format(start);
+    }
+
+    final end = DateTime.fromMillisecondsSinceEpoch(endTimestamp * 1000);
+    final isSameDay = start.year == end.year &&
+        start.month == end.month &&
+        start.day == end.day;
+
+    if (isSameDay) {
+      // 同一天：2025年9月1日 9:00-12:00
+      return '${DateFormat('yyyy年M月d日').format(start)} ${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
+    } else {
+      // 跨天：2025年9月1日 - 2025年10月1日
+      return '${DateFormat('yyyy年M月d日').format(start)} – ${DateFormat('yyyy年M月d日').format(end)}';
+    }
+  }
+}
+
+/// 课节类型标签组件
+class _LessonTypeTag extends StatelessWidget {
+  const _LessonTypeTag({
+    required this.type,
+    required this.theme,
+    required this.l10n,
+  });
+
+  final domain.LessonType type;
+  final AppThemeExtension theme;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final (text, bgColor) = _getTypeStyle();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: bgColor.withValues(alpha: 0.6),
+        borderRadius: const BorderRadius.only(
+          topRight: Radius.circular(6),
+          bottomLeft: Radius.circular(6),
+        ),
+      ),
+      child: Text(
+        text,
+        style: AppTypography.labelSmall.copyWith(
+          color: Colors.white,
+          fontSize: 11,
+          height: 1.2,
+        ),
+      ),
+    );
+  }
+
+  (String, Color) _getTypeStyle() {
+    switch (type) {
+      case domain.LessonType.live:
+        return (l10n.lessonTypeLive, theme.courseLive);
+      case domain.LessonType.video:
+        return (l10n.lessonTypeVideo, theme.courseRecorded);
+      case domain.LessonType.text:
+        return (l10n.lessonTypeText, theme.courseArticle);
+      case domain.LessonType.discussion:
+        return (l10n.lessonTypeDiscussion, theme.courseDiscussion);
+      case domain.LessonType.assignment:
+        return (l10n.lessonTypeAssignment, theme.courseAssignment);
+    }
+  }
+}
+
+/// 课节操作按钮/文本组件
+class _LessonAction extends StatelessWidget {
+  const _LessonAction({
+    required this.lesson,
+    required this.theme,
+    required this.l10n,
+    required this.onTap,
+  });
+
+  final Lesson lesson;
+  final AppThemeExtension theme;
+  final AppLocalizations l10n;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+    // 如果没有时间信息，只根据状态显示
+    final lessonStartTime = lesson.startTime;
+    if (lessonStartTime == 0) {
+      return _buildActionText(l10n.lessonActionStudy, theme.textSecondary);
+    }
+
+    final startTime = lessonStartTime;
+    final endTime = lesson.endTime > 0 ? lesson.endTime : startTime;
+
+    // 已过期（结束时间已过）
+    if (now > endTime) {
+      return _buildActionText(l10n.lessonActionExpired, theme.textSecondary);
+    }
+
+    // 正在进行中（直播课）
+    if (lesson.lessonType == domain.LessonType.live &&
+        now >= startTime &&
+        now <= endTime) {
+      return _buildActionButton(l10n.lessonActionEnterLive, theme.primary);
+    }
+
+    // 可以学习（已开始但未结束）
+    if (now >= startTime) {
+      // 直播课：蓝色按钮
+      if (lesson.lessonType == domain.LessonType.live) {
+        return _buildActionButton(l10n.lessonActionStudy, theme.primary);
+      }
+      // 其他类型：灰色文本
+      return _buildActionText(l10n.lessonActionStudy, theme.textSecondary);
+    }
+
+    // 未开始（显示开始日期）
+    final startDate = DateTime.fromMillisecondsSinceEpoch(startTime * 1000);
+    final dateStr = DateFormat('M月d日').format(startDate);
+    return _buildActionText(
+      l10n.formatAvailableDate(dateStr),
+      theme.textSecondary,
+      multiLine: true,
+    );
+  }
+
+  Widget _buildActionText(String text, Color color, {bool multiLine = false}) {
+    return Text(
+      text,
+      style: AppTypography.bodySmall.copyWith(
+        color: color,
+        height: 1.2,
+      ),
+      textAlign: TextAlign.right,
+      maxLines: multiLine ? 2 : 1,
+    );
+  }
+
+  Widget _buildActionButton(String text, Color color) {
+    return ElevatedButton(
+      onPressed: onTap,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+      ),
+      child: Text(
+        text,
+        style: AppTypography.bodySmall.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+  }
+}

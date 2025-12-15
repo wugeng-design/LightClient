@@ -1,0 +1,216 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import '../../theme/im_design_tokens.dart';
+
+/// IM 头像组件
+///
+/// 功能:
+/// - 显示用户/群组头像
+/// - 支持三种尺寸 (small/medium/large)
+/// - 支持占位符 (用户名首字母 + 随机背景色)
+/// - 支持在线状态指示器
+/// - 圆形头像
+class ImAvatar extends StatelessWidget {
+  const ImAvatar({
+    super.key,
+    required this.bareJid,
+    this.avatarUrl,
+    this.name,
+    this.size,
+    this.showOnlineStatus = false,
+    this.isOnline = false,
+  });
+
+  /// bareJid 标识符（用于生成占位符颜色和缓存键）
+  ///
+  /// 可以传入完整 bareJid（如 `user@domain`）或 jidLocalpart（如 `user`）
+  final String bareJid;
+
+  /// 头像URL（null时显示占位符）
+  final String? avatarUrl;
+
+  /// 用户名（用于占位符首字母）
+  final String? name;
+
+  /// 尺寸（null时使用medium）
+  final double? size;
+
+  /// 是否显示在线状态
+  final bool showOnlineStatus;
+
+  /// 是否在线
+  final bool isOnline;
+
+  /// 命名构造函数：小尺寸
+  const ImAvatar.small({
+    super.key,
+    required this.bareJid,
+    this.avatarUrl,
+    this.name,
+    this.showOnlineStatus = false,
+    this.isOnline = false,
+  }) : size = ImDesignTokens.avatarSizeSmall;
+
+  /// 命名构造函数：中尺寸
+  const ImAvatar.medium({
+    super.key,
+    required this.bareJid,
+    this.avatarUrl,
+    this.name,
+    this.showOnlineStatus = false,
+    this.isOnline = false,
+  }) : size = ImDesignTokens.avatarSizeMedium;
+
+  /// 命名构造函数：大尺寸
+  const ImAvatar.large({
+    super.key,
+    required this.bareJid,
+    this.avatarUrl,
+    this.name,
+    this.showOnlineStatus = false,
+    this.isOnline = false,
+  }) : size = ImDesignTokens.avatarSizeLarge;
+
+  @override
+  Widget build(BuildContext context) {
+    final avatarSize = size ?? ImDesignTokens.avatarSizeMedium;
+    final colors = ImDesignTokens.colorSchemeOf(context);
+
+    return SizedBox(
+      width: avatarSize,
+      height: avatarSize,
+      child: Stack(
+        children: [
+          // 头像主体
+          _buildAvatar(context, avatarSize, colors),
+
+          // 在线状态指示器
+          if (showOnlineStatus)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: _buildOnlineIndicator(avatarSize, colors),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建头像主体
+  Widget _buildAvatar(
+    BuildContext context,
+    double avatarSize,
+    ImColorScheme colors,
+  ) {
+    return ClipRRect(
+      borderRadius: ImDesignTokens.borderRadiusRound,
+      child: avatarUrl != null && avatarUrl!.isNotEmpty
+          ? _buildNetworkImage(avatarSize, colors)
+          : _buildPlaceholder(avatarSize, colors),
+    );
+  }
+
+  /// 构建网络图片头像（使用三级缓存）
+  ///
+  /// 缓存策略:
+  /// - 内存缓存: LRU，尺寸限制
+  /// - 磁盘缓存: 7 天过期
+  /// - 网络加载: 失败时显示占位符
+  Widget _buildNetworkImage(double avatarSize, ImColorScheme colors) {
+    return CachedNetworkImage(
+      imageUrl: avatarUrl!,
+      cacheKey: 'avatar_$bareJid', // 使用 bareJid 作为缓存键
+      width: avatarSize,
+      height: avatarSize,
+      fit: BoxFit.cover,
+      // 磁盘缓存配置
+      maxHeightDiskCache: (avatarSize * 2).toInt(), // Retina 屏幕支持
+      maxWidthDiskCache: (avatarSize * 2).toInt(),
+      // 内存缓存配置
+      memCacheHeight: (avatarSize * 2).toInt(),
+      memCacheWidth: (avatarSize * 2).toInt(),
+      // 占位符 (加载中)
+      placeholder: (context, url) => _buildPlaceholder(avatarSize, colors),
+      // 错误处理 (加载失败)
+      errorWidget: (context, url, error) => _buildPlaceholder(avatarSize, colors),
+    );
+  }
+
+  /// 构建占位符（首字母 + 背景色）
+  Widget _buildPlaceholder(double avatarSize, ImColorScheme colors) {
+    final placeholderText = _getPlaceholderText();
+    final backgroundColor = _getPlaceholderColor();
+
+    return Container(
+      width: avatarSize,
+      height: avatarSize,
+      color: backgroundColor,
+      alignment: Alignment.center,
+      child: Text(
+        placeholderText,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: avatarSize * 0.4, // 字体大小为头像的 40%
+          fontWeight: ImDesignTokens.fontWeightMedium,
+        ),
+      ),
+    );
+  }
+
+  /// 获取占位符文本（用户名首字母）
+  String _getPlaceholderText() {
+    if (name == null || name!.isEmpty) return '?';
+
+    // 获取第一个字符
+    final firstChar = name!.characters.first;
+    return firstChar.toUpperCase();
+  }
+
+  /// 根据 bareJid 生成固定的占位符背景色
+  Color _getPlaceholderColor() {
+    // 预定义颜色列表（柔和的颜色）
+    const colors = [
+      Color(0xFF5B8FF9), // 蓝色
+      Color(0xFF5AD8A6), // 青色
+      Color(0xFF5D7092), // 灰蓝
+      Color(0xFFF6BD16), // 黄色
+      Color(0xFFE86452), // 红色
+      Color(0xFF6DC8EC), // 浅蓝
+      Color(0xFF945FB9), // 紫色
+      Color(0xFFFF9845), // 橙色
+      Color(0xFF1E9493), // 深青
+      Color(0xFF6F5EF9), // 深紫
+    ];
+
+    // 根据 bareJid 哈希选择颜色
+    final hash = bareJid.hashCode.abs();
+    return colors[hash % colors.length];
+  }
+
+  /// 构建在线状态指示器
+  Widget _buildOnlineIndicator(double avatarSize, ImColorScheme colors) {
+    final indicatorSize = avatarSize * 0.30; // 指示器为头像的 30%（从 25% 增大）
+
+    return Container(
+      width: indicatorSize,
+      height: indicatorSize,
+      decoration: BoxDecoration(
+        color: isOnline ? colors.statusOnline : colors.statusOffline,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: colors.surface,
+          width: 2,
+        ),
+        // 添加阴影让指示器更突出
+        boxShadow: [
+          BoxShadow(
+            color: (isOnline ? colors.statusOnline : colors.statusOffline)
+                .withValues(alpha: 0.4),
+            blurRadius: 4,
+            spreadRadius: 1,
+          ),
+        ],
+      ),
+    );
+  }
+}

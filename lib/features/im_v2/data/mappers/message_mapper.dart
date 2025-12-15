@@ -1,0 +1,143 @@
+/// 消息数据映射器
+///
+/// 负责 Drift 数据库模型 ↔ Domain 实体的转换
+///
+/// 架构位置: Data 层
+/// - 将 Drift 依赖隔离在 Data 层
+/// - Domain 实体保持纯净，不依赖任何框架
+///
+/// 命名约定:
+/// - Drift model: db.Message (来自 app_database.g.dart)
+/// - Domain entity: ImMessage (来自 domain/entities/im_message.dart)
+library;
+
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+import '../../domain/entities/im_message.dart';
+import '../database/app_database.dart' as db;
+
+/// 消息映射器
+///
+/// 提供 ImMessage ↔ Drift Message 的转换
+class MessageMapper {
+  const MessageMapper._();
+
+  /// Domain → Drift Companion (用于数据库写入)
+  ///
+  /// 将业务实体转换为数据库可以接受的格式：
+  /// - 枚举 → 字符串
+  /// - 嵌套对象 → 扁平字段
+  /// - DateTime → 毫秒时间戳
+  static db.MessagesCompanion toCompanion(ImMessage message) {
+    return db.MessagesCompanion(
+      id: Value(message.id),
+      fromJid: Value(message.fromJid),
+      toJid: Value(message.toJid),
+      body: Value(message.body),
+      timestamp: Value(message.timestamp.millisecondsSinceEpoch),
+      type: Value(message.type),
+      isRead: Value(message.isRead),
+      isSentByMe: Value(message.isSentByMe),
+      status: Value(message.status.name),
+      errorMessage: Value(message.errorMessage),
+      senderNickname: Value(message.senderNickname),
+      contentType: Value(message.contentType.name),
+      // 媒体信息（嵌套 → 扁平）
+      fileUrl: Value(message.media?.fileUrl),
+      fileName: Value(message.media?.fileName),
+      fileSize: Value(message.media?.fileSize),
+      mimeType: Value(message.media?.mimeType),
+      thumbnailUrl: Value(message.media?.thumbnailUrl),
+      mediaWidth: Value(message.media?.mediaWidth),
+      mediaHeight: Value(message.media?.mediaHeight),
+      mediaDuration: Value(message.media?.mediaDuration),
+      audioWaveform: Value(
+        message.media?.audioWaveform != null
+            ? jsonEncode(message.media!.audioWaveform)
+            : null,
+      ),
+      // 编辑/撤回
+      isEdited: Value(message.isEdited),
+      originalMessageId: Value(message.originalMessageId),
+      isRetracted: Value(message.isRetracted),
+      lastEditedAt: Value(message.lastEditedAt?.millisecondsSinceEpoch),
+      // 回复信息（嵌套 → 扁平）
+      replyToId: Value(message.reply?.replyToId),
+      replyToBody: Value(message.reply?.replyToBody),
+      replyToSenderName: Value(message.reply?.replyToSenderName),
+      // MAM stanza-id
+      stanzaId: Value(message.stanzaId),
+      stanzaIdBy: Value(message.stanzaIdBy),
+      // 创建时间
+      createdAt: Value(message.createdAt),
+    );
+  }
+
+  /// Drift → Domain (用于数据库读取)
+  ///
+  /// 将数据库查询结果转换为业务实体：
+  /// - 字符串 → 枚举
+  /// - 扁平字段 → 嵌套对象
+  /// - 毫秒时间戳 → DateTime
+  static ImMessage toDomain(db.Message row) {
+    return ImMessage(
+      id: row.id,
+      fromJid: row.fromJid,
+      toJid: row.toJid,
+      body: row.body,
+      timestamp: DateTime.fromMillisecondsSinceEpoch(row.timestamp),
+      type: row.type,
+      isRead: row.isRead,
+      isSentByMe: row.isSentByMe,
+      status: MessageStatus.values.byName(row.status),
+      errorMessage: row.errorMessage,
+      senderNickname: row.senderNickname,
+      contentType: MessageContentType.values.byName(row.contentType),
+      // 媒体信息（扁平 → 嵌套）
+      media: row.fileUrl != null
+          ? MessageMediaInfo(
+              fileUrl: row.fileUrl!,
+              fileName: row.fileName,
+              fileSize: row.fileSize,
+              mimeType: row.mimeType,
+              thumbnailUrl: row.thumbnailUrl,
+              mediaWidth: row.mediaWidth,
+              mediaHeight: row.mediaHeight,
+              mediaDuration: row.mediaDuration,
+              audioWaveform: row.audioWaveform != null
+                  ? (jsonDecode(row.audioWaveform!) as List<dynamic>)
+                      .map((e) => (e as num).toDouble())
+                      .toList()
+                  : null,
+            )
+          : null,
+      // 编辑/撤回
+      isEdited: row.isEdited,
+      originalMessageId: row.originalMessageId,
+      isRetracted: row.isRetracted,
+      lastEditedAt: row.lastEditedAt != null
+          ? DateTime.fromMillisecondsSinceEpoch(row.lastEditedAt!)
+          : null,
+      // 回复信息（扁平 → 嵌套）
+      reply: row.replyToId != null
+          ? MessageReplyInfo(
+              replyToId: row.replyToId!,
+              replyToBody: row.replyToBody,
+              replyToSenderName: row.replyToSenderName,
+            )
+          : null,
+      // MAM stanza-id
+      stanzaId: row.stanzaId,
+      stanzaIdBy: row.stanzaIdBy,
+      // 创建时间
+      createdAt: row.createdAt,
+    );
+  }
+
+  /// 批量转换 Drift → Domain
+  static List<ImMessage> toDomainList(List<db.Message> rows) {
+    return rows.map(toDomain).toList();
+  }
+}

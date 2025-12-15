@@ -1,0 +1,307 @@
+/// 消息发送器
+///
+/// 职责：处理有状态消息的发送操作
+/// - sendMessage: 发送新消息
+/// - resendMessage: 重发失败消息
+/// - editMessage: 编辑消息
+/// - retractMessage: 撤回消息
+///
+/// 这些操作需要数据库状态追踪
+library;
+
+import 'dart:async';
+
+import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
+import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart';
+import 'package:arise_edx/features/im_v2/data/outbound/message_serializer.dart';
+import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
+import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
+import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+
+import 'sender_types.dart';
+
+/// 消息发送器
+///
+/// 处理需要数据库状态追踪的消息操作
+class MessageSender {
+  final PersistenceQueue _queue;
+  final MessageSerializer _serializer;
+  final SendStanzaCallback _send;
+  final EventBus _eventBus;
+  final ImConfig _config;
+  final ImMetricsCollector? _metrics;
+
+  MessageSender({
+    required PersistenceQueue queue,
+    required MessageSerializer serializer,
+    required SendStanzaCallback send,
+    required EventBus eventBus,
+    required ImConfig config,
+    ImMetricsCollector? metrics,
+  })  : _queue = queue,
+        _serializer = serializer,
+        _send = send,
+        _eventBus = eventBus,
+        _config = config,
+        _metrics = metrics;
+
+  /// 发送聊天消息
+  ///
+  /// 流程：
+  /// 1. 保存消息到数据库 (status=sending)
+  /// 2. 序列化为 Stanza
+  /// 3. 发送到 XMPP 服务器
+  /// 4. 发送成功后更新状态为 sent
+  /// 5. 如果发送失败，更新状态为 failed
+  Future<void> send(ImMessage message) async {
+    final watch = _metrics?.startOperation('outbound_message');
+
+    try {
+      // 1. 保存到数据库 (status=sending)
+      final sendingMessage = message.copyWith(status: MessageStatus.sending);
+      await _queue.enqueue([SaveMessage(sendingMessage)]);
+
+      imLog('保存消息 - ${message.id}', tag: 'MessageSender');
+
+      // 2. 序列化为类型化 Stanza
+      final stanza = _serializer.serializeMessage(message, config: _config);
+
+      // 3. 发送（带超时）
+      await _sendWithTimeout(stanza, message.id);
+
+      // 4. 发送成功，更新状态为 sent
+      await _queue.enqueue([
+        UpdateMessageStatus(
+          messageId: message.id,
+          newStatus: MessageStatus.sent,
+        ),
+      ]);
+
+      // 埋点成功
+      if (watch != null) {
+        _metrics!.endOperation('outbound_message', watch, bytes: message.body.length);
+      }
+
+      imLogSuccess('发送成功 - ${message.id}', tag: 'MessageSender');
+    } catch (e, stack) {
+      _handleError(
+        operation: 'outbound_message',
+        watch: watch,
+        messageId: message.id,
+        error: e,
+        stack: stack,
+        source: 'MessageSender.send',
+      );
+      rethrow;
+    }
+  }
+
+  /// 重发失败的消息
+  Future<void> resend(ImMessage message) async {
+    final watch = _metrics?.startOperation('outbound_resend');
+
+    try {
+      // 1. 更新状态为 sending
+      await _queue.enqueue([
+        UpdateMessageStatus(
+          messageId: message.id,
+          newStatus: MessageStatus.sending,
+        ),
+      ]);
+
+      imLog('重发消息 - ${message.id}', tag: 'MessageSender');
+
+      // 2. 序列化为类型化 Stanza
+      final stanza = _serializer.serializeMessage(message, config: _config);
+
+      // 3. 发送（带超时）
+      await _sendWithTimeout(stanza, message.id);
+
+      // 4. 发送成功，更新状态为 sent
+      await _queue.enqueue([
+        UpdateMessageStatus(
+          messageId: message.id,
+          newStatus: MessageStatus.sent,
+        ),
+      ]);
+
+      if (watch != null) {
+        _metrics!.endOperation('outbound_resend', watch, bytes: message.body.length);
+      }
+
+      imLogSuccess('重发成功 - ${message.id}', tag: 'MessageSender');
+    } catch (e, stack) {
+      _handleError(
+        operation: 'outbound_resend',
+        watch: watch,
+        messageId: message.id,
+        error: e,
+        stack: stack,
+        source: 'MessageSender.resend',
+      );
+      rethrow;
+    }
+  }
+
+  /// 编辑消息 (XEP-0308: Last Message Correction)
+  Future<void> edit({
+    required ImMessage originalMessage,
+    required String newBody,
+  }) async {
+    final watch = _metrics?.startOperation('outbound_edit');
+    final editedAt = DateTime.now().toUtc();
+
+    try {
+      // 1. 更新本地消息内容
+      await _queue.enqueue([
+        UpdateMessageContent(
+          messageId: originalMessage.id,
+          newBody: newBody,
+          editedAt: editedAt,
+        ),
+      ]);
+
+      imLog('更新本地消息 - ${originalMessage.id}', tag: 'MessageSender');
+
+      // 2. 创建编辑消息
+      final editedMessage = originalMessage.copyWith(
+        body: newBody,
+        isEdited: true,
+        originalMessageId: originalMessage.id,
+        lastEditedAt: editedAt,
+      );
+
+      // 3. 序列化并发送
+      final stanza = _serializer.serializeMessage(editedMessage, config: _config);
+      await _sendWithTimeout(stanza, 'edit-${originalMessage.id}');
+
+      if (watch != null) {
+        _metrics!.endOperation('outbound_edit', watch);
+      }
+
+      imLogSuccess('编辑发送成功 - ${originalMessage.id}', tag: 'MessageSender');
+    } catch (e, stack) {
+      if (watch != null) {
+        _metrics!.endOperation(
+          'outbound_edit',
+          watch,
+          success: false,
+          errorType: e.runtimeType.toString(),
+        );
+      }
+
+      imLogError('编辑发送失败 - ${originalMessage.id}', tag: 'MessageSender', error: e, stackTrace: stack);
+
+      _eventBus.emit(SystemError(
+        source: 'MessageSender.edit',
+        error: e,
+        stackTrace: stack,
+        severity: ErrorSeverity.warning,
+        recoverable: true,
+      ));
+
+      rethrow;
+    }
+  }
+
+  /// 撤回消息
+  Future<void> retract(String messageId, String to, String type) async {
+    final watch = _metrics?.startOperation('outbound_retract');
+
+    try {
+      // 1. 标记本地消息为已撤回
+      await _queue.enqueue([RetractMessage(messageId)]);
+
+      // 2. 序列化撤回指令
+      final stanza = _serializer.serializeRetraction(messageId, to, type);
+
+      // 3. 发送
+      await _sendWithTimeout(stanza, 'retract-$messageId');
+
+      if (watch != null) {
+        _metrics!.endOperation('outbound_retract', watch);
+      }
+
+      imLogSuccess('撤回成功 - $messageId', tag: 'MessageSender');
+    } catch (e, stack) {
+      if (watch != null) {
+        _metrics!.endOperation(
+          'outbound_retract',
+          watch,
+          success: false,
+          errorType: e.runtimeType.toString(),
+        );
+      }
+
+      imLogError('撤回失败 - $messageId', tag: 'MessageSender', error: e, stackTrace: stack);
+
+      _eventBus.emit(SystemError(
+        source: 'MessageSender.retract',
+        error: e,
+        stackTrace: stack,
+        severity: ErrorSeverity.warning,
+        recoverable: true,
+      ));
+
+      rethrow;
+    }
+  }
+
+  // ===========================================================================
+  // 私有辅助方法
+  // ===========================================================================
+
+  /// 带超时发送
+  Future<void> _sendWithTimeout(Stanza stanza, String operationId) async {
+    await _send(stanza).timeout(
+      Duration(seconds: _config.messageSendTimeoutSec),
+      onTimeout: () {
+        throw TimeoutException(
+          '发送超时: $operationId',
+          Duration(seconds: _config.messageSendTimeoutSec),
+        );
+      },
+    );
+  }
+
+  /// 统一错误处理
+  void _handleError({
+    required String operation,
+    required Stopwatch? watch,
+    required String messageId,
+    required Object error,
+    required StackTrace stack,
+    required String source,
+  }) {
+    if (watch != null) {
+      _metrics!.endOperation(
+        operation,
+        watch,
+        success: false,
+        errorType: error.runtimeType.toString(),
+      );
+    }
+
+    imLogError('$source 失败 - $messageId', tag: 'MessageSender', error: error, stackTrace: stack);
+
+    // 更新状态为 failed
+    _queue.enqueue([
+      UpdateMessageStatus(
+        messageId: messageId,
+        newStatus: MessageStatus.failed,
+        errorMessage: error.toString(),
+      ),
+    ]);
+
+    _eventBus.emit(SystemError(
+      source: source,
+      error: error,
+      stackTrace: stack,
+      severity: error is TimeoutException ? ErrorSeverity.warning : ErrorSeverity.error,
+      recoverable: true,
+    ));
+  }
+}

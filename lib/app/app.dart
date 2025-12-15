@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/core.dart';
+import '../features/auth/presentation/pages/login_page.dart';
+import '../features/auth/presentation/pages/reset_password_page.dart';
+import '../features/auth/presentation/providers/auth_provider.dart';
+import '../shared/widgets/debug/debug_floating_button.dart';
+import '../shared/widgets/debug/shake_debug_wrapper.dart';
+import 'router/app_router.dart';
+import 'splash_screen.dart';
+
+/// 🚀 应用主组件(Riverpod + 主题系统)
+///
+/// 设计理念：
+/// - 使用Riverpod进行状态管理
+/// - 集成新的主题系统
+/// - 支持自动刷新和精确重建
+/// - 现代化的应用架构
+/// - 集成 Debug 工具 (摇一摇 + 浮动按钮)
+///
+/// 架构层次：
+/// - ProviderScope (Riverpod状态管理容器)
+///   └── AriseEdxApp (应用主组件)
+///       └── MaterialApp.router (Flutter应用容器)
+///           └── 各种页面和组件 (使用新主题系统)
+class AriseEdxApp extends ConsumerWidget {
+  const AriseEdxApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
+    final currentLocale = ref.watch(localeProvider); // 监听语言状态变化
+
+    // 🔐 监听认证状态，决定显示哪个页面
+    final authState = ref.watch(authStateProvider);
+
+    // 🔍 启动错误监控和恢复服务
+    // ref.watch(globalErrorMonitoringProvider); // 暂时注释，等待实现
+
+    Logger.debug('应用状态: ${authState.status}');
+
+    // 🏠 MaterialApp.router - Flutter应用的主容器
+    //
+    // 快速启动优化：
+    // - 根据认证状态显示不同页面
+    // - 启动画面立即显示
+    // - 认证状态快速检查
+    //
+    // 🔥 Debug 工具集成：
+    // - 摇一摇打开日志 (IPA/Release) - ShakeDebugWrapper
+    // - 浮动按钮 (Debug) - DebugFloatingButton
+    return ShakeDebugWrapper(
+      child: MaterialApp.router(
+        title: AppConfig.appName, // 应用名称，用于任务管理器显示
+        debugShowCheckedModeBanner: false, // 隐藏调试横幅，生产环境更美观
+        theme: AppThemeData.light, // 亮色主题配置
+        darkTheme: AppThemeData.dark, // 暗色主题配置
+        themeMode: themeMode, // 当前主题模式（由我们的主题系统控制）
+        // 国际化配置 - 支持热切换
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: currentLocale, // 使用Provider管理的语言状态
+        // 根据认证状态决定路由配置
+        routerConfig: _getRouterConfig(ref, authState),
+        // Debug 浮动按钮叠加层
+        builder: (context, child) {
+          // 使用 Stack 叠加 Debug 按钮，不阻挡其他区域点击
+          return Stack(
+            children: [
+              // 使用 Positioned.fill 确保 child 占满整个区域
+              if (child != null) Positioned.fill(child: child),
+              // Debug 按钮只占右下角小区域（40x40），不阻挡其他区域
+              const DebugFloatingButton(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// 根据认证状态获取路由配置
+  ///
+  /// 不同状态使用不同路由，避免 redirect 状态同步问题
+  GoRouter _getRouterConfig(WidgetRef ref, AuthState authState) {
+    // 当切换到未认证状态时，失效主路由 Provider
+    // 确保下次登录时从首页开始（而不是保留登出前的页面）
+    if (authState.status == AuthStatus.unauthenticated) {
+      ref.invalidate(AppRouter.routerProvider);
+    }
+
+    return switch (authState.status) {
+      AuthStatus.loading => _createSplashRouter(),
+      AuthStatus.authenticated => ref.watch(AppRouter.routerProvider),
+      AuthStatus.unauthenticated => _createLoginRouter(),
+    };
+  }
+
+  /// 创建启动画面路由
+  GoRouter _createSplashRouter() {
+    return GoRouter(
+      initialLocation: '/splash',
+      routes: [GoRoute(path: '/splash', builder: (context, state) => const SplashScreen())],
+    );
+  }
+
+  /// 创建登录路由（未认证状态）
+  ///
+  /// 直接显示登录页，不依赖 redirect 机制
+  GoRouter _createLoginRouter() {
+    return GoRouter(
+      navigatorKey: AppRouter.navigatorKey,
+      initialLocation: '/login',
+      routes: [
+        GoRoute(
+          path: '/login',
+          builder: (context, state) => const LoginPage(),
+        ),
+        // 允许访问重置密码页
+        GoRoute(
+          path: '/reset-password',
+          builder: (context, state) => const ResetPasswordPage(),
+        ),
+      ],
+    );
+  }
+}

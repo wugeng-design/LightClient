@@ -1,0 +1,360 @@
+/// IM消息格式解析器
+///
+/// 功能：
+/// - 解析类似Markdown的消息格式文本
+/// - 支持@提及、链接、粗体、代码等格式
+/// - 处理转义字符
+///
+/// 存储格式：
+/// - @提及：`@[显示名](jid)` → 显示为 `@显示名`
+/// - 链接：`[文本](url)` → 显示为可点击文本
+/// - 粗体：`**文本**` → 显示为粗体
+/// - 代码：`` `代码` `` → 显示为等宽字体
+library;
+
+/// 消息格式节点类型
+enum MessageFormatType {
+  /// 普通文本
+  text,
+
+  /// @提及
+  mention,
+
+  /// 链接
+  link,
+
+  /// 粗体
+  bold,
+
+  /// 代码
+  code,
+}
+
+/// 消息格式节点
+class MessageFormatNode {
+  final MessageFormatType type;
+  final String text;
+  final Map<String, String>? metadata;
+
+  const MessageFormatNode({
+    required this.type,
+    required this.text,
+    this.metadata,
+  });
+
+  @override
+  String toString() =>
+      'MessageFormatNode(type: $type, text: $text, metadata: $metadata)';
+}
+
+/// @提及信息
+class MentionInfo {
+  final String mentionedBareJid;
+  final String displayName;
+  final int startIndex;
+  final int endIndex;
+
+  const MentionInfo({
+    required this.mentionedBareJid,
+    required this.displayName,
+    required this.startIndex,
+    required this.endIndex,
+  });
+}
+
+/// 解析后的消息
+class ParsedMessage {
+  final String rawText;
+  final List<MessageFormatNode> nodes;
+  final List<MentionInfo> mentions;
+
+  const ParsedMessage({
+    required this.rawText,
+    required this.nodes,
+    required this.mentions,
+  });
+
+  /// 获取纯文本（用于搜索、复制等）
+  String get plainText => nodes.map((node) => node.text).join();
+}
+
+/// 消息格式解析器
+///
+/// 支持的格式：
+/// - @提及：`@[显示名](jid)` → 显示 `@显示名`，可点击跳转
+/// - 链接：`[文本](url)` → 可点击打开
+/// - 粗体：`**文本**`
+/// - 代码：`` `代码` ``
+/// - 转义：`\@`、`\[`、`\]`、`\*`、`` \` ``、`\\`
+class ImMessageFormatParser {
+  /// 解析格式文本
+  static ParsedMessage parse(String text) {
+    if (text.isEmpty) {
+      return const ParsedMessage(rawText: '', nodes: [], mentions: []);
+    }
+
+    final nodes = <MessageFormatNode>[];
+    final mentions = <MentionInfo>[];
+    int i = 0;
+    final buffer = StringBuffer();
+
+    while (i < text.length) {
+      // 处理转义字符
+      if (text[i] == '\\' && i + 1 < text.length) {
+        final nextChar = text[i + 1];
+        if (['@', '[', ']', '*', '`', '\\'].contains(nextChar)) {
+          buffer.write(nextChar);
+          i += 2;
+          continue;
+        }
+      }
+
+      // 处理@提及：@[显示名](jid)
+      if (text[i] == '@' && i + 1 < text.length && text[i + 1] == '[') {
+        if (buffer.isNotEmpty) {
+          nodes.add(MessageFormatNode(
+            type: MessageFormatType.text,
+            text: buffer.toString(),
+          ));
+          buffer.clear();
+        }
+
+        final mentionResult = _parseMention(text, i);
+        if (mentionResult != null) {
+          nodes.add(mentionResult.node);
+          mentions.add(mentionResult.info);
+          i = mentionResult.endIndex;
+          continue;
+        }
+      }
+
+      // 处理链接：[文本](url)
+      if (text[i] == '[' && (i == 0 || text[i - 1] != '\\')) {
+        final linkResult = _parseLink(text, i);
+        if (linkResult != null) {
+          if (buffer.isNotEmpty) {
+            nodes.add(MessageFormatNode(
+              type: MessageFormatType.text,
+              text: buffer.toString(),
+            ));
+            buffer.clear();
+          }
+          nodes.add(linkResult.node);
+          i = linkResult.endIndex;
+          continue;
+        }
+      }
+
+      // 处理粗体：**文本**
+      if (text[i] == '*' &&
+          i + 1 < text.length &&
+          text[i + 1] == '*' &&
+          (i == 0 || text[i - 1] != '\\')) {
+        final boldResult = _parseBold(text, i);
+        if (boldResult != null) {
+          if (buffer.isNotEmpty) {
+            nodes.add(MessageFormatNode(
+              type: MessageFormatType.text,
+              text: buffer.toString(),
+            ));
+            buffer.clear();
+          }
+          nodes.add(boldResult.node);
+          i = boldResult.endIndex;
+          continue;
+        }
+      }
+
+      // 处理代码：`代码`
+      if (text[i] == '`' && (i == 0 || text[i - 1] != '\\')) {
+        final codeResult = _parseCode(text, i);
+        if (codeResult != null) {
+          if (buffer.isNotEmpty) {
+            nodes.add(MessageFormatNode(
+              type: MessageFormatType.text,
+              text: buffer.toString(),
+            ));
+            buffer.clear();
+          }
+          nodes.add(codeResult.node);
+          i = codeResult.endIndex;
+          continue;
+        }
+      }
+
+      // 普通字符
+      buffer.write(text[i]);
+      i++;
+    }
+
+    // 保存剩余的文本
+    if (buffer.isNotEmpty) {
+      nodes.add(MessageFormatNode(
+        type: MessageFormatType.text,
+        text: buffer.toString(),
+      ));
+    }
+
+    return ParsedMessage(rawText: text, nodes: nodes, mentions: mentions);
+  }
+
+  /// 解析@提及：@[显示名](jid)
+  static _MentionParseResult? _parseMention(String text, int startIndex) {
+    if (startIndex + 2 >= text.length ||
+        text[startIndex] != '@' ||
+        text[startIndex + 1] != '[') {
+      return null;
+    }
+
+    int nameEnd = text.indexOf(']', startIndex + 2);
+    if (nameEnd == -1) return null;
+
+    final displayName = text.substring(startIndex + 2, nameEnd);
+
+    if (nameEnd + 1 >= text.length || text[nameEnd + 1] != '(') {
+      return null;
+    }
+
+    int mentionedBareJidEnd = text.indexOf(')', nameEnd + 2);
+    if (mentionedBareJidEnd == -1) return null;
+
+    final mentionedBareJid = text.substring(nameEnd + 2, mentionedBareJidEnd);
+
+    return _MentionParseResult(
+      node: MessageFormatNode(
+        type: MessageFormatType.mention,
+        text: '@$displayName',
+        metadata: {'mentionedBareJid': mentionedBareJid, 'displayName': displayName},
+      ),
+      info: MentionInfo(
+        mentionedBareJid: mentionedBareJid,
+        displayName: displayName,
+        startIndex: startIndex,
+        endIndex: mentionedBareJidEnd + 1,
+      ),
+      endIndex: mentionedBareJidEnd + 1,
+    );
+  }
+
+  /// 解析链接：[文本](url)
+  static _ParseResult? _parseLink(String text, int startIndex) {
+    if (startIndex + 1 >= text.length || text[startIndex] != '[') {
+      return null;
+    }
+
+    int textEnd = text.indexOf(']', startIndex + 1);
+    if (textEnd == -1) return null;
+
+    final linkText = text.substring(startIndex + 1, textEnd);
+
+    if (textEnd + 1 >= text.length || text[textEnd + 1] != '(') {
+      return null;
+    }
+
+    int urlEnd = text.indexOf(')', textEnd + 2);
+    if (urlEnd == -1) return null;
+
+    final url = text.substring(textEnd + 2, urlEnd);
+
+    return _ParseResult(
+      node: MessageFormatNode(
+        type: MessageFormatType.link,
+        text: linkText,
+        metadata: {'url': url},
+      ),
+      endIndex: urlEnd + 1,
+    );
+  }
+
+  /// 解析粗体：**文本**
+  static _ParseResult? _parseBold(String text, int startIndex) {
+    if (startIndex + 2 >= text.length ||
+        text[startIndex] != '*' ||
+        text[startIndex + 1] != '*') {
+      return null;
+    }
+
+    int endIndex = text.indexOf('**', startIndex + 2);
+    if (endIndex == -1) return null;
+
+    final boldText = text.substring(startIndex + 2, endIndex);
+
+    return _ParseResult(
+      node: MessageFormatNode(type: MessageFormatType.bold, text: boldText),
+      endIndex: endIndex + 2,
+    );
+  }
+
+  /// 解析代码：`代码`
+  static _ParseResult? _parseCode(String text, int startIndex) {
+    if (startIndex + 1 >= text.length || text[startIndex] != '`') {
+      return null;
+    }
+
+    int endIndex = text.indexOf('`', startIndex + 1);
+    if (endIndex == -1) return null;
+
+    final codeText = text.substring(startIndex + 1, endIndex);
+
+    return _ParseResult(
+      node: MessageFormatNode(type: MessageFormatType.code, text: codeText),
+      endIndex: endIndex + 1,
+    );
+  }
+
+  // ===========================================================================
+  // 格式化方法（用于生成格式文本）
+  // ===========================================================================
+
+  /// 格式化@提及
+  ///
+  /// 返回格式：`@[显示名](bareJid)`
+  static String formatMention(String displayName, String mentionedBareJid) {
+    return '@[$displayName]($mentionedBareJid)';
+  }
+
+  /// 格式化链接
+  ///
+  /// 返回格式：`[文本](url)`
+  static String formatLink(String text, String url) {
+    return '[$text]($url)';
+  }
+
+  /// 转义特殊字符
+  static String escape(String text) {
+    return text
+        .replaceAll('\\', '\\\\')
+        .replaceAll('@', '\\@')
+        .replaceAll('[', '\\[')
+        .replaceAll(']', '\\]')
+        .replaceAll('*', '\\*')
+        .replaceAll('`', '\\`');
+  }
+
+  /// 获取纯文本（快捷方法）
+  static String getPlainText(String text) => parse(text).plainText;
+
+  /// 获取所有@提及（快捷方法）
+  static List<MentionInfo> getMentions(String text) => parse(text).mentions;
+}
+
+/// 解析结果（内部使用）
+class _ParseResult {
+  final MessageFormatNode node;
+  final int endIndex;
+
+  const _ParseResult({required this.node, required this.endIndex});
+}
+
+/// @提及解析结果（内部使用）
+class _MentionParseResult {
+  final MessageFormatNode node;
+  final MentionInfo info;
+  final int endIndex;
+
+  const _MentionParseResult({
+    required this.node,
+    required this.info,
+    required this.endIndex,
+  });
+}

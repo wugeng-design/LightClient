@@ -1,0 +1,90 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+// Services
+import '../services/homework_draft_service.dart';
+
+// 数据源
+import '../data/datasources/class_remote_datasource.dart';
+import '../data/datasources/course_remote_datasource.dart';
+import '../data/datasources/lesson_remote_datasource.dart';
+import '../data/datasources/user_remote_datasource.dart';
+import '../data/datasources/impl/class_remote_datasource_impl.dart';
+import '../data/datasources/impl/course_remote_datasource_impl.dart';
+import '../data/datasources/impl/lesson_remote_datasource_impl.dart';
+import '../data/datasources/impl/user_remote_datasource_impl.dart';
+
+// Repository
+import '../domain/repositories/class_repository.dart';
+import '../domain/repositories/course_repository.dart';
+import '../domain/repositories/feedback_repository.dart';
+import '../domain/repositories/lesson_repository.dart';
+import '../domain/repositories/user_repository.dart';
+import '../data/repositories/class_repository_impl.dart';
+import '../data/repositories/course_repository_impl.dart';
+import '../data/repositories/feedback_repository_impl.dart';
+import '../data/repositories/lesson_repository_impl.dart';
+import '../data/repositories/user_repository_impl.dart';
+import '../providers/shared_providers.dart';
+
+/// 班级远程数据源 Provider
+final classRemoteDatasourceProvider = Provider<ClassRemoteDatasource>((ref) {
+  final dio = ref.watch(dioProvider);
+  return ClassRemoteDatasourceImpl(dio);
+});
+
+/// 课程远程数据源 Provider
+final courseRemoteDatasourceProvider = Provider<CourseRemoteDatasource>((ref) {
+  final dio = ref.watch(dioProvider);
+  return CourseRemoteDatasourceImpl(dio);
+});
+
+/// 课时远程数据源 Provider
+final lessonRemoteDatasourceProvider = Provider<LessonRemoteDatasource>((ref) {
+  final dio = ref.watch(dioProvider);
+  return LessonRemoteDatasourceImpl(dio);
+});
+
+/// 用户远程数据源 Provider
+final userRemoteDatasourceProvider = Provider<UserRemoteDatasource>((ref) {
+  final dio = ref.watch(dioProvider);
+  return UserRemoteDatasourceImpl(dio);
+});
+
+/// 班级Repository Provider
+final classRepositoryProvider = Provider<ClassRepository>((ref) {
+  final datasource = ref.watch(classRemoteDatasourceProvider);
+  return ClassRepositoryImpl(datasource);
+});
+
+/// 课程Repository Provider
+final courseRepositoryProvider = Provider<CourseRepository>((ref) {
+  final datasource = ref.watch(courseRemoteDatasourceProvider);
+  return CourseRepositoryImpl(datasource);
+});
+
+/// 课时Repository Provider
+final lessonRepositoryProvider = Provider<LessonRepository>((ref) {
+  final datasource = ref.watch(lessonRemoteDatasourceProvider);
+  return LessonRepositoryImpl(datasource);
+});
+
+/// 用户Repository Provider
+///
+/// 用于获取其他用户信息（当前用户从 AuthState 获取）
+/// API: /api/users/batch
+final userRepositoryProvider = Provider<UserRepository>((ref) {
+  final datasource = ref.watch(userRemoteDatasourceProvider);
+  return UserRepositoryImpl(datasource);
+});
+
+/// 反馈Repository Provider
+/// API: POST /api/v1/feedbacks
+final feedbackRepositoryProvider = Provider<FeedbackRepository>((ref) {
+  final dio = ref.watch(dioProvider);
+  return FeedbackRepositoryImpl(dio);
+});
+
+/// 作业草稿服务 Provider
+final homeworkDraftServiceProvider = Provider<HomeworkDraftService>((ref) {
+  return HomeworkDraftService();
+});

@@ -1,0 +1,240 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/core.dart';
+import 'course_list_page.dart';
+import 'create_homework_page.dart';
+import 'homework_list_page.dart';
+
+/// 工作台/学习页面
+///
+/// 基于 Figma 设计稿 (1294:12150)
+///
+/// 根据角色显示不同内容：
+/// - 老师：分组图标按钮（学习统计、作业）
+/// - 学生：空状态占位
+class WorkspacePage extends ConsumerWidget {
+  const WorkspacePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    debugPrint('📱 [WorkspacePage] BUILD');
+    final theme = AppTheme.of(ref);
+    final l10n = AppLocalizations.of(context);
+    final isTeacher = ref.watch(isTeacherProvider);
+
+    return Scaffold(
+      backgroundColor: theme.background,
+      appBar: AppBar(
+        title: Text(
+          isTeacher ? l10n.tabWorkspace : l10n.tabStudy,
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w500,
+            color: theme.textPrimary,
+          ),
+        ),
+        backgroundColor: theme.surface,
+        foregroundColor: theme.textPrimary,
+        elevation: 0,
+        centerTitle: true,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            height: 1,
+            color: theme.divider,
+          ),
+        ),
+      ),
+      body: isTeacher
+          ? _buildTeacherView(context, theme, l10n)
+          : _buildStudentView(context, theme, l10n),
+    );
+  }
+
+  /// 老师视图 - Figma 设计：分组图标按钮
+  Widget _buildTeacherView(
+    BuildContext context,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: theme.surface,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 学习统计分组
+            Text(
+              l10n.workspaceLearningStats,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w400,
+                color: theme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            // 学习统计按钮行
+            Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: Row(
+                children: [
+                  _buildIconButton(
+                    context: context,
+                    theme: theme,
+                    imageAsset: 'assets/workspace_icons/courses_list.png',
+                    label: l10n.workspaceCourseList,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const CourseListPage()),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+
+            // 作业分组
+            Text(
+              l10n.workspaceHomeworkGroup,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w400,
+                color: theme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            // 作业按钮行
+            Row(
+              children: [
+                _buildIconButton(
+                  context: context,
+                  theme: theme,
+                  imageAsset: 'assets/workspace_icons/create_homework.png',
+                  label: l10n.workspaceNewHomework,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const CreateHomeworkPage()),
+                    );
+                  },
+                ),
+                const SizedBox(width: 12),
+                _buildIconButton(
+                  context: context,
+                  theme: theme,
+                  imageAsset: 'assets/workspace_icons/my_homeworks.png',
+                  label: l10n.workspaceHomeworkList,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const HomeworkListPage()),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 学生视图 - 课程列表入口
+  Widget _buildStudentView(
+    BuildContext context,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: theme.surface,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 学习统计分组
+            Text(
+              l10n.workspaceLearningStats,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w400,
+                color: theme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            // 按钮行
+            Row(
+              children: [
+                _buildIconButton(
+                  context: context,
+                  theme: theme,
+                  imageAsset: 'assets/workspace_icons/courses_list.png',
+                  label: l10n.workspaceCourseList,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const CourseListPage()),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 图标按钮 - Figma: 60x60 图标 + 12px 文字
+  Widget _buildIconButton({
+    required BuildContext context,
+    required AppThemeExtension theme,
+    required String imageAsset,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: SizedBox(
+        width: 72,
+        child: Column(
+          children: [
+            // 60x60 图标（PNG）
+            SizedBox(
+              width: 60,
+              height: 60,
+              child: Image.asset(
+                imageAsset,
+                width: 60,
+                height: 60,
+                fit: BoxFit.contain,
+              ),
+            ),
+            const SizedBox(height: 8),
+            // 文字标签
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: theme.textPrimary,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

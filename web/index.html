@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="A new Flutter project.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="arise_edx">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>arise_edx</title>
+  <link rel="manifest" href="manifest.json">
+  
+  <!-- Strophe.js for XMPP Web support -->
+  <!-- 注意：必须在flutter_bootstrap.js之前加载，确保Strophe.js在Dart代码执行前可用 -->
+  <script>
+    // 初始化全局标志
+    window.stropheLoaded = false;
+    window.stropheLoadError = false;
+    window.stropheLoadAttempts = 0;
+    window.stropheMaxAttempts = 2;
+    
+    // Strophe.js加载策略：多CDN备用
+    // 防御CDN失败的方案：使用多个CDN作为备用，自动切换
+    // 注意：npm包名是 'strophe.js'（带点），参考: https://www.jsdelivr.com/package/npm/strophe.js
+    // 最新稳定版本是3.1.1（2025-05-20发布），参考: https://github.com/strophe/strophejs/tree/v3.1.1
+    // 使用UMD格式（.umd.min.js）确保浏览器兼容性
+    var stropheCdnUrls = [
+      // 优先使用最新稳定版本3.1.1（UMD格式）
+      'https://cdn.jsdelivr.net/npm/strophe.js@3.1.1/dist/strophe.umd.min.js',
+      'https://unpkg.com/strophe.js@3.1.1/dist/strophe.umd.min.js',
+      // 备用版本3.1.0（UMD格式）
+      'https://cdn.jsdelivr.net/npm/strophe.js@3.1.0/dist/strophe.umd.min.js',
+      'https://unpkg.com/strophe.js@3.1.0/dist/strophe.umd.min.js',
+      // 最后备用版本3.0.0（UMD格式）
+      'https://cdn.jsdelivr.net/npm/strophe.js@3.0.0/dist/strophe.umd.min.js',
+      'https://unpkg.com/strophe.js@3.0.0/dist/strophe.umd.min.js'
+    ];
+    
+    // 加载Strophe.js的函数
+    function loadStrophe(attemptIndex) {
+      if (attemptIndex >= stropheCdnUrls.length) {
+        console.error('❌ Strophe.js所有CDN都无法加载！');
+        console.error('💡 请检查网络连接或联系管理员');
+        window.stropheLoadError = true;
+        window.stropheLoaded = false;
+        return;
+      }
+      
+      var script = document.createElement('script');
+      script.src = stropheCdnUrls[attemptIndex];
+      script.async = false; // 同步加载，确保在Flutter启动前完成
+      
+      script.onload = function() {
+        // 等待一小段时间确保Strophe对象已创建
+        setTimeout(function() {
+          if (typeof Strophe !== 'undefined') {
+            console.log('✅ Strophe.js已加载，版本:', Strophe.VERSION || 'unknown', '(CDN:', stropheCdnUrls[attemptIndex] + ')');
+            window.stropheLoaded = true;
+            window.stropheLoadError = false;
+          } else {
+            console.warn('⚠️ 脚本加载完成但Strophe对象未定义，尝试下一个CDN...');
+            loadStrophe(attemptIndex + 1);
+          }
+        }, 100);
+      };
+      
+      script.onerror = function() {
+        console.warn('⚠️ CDN加载失败:', stropheCdnUrls[attemptIndex], '，尝试下一个CDN...');
+        loadStrophe(attemptIndex + 1);
+      };
+      
+      // 添加到head
+      document.head.appendChild(script);
+    }
+    
+    // 开始加载
+    console.log('🔍 开始加载Strophe.js...');
+    loadStrophe(0);
+    
+    // 也监听load事件，作为最终检查
+    window.addEventListener('load', function() {
+      setTimeout(function() {
+        if (typeof Strophe === 'undefined') {
+          if (!window.stropheLoadError) {
+            console.error('❌ Strophe.js在页面加载后仍未加载！');
+            window.stropheLoadError = true;
+            window.stropheLoaded = false;
+          }
+        } else if (!window.stropheLoaded) {
+          // 如果之前未设置，现在设置
+          console.log('✅ Strophe.js在页面加载时已可用，版本:', Strophe.VERSION || 'unknown');
+          window.stropheLoaded = true;
+          window.stropheLoadError = false;
+        }
+      }, 500);
+    });
+  </script>
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

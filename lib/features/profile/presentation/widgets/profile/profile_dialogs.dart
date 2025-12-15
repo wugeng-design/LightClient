@@ -1,0 +1,429 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../../core/core.dart';
+import '../../../../../core/themes/state/theme_provider.dart';
+import '../../../../../shared/widgets/overlay/app_alert.dart';
+import '../../../../auth/presentation/providers/auth_provider.dart';
+import '../../../../im_v2/presentation/providers/connection_provider.dart'
+    show connectedImJidProvider;
+
+/// 个人中心页面对话框集合
+class ProfileDialogs {
+  ProfileDialogs._();
+
+  /// 显示退出登录确认对话框
+  static Future<void> showLogoutDialog(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+  ) async {
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.logoutTitle,
+      content: l10n.logoutMessage,
+      cancelText: l10n.cancel,
+      confirmText: l10n.confirm,
+      isDangerous: true,
+    );
+
+    if (confirmed) {
+      ref.read(authProvider.notifier).logout();
+    }
+  }
+
+  /// 显示语言选择对话框
+  static void showLanguageDialog(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+  ) {
+    final currentLocale = ref.read(localeProvider);
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.selectLanguage),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(l10n.languageChinese),
+              leading: Radio<String>(
+                value: 'zh',
+                groupValue: currentLocale.languageCode,
+                onChanged: (value) {
+                  ref
+                      .read(localeProvider.notifier)
+                      .changeLocale(const Locale('zh', 'CN'));
+                  Navigator.of(context).pop();
+                },
+              ),
+              onTap: () {
+                ref
+                    .read(localeProvider.notifier)
+                    .changeLocale(const Locale('zh', 'CN'));
+                Navigator.of(context).pop();
+              },
+            ),
+            ListTile(
+              title: Text(l10n.languageEnglish),
+              leading: Radio<String>(
+                value: 'en',
+                groupValue: currentLocale.languageCode,
+                onChanged: (value) {
+                  ref
+                      .read(localeProvider.notifier)
+                      .changeLocale(const Locale('en', 'US'));
+                  Navigator.of(context).pop();
+                },
+              ),
+              onTap: () {
+                ref
+                    .read(localeProvider.notifier)
+                    .changeLocale(const Locale('en', 'US'));
+                Navigator.of(context).pop();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 显示主题选择对话框
+  static void showThemeDialog(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+  ) {
+    final themeState = ref.read(themeProvider);
+    final currentThemeMode = themeState.themeMode;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.selectTheme),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(l10n.themeLight),
+              leading: Radio<ThemeMode>(
+                value: ThemeMode.light,
+                groupValue: currentThemeMode,
+                onChanged: (value) {
+                  ref.read(themeProvider.notifier).setLightTheme();
+                  Navigator.of(context).pop();
+                },
+              ),
+              onTap: () {
+                ref.read(themeProvider.notifier).setLightTheme();
+                Navigator.of(context).pop();
+              },
+            ),
+            ListTile(
+              title: Text(l10n.themeDark),
+              leading: Radio<ThemeMode>(
+                value: ThemeMode.dark,
+                groupValue: currentThemeMode,
+                onChanged: (value) {
+                  ref.read(themeProvider.notifier).setDarkTheme();
+                  Navigator.of(context).pop();
+                },
+              ),
+              onTap: () {
+                ref.read(themeProvider.notifier).setDarkTheme();
+                Navigator.of(context).pop();
+              },
+            ),
+            ListTile(
+              title: Text(l10n.themeSystem),
+              leading: Radio<ThemeMode>(
+                value: ThemeMode.system,
+                groupValue: currentThemeMode,
+                onChanged: (value) {
+                  ref.read(themeProvider.notifier).setSystemTheme();
+                  Navigator.of(context).pop();
+                },
+              ),
+              onTap: () {
+                ref.read(themeProvider.notifier).setSystemTheme();
+                Navigator.of(context).pop();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 显示清理缓存对话框
+  static void showClearCacheDialog(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+  ) {
+    showDialog(
+      context: context,
+      builder: (context) => _ClearCacheDialog(ref: ref, l10n: l10n),
+    );
+  }
+
+  /// 显示清理所有数据对话框（仅 Debug 模式）
+  static void showClearAllDataDialog(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+  ) {
+    showDialog(
+      context: context,
+      builder: (context) => _ClearAllDataDialog(ref: ref, l10n: l10n),
+    );
+  }
+}
+
+/// 缓存清理对话框
+class _ClearCacheDialog extends StatefulWidget {
+  final WidgetRef ref;
+  final AppLocalizations l10n;
+
+  const _ClearCacheDialog({required this.ref, required this.l10n});
+
+  @override
+  State<_ClearCacheDialog> createState() => _ClearCacheDialogState();
+}
+
+class _ClearCacheDialogState extends State<_ClearCacheDialog> {
+  StorageUsage? _usage;
+  bool _isLoading = true;
+  bool _isClearing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCacheSize();
+  }
+
+  Future<void> _loadCacheSize() async {
+    try {
+      final storageManager = StorageManager();
+      final usage = await storageManager.getTotalStorageUsage();
+      if (mounted) {
+        setState(() {
+          _usage = usage;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _clearCache() async {
+    setState(() {
+      _isClearing = true;
+    });
+
+    try {
+      final storageManager = StorageManager();
+
+      // 清理用户缓存
+      final authState = widget.ref.read(authProvider);
+      final userId = authState.user?.id;
+      if (userId != null && userId > 0) {
+        await storageManager.clearUserCache(userId);
+      }
+
+      // 清理 IM 缓存
+      final imJid = widget.ref.read(connectedImJidProvider);
+      if (imJid != null && imJid.isNotEmpty) {
+        await storageManager.clearImCache(imJid);
+      }
+
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(widget.l10n.cacheCleared),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isClearing = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${widget.l10n.clearCacheFailed}: $e'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.l10n.clearCache),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.l10n.clearCacheMessage),
+          const SizedBox(height: 16),
+          if (_isLoading)
+            const Center(child: CircularProgressIndicator())
+          else if (_usage != null)
+            _buildCacheInfo()
+          else
+            Text(widget.l10n.cacheCalculationFailed),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isClearing ? null : () => Navigator.of(context).pop(),
+          child: Text(widget.l10n.cancel),
+        ),
+        TextButton(
+          onPressed: _isClearing || _isLoading ? null : _clearCache,
+          style: TextButton.styleFrom(foregroundColor: Colors.red),
+          child: _isClearing
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(widget.l10n.clearCache),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCacheInfo() {
+    final usage = _usage!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildCacheRow(widget.l10n.userCache, usage.formatSize(usage.usersSize)),
+        const SizedBox(height: 4),
+        _buildCacheRow(widget.l10n.imCache, usage.formatSize(usage.imSize)),
+        const SizedBox(height: 4),
+        _buildCacheRow(widget.l10n.otherCache, usage.formatSize(usage.hiveSize)),
+        const Divider(height: 16),
+        _buildCacheRow(
+          widget.l10n.totalCache,
+          usage.formatSize(usage.totalSize),
+          isBold: true,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCacheRow(String label, String value, {bool isBold = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: isBold ? const TextStyle(fontWeight: FontWeight.bold) : null,
+        ),
+        Text(
+          value,
+          style: isBold ? const TextStyle(fontWeight: FontWeight.bold) : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// 清理所有数据对话框（仅 Debug 模式）
+class _ClearAllDataDialog extends StatefulWidget {
+  final WidgetRef ref;
+  final AppLocalizations l10n;
+
+  const _ClearAllDataDialog({required this.ref, required this.l10n});
+
+  @override
+  State<_ClearAllDataDialog> createState() => _ClearAllDataDialogState();
+}
+
+class _ClearAllDataDialogState extends State<_ClearAllDataDialog> {
+  bool _isClearing = false;
+
+  Future<void> _clearAllData() async {
+    setState(() {
+      _isClearing = true;
+    });
+
+    try {
+      final storageManager = StorageManager();
+
+      // 清理所有数据（用户数据 + IM 数据 + Hive）
+      await storageManager.clearAllData();
+
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(widget.l10n.allDataCleared),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isClearing = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${widget.l10n.clearCacheFailed}: $e'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Row(
+        children: [
+          const Icon(Icons.warning, color: Colors.red),
+          const SizedBox(width: 8),
+          Text(widget.l10n.clearAllData),
+        ],
+      ),
+      content: Text(widget.l10n.clearAllDataMessage),
+      actions: [
+        TextButton(
+          onPressed: _isClearing ? null : () => Navigator.of(context).pop(),
+          child: Text(widget.l10n.cancel),
+        ),
+        TextButton(
+          onPressed: _isClearing ? null : _clearAllData,
+          style: TextButton.styleFrom(foregroundColor: Colors.red),
+          child: _isClearing
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(widget.l10n.confirm),
+        ),
+      ],
+    );
+  }
+}

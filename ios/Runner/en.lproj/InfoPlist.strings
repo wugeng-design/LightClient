@@ -1,0 +1,6 @@
+/* Permission descriptions for iOS */
+
+"NSCameraUsageDescription" = "Camera access is required to take photos and videos";
+"NSMicrophoneUsageDescription" = "Microphone access is required to record audio for videos";
+"NSPhotoLibraryUsageDescription" = "Photo library access is required to select images";
+"NSPhotoLibraryAddUsageDescription" = "Photo library access is required to save images";

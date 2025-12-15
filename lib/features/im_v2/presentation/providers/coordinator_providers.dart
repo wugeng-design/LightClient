@@ -1,0 +1,611 @@
+/// Coordinator Providers
+///
+/// 集中管理 ReceiveCoordinator 和 SendCoordinator 的 Provider
+///
+/// 历史说明：
+/// - 原名 pipeline_providers.dart (Phase 11)
+/// - 重命名为 coordinator_providers.dart (Phase R1)
+///
+/// 架构位置：
+/// ```
+/// UI → MessageActions → SendCoordinator → PersistenceQueue + XmppConnection
+///                                               ↓
+///                                           Database
+///
+/// XmppConnection.onMessage/onPresence/onIQ
+///                  ↓
+///          XmppStreamBridge (桥接)
+///                  ↓
+///          ReceiveCoordinator.ingest*()
+/// ```
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
+import 'package:arise_edx/features/im_v2/data/cache/presence_cache.dart';
+// GroupsDao now imported via conversation_provider.dart
+import 'package:arise_edx/features/im_v2/data/parsers/message_parser.dart';
+import 'package:arise_edx/features/im_v2/data/parsers/presence_parser.dart';
+import 'package:arise_edx/features/im_v2/data/parsers/iq_parser.dart';
+import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/receive_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/send_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/data_sync_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/mam_sync_manager.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/muc_rejoin_handler.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/xmpp_stream_bridge.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/receipt_handler.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/im_lifecycle_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/processors/message_processor.dart';
+import 'package:arise_edx/features/im_v2/data/processors/presence_processor.dart';
+import 'package:arise_edx/features/im_v2/data/processors/iq_processor.dart';
+import 'package:arise_edx/features/im_v2/data/processors/processor_registry.dart';
+import 'package:arise_edx/shared/providers/shared_providers.dart' show networkInfoProvider;
+import 'package:arise_edx/shared/di/shared_dependency_injection.dart' show classRemoteDatasourceProvider;
+
+// 使用 hide 避免 imConfigProvider 冲突（已在 im_config.dart 定义）
+// closeDatabaseCache 函数也从此文件导入
+import 'conversation_provider.dart' hide imConfigProvider;
+import 'connection_provider.dart';
+import 'group_invitation_provider.dart';
+import 'im_session_provider.dart';
+import 'messages_provider.dart';
+import 'subscription_provider.dart' show subscriptionHandlerProvider;
+import 'usecase_providers.dart';
+
+// ===========================================================================
+// 底层依赖 Providers
+// ===========================================================================
+// 注意: groupsDaoProvider 在 conversation_provider.dart 定义
+// ===========================================================================
+
+/// PresenceCache Provider
+///
+/// 在线状态缓存（内存级别）
+///
+/// Phase 15.1: 监听 imUserBareJidProvider 确保业务用户切换时重建
+/// 避免旧用户的在线状态残留
+final presenceCacheProvider = Provider<PresenceCache>((ref) {
+  // 监听业务用户变化，用户切换时缓存会被清空重建
+  ref.watch(imUserBareJidProvider);
+
+  return PresenceCache();
+});
+
+// ===========================================================================
+// PersistenceQueue Provider
+// ===========================================================================
+
+/// PersistenceQueue Provider
+///
+/// 持久化操作队列，批量执行数据库操作
+/// Phase 15.1: 使用 appDatabaseRequiredProvider 确保数据库已初始化
+/// Phase 24: 添加 RetractedOriginalsDao 支持"重新编辑"功能
+/// MAM 完整性同步: 添加 ConversationSyncMetaDao 和 MamSyncTasksDao 支持会话删除清理
+/// v7: 使用 ImRosterDao 替代 ContactsDao
+final persistenceQueueProvider = Provider<PersistenceQueue>((ref) {
+  final db = ref.watch(appDatabaseRequiredProvider);
+  final messagesDao = ref.watch(messagesDaoProvider);
+  final conversationsDao = ref.watch(conversationsDaoProvider);
+  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final groupsDao = ref.watch(groupsDaoProvider);
+  final retractedOriginalsDao = ref.watch(retractedOriginalsDaoProvider);
+  final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
+  final mamSyncTasksDao = ref.watch(mamSyncTasksDaoProvider);
+  final presenceCache = ref.watch(presenceCacheProvider);
+  final eventBus = ref.watch(eventBusProvider);
+  final config = ref.watch(imConfigProvider);
+
+  return PersistenceQueue(
+    db: db,
+    messagesDao: messagesDao,
+    conversationsDao: conversationsDao,
+    imRosterDao: imRosterDao,
+    groupsDao: groupsDao,
+    retractedOriginalsDao: retractedOriginalsDao,
+    syncMetaDao: syncMetaDao,
+    mamSyncTasksDao: mamSyncTasksDao,
+    presenceCache: presenceCache,
+    eventBus: eventBus,
+    config: config,
+  );
+});
+
+// ===========================================================================
+// SendCoordinator Provider
+// ===========================================================================
+
+/// SendCoordinator Provider
+///
+/// 发送协调器，处理消息发送的完整流程：
+/// - 保存消息到数据库
+/// - 序列化为 XMPP XML
+/// - 发送到服务器
+/// - 处理失败情况
+///
+/// 历史：outboundPipelineProvider → sendCoordinatorProvider (Phase R1)
+final sendCoordinatorProvider = Provider<SendCoordinator>((ref) {
+  final queue = ref.watch(persistenceQueueProvider);
+  final serializer = ref.watch(messageSerializerProvider);
+  final xmppConnection = ref.watch(xmppConnectionProvider);
+  final eventBus = ref.watch(eventBusProvider);
+  final config = ref.watch(imConfigProvider);
+
+  return SendCoordinator(
+    queue: queue,
+    serializer: serializer,
+    send: xmppConnection.send,
+    eventBus: eventBus,
+    config: config,
+  );
+});
+
+// ===========================================================================
+// ReceiveCoordinator Providers
+// ===========================================================================
+
+/// MessageParser Provider
+final messageParserProvider = Provider<MessageParser>((ref) {
+  return MessageParser();
+});
+
+/// PresenceParser Provider
+final presenceParserProvider = Provider<PresenceParser>((ref) {
+  return PresenceParser();
+});
+
+/// IQParser Provider
+final iqParserProvider = Provider<IQParser>((ref) {
+  return IQParser();
+});
+
+/// MessageProcessor Provider
+///
+/// Phase 17.4 修复: 使用 connectedImJidProvider（真实 XMPP JID）
+/// 而不是 businessUserBareJidProvider（业务系统 user id）
+///
+/// 问题: businessUserBareJidProvider 返回 "103394275@domain"
+///       但 XMPP 连接使用 "test1@domain"，导致 isSentByMe() 判断错误
+final messageProcessorProvider = Provider<MessageProcessor>((ref) {
+  // 使用真实的 XMPP 连接 JID
+  final connectedJid = ref.watch(connectedImJidProvider);
+  // 如果未连接，使用空字符串（不会匹配任何消息）
+  final currentUserBareJid = connectedJid ?? '';
+  return MessageProcessor(currentUserBareJid);
+});
+
+/// PresenceProcessor Provider
+final presenceProcessorProvider = Provider<PresenceProcessor>((ref) {
+  return PresenceProcessor();
+});
+
+/// IQProcessor Provider
+final iqProcessorProvider = Provider<IQProcessor>((ref) {
+  return IQProcessor();
+});
+
+/// ProcessorRegistry Provider
+final processorRegistryProvider = Provider<ProcessorRegistry>((ref) {
+  final messageProcessor = ref.watch(messageProcessorProvider);
+  final presenceProcessor = ref.watch(presenceProcessorProvider);
+  final iqProcessor = ref.watch(iqProcessorProvider);
+
+  return ProcessorRegistry(
+    messageProcessor: messageProcessor,
+    presenceProcessor: presenceProcessor,
+    iqProcessor: iqProcessor,
+  );
+});
+
+/// ReceiveCoordinator Provider
+///
+/// 接收协调器，处理从 XMPP 服务器接收的消息：
+/// - 解析 XML 为 Domain 实体
+/// - 处理业务逻辑（回执、标记、撤回等）
+/// - 持久化到数据库
+/// - 发送事件通知 UI
+///
+/// 历史：inboundPipelineProvider → receiveCoordinatorProvider (Phase R1)
+final receiveCoordinatorProvider = Provider<ReceiveCoordinator>((ref) {
+  final messageParser = ref.watch(messageParserProvider);
+  final presenceParser = ref.watch(presenceParserProvider);
+  final iqParser = ref.watch(iqParserProvider);
+  final registry = ref.watch(processorRegistryProvider);
+  final queue = ref.watch(persistenceQueueProvider);
+  final eventBus = ref.watch(eventBusProvider);
+
+  final coordinator = ReceiveCoordinator(
+    messageParser: messageParser,
+    presenceParser: presenceParser,
+    iqParser: iqParser,
+    registry: registry,
+    persistenceQueue: queue,
+    eventBus: eventBus,
+  );
+
+  // 初始化协调器
+  coordinator.initialize();
+
+  // Phase R10: 添加 dispose 回调，防止内存泄漏
+  ref.onDispose(() {
+    coordinator.dispose();
+  });
+
+  return coordinator;
+});
+
+// ===========================================================================
+// XmppStreamBridge Provider
+// ===========================================================================
+
+/// XmppStreamBridge Provider
+///
+/// 自动连接 XmppConnection 事件流到 ReceiveCoordinator
+///
+/// 注意：
+/// - 当 Provider 首次被 watch/read 时，桥接自动建立
+/// - 当 Provider 被 dispose 时，桥接自动断开
+/// - 依赖 xmppConnectionProvider 和 receiveCoordinatorProvider
+final xmppStreamBridgeProvider = Provider<XmppStreamBridge>((ref) {
+  final xmppConnection = ref.watch(xmppConnectionProvider);
+  final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
+
+  // ⚠️ 时序关键：必须在 XmppStreamBridge.connect 之前初始化 Handler
+  // 否则消息到达时 Handler 可能还未订阅 EventBus 事件
+  ref.read(receiptHandlerProvider);
+  ref.read(subscriptionHandlerProvider);
+  ref.read(mucRejoinHandlerProvider);
+
+  final bridge = XmppStreamBridge.connect(
+    onMessage: xmppConnection.onMessage,
+    onPresence: xmppConnection.onPresence,
+    onIQ: xmppConnection.onIQ,
+    coordinator: receiveCoordinator,
+  );
+
+  // 注册 dispose 回调
+  ref.onDispose(() {
+    bridge.dispose();
+  });
+
+  return bridge;
+});
+
+// ===========================================================================
+// ReceiptHandler Provider - 自动回执处理
+// ===========================================================================
+
+/// ReceiptHandler Provider
+///
+/// 自动处理送达回执 (XEP-0184)：
+/// - 监听 ReceiptRequested 事件
+/// - 根据 ImConfig.autoSendReceipt 配置决定是否发送回执
+///
+/// 注意：
+/// - 在 XmppStreamBridge 初始化时自动启动
+/// - 当 Provider 被 dispose 时自动停止
+final receiptHandlerProvider = Provider<ReceiptHandler>((ref) {
+  final eventBus = ref.watch(eventBusProvider);
+  final serializer = ref.watch(messageSerializerProvider);
+  final xmppConnection = ref.watch(xmppConnectionProvider);
+  final config = ref.watch(imConfigProvider);
+
+  final handler = ReceiptHandler(
+    eventBus: eventBus,
+    serializer: serializer,
+    send: xmppConnection.send,
+    config: config,
+  );
+
+  // 启动处理器
+  handler.start();
+
+  // 注册 dispose 回调
+  ref.onDispose(() {
+    handler.dispose();
+  });
+
+  return handler;
+});
+
+// ===========================================================================
+// MamSyncManager - MAM 完整性同步管理器
+// ===========================================================================
+
+/// MamSyncManager Provider
+///
+/// MAM 完整性同步管理器，实现时间片隔离的 MAM 同步：
+/// - 创建和管理时间片同步任务
+/// - 执行反向分页同步
+/// - 处理任务队列和并发控制
+/// - 支持中断恢复
+/// - 失败任务重试（指数退避）
+/// - 网络状态感知（断网暂停）
+///
+/// Phase: MAM 完整性同步系统
+/// v7: 使用 ImRosterDao 替代 ContactsDao
+final mamSyncManagerProvider = Provider<MamSyncManager>((ref) {
+  final sendCoordinator = ref.watch(sendCoordinatorProvider);
+  final eventBus = ref.watch(eventBusProvider);
+  final tasksDao = ref.watch(mamSyncTasksDaoProvider);
+  final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
+  final conversationsDao = ref.watch(conversationsDaoProvider);
+  final messagesDao = ref.watch(messagesDaoProvider);
+  final groupsDao = ref.watch(groupsDaoProvider);
+  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final config = ref.watch(imConfigProvider);
+  final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
+  final networkInfo = ref.watch(networkInfoProvider);
+
+  final manager = MamSyncManager(
+    sendCoordinator: sendCoordinator,
+    eventBus: eventBus,
+    tasksDao: tasksDao,
+    syncMetaDao: syncMetaDao,
+    conversationsDao: conversationsDao,
+    messagesDao: messagesDao,
+    groupsDao: groupsDao,
+    imRosterDao: imRosterDao,
+    config: config,
+    networkInfo: networkInfo,
+    flushCallback: receiveCoordinator.flush,
+  );
+
+  ref.onDispose(() {
+    manager.dispose();
+  });
+
+  return manager;
+});
+
+// ===========================================================================
+// MucRejoinHandler - MUC 重入处理器
+// ===========================================================================
+
+/// MucRejoinHandler Provider
+///
+/// MUC 重入处理器，监听自己加入群聊的事件
+/// 调用 MamSyncManager.onRejoinedRoom 重置同步起点
+///
+/// Phase: MAM 完整性同步系统 - 群聊重入处理
+final mucRejoinHandlerProvider = Provider<MucRejoinHandler>((ref) {
+  final eventBus = ref.watch(eventBusProvider);
+  final mamSyncManager = ref.watch(mamSyncManagerProvider);
+
+  final handler = MucRejoinHandler(
+    eventBus: eventBus,
+    mamSyncManager: mamSyncManager,
+  );
+
+  // 启动处理器
+  handler.start();
+
+  ref.onDispose(() {
+    handler.dispose();
+  });
+
+  return handler;
+});
+
+// ===========================================================================
+// DataSyncCoordinator - 数据同步协调器
+// ===========================================================================
+
+/// DataSyncCoordinator Provider
+///
+/// 数据同步协调器，管理连接成功后的数据同步流程：
+/// - Roster 同步（联系人列表）
+/// - Bookmarks 同步（群聊列表）
+/// - 班级发现（从业务 API 补全缺失的班级群聊书签）
+/// - MAM 同步（历史消息）- 委托给 MamSyncManager
+///
+/// Phase 17: 连接后数据初始化
+/// Phase 24: 添加撤回原文清理
+/// Phase: MAM 完整性同步（委托给 MamSyncManager）
+/// Phase 5: 初始化性能测量
+/// Phase R13: 添加 syncMetaDao 支持增量 MAM 同步
+/// Phase: 班级发现 - 从 /api/v1/classes 补全缺失的班级群聊书签
+/// v7: 使用 ImRosterDao 替代 ContactsDao，移除 ImUserProfilesDao
+final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
+  final sendCoordinator = ref.watch(sendCoordinatorProvider);
+  final eventBus = ref.watch(eventBusProvider);
+  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final conversationsDao = ref.watch(conversationsDaoProvider);
+  final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
+  final groupsDao = ref.watch(groupsDaoProvider);
+  final retractedOriginalsDao = ref.watch(retractedOriginalsDaoProvider);
+  // v7: 用户缓存 DAO（替代 ImUserProfilesDao）
+  final imUserCacheDao = ref.watch(imUserCacheDaoProvider);
+  final config = ref.watch(imConfigProvider);
+  final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
+  // Phase 17.5: 获取当前用户 JID，用于自动加入 MUC 房间时的昵称
+  final currentUserBareJid = ref.watch(connectedImJidProvider);
+  // MAM 完整性同步管理器
+  final mamSyncManager = ref.watch(mamSyncManagerProvider);
+  // Phase 5: 初始化性能收集器
+  final perfCollector = ref.watch(initPerformanceProvider);
+  // 班级发现：获取 ClassRemoteDatasource
+  final classRemoteDatasource = ref.watch(classRemoteDatasourceProvider);
+
+  final coordinator = DataSyncCoordinator(
+    sendCoordinator: sendCoordinator,
+    eventBus: eventBus,
+    imRosterDao: imRosterDao,
+    conversationsDao: conversationsDao,
+    syncMetaDao: syncMetaDao,
+    groupsDao: groupsDao,
+    config: config,
+    // 注入 flush 回调，确保 MAM 消息写入数据库后再标记同步完成
+    flushCallback: receiveCoordinator.flush,
+    // 传递当前用户 JID，用于 MUC 自动加入
+    currentUserBareJid: currentUserBareJid,
+    // Phase 24: 撤回原文清理
+    retractedOriginalsDao: retractedOriginalsDao,
+    // v7: 用户缓存 DAO
+    imUserCacheDao: imUserCacheDao,
+    // MAM 完整性同步
+    mamSyncManager: mamSyncManager,
+    // Phase 5: 性能收集
+    perfCollector: perfCollector,
+    // 班级发现：从业务 API 获取班级列表，补全缺失的书签
+    // 所有班级都有 classBareJid 用于 IM 会话
+    // Phase 5: 新增 classId 字段用于后续调用成员 API
+    classJidsFetcher: () async {
+      try {
+        final classes = await classRemoteDatasource.getClasses();
+        return classes
+            .where((c) => c.classBareJid != null) // 防御性检查
+            .map((c) => (
+                  classId: c.id.toString(),
+                  classBareJid: c.classBareJid!,
+                  name: c.name,
+                ))
+            .toList();
+      } catch (e) {
+        imLogWarn('获取班级列表失败: $e', tag: 'DataSync');
+        return [];
+      }
+    },
+    // Phase 5: 从业务 API 获取班级成员（替代 XMPP Affiliations 查询）
+    // XMPP Affiliations 查询需要管理员权限，使用业务 API 避免权限问题
+    classMembersFetcher: (String classId) async {
+      try {
+        final members = await classRemoteDatasource.getClassMembers(
+          classId: int.parse(classId),
+        );
+        final result =
+            <({String memberBareJid, int uid, String nickname, String? avatar, String role})>[];
+
+        // 遍历不同角色列表，转换为统一格式
+        void addMembers(List<dynamic> memberList, String role) {
+          for (final member in memberList) {
+            // bareJid 可能为 null，跳过没有 JID 的成员
+            if (member.bareJid == null) continue;
+            result.add((
+              memberBareJid: member.bareJid!,
+              uid: member.id,
+              nickname: member.nickname,
+              avatar: member.avatar.isEmpty ? null : member.avatar,
+              role: role,
+            ));
+          }
+        }
+
+        addMembers(members.seniorTeacher, 'seniorTeacher');
+        addMembers(members.teacher, 'teacher');
+        addMembers(members.classMonitor, 'classMonitor');
+        addMembers(members.student, 'student');
+
+        return result;
+      } catch (e) {
+        imLogWarn('获取班级成员失败 (classId=$classId): $e', tag: 'DataSync');
+        return [];
+      }
+    },
+  );
+
+  ref.onDispose(() {
+    coordinator.dispose();
+  });
+
+  return coordinator;
+});
+
+/// 同步进度 Provider
+///
+/// 提供数据同步进度供 UI 展示
+final syncProgressProvider = StreamProvider<SyncProgress>((ref) {
+  final coordinator = ref.watch(dataSyncCoordinatorProvider);
+  return coordinator.progressStream;
+});
+
+/// 触发数据同步 Provider
+///
+/// 在 XmppStreamBridge 建立后自动触发数据同步
+/// 使用方式：在连接成功后 watch 此 Provider
+final triggerDataSyncProvider = FutureProvider<void>((ref) async {
+  // 确保 XmppStreamBridge 已建立
+  ref.watch(xmppStreamBridgeProvider);
+
+  // 触发数据同步
+  final coordinator = ref.read(dataSyncCoordinatorProvider);
+  await coordinator.startSync();
+});
+
+// ===========================================================================
+// ImLifecycleCoordinator - IM 生命周期统一管理
+// ===========================================================================
+
+/// ImLifecycleCoordinator Provider
+///
+/// IM 生命周期协调器，监听连接状态事件，自动触发初始化/清理流程：
+/// - 连接成功 → 初始化 XmppStreamBridge → 触发数据同步
+/// - 断开连接 → 重置初始化状态
+///
+/// 架构位置：
+/// ```
+/// ConnectionNotifier.connect() 成功
+///              ↓
+///     EventBus.emit(ConnectionStateChanged.connected)
+///              ↓
+///     ImLifecycleCoordinator._onConnected()
+///              ↓
+///     XmppStreamBridge + DataSyncCoordinator
+/// ```
+///
+/// 设计优势：
+/// - 初始化逻辑从 UI 层移到 Data 层
+/// - 通过事件驱动，解耦连接管理和模块初始化
+/// - 显式的初始化/清理顺序，易于调试
+final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
+  final eventBus = ref.watch(eventBusProvider);
+
+  // Phase R10: 缓存 DataSyncCoordinator 引用
+  // 因为断开连接时数据库已关闭，无法再通过 Provider 获取
+  DataSyncCoordinator? cachedDataSyncCoordinator;
+
+  final coordinator = ImLifecycleCoordinator(
+    eventBus: eventBus,
+    initializeStreamBridge: () {
+      // 读取 xmppStreamBridgeProvider 会触发其初始化
+      // 包括 ReceiptHandler、SubscriptionHandler、MucRejoinHandler 的初始化
+      ref.read(xmppStreamBridgeProvider);
+
+      // 激活 groupInvitationsProvider，确保 EventBus 监听器在连接时就处于活动状态
+      // 这样才能接收 GroupInvitationReceived 事件并触发自动加入逻辑
+      ref.read(groupInvitationsProvider);
+    },
+    triggerDataSync: () async {
+      // 触发数据同步（Roster、Bookmarks、MAM）
+      // 同时缓存引用，供断开时使用
+      cachedDataSyncCoordinator = ref.read(dataSyncCoordinatorProvider);
+      await cachedDataSyncCoordinator!.startSync();
+    },
+    stopDataSync: () {
+      // Phase R10: 停止数据同步（解决"断开连接后仍有请求"问题）
+      // 使用缓存的引用，避免断开时数据库已关闭的问题
+      if (cachedDataSyncCoordinator != null) {
+        cachedDataSyncCoordinator!.stopSync();
+        cachedDataSyncCoordinator = null; // 清理缓存
+      } else {
+        imLog('DataSyncCoordinator 未缓存，跳过停止', tag: 'ImLifecycle');
+      }
+    },
+    closeDatabaseCache: () async {
+      // 关闭数据库缓存（主动断开时调用）
+      await closeDatabaseCache();
+    },
+  );
+
+  // 自动开始监听连接状态变化
+  coordinator.startListening();
+
+  // 注册 dispose 回调
+  ref.onDispose(() {
+    coordinator.dispose();
+  });
+
+  return coordinator;
+});
+

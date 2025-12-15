@@ -1,0 +1,781 @@
+/// 持久化操作队列
+///
+/// 职责：
+/// - 接收 Processor 产生的 PersistenceAction
+/// - 批量执行数据库操作
+/// - 保证事务原子性（全成功或全失败）
+/// - 保证幂等性（重复消息不重复插入）
+///
+/// 架构位置：
+/// ```
+/// Processor.process() → ProcessResult(events, actions)
+///                                        ↓
+///                            PersistenceQueue.enqueue(actions)
+///                                        ↓
+///                            DAO.execute() → Database
+/// ```
+///
+/// 使用示例：
+/// ```dart
+/// final queue = PersistenceQueue(db, presenceCache);
+///
+/// // 处理消息后入队
+/// final result = processor.process(stanza);
+/// await queue.enqueue(result.actions);
+/// ```
+library;
+
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:drift/drift.dart';
+
+import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/data/database/app_database.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/im_roster_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/groups_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/retracted_originals_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/mam_sync_tasks_dao.dart';
+import 'package:arise_edx/features/im_v2/data/mappers/message_mapper.dart';
+import 'package:arise_edx/features/im_v2/data/cache/presence_cache.dart';
+import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
+import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
+import 'package:arise_edx/features/im_v2/domain/entities/group.dart';
+import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
+import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+import 'package:uuid/uuid.dart';
+
+const _uuid = Uuid();
+
+/// 持久化操作队列
+class PersistenceQueue {
+  final AppDatabase _db;
+  final MessagesDao _messagesDao;
+  final ConversationsDao _conversationsDao;
+  final ImRosterDao _imRosterDao;
+  final GroupsDao _groupsDao;
+  final RetractedOriginalsDao _retractedOriginalsDao;
+  final ConversationSyncMetaDao? _syncMetaDao;
+  final MamSyncTasksDao? _mamSyncTasksDao;
+  final PresenceCache _presenceCache;
+  final EventBus? _eventBus;
+  final ImMetricsCollector? _metrics;
+  final ImConfig _config;
+
+  /// 待处理的操作队列
+  final Queue<PersistenceAction> _queue = Queue();
+
+  /// 当前处理任务的 Completer（用于同步锁）
+  Completer<void>? _processingCompleter;
+
+  /// 背压：队列有空间时通知
+  Completer<void>? _spaceAvailable;
+
+  /// 背压处理常量
+  static const int maxQueueSize = 100;
+
+  PersistenceQueue({
+    required AppDatabase db,
+    required MessagesDao messagesDao,
+    required ConversationsDao conversationsDao,
+    required ImRosterDao imRosterDao,
+    required GroupsDao groupsDao,
+    required RetractedOriginalsDao retractedOriginalsDao,
+    required PresenceCache presenceCache,
+    ConversationSyncMetaDao? syncMetaDao,
+    MamSyncTasksDao? mamSyncTasksDao,
+    EventBus? eventBus,
+    ImMetricsCollector? metrics,
+    ImConfig? config,
+  }) : _db = db,
+       _messagesDao = messagesDao,
+       _conversationsDao = conversationsDao,
+       _imRosterDao = imRosterDao,
+       _groupsDao = groupsDao,
+       _retractedOriginalsDao = retractedOriginalsDao,
+       _syncMetaDao = syncMetaDao,
+       _mamSyncTasksDao = mamSyncTasksDao,
+       _presenceCache = presenceCache,
+       _eventBus = eventBus,
+       _metrics = metrics,
+       _config = config ?? const ImConfig();
+
+  /// 入队操作
+  ///
+  /// 将一组 PersistenceAction 加入队列并开始处理。
+  /// 多次调用会累积操作，按顺序执行。
+  /// 使用 Completer 锁确保并发安全。
+  /// 背压机制：队列满时等待，防止内存溢出。
+  /// 超时保护：等待超时后抛出 TimeoutException。
+  Future<void> enqueue(List<PersistenceAction> actions) async {
+    imLog('📦 enqueue 被调用，${actions.length} 个操作', tag: 'PersistenceQueue');
+    for (final action in actions) {
+      imLog('   - ${action.runtimeType}', tag: 'PersistenceQueue');
+    }
+    if (actions.isEmpty) return;
+
+    // 背压：队列满时精准等待（事件驱动，不轮询）
+    // 超时保护：防止无限期阻塞
+    final timeout = Duration(seconds: _config.enqueueTimeoutSec);
+    while (_queue.length + actions.length > maxQueueSize) {
+      imLogWarn(
+        '队列已满 (${_queue.length}/$maxQueueSize)，等待处理...',
+        tag: 'PersistenceQueue',
+      );
+      _spaceAvailable ??= Completer<void>();
+
+      try {
+        await _spaceAvailable!.future.timeout(
+          timeout,
+          onTimeout: () {
+            throw TimeoutException(
+              'PersistenceQueue.enqueue() 超时：队列已满 '
+              '($_queue.length/$maxQueueSize)，等待超过 ${timeout.inSeconds}s',
+              timeout,
+            );
+          },
+        );
+      } catch (e) {
+        // 超时或其他错误，清理 Completer 后重新抛出
+        _spaceAvailable = null;
+        rethrow;
+      }
+    }
+
+    _queue.addAll(actions);
+
+    // 如果已有处理任务在运行，等待它完成
+    if (_processingCompleter != null) {
+      await _processingCompleter!.future;
+    }
+
+    // 开始新的处理任务
+    await _processQueue();
+  }
+
+  /// 是否已调度处理
+  bool _processScheduled = false;
+
+  /// 非阻塞入队（用于 MAM 和实时收到的消息）
+  ///
+  /// 将操作加入队列，使用 microtask 调度批量处理。
+  /// 不等待处理完成，立即返回。
+  /// 多条消息快速入队时，会合并到一个事务中处理。
+  ///
+  /// 注意：
+  /// - 不保证返回时已持久化
+  /// - App 退出前需调用 [flush] 确保队列清空
+  /// - 发送消息仍应使用阻塞的 [enqueue]
+  void enqueueAsync(List<PersistenceAction> actions) {
+    if (actions.isEmpty) return;
+
+    _queue.addAll(actions);
+    _scheduleProcess();
+  }
+
+  /// 调度处理（使用 microtask 合并多次入队）
+  void _scheduleProcess() {
+    if (_processScheduled) return;
+    _processScheduled = true;
+
+    // 使用 microtask 让多次 enqueueAsync 合并
+    Future.microtask(() async {
+      _processScheduled = false;
+      await _processQueue();
+    });
+  }
+
+  /// 当前队列长度
+  int get queueLength => _queue.length;
+
+  /// 处理队列
+  ///
+  /// 在数据库事务中执行所有待处理的操作。
+  /// 如果任何操作失败，整个事务回滚。
+  Future<void> _processQueue() async {
+    if (_processingCompleter != null || _queue.isEmpty) return;
+
+    // 创建新的锁
+    _processingCompleter = Completer<void>();
+
+    final watch = _metrics?.startOperation('persistence_batch');
+
+    // 记录队列深度
+    _metrics?.recordQueueDepth(_queue.length);
+
+    try {
+      // 在事务中执行所有操作
+      await _db.transaction(() async {
+        while (_queue.isNotEmpty) {
+          final action = _queue.removeFirst();
+          await _executeAction(action);
+        }
+      });
+
+      // 埋点成功
+      if (watch != null) {
+        _metrics!.endOperation('persistence_batch', watch);
+      }
+    } catch (e, stack) {
+      // 埋点失败
+      if (watch != null) {
+        _metrics!.endOperation(
+          'persistence_batch',
+          watch,
+          success: false,
+          errorType: e.runtimeType.toString(),
+        );
+      }
+
+      imLogError('处理队列错误: $e', tag: 'PersistenceQueue', error: e, stackTrace: stack);
+
+      // 发送错误事件（如果 EventBus 可用）
+      _eventBus?.emit(
+        SystemError(
+          source: 'PersistenceQueue',
+          error: e,
+          stackTrace: stack,
+          severity: ErrorSeverity.error,
+          recoverable: true, // 下次 enqueue 会重试
+        ),
+      );
+
+      // 事务失败，队列中剩余的操作会在下次 enqueue 时重试
+    } finally {
+      // 释放处理锁
+      _processingCompleter!.complete();
+      _processingCompleter = null;
+
+      // 通知有空间可用（唤醒等待的 enqueue）
+      if (_spaceAvailable != null && !_spaceAvailable!.isCompleted) {
+        _spaceAvailable!.complete();
+        _spaceAvailable = null;
+      }
+    }
+  }
+
+  /// 是否正在处理
+  bool get isProcessing => _processingCompleter != null;
+
+  /// 执行单个操作
+  ///
+  /// 根据 action 类型调用对应的 DAO 方法
+  Future<void> _executeAction(PersistenceAction action) async {
+    switch (action) {
+      // ===== 消息相关 =====
+      case SaveMessage(:final message):
+        imLog('📥 SaveMessage: id=${message.id}, stanzaId=${message.stanzaId}, fromJid=${message.fromJid}', tag: 'PersistenceQueue');
+        await _saveMessage(message);
+
+      case SaveMessageWithUnread(:final message, :final conversationBareJid):
+        imLog('📥 SaveMessageWithUnread: id=${message.id}, stanzaId=${message.stanzaId}, conversation=$conversationBareJid', tag: 'PersistenceQueue');
+        await _saveMessageWithUnread(message, conversationBareJid);
+
+      case UpdateMessageStatus(
+        :final messageId,
+        :final newStatus,
+        :final errorMessage,
+      ):
+        if (errorMessage != null) {
+          await _messagesDao.updateMessageStatusWithError(
+            messageId,
+            newStatus.name,
+            errorMessage,
+          );
+        } else {
+          await _messagesDao.updateMessageStatus(messageId, newStatus.name);
+        }
+
+      case MarkMessageAsRead(:final messageId):
+        await _messagesDao.markMessageAsRead(messageId);
+
+      case MarkConversationAsRead(conversationBareJid: final rawBareJid):
+        // 规范化 JID 为小写
+        final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+        await _messagesDao.markConversationAsRead(conversationBareJid);
+        await _conversationsDao.resetUnreadCount(conversationBareJid);
+
+      case UpdateMessageContent(
+        :final messageId,
+        :final newBody,
+        :final editedAt,
+      ):
+        imLog('📝 执行 UpdateMessageContent: $messageId', tag: 'PersistenceQueue');
+        await _messagesDao.updateMessageContent(messageId, newBody, editedAt);
+        imLog('📝 数据库已更新，newBody=${newBody.substring(0, newBody.length.clamp(0, 20))}...', tag: 'PersistenceQueue');
+        // 🔧 修复：编辑消息后需要同步更新会话列表的最后消息预览
+        await _updateConversationLastMessageIfNeeded(messageId);
+
+      case UpdateMessageMedia(
+        :final messageId,
+        :final fileUrl,
+        :final thumbnailUrl,
+      ):
+        imLog('📸 执行 UpdateMessageMedia: $messageId -> $fileUrl', tag: 'PersistenceQueue');
+        await _messagesDao.updateMessageMedia(messageId, fileUrl, thumbnailUrl);
+
+      case RetractMessage(:final messageId):
+        imLog('🚫 执行 RetractMessage: $messageId', tag: 'PersistenceQueue');
+        // 1. 获取原消息内容，保存到 RetractedOriginals 表（用于"重新编辑"）
+        final originalMessage = await _messagesDao.getById(messageId);
+        if (originalMessage != null && originalMessage.body.isNotEmpty) {
+          await _retractedOriginalsDao.saveOriginal(messageId, originalMessage.body);
+          imLog('🚫 原内容已保存到 RetractedOriginals', tag: 'PersistenceQueue');
+        }
+        // 2. 标记消息为已撤回
+        await _messagesDao.markMessageAsRetracted(messageId);
+        imLog('🚫 数据库已更新，isRetracted=true', tag: 'PersistenceQueue');
+        // 🔧 修复：撤回消息后需要同步更新会话列表的最后消息预览
+        await _updateConversationLastMessageIfNeeded(messageId);
+
+      case DeleteMessage(:final messageId):
+        await _messagesDao.deleteMessage(messageId);
+
+      case DeleteConversationMessages(conversationBareJid: final rawBareJid):
+        // 规范化 JID 为小写
+        final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+        imLog('🗑️ 执行 DeleteConversationMessages: $conversationBareJid', tag: 'PersistenceQueue');
+        await _messagesDao.deleteConversationMessages(conversationBareJid);
+
+      // ===== 会话相关 =====
+      case UpdateConversationMetadata(
+        conversationBareJid: final rawBareJid,
+        :final lastMessagePreview,
+        :final lastMessageTime,
+        :final unreadCount,
+      ):
+        // 规范化 JID 为小写，确保与其他来源的 JID 一致
+        final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+        imLog('📝 UpdateConversationMetadata: jid=$conversationBareJid, preview=$lastMessagePreview, time=$lastMessageTime', tag: 'PersistenceQueue');
+        if (lastMessagePreview != null && lastMessageTime != null) {
+          await _conversationsDao.updateLastMessage(
+            conversationBareJid,
+            lastMessagePreview,
+            lastMessageTime.millisecondsSinceEpoch,
+          );
+          imLogSuccess('会话元数据已更新: $conversationBareJid', tag: 'PersistenceQueue');
+        } else {
+          imLogWarn('跳过更新（preview或time为null）', tag: 'PersistenceQueue');
+        }
+        if (unreadCount != null) {
+          await _conversationsDao.setUnreadCount(conversationBareJid, unreadCount);
+        }
+
+      case IncrementUnreadCount(conversationBareJid: final rawBareJid, :final delta):
+        // 原子操作，使用 delta 参数
+        // 规范化 JID 为小写
+        final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+        imLog('📝 IncrementUnreadCount: $conversationBareJid (+$delta)', tag: 'PersistenceQueue');
+        await _conversationsDao.incrementUnreadCount(conversationBareJid, delta: delta);
+
+      case DeleteConversation(conversationBareJid: final rawBareJid):
+        // 规范化 JID 为小写
+        final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+        imLog('🗑️ 执行 DeleteConversation: $conversationBareJid', tag: 'PersistenceQueue');
+        await _messagesDao.deleteConversationMessages(conversationBareJid);
+        await _conversationsDao.deleteConversation(conversationBareJid);
+
+        // 清理 MAM 同步数据（会话删除时清理）
+        if (_mamSyncTasksDao != null) {
+          final cancelledCount = await _mamSyncTasksDao.cancelAllForConversation(conversationBareJid);
+          final deletedCount = await _mamSyncTasksDao.deleteAllForConversation(conversationBareJid);
+          if (cancelledCount > 0 || deletedCount > 0) {
+            imLog('🗑️ 清理 MAM 同步任务: 取消=$cancelledCount, 删除=$deletedCount', tag: 'PersistenceQueue');
+          }
+        }
+        if (_syncMetaDao != null) {
+          await _syncMetaDao.reset(conversationBareJid);
+          imLog('🗑️ 清理同步元数据', tag: 'PersistenceQueue');
+        }
+
+      case UpsertConversation(conversationBareJid: final rawBareJid, :final displayName):
+        // 确保会话存在（原子操作）
+        // 使用 InsertMode.insertOrIgnore：如果不存在则创建，已存在则忽略
+        // 规范化 JID 为小写，确保与其他来源的 JID 一致
+        final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+        imLog('📝 执行 UpsertConversation: jid=$conversationBareJid, name=$displayName', tag: 'PersistenceQueue');
+        await _conversationsDao.ensureExists(conversationBareJid);
+        imLogSuccess('会话已确保存在', tag: 'PersistenceQueue');
+
+      // ===== 在线状态相关 =====
+      case SavePresence(:final presence):
+        // 在线状态保存到内存缓存，不持久化
+        _presenceCache.update(presence);
+
+      case DeletePresence(:final userBareJid):
+        _presenceCache.remove(userBareJid);
+
+      // ===== 联系人相关 =====
+      case SaveRosterItem(:final item):
+        // 尝试从 JID 提取 uid（如果用户名是数字）
+        final username = JidHelper.getJidLocalpart(item.contactBareJid) ?? item.contactBareJid;
+        final uid = int.tryParse(username) ?? 0;
+        // ⭐ 规范化 JID 为小写
+        final normalizedJid = JidHelper.normalizeBareJid(item.contactBareJid);
+        // v7: 使用 ImRoster 表存储好友关系
+        await _imRosterDao.upsert(
+          ImRosterCompanion(
+            bareJid: Value(normalizedJid),
+            uid: Value(uid),
+            subscription: Value(item.subscription),
+            rosterGroups: Value(item.groups.join(',')),
+          ),
+        );
+
+        // ⭐ 为单聊联系人创建会话（确保 Roster 同步后会话列表显示）
+        // 仅当订阅状态允许双向通信时创建（both 或 to）
+        if (!JidHelper.isGroupJid(normalizedJid) &&
+            (item.subscription == 'both' || item.subscription == 'to')) {
+          await _conversationsDao.ensureExists(normalizedJid);
+          imLog('📝 从 Roster 创建会话: $normalizedJid (subscription=${item.subscription})',
+              tag: 'PersistenceQueue');
+        }
+
+      case DeleteRosterItem(:final contactBareJid):
+        await _imRosterDao.deleteByBareJid(contactBareJid);
+
+      // v12: UpdateRosterItemName 已废弃，name 字段已移至 SharedDatabase.UserProfiles
+      // 保留 case 以兼容旧代码，但不执行操作
+      case UpdateRosterItemName(:final contactBareJid, :final name):
+        imLog('⚠️ UpdateRosterItemName 已废弃 (v12): contactBareJid=$contactBareJid, name=$name', tag: 'PersistenceQueue');
+        // TODO: 如需更新名称，请使用 SharedDatabase.UserProfilesDao
+
+      // ===== 群聊相关 =====
+      case SaveGroupInfo(:final info):
+        // 规范化 JID 为小写，确保与消息来源的 JID 一致
+        final roomBareJid = JidHelper.normalizeBareJid(info.roomBareJid);
+        imLog('📁 保存群组信息: jid=$roomBareJid, name=${info.name}', tag: 'PersistenceQueue');
+        // ⭐ 使用带 name 保护逻辑的方法
+        // - INSERT 时：如果 name 为 null，使用 localpart 作为 fallback
+        // - UPDATE 时：只有 name 有值才更新，避免覆盖已有群名
+        await _groupsDao.upsertGroupWithNameFallback(
+          roomBareJid,
+          name: info.name,
+          subject: info.subject,
+          description: info.description,
+        );
+
+      case SaveGroupMember(:final member):
+        // ⭐ 规范化 JID
+        final groupBareJid = JidHelper.normalizeBareJid(member.roomBareJid);
+        // 对于匿名成员，memberBareJid 可能包含 resource（room@conference/nickname）
+        // 保留完整 JID 以便区分同名成员（此时命名为 occupantJid 更准确，但为一致性仍用 memberBareJid）
+        final memberBareJid = member.isAnonymous
+            ? member.memberBareJid.toLowerCase()
+            : JidHelper.normalizeBareJid(member.memberBareJid);
+
+        // 跳过群 JID 本身（不是用户）
+        if (JidHelper.equalsBareJid(memberBareJid, groupBareJid)) {
+          imLogWarn('跳过群 JID 作为成员: $memberBareJid', tag: 'PersistenceQueue');
+          break;
+        }
+
+        // ⭐ Phase 27: 根据数据来源决定如何更新
+        // - Presence 来源：设置 isOnline=true，完整更新
+        // - Affiliations 来源：保持 isOnline 不变，选择性更新
+        final companion = GroupMembersCompanion(
+          roomBareJid: Value(groupBareJid),
+          memberJid: Value(memberBareJid),
+          nickname: Value(
+            member.nickname ?? JidHelper.getJidLocalpart(memberBareJid) ?? memberBareJid,
+          ),
+          role: Value(member.affiliation), // ⭐ 存 affiliation，字段名待重命名
+          isAnonymous: Value(member.isAnonymous),
+          // ⭐ Phase 27: Presence 来源设置在线，Affiliations 来源不设置
+          isOnline: member.source == GroupMemberSource.presence
+              ? const Value(true)
+              : const Value.absent(),
+        );
+
+        if (member.source == GroupMemberSource.affiliations) {
+          // Affiliations 查询结果：选择性更新，保留 isOnline
+          await _groupsDao.upsertMemberSelective(companion);
+          imLog('📥 保存 Affiliations 成员: $memberBareJid (affiliation=${member.affiliation})', tag: 'PersistenceQueue');
+        } else {
+          // Presence 来源：完整更新，包括 isOnline=true
+          await _groupsDao.upsertMember(companion);
+          imLog('📥 保存 Presence 成员: $memberBareJid (affiliation=${member.affiliation}, online)', tag: 'PersistenceQueue');
+        }
+
+      case UpdateGroupMyRole(roomBareJid: final rawRoomBareJid, :final myRole, :final myNickname):
+        // 更新自己在群聊中的角色（收到 self-presence 时调用）
+        final roomBareJid = JidHelper.normalizeBareJid(rawRoomBareJid);
+
+        // 获取当前群信息，检查角色是否变化
+        final currentGroup = await _groupsDao.getGroup(roomBareJid);
+        final oldRole = GroupRole.fromString(currentGroup?.myRole);
+        final newRole = GroupRole.fromString(myRole);
+
+        // 🔍 调试：输出角色更新前的状态
+        imLog(
+          '🔍 UpdateGroupMyRole: room=$roomBareJid, '
+          'oldRole=${currentGroup?.myRole}($oldRole), newRole=$myRole($newRole), '
+          'currentIsJoined=${currentGroup?.isJoined}',
+          tag: 'PersistenceQueue',
+        );
+
+        // 更新角色
+        await _groupsDao.markGroupJoined(roomBareJid, myNickname, myRole);
+        imLogSuccess('✅ 更新群角色完成: $roomBareJid, role=$myRole, nickname=$myNickname', tag: 'PersistenceQueue');
+
+        // 确保会话条目存在（首次加入群时创建）
+        // 使用 InsertOrIgnore，已存在则跳过
+        await _conversationsDao.ensureExists(roomBareJid);
+        imLog('📁 确保群会话存在: $roomBareJid', tag: 'PersistenceQueue');
+
+        // 如果角色变化，生成系统消息
+        if (currentGroup != null && oldRole != newRole) {
+          final message = _createRoleChangeMessage(
+            roomBareJid: roomBareJid,
+            oldRole: oldRole,
+            newRole: newRole,
+          );
+          if (message != null) {
+            await _saveMessage(message);
+            imLog('💬 生成角色变更系统消息: ${message.body}', tag: 'PersistenceQueue');
+          }
+        }
+
+      case DeleteGroupMember(roomBareJid: final rawRoomBareJid, memberBareJid: final rawMemberBareJid):
+        // ⭐ 规范化 JID（与 SaveGroupMember 保持一致）
+        // roomBareJid/memberBareJid 来自 action 参数，可能未规范化
+        final roomBareJid = JidHelper.normalizeBareJid(rawRoomBareJid);
+        final memberBareJid = JidHelper.normalizeBareJid(rawMemberBareJid);
+        await _groupsDao.deleteMember(roomBareJid, memberBareJid);
+
+      case SetGroupMemberOffline(roomBareJid: final rawRoomBareJid, memberBareJid: final rawMemberBareJid):
+        // ⭐ Phase 27: 处理 Presence unavailable
+        // 设置成员离线，如果是临时访客则删除
+        final roomBareJid = JidHelper.normalizeBareJid(rawRoomBareJid);
+        final memberBareJid = JidHelper.normalizeBareJid(rawMemberBareJid);
+
+        final affiliation = await _groupsDao.setMemberOffline(roomBareJid, memberBareJid);
+        if (affiliation == 'none' || affiliation == null) {
+          // 临时访客（affiliation=none）离线后删除
+          await _groupsDao.deleteMember(roomBareJid, memberBareJid);
+          imLog('🗑️ 删除临时访客: $memberBareJid (affiliation=none)', tag: 'PersistenceQueue');
+        } else {
+          // 永久成员（owner/admin/member）只设置离线
+          imLog('📴 成员离线: $memberBareJid (affiliation=$affiliation)', tag: 'PersistenceQueue');
+        }
+
+      case DeleteGroup(roomBareJid: final rawRoomBareJid):
+        // ⭐ 规范化 JID
+        final roomBareJid = JidHelper.normalizeBareJid(rawRoomBareJid);
+        await _groupsDao.deleteGroup(roomBareJid);
+
+      case UpdateGroupSubject(roomBareJid: final rawRoomBareJid, :final subject):
+        // 更新群主题（公告）
+        final roomBareJid = JidHelper.normalizeBareJid(rawRoomBareJid);
+        imLog('📝 更新群主题: jid=$roomBareJid, subject=$subject', tag: 'PersistenceQueue');
+        await _groupsDao.updateSubject(roomBareJid, subject);
+
+      // ===== MAM 同步相关 =====
+      case RecordOnlineStanzaId(conversationBareJid: final rawBareJid, :final stanzaId):
+        // 记录在线接收的消息 stanzaId，用于 Gap Detection
+        final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+        await _syncMetaDao?.updateOnlineStanzaId(
+          conversationBareJid,
+          stanzaId,
+          DateTime.now().toUtc(),
+        );
+
+      // ===== 批量操作 =====
+      case BatchActions(:final actions):
+        // 递归执行批量操作中的每个 action
+        // 添加错误上下文，记录是哪个 action 失败
+        for (var i = 0; i < actions.length; i++) {
+          final batchAction = actions[i];
+          try {
+            await _executeAction(batchAction);
+          } catch (e) {
+            // 记录失败的具体 action，然后重新抛出
+            imLogError('BatchActions[$i] 失败: $batchAction', tag: 'PersistenceQueue', error: e);
+            rethrow;
+          }
+        }
+    }
+  }
+
+  /// 保存消息（幂等）
+  ///
+  /// 先检查消息是否已存在，避免重复插入
+  /// 返回 true 表示消息是新的并成功保存，false 表示消息已存在
+  Future<bool> _saveMessage(ImMessage message) async {
+    // Phase 6: 直接使用 insertMessage 的返回值（基于 stanzaId 去重）
+    // - 返回 true: 消息是新插入的
+    // - 返回 false: 消息已存在（通过 stanzaId 去重），只更新了状态
+    final companion = MessageMapper.toCompanion(message);
+    final isNewMessage = await _messagesDao.insertMessage(companion);
+
+    if (isNewMessage) {
+      imLogSuccess('保存消息 - ${message.id}', tag: 'PersistenceQueue');
+    } else {
+      imLogWarn('消息已存在，跳过 - ${message.id} (stanzaId: ${message.stanzaId})', tag: 'PersistenceQueue');
+    }
+
+    return isNewMessage;
+  }
+
+  /// 保存消息并增加未读数（原子操作）
+  ///
+  /// 解决 MAM 同步时未读数重复增加的问题：
+  /// - 先检查消息是否已存在
+  /// - 只有消息是新的（成功保存）时才增加未读数
+  Future<void> _saveMessageWithUnread(
+    ImMessage message,
+    String conversationBareJid,
+  ) async {
+    // 尝试保存消息，返回是否是新消息
+    final isNewMessage = await _saveMessage(message);
+
+    // 只有新消息才增加未读数
+    if (isNewMessage) {
+      final normalizedBareJid = JidHelper.normalizeBareJid(conversationBareJid);
+      imLog('📝 新消息，增加未读数 - $normalizedBareJid', tag: 'PersistenceQueue');
+      await _conversationsDao.incrementUnreadCount(normalizedBareJid);
+    } else {
+      imLogWarn('消息已存在，跳过增加未读数 - ${message.id}', tag: 'PersistenceQueue');
+    }
+  }
+
+  /// 更新会话的最后消息预览（如果需要）
+  ///
+  /// 用于消息编辑/撤回后，同步更新会话列表显示的最后消息预览。
+  /// 只有当被修改的消息是会话的最后一条消息时才更新。
+  ///
+  /// [messageId] 被修改的消息 ID
+  Future<void> _updateConversationLastMessageIfNeeded(String messageId) async {
+    try {
+      // 1. 获取被修改的消息
+      final message = await _messagesDao.getById(messageId);
+      if (message == null) {
+        imLogWarn('消息不存在，跳过更新会话: $messageId', tag: 'PersistenceQueue');
+        return;
+      }
+
+      // 2. 计算 conversationBareJid
+      // - 群聊: 使用 fromJid 的 bareJid (room@conference.server)
+      // - 单聊: 使用对方的 JID（发送=toJid，接收=fromJid）
+      final String rawBareJid;
+      if (message.type == 'groupchat') {
+        rawBareJid = JidHelper.toBareJid(message.fromJid);
+      } else {
+        rawBareJid = message.isSentByMe
+            ? JidHelper.toBareJid(message.toJid)
+            : JidHelper.toBareJid(message.fromJid);
+      }
+      final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+
+      // 3. 获取该会话的最后一条消息
+      final lastMessage = await _messagesDao.getLastMessage(conversationBareJid);
+      if (lastMessage == null) {
+        imLogWarn('会话无消息，跳过更新: $conversationBareJid', tag: 'PersistenceQueue');
+        return;
+      }
+
+      // 4. 只有当被修改的消息是最后一条消息时才更新
+      if (lastMessage.id != messageId) {
+        imLog('ℹ️ 被修改的消息不是最后一条，跳过更新 (被修改=$messageId, 最后=${lastMessage.id})', tag: 'PersistenceQueue');
+        return;
+      }
+
+      // 5. 计算显示文本（考虑撤回状态）
+      final String displayBody;
+      if (lastMessage.isRetracted) {
+        displayBody = lastMessage.isSentByMe ? '你撤回了一条消息' : '对方撤回了一条消息';
+      } else {
+        displayBody = lastMessage.body;
+      }
+
+      // 6. 更新会话的最后消息预览
+      imLogSuccess('更新会话最后消息预览: $conversationBareJid', tag: 'PersistenceQueue');
+      await _conversationsDao.updateLastMessage(
+        conversationBareJid,
+        displayBody,
+        lastMessage.timestamp,
+      );
+    } catch (e, stack) {
+      // 更新失败不应影响主流程，只记录日志
+      imLogError('更新会话最后消息预览失败', tag: 'PersistenceQueue', error: e, stackTrace: stack);
+    }
+  }
+
+  /// 等待队列处理完成
+  ///
+  /// 用于测试和关闭应用时确保所有操作已完成
+  Future<void> flush() async {
+    // 等待当前处理完成
+    if (_processingCompleter != null) {
+      await _processingCompleter!.future;
+    }
+
+    // 如果还有待处理的操作，触发处理
+    if (_queue.isNotEmpty) {
+      await _processQueue();
+    }
+  }
+
+  /// 获取待处理操作数量
+  int get pendingCount => _queue.length;
+
+  /// 创建角色变更系统消息
+  ///
+  /// 根据角色变化生成对应的提示消息，返回 null 表示无需生成消息
+  ///
+  /// ⭐ Phase 27: 如果 oldRole 是 unknown，不生成消息（首次设置角色，非真正变更）
+  ImMessage? _createRoleChangeMessage({
+    required String roomBareJid,
+    required GroupRole oldRole,
+    required GroupRole newRole,
+  }) {
+    // ⭐ 如果旧角色是 unknown（未设置），这是首次获取角色，不是角色变更
+    if (oldRole.isUnknown) {
+      imLog(
+        '⏭️ 跳过角色变更消息：oldRole=unknown（首次设置）, newRole=$newRole',
+        tag: 'PersistenceQueue',
+      );
+      return null;
+    }
+
+    String? messageBody;
+
+    // 根据角色变化生成不同的消息
+    if (oldRole == GroupRole.visitor && newRole == GroupRole.member) {
+      messageBody = '您已被批准为群成员';
+    } else if (oldRole == GroupRole.member && newRole == GroupRole.admin) {
+      messageBody = '您已被设为管理员';
+    } else if (oldRole == GroupRole.admin && newRole == GroupRole.owner) {
+      messageBody = '您已成为群主';
+    } else if (oldRole == GroupRole.member && newRole == GroupRole.owner) {
+      messageBody = '您已成为群主';
+    } else if (oldRole == GroupRole.admin && newRole == GroupRole.member) {
+      messageBody = '您的管理员身份已被撤销';
+    } else if (oldRole == GroupRole.owner && newRole == GroupRole.admin) {
+      messageBody = '群主已转让，您已成为管理员';
+    } else if (oldRole == GroupRole.owner && newRole == GroupRole.member) {
+      messageBody = '群主已转让，您已成为普通成员';
+    } else if (newRole == GroupRole.visitor) {
+      messageBody = '您已成为访客，无法发言';
+    }
+
+    if (messageBody == null) return null;
+
+    return ImMessage(
+      id: _uuid.v4(),
+      fromJid: roomBareJid,
+      toJid: roomBareJid,
+      body: messageBody,
+      timestamp: DateTime.now(),
+      type: 'groupchat',
+      contentType: MessageContentType.system,
+      status: MessageStatus.sent,
+    );
+  }
+}

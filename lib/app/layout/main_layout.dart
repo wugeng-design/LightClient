@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'mobile_layout.dart';
+import 'desktop_layout.dart';
+import '../responsive/responsive_helper.dart';
+import '../../features/auth/presentation/providers/auth_provider.dart';
+
+/// 主布局组件 - AriseEdx响应式布局入口
+///
+/// 🎯 设计规格: docs/RESPONSIVE_DESIGN_SPECIFICATION.md
+///
+/// 实现极简二分法响应式设计：
+/// - Tab模式: MobileLayout (底部导航) - 手机和小屏设备
+/// - 侧边栏模式: DesktopLayout (侧边导航) - 平板PC和折叠屏展开
+///
+/// 自动处理折叠屏、屏幕宽度判断，无需额外中间层
+/// 断点配置: 600px (移动端), 840px (平板端)
+class MainLayout extends ConsumerStatefulWidget {
+  const MainLayout({super.key});
+
+  @override
+  ConsumerState<MainLayout> createState() => _MainLayoutState();
+}
+
+class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObserver {
+  // 默认显示首页
+  int _currentIndex = 0;
+
+  // 上一次认证状态，用于检测登录事件
+  AuthStatus? _previousAuthStatus;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    // 窗口大小变化时清除布局缓存
+    ResponsiveHelper.clearLayoutCache();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _onTabChanged(int index) {
+    setState(() {
+      _currentIndex = index;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // IM 连接由 AuthNotifier 直接管理（主从模式）
+    // 不需要在这里激活 imAutoLoginProvider
+
+    // 监听认证状态，检测「重新登录」事件
+    final authStatus = ref.watch(authStateProvider.select((s) => s.status));
+
+    // 检测需要重置到首页的情况：
+    // 1. 认证状态从 unauthenticated 变为 authenticated（正常重新登录）
+    // 2. Widget 刚创建（_previousAuthStatus == null）但当前已认证且不在首页
+    //    （GoRouter 导航回来时状态可能被保留）
+    final isJustAuthenticated = authStatus == AuthStatus.authenticated &&
+        (_previousAuthStatus == AuthStatus.unauthenticated ||
+            _previousAuthStatus == null);
+
+    if (isJustAuthenticated && _currentIndex != 0) {
+      // 使用 addPostFrameCallback 避免在 build 中调用 setState
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {
+            _currentIndex = 0;
+          });
+        }
+      });
+    }
+    _previousAuthStatus = authStatus;
+
+    // 极简二分法：直接根据ResponsiveHelper判断使用哪种布局
+    final layoutMode = ResponsiveHelper.getLayoutMode(context);
+
+    return switch (layoutMode) {
+      LayoutMode.tabMode => MobileLayout(
+        currentIndex: _currentIndex,
+        onTabChanged: _onTabChanged,
+      ),
+      LayoutMode.sidebarMode => DesktopLayout(
+        currentIndex: _currentIndex,
+        onTabChanged: _onTabChanged,
+      ),
+    };
+  }
+}

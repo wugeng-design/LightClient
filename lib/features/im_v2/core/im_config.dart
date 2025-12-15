@@ -1,0 +1,503 @@
+/// IM 模块统一配置
+///
+/// 收集所有可配置参数，支持环境差异化配置
+///
+/// 使用方式:
+/// ```dart
+/// final config = ref.watch(imConfigProvider);
+/// final delay = Duration(seconds: config.reconnectBaseDelaySec);
+/// ```
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+/// IM 模块配置
+class ImConfig {
+  // === XMPP 服务器相关 ===
+
+  /// XMPP 域名（用于 JID 构建）
+  ///
+  /// JID 格式: {uid}@{xmppDomain}
+  final String xmppDomain;
+
+  /// MUC (Multi-User Chat) 服务域名
+  ///
+  /// 群聊 JID 格式: {roomId}@{mucDomain}
+  /// 默认: conference.{xmppDomain}
+  final String mucDomain;
+
+  // === 连接相关 ===
+
+  /// 最大重连尝试次数
+  final int maxReconnectAttempts;
+
+  /// 重连基础延迟（秒），实际延迟 = base * (attempt + 1)
+  final int reconnectBaseDelaySec;
+
+  /// 连接超时时间（秒）
+  final int connectionTimeoutSec;
+
+  // === 心跳检测 (XEP-0199 Ping) ===
+
+  /// 是否启用 XMPP Ping 心跳检测
+  final bool pingEnabled;
+
+  /// Ping 间隔（秒）
+  /// 默认 60 秒，建议 30-120 秒
+  final int pingIntervalSec;
+
+  /// Ping 超时时间（秒）
+  /// 超过此时间未收到响应则认为连接断开
+  final int pingTimeoutSec;
+
+  // === 持久化相关 ===
+
+  /// 持久化队列最大大小
+  final int persistenceQueueMaxSize;
+
+  /// 背压延迟（毫秒）[已废弃，使用 Completer 事件驱动]
+  @Deprecated('使用 Completer 事件驱动，不再需要轮询延迟')
+  final int backpressureDelayMs;
+
+  /// enqueue 超时时间（秒）
+  /// 防止队列满时无限期等待
+  final int enqueueTimeoutSec;
+
+  /// flush 轮询间隔（毫秒）
+  final int flushPollIntervalMs;
+
+  // === 消息相关 ===
+
+  /// 消息预览最大长度
+  final int messagePreviewMaxLength;
+
+  /// 消息撤回时限（分钟）
+  final int messageRetractLimitMin;
+
+  /// 消息发送超时（秒）
+  final int messageSendTimeoutSec;
+
+  // === 联系人/Roster 相关 ===
+
+  /// 创建单聊时是否自动添加对方到 Roster
+  ///
+  /// 启用后，开始与某人聊天时会自动发送好友订阅请求
+  /// 这确保了对方能看到你的在线状态，并建立双向联系
+  final bool autoAddToRosterOnChat;
+
+  // === 回执相关 (XEP-0184) ===
+
+  /// 单聊是否请求回执
+  ///
+  /// 启用后，发送单聊消息时会包含 `<request xmlns="urn:xmpp:receipts"/>`
+  /// 对方收到后应发送回执，我们收到回执后更新消息状态为 delivered
+  final bool requestReceiptForChat;
+
+  /// 群聊是否请求回执
+  ///
+  /// 通常群聊不请求回执，因为会产生大量回执消息
+  final bool requestReceiptForGroupchat;
+
+  /// 收到消息时是否自动发送回执
+  ///
+  /// 启用后，当收到带有 `<request/>` 的消息时，自动发送回执
+  final bool autoSendReceipt;
+
+  // === UI 相关 ===
+
+  /// 错误提示持续时间（毫秒）
+  final int errorToastDurationMs;
+
+  /// 聊天状态 debounce（毫秒）
+  final int chatStateDebounceMs;
+
+  /// 默认加载消息数量
+  final int defaultMessageLoadLimit;
+
+  // === 数据同步相关 ===
+
+  /// MAM 初始同步每会话消息数
+  final int mamInitialSyncLimit;
+
+  /// 同步响应等待时间（毫秒）
+  /// Roster/Bookmarks 请求后等待服务器处理的时间
+  final int syncResponseWaitMs;
+
+  /// MAM 批量请求并发数
+  final int mamBatchConcurrency;
+
+  /// MAM 批次间延迟（毫秒）
+  final int mamBatchDelayMs;
+
+  // === MUC 群组发现相关 ===
+
+  /// 是否启用 MUC Affiliation 群组发现（客户端回退方案）
+  ///
+  /// 当用户被群主通过 Affiliation 添加为群成员时，服务器可能不会
+  /// 自动将该群添加到用户的 Bookmarks。此配置启用客户端回退方案：
+  ///
+  /// 1. 被动监听：监听 MUC 邀请消息（XEP-0249 Direct MUC Invitations）
+  /// 2. 主动查询：登录时查询 MUC 服务获取用户已加入的群组
+  ///
+  /// 默认关闭（服务器已处理），仅在服务器不支持时启用
+  final bool discoverAffiliatedGroups;
+
+  // === 文件上传相关 (XEP-0363) ===
+
+  /// HTTP 上传服务域名
+  ///
+  /// 格式: upload.{xmppDomain}
+  /// 用于请求上传 slot
+  final String httpUploadDomain;
+
+  /// 文件上传超时（秒）
+  final int fileUploadTimeoutSec;
+
+  /// 最大文件大小（MB）
+  final int maxFileSizeMb;
+
+  /// 最大图片大小（MB）
+  ///
+  /// 图片会经过压缩处理，此限制应用于压缩后的大小
+  /// 超过此大小会拒绝发送
+  final int maxImageSizeMb;
+
+  /// 最大视频大小（MB）
+  ///
+  /// 视频不压缩，直接上传原文件
+  /// 超过此大小会拒绝发送
+  final int maxVideoSizeMb;
+
+  /// 图片压缩质量 (0-100)
+  final int imageCompressionQuality;
+
+  /// 缩略图最大尺寸（像素）
+  final int thumbnailMaxSize;
+
+  /// 是否允许自签名证书
+  ///
+  /// 开发环境服务器通常使用自签名证书
+  /// 启用后，HTTP 上传会跳过 SSL 证书验证
+  /// TODO: 生产环境使用正式证书后改为 false
+  final bool allowSelfSignedCert;
+
+  // === Debug 相关 (仅 kDebugMode) ===
+
+  /// Debug 凭证映射 (userId → password)
+  ///
+  /// 用于快速登录测试，输入用户 ID 后自动填充密码
+  /// 仅在 kDebugMode 下有效
+  final Map<String, String> debugCredentials;
+
+  // === 统计相关 ===
+
+  /// 端到端时延警告阈值（毫秒）
+  final int warnTotalLatencyMs;
+
+  /// 持久化时延警告阈值（毫秒）
+  final int warnPersistLatencyMs;
+
+  /// 队列深度警告阈值
+  final int warnQueueDepth;
+
+  /// 错误率警告阈值
+  final double warnErrorRate;
+
+  const ImConfig({
+    // XMPP 服务器
+    this.xmppDomain = '114.55.60.47',
+    this.mucDomain = 'conference.114.55.60.47',
+    // 连接
+    this.maxReconnectAttempts = 2,
+    this.reconnectBaseDelaySec = 2,
+    this.connectionTimeoutSec = 30,
+    // 心跳检测 (XEP-0199)
+    this.pingEnabled = true,
+    this.pingIntervalSec = 60,
+    this.pingTimeoutSec = 15,
+    // 持久化
+    this.persistenceQueueMaxSize = 100,
+    this.backpressureDelayMs = 50, // 已废弃
+    this.enqueueTimeoutSec = 30,
+    this.flushPollIntervalMs = 10,
+    // 消息
+    this.messagePreviewMaxLength = 50,
+    this.messageRetractLimitMin = 2,
+    this.messageSendTimeoutSec = 30,
+    // 联系人/Roster
+    this.autoAddToRosterOnChat = true,
+    // 回执 (XEP-0184)
+    this.requestReceiptForChat = true,
+    this.requestReceiptForGroupchat = false,
+    this.autoSendReceipt = true,
+    // UI
+    this.errorToastDurationMs = 3000,
+    this.chatStateDebounceMs = 300,
+    this.defaultMessageLoadLimit = 50,
+    // 数据同步
+    this.mamInitialSyncLimit = 20,
+    this.syncResponseWaitMs = 1500, // 增加等待时间确保 IQ 响应被处理
+    this.mamBatchConcurrency = 5,
+    this.mamBatchDelayMs = 200,
+    // MUC 群组发现
+    this.discoverAffiliatedGroups = true, // 启用客户端回退方案
+    // 文件上传 (XEP-0363)
+    this.httpUploadDomain = 'upload.114.55.60.47',
+    this.fileUploadTimeoutSec = 120,
+    this.maxFileSizeMb = 20,
+    this.maxImageSizeMb = 10, // 图片压缩后限制 10MB
+    this.maxVideoSizeMb = 50, // 视频不压缩，限制 50MB
+    this.imageCompressionQuality = 85,
+    this.thumbnailMaxSize = 200,
+    this.allowSelfSignedCert = true, // TODO: 正式证书后改为 false
+    // Debug
+    this.debugCredentials = const {},
+    // 统计
+    this.warnTotalLatencyMs = 500,
+    this.warnPersistLatencyMs = 100,
+    this.warnQueueDepth = 50,
+    this.warnErrorRate = 0.05,
+  });
+
+  /// 开发环境配置
+  static const dev = ImConfig(
+    connectionTimeoutSec: 10, // 更短超时
+    maxReconnectAttempts: 1, // 更少重试
+    messageSendTimeoutSec: 10, // 更短发送超时
+    fileUploadTimeoutSec: 300, // 大文件上传需要更长时间 (5分钟)
+    // Debug 凭证 - XMPP 测试服务器
+    // IM 账号由业务系统统一管理，此处留空
+    debugCredentials: {},
+  );
+
+  /// 生产环境配置
+  static const prod = ImConfig(); // 使用默认值
+
+  /// 测试环境配置
+  static const test = ImConfig(
+    maxReconnectAttempts: 1,
+    reconnectBaseDelaySec: 0, // 无延迟
+    enqueueTimeoutSec: 5, // 快速超时
+    flushPollIntervalMs: 1, // 快速 flush
+    chatStateDebounceMs: 0, // 无 debounce
+    messageSendTimeoutSec: 1, // 快速超时
+  );
+
+  /// 根据当前环境获取配置
+  ///
+  /// - Debug 模式: 返回 dev 配置
+  /// - Profile 模式: 返回 dev 配置（用于测试自签名证书服务器）
+  /// - Release 模式: 返回 prod 配置
+  factory ImConfig.forCurrentEnvironment() {
+    // kReleaseMode 在 Release 模式下为 true，其他模式（Debug/Profile）为 false
+    if (kReleaseMode) return prod;
+    return dev;
+  }
+
+  // === 便捷方法 ===
+
+  /// 根据用户 ID 构建完整 JID
+  ///
+  /// 示例: buildJid('teacher1') → 'teacher1@xmpp.server.com'
+  String buildJid(String userId) => '$userId@$xmppDomain';
+
+  /// 运行时实例唯一 ID（应用启动时生成，整个生命周期不变）
+  ///
+  /// 用于 XMPP resource，确保同一用户多设备/多实例可同时在线
+  /// 使用 UUID v4 前 8 位，足够避免冲突
+  static final String _instanceId = const Uuid().v4().substring(0, 8);
+
+  /// 获取当前平台的 XMPP resource 名称
+  ///
+  /// 格式: {platform}_{instanceId}
+  /// 示例: mac_a1b2c3d4, iphone_e5f6g7h8, web_12345678
+  ///
+  /// 平台名称:
+  /// - iOS: 'iphone'
+  /// - Android: 'android'
+  /// - macOS: 'mac'
+  /// - Windows: 'windows'
+  /// - Linux: 'linux'
+  /// - Web: 'web'
+  /// - Fuchsia: 'fuchsia'
+  /// - 未知: 'unknown'
+  static String get platformResource {
+    final platform = _platformName;
+    return '${platform}_$_instanceId';
+  }
+
+  /// 获取平台名称（内部使用）
+  static String get _platformName {
+    if (kIsWeb) return 'web';
+    if (Platform.isIOS) return 'iphone';
+    if (Platform.isAndroid) return 'android';
+    if (Platform.isMacOS) return 'mac';
+    if (Platform.isWindows) return 'windows';
+    if (Platform.isLinux) return 'linux';
+    if (Platform.isFuchsia) return 'fuchsia';
+    return 'unknown';
+  }
+
+  /// 获取 debug 密码（仅 kDebugMode）
+  ///
+  /// 返回 null 表示未配置该用户
+  String? getDebugPassword(String userId) {
+    if (!kDebugMode) return null;
+    return debugCredentials[userId];
+  }
+
+  /// 复制并修改配置
+  ImConfig copyWith({
+    String? xmppDomain,
+    String? mucDomain,
+    int? maxReconnectAttempts,
+    int? reconnectBaseDelaySec,
+    int? connectionTimeoutSec,
+    bool? pingEnabled,
+    int? pingIntervalSec,
+    int? pingTimeoutSec,
+    int? persistenceQueueMaxSize,
+    int? backpressureDelayMs,
+    int? enqueueTimeoutSec,
+    int? flushPollIntervalMs,
+    int? messagePreviewMaxLength,
+    int? messageRetractLimitMin,
+    int? messageSendTimeoutSec,
+    bool? autoAddToRosterOnChat,
+    bool? requestReceiptForChat,
+    bool? requestReceiptForGroupchat,
+    bool? autoSendReceipt,
+    int? errorToastDurationMs,
+    int? chatStateDebounceMs,
+    int? defaultMessageLoadLimit,
+    int? mamInitialSyncLimit,
+    int? syncResponseWaitMs,
+    int? mamBatchConcurrency,
+    int? mamBatchDelayMs,
+    bool? discoverAffiliatedGroups,
+    String? httpUploadDomain,
+    int? fileUploadTimeoutSec,
+    int? maxFileSizeMb,
+    int? maxImageSizeMb,
+    int? maxVideoSizeMb,
+    int? imageCompressionQuality,
+    int? thumbnailMaxSize,
+    bool? allowSelfSignedCert,
+    Map<String, String>? debugCredentials,
+    int? warnTotalLatencyMs,
+    int? warnPersistLatencyMs,
+    int? warnQueueDepth,
+    double? warnErrorRate,
+  }) {
+    return ImConfig(
+      xmppDomain: xmppDomain ?? this.xmppDomain,
+      mucDomain: mucDomain ?? this.mucDomain,
+      maxReconnectAttempts: maxReconnectAttempts ?? this.maxReconnectAttempts,
+      reconnectBaseDelaySec:
+          reconnectBaseDelaySec ?? this.reconnectBaseDelaySec,
+      connectionTimeoutSec: connectionTimeoutSec ?? this.connectionTimeoutSec,
+      pingEnabled: pingEnabled ?? this.pingEnabled,
+      pingIntervalSec: pingIntervalSec ?? this.pingIntervalSec,
+      pingTimeoutSec: pingTimeoutSec ?? this.pingTimeoutSec,
+      persistenceQueueMaxSize:
+          persistenceQueueMaxSize ?? this.persistenceQueueMaxSize,
+      // ignore: deprecated_member_use_from_same_package
+      backpressureDelayMs: backpressureDelayMs ?? this.backpressureDelayMs,
+      enqueueTimeoutSec: enqueueTimeoutSec ?? this.enqueueTimeoutSec,
+      flushPollIntervalMs: flushPollIntervalMs ?? this.flushPollIntervalMs,
+      messagePreviewMaxLength:
+          messagePreviewMaxLength ?? this.messagePreviewMaxLength,
+      messageRetractLimitMin:
+          messageRetractLimitMin ?? this.messageRetractLimitMin,
+      messageSendTimeoutSec:
+          messageSendTimeoutSec ?? this.messageSendTimeoutSec,
+      autoAddToRosterOnChat:
+          autoAddToRosterOnChat ?? this.autoAddToRosterOnChat,
+      requestReceiptForChat:
+          requestReceiptForChat ?? this.requestReceiptForChat,
+      requestReceiptForGroupchat:
+          requestReceiptForGroupchat ?? this.requestReceiptForGroupchat,
+      autoSendReceipt: autoSendReceipt ?? this.autoSendReceipt,
+      errorToastDurationMs: errorToastDurationMs ?? this.errorToastDurationMs,
+      chatStateDebounceMs: chatStateDebounceMs ?? this.chatStateDebounceMs,
+      defaultMessageLoadLimit:
+          defaultMessageLoadLimit ?? this.defaultMessageLoadLimit,
+      mamInitialSyncLimit: mamInitialSyncLimit ?? this.mamInitialSyncLimit,
+      syncResponseWaitMs: syncResponseWaitMs ?? this.syncResponseWaitMs,
+      mamBatchConcurrency: mamBatchConcurrency ?? this.mamBatchConcurrency,
+      mamBatchDelayMs: mamBatchDelayMs ?? this.mamBatchDelayMs,
+      discoverAffiliatedGroups:
+          discoverAffiliatedGroups ?? this.discoverAffiliatedGroups,
+      httpUploadDomain: httpUploadDomain ?? this.httpUploadDomain,
+      fileUploadTimeoutSec: fileUploadTimeoutSec ?? this.fileUploadTimeoutSec,
+      maxFileSizeMb: maxFileSizeMb ?? this.maxFileSizeMb,
+      maxImageSizeMb: maxImageSizeMb ?? this.maxImageSizeMb,
+      maxVideoSizeMb: maxVideoSizeMb ?? this.maxVideoSizeMb,
+      imageCompressionQuality:
+          imageCompressionQuality ?? this.imageCompressionQuality,
+      thumbnailMaxSize: thumbnailMaxSize ?? this.thumbnailMaxSize,
+      allowSelfSignedCert: allowSelfSignedCert ?? this.allowSelfSignedCert,
+      debugCredentials: debugCredentials ?? this.debugCredentials,
+      warnTotalLatencyMs: warnTotalLatencyMs ?? this.warnTotalLatencyMs,
+      warnPersistLatencyMs: warnPersistLatencyMs ?? this.warnPersistLatencyMs,
+      warnQueueDepth: warnQueueDepth ?? this.warnQueueDepth,
+      warnErrorRate: warnErrorRate ?? this.warnErrorRate,
+    );
+  }
+
+  /// 导出为 JSON（用于调试）
+  Map<String, dynamic> toJson() => {
+    'connection': {
+      'maxReconnectAttempts': maxReconnectAttempts,
+      'reconnectBaseDelaySec': reconnectBaseDelaySec,
+      'connectionTimeoutSec': connectionTimeoutSec,
+    },
+    'persistence': {
+      'queueMaxSize': persistenceQueueMaxSize,
+      'enqueueTimeoutSec': enqueueTimeoutSec,
+      'flushPollIntervalMs': flushPollIntervalMs,
+    },
+    'message': {
+      'previewMaxLength': messagePreviewMaxLength,
+      'retractLimitMin': messageRetractLimitMin,
+      'sendTimeoutSec': messageSendTimeoutSec,
+    },
+    'ui': {
+      'errorToastDurationMs': errorToastDurationMs,
+      'chatStateDebounceMs': chatStateDebounceMs,
+      'defaultMessageLoadLimit': defaultMessageLoadLimit,
+    },
+    'dataSync': {
+      'mamInitialSyncLimit': mamInitialSyncLimit,
+      'syncResponseWaitMs': syncResponseWaitMs,
+      'mamBatchConcurrency': mamBatchConcurrency,
+      'mamBatchDelayMs': mamBatchDelayMs,
+      'discoverAffiliatedGroups': discoverAffiliatedGroups,
+    },
+    'fileUpload': {
+      'httpUploadDomain': httpUploadDomain,
+      'fileUploadTimeoutSec': fileUploadTimeoutSec,
+      'maxFileSizeMb': maxFileSizeMb,
+      'maxImageSizeMb': maxImageSizeMb,
+      'maxVideoSizeMb': maxVideoSizeMb,
+      'imageCompressionQuality': imageCompressionQuality,
+      'thumbnailMaxSize': thumbnailMaxSize,
+      'allowSelfSignedCert': allowSelfSignedCert,
+    },
+    'thresholds': {
+      'warnTotalLatencyMs': warnTotalLatencyMs,
+      'warnPersistLatencyMs': warnPersistLatencyMs,
+      'warnQueueDepth': warnQueueDepth,
+      'warnErrorRate': warnErrorRate,
+    },
+  };
+}
+
+/// IM 配置 Provider
+///
+/// 根据环境自动选择配置，测试时可覆盖
+final imConfigProvider = Provider<ImConfig>((ref) {
+  return ImConfig.forCurrentEnvironment();
+});

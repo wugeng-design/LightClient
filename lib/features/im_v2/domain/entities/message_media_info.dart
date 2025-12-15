@@ -1,0 +1,101 @@
+/// 媒体消息附加信息
+///
+/// 用于图片、文件、音频、视频消息的元数据
+class MessageMediaInfo {
+  /// 文件URL（XEP-0363: HTTP File Upload）
+  final String fileUrl;
+
+  /// 文件名（原始文件名）
+  final String? fileName;
+
+  /// 文件大小（字节）
+  final int? fileSize;
+
+  /// MIME类型（如：image/jpeg, application/pdf）
+  final String? mimeType;
+
+  /// 缩略图URL（可选，用于图片/视频预览）
+  final String? thumbnailUrl;
+
+  /// 媒体宽度（像素，用于图片/视频）
+  final int? mediaWidth;
+
+  /// 媒体高度（像素，用于图片/视频）
+  final int? mediaHeight;
+
+  /// 媒体时长（用于音频/视频）
+  ///
+  /// ⚠️ 单位：毫秒（milliseconds）
+  /// 与 VideoCompress.MediaInfo.duration 和 whixp SimsMedia.duration 保持一致
+  final int? mediaDuration;
+
+  /// 音频波形数据（用于音频可视化）
+  /// 每个值范围 0.0-1.0，表示音频振幅
+  final List<double>? audioWaveform;
+
+  const MessageMediaInfo({
+    required this.fileUrl,
+    this.fileName,
+    this.fileSize,
+    this.mimeType,
+    this.thumbnailUrl,
+    this.mediaWidth,
+    this.mediaHeight,
+    this.mediaDuration,
+    this.audioWaveform,
+  });
+
+  MessageMediaInfo copyWith({
+    String? fileUrl,
+    String? fileName,
+    int? fileSize,
+    String? mimeType,
+    String? thumbnailUrl,
+    int? mediaWidth,
+    int? mediaHeight,
+    int? mediaDuration,
+    List<double>? audioWaveform,
+  }) {
+    return MessageMediaInfo(
+      fileUrl: fileUrl ?? this.fileUrl,
+      fileName: fileName ?? this.fileName,
+      fileSize: fileSize ?? this.fileSize,
+      mimeType: mimeType ?? this.mimeType,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      mediaWidth: mediaWidth ?? this.mediaWidth,
+      mediaHeight: mediaHeight ?? this.mediaHeight,
+      mediaDuration: mediaDuration ?? this.mediaDuration,
+      audioWaveform: audioWaveform ?? this.audioWaveform,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'fileUrl': fileUrl,
+      if (fileName != null) 'fileName': fileName,
+      if (fileSize != null) 'fileSize': fileSize,
+      if (mimeType != null) 'mimeType': mimeType,
+      if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
+      if (mediaWidth != null) 'mediaWidth': mediaWidth,
+      if (mediaHeight != null) 'mediaHeight': mediaHeight,
+      if (mediaDuration != null) 'mediaDuration': mediaDuration,
+      if (audioWaveform != null) 'audioWaveform': audioWaveform,
+    };
+  }
+
+  factory MessageMediaInfo.fromJson(Map<String, dynamic> json) {
+    return MessageMediaInfo(
+      fileUrl: json['fileUrl'] as String,
+      fileName: json['fileName'] as String?,
+      fileSize: json['fileSize'] as int?,
+      mimeType: json['mimeType'] as String?,
+      thumbnailUrl: json['thumbnailUrl'] as String?,
+      mediaWidth: json['mediaWidth'] as int?,
+      mediaHeight: json['mediaHeight'] as int?,
+      mediaDuration: json['mediaDuration'] as int?,
+      audioWaveform: (json['audioWaveform'] as List<dynamic>?)
+          ?.map((e) => e as double)
+          .toList(),
+    );
+  }
+}

@@ -1,0 +1,234 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../../../../core/core.dart';
+import '../../../../../shared/widgets/content/html_content_widget.dart';
+
+/// 课程详情卡片
+class LessonDetailCard extends StatelessWidget {
+  const LessonDetailCard({
+    super.key,
+    required this.detail,
+    required this.theme,
+    required this.l10n,
+  });
+
+  final Lesson detail;
+  final AppThemeExtension theme;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.surface,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 标签 + 标题行
+          Row(
+            children: [
+              LessonTypeTag(type: detail.lessonType, theme: theme, l10n: l10n),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  detail.name,
+                  style: AppTypography.labelLarge.copyWith(
+                    color: theme.textPrimary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          // 时间范围
+          Text(
+            _formatTimeRange(),
+            style: AppTypography.bodySmall.copyWith(
+              color: theme.textSecondary,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 分割线
+          Divider(height: 1, color: theme.border),
+          const SizedBox(height: 16),
+
+          // 课程信息（两列布局）
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildInfoField(
+                  label: '课程名称',
+                  value: detail.displayCourseName,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: _buildInfoField(
+                  label: '所属章节',
+                  value: detail.displayChapterName,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // 录播视频（仅录播课显示）
+          if (detail.lessonType == LessonType.video) ...[
+            _buildInfoField(
+              label: '录播视频',
+              value: '${detail.name}.mp4',
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // 课程内容 (富文本显示)
+          if (detail.content != null && detail.content!.isNotEmpty) ...[
+            Text(
+              '课程内容',
+              style: AppTypography.bodySmall.copyWith(
+                color: theme.textSecondary,
+                height: 1.2,
+              ),
+            ),
+            const SizedBox(height: 6),
+            HtmlContentWidget(content: detail.content!),
+            const SizedBox(height: 16),
+          ],
+
+          // 教师信息（两列布局：大使 + 教师，不显示助教）
+          Builder(builder: (context) {
+            final seniorTeacher = detail.seniorTeacher;
+            final teacher = detail.teacher;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (seniorTeacher != null)
+                  Expanded(
+                    child: _buildInfoField(
+                      label: l10n.lessonRoleSeniorTeacher,
+                      value: seniorTeacher.nickname,
+                    ),
+                  ),
+                if (seniorTeacher != null && teacher != null)
+                  const SizedBox(width: 16),
+                if (teacher != null)
+                  Expanded(
+                    child: _buildInfoField(
+                      label: l10n.lessonRoleTeacher,
+                      value: teacher.nickname,
+                    ),
+                  ),
+              ],
+            );
+          }),
+          const SizedBox(height: 16),
+
+          // 教学备注
+          _buildInfoField(
+            label: '教学备注',
+            value: detail.displayDescription.isNotEmpty
+                ? detail.displayDescription
+                : '-',
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 信息字段
+  Widget _buildInfoField({
+    required String label,
+    required String value,
+    bool multiline = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTypography.bodySmall.copyWith(
+            color: theme.textSecondary,
+            height: 1.2,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          style: AppTypography.bodyMedium.copyWith(
+            color: theme.textPrimary,
+            height: multiline ? 1.5 : 1.2,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 格式化时间范围
+  String _formatTimeRange() {
+    final dateFormat = DateFormat('yyyy年M月d日');
+    final start = DateTime.fromMillisecondsSinceEpoch(detail.startTime * 1000);
+    final end = DateTime.fromMillisecondsSinceEpoch(detail.endTime * 1000);
+    return '${dateFormat.format(start)} - ${dateFormat.format(end)}';
+  }
+}
+
+/// 课程类型标签
+class LessonTypeTag extends StatelessWidget {
+  const LessonTypeTag({
+    super.key,
+    required this.type,
+    required this.theme,
+    required this.l10n,
+  });
+
+  final LessonType type;
+  final AppThemeExtension theme;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bgColor, text) = _getTypeStyle();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: const BorderRadius.only(
+          topRight: Radius.circular(6),
+          bottomLeft: Radius.circular(6),
+        ),
+      ),
+      child: Text(
+        text,
+        style: AppTypography.labelSmall.copyWith(
+          color: Colors.white,
+          height: 1.0,
+        ),
+      ),
+    );
+  }
+
+  (Color, String) _getTypeStyle() {
+    switch (type) {
+      case LessonType.live:
+        return (theme.courseLive, l10n.lessonTypeLive);
+      case LessonType.video:
+        return (theme.courseRecorded, l10n.lessonTypeVideo);
+      case LessonType.text:
+        return (theme.courseArticle, l10n.lessonTypeText);
+      case LessonType.assignment:
+        return (theme.courseAssignment, l10n.lessonTypeAssignment);
+      case LessonType.discussion:
+        return (theme.courseDiscussion, l10n.lessonTypeDiscussion);
+    }
+  }
+}

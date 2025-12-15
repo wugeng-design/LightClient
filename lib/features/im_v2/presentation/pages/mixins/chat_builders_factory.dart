@@ -1,0 +1,223 @@
+/// 聊天组件 Builders 工厂
+///
+/// Phase 优化: 从 ChatMessageListMixin 拆分 (2025-12-07)
+/// Phase 优化: 添加 chatMessageBuilder 支持群聊头像昵称 (2025-12-14)
+///
+/// 职责：
+/// - 构建 flutter_chat_ui 所需的各种 Builders
+/// - 主题配置
+/// - 群聊消息发送人头像和昵称显示
+/// - 委托消息气泡构建给 [MessageBubbleBuilders]
+import 'package:flutter/material.dart';
+import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
+import 'package:flutter_chat_ui/flutter_chat_ui.dart'
+    show ChatAnimatedList, Avatar, Username, ChatMessage;
+
+import '../../theme/im_design_tokens.dart';
+import '../../widgets/business/chat_state_widgets.dart';
+import 'message_bubble_builders.dart';
+
+/// 多选模式接口
+///
+/// 用于解耦 Builders 和 MultiSelectMixin
+abstract class SelectionModeProvider {
+  /// 是否处于多选模式
+  bool get isSelectionMode;
+
+  /// 已选中的消息 ID 集合
+  Set<String> get selectedMessageIds;
+
+  /// 切换消息选中状态
+  void toggleMessageSelection(String messageId);
+}
+
+/// 聊天组件 Builders 工厂
+///
+/// 使用方式：
+/// ```dart
+/// final factory = ChatBuildersFactory(
+///   scrollController: _scrollController,
+///   selectionProvider: this, // 实现 SelectionModeProvider
+///   isGroupChat: conversation.isGroup,
+/// );
+/// final builders = factory.build(...);
+/// ```
+/// 头像点击回调类型
+typedef OnAvatarTap = void Function(String authorId);
+
+/// 聊天组件 Builders 工厂
+class ChatBuildersFactory {
+  ChatBuildersFactory({
+    required this.scrollController,
+    required this.selectionProvider,
+    this.isGroupChat = false,
+    this.onAvatarTap,
+  }) : _bubbleBuilders = MessageBubbleBuilders(
+         selectionProvider: selectionProvider,
+       );
+
+  /// 滚动控制器
+  final ScrollController scrollController;
+
+  /// 多选模式提供者
+  final SelectionModeProvider selectionProvider;
+
+  /// 是否是群聊（用于显示发送人头像和昵称）
+  final bool isGroupChat;
+
+  /// 头像点击回调
+  final OnAvatarTap? onAvatarTap;
+
+  /// 消息气泡构建器
+  final MessageBubbleBuilders _bubbleBuilders;
+
+  /// 头像尺寸
+  static const double _avatarSize = 36.0;
+
+  /// 头像与消息间距
+  static const double _avatarSpacing = 8.0;
+
+  /// 构建聊天主题
+  static chat_core.ChatTheme buildTheme(ImColorScheme colors) {
+    return chat_core.ChatTheme.light().copyWith(
+      colors: chat_core.ChatTheme.light().colors.copyWith(
+            surface: colors.background,
+            surfaceContainer: colors.messageBubbleReceived,
+            primary: colors.messageBubbleSent,
+            onPrimary: Colors.black87,
+            onSurface: colors.textPrimary,
+          ),
+    );
+  }
+
+  /// 构建聊天组件 Builders
+  ///
+  /// [colors] - 颜色主题
+  /// [loadMoreHistory] - 加载更多历史消息回调
+  /// [onMentionTap] - @提及点击回调
+  /// [onVisibleMessagesChanged] - 可见消息变化回调（用于标记已读）
+  /// [onReEdit] - Phase 24: 重新编辑撤回消息回调
+  /// [onRetry] - 消息发送失败后重试回调
+  chat_core.Builders build(
+    ImColorScheme colors, {
+    required Future<void> Function() loadMoreHistory,
+    required void Function(String mentionedBareJid, String displayName) onMentionTap,
+    void Function(List<String> visibleMessageIds)? onVisibleMessagesChanged,
+    void Function(String messageId)? onReEdit,
+    void Function(String messageId)? onRetry,
+  }) {
+    return chat_core.Builders(
+      chatAnimatedListBuilder: (context, itemBuilder) {
+        return ChatAnimatedList(
+          itemBuilder: itemBuilder,
+          scrollController: scrollController,
+          onEndReached: loadMoreHistory,
+          onVisibleMessagesChanged: onVisibleMessagesChanged,
+        );
+      },
+      composerBuilder: (context) => const SizedBox.shrink(),
+      scrollToBottomBuilder: (context, animation, onPressed) {
+        return ScrollToBottomButton(
+          animation: animation,
+          onPressed: onPressed,
+          colors: colors,
+        );
+      },
+      // 消息外层包装：群聊显示发送人头像和昵称
+      chatMessageBuilder: _buildChatMessage,
+      imageMessageBuilder: _bubbleBuilders.buildImageMessage,
+      videoMessageBuilder: _bubbleBuilders.buildVideoMessage,
+      audioMessageBuilder: _bubbleBuilders.buildAudioMessage,
+      fileMessageBuilder: _bubbleBuilders.buildFileMessage,
+      textMessageBuilder: (context, message, index, {
+        required bool isSentByMe,
+        chat_core.MessageGroupStatus? groupStatus,
+      }) {
+        return _bubbleBuilders.buildTextMessage(
+          context,
+          message,
+          isSentByMe,
+          onMentionTap,
+          onReEdit,
+          onRetry,
+        );
+      },
+      systemMessageBuilder: _bubbleBuilders.buildSystemMessage,
+      unsupportedMessageBuilder: _bubbleBuilders.buildUnsupportedMessage,
+    );
+  }
+
+  /// 构建消息外层包装
+  ///
+  /// 群聊中显示发送人头像和昵称：
+  /// - 头像：分组最后一条消息显示，其他用占位符对齐
+  /// - 昵称：分组第一条消息显示
+  /// - 系统消息：不显示头像和昵称
+  Widget _buildChatMessage(
+    BuildContext context,
+    chat_core.Message message,
+    int index,
+    Animation<double> animation,
+    Widget child, {
+    bool? isRemoved,
+    required bool isSentByMe,
+    chat_core.MessageGroupStatus? groupStatus,
+  }) {
+    // 系统消息不显示发送者头像和昵称
+    final isSystemMessage = message is chat_core.SystemMessage;
+
+    // 单聊、自己发送的消息、系统消息：使用默认包装
+    if (!isGroupChat || isSentByMe || isSystemMessage) {
+      return ChatMessage(
+        message: message,
+        index: index,
+        animation: animation,
+        isRemoved: isRemoved,
+        groupStatus: groupStatus,
+        child: child,
+      );
+    }
+
+    // 群聊中他人消息：显示头像和昵称
+    final showAvatar = groupStatus?.isLast ?? true;
+    final showUsername = groupStatus?.isFirst ?? true;
+
+    return ChatMessage(
+      message: message,
+      index: index,
+      animation: animation,
+      isRemoved: isRemoved,
+      groupStatus: groupStatus,
+      // 昵称显示在消息上方
+      topWidget: showUsername
+          ? Padding(
+              padding: EdgeInsets.only(
+                left: _avatarSize + _avatarSpacing,
+                bottom: 4,
+              ),
+              child: Username(
+                userId: message.authorId,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[600],
+                ),
+              ),
+            )
+          : null,
+      // 头像显示在消息左侧
+      leadingWidget: showAvatar
+          ? Padding(
+              padding: const EdgeInsets.only(right: _avatarSpacing),
+              child: Avatar(
+                userId: message.authorId,
+                size: _avatarSize,
+                onTap: onAvatarTap != null
+                    ? () => onAvatarTap!(message.authorId)
+                    : null,
+              ),
+            )
+          : SizedBox(width: _avatarSize + _avatarSpacing), // 占位保持对齐
+      child: child,
+    );
+  }
+}

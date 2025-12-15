@@ -1,0 +1,58 @@
+# Patrol配置文件
+# 文档: https://patrol.leancode.co/docs/configuration
+
+# 测试平台配置
+platforms:
+  - android
+  - ios
+  - macos
+  # - linux  # 需要时取消注释
+  # - windows  # 需要时取消注释
+
+# Android配置
+android:
+  # 应用包名（从AndroidManifest.xml获取）
+  package_name: com.example.arise_edx
+
+  # 测试运行器包名
+  test_package_name: com.example.arise_edx.test
+
+# iOS配置
+ios:
+  # Bundle ID（从Info.plist获取）
+  bundle_id: com.example.ariseEdx
+
+  # 测试Bundle ID
+  test_bundle_id: com.example.ariseEdx.RunnerTests
+
+# 测试运行配置
+test:
+  # 测试超时时间（秒）
+  timeout: 300
+
+  # 并发执行测试数量
+  # concurrency: 1  # 默认为1，可以设置更大值以并行运行测试
+
+  # 失败后重试次数
+  # retry: 0
+
+# 日志配置
+logs:
+  # 启用详细日志
+  verbose: true
+
+  # 保存日志到文件
+  # save_to_file: true
+
+# 截图配置
+screenshots:
+  # 失败时自动截图
+  on_failure: true
+
+  # 截图保存路径
+  # path: build/patrol_screenshots
+
+# 原生自动化配置（Patrol Premium功能）
+# native:
+#   # 启用原生自动化
+#   enabled: true

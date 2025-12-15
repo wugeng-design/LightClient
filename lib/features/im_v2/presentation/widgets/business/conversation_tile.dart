@@ -1,0 +1,264 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../../core/i18n/app_localizations.dart';
+import '../../../domain/entities/conversation.dart';
+import '../../providers/im_permission_provider.dart';
+import '../../providers/transient_state_provider.dart';
+import '../../theme/im_design_tokens.dart';
+import '../base/cached_group_avatar.dart';
+import '../base/im_avatar.dart';
+import '../base/im_badge.dart';
+import '../base/im_time_label.dart';
+import '../input/mention_utils.dart';
+
+/// 会话列表项组件
+///
+/// 微信风格的会话列表项，整合 Avatar + Badge + TimeLabel
+///
+/// 功能:
+/// - 显示头像、名称、最后消息、时间、未读数
+/// - 置顶背景色区分
+/// - 免打扰图标
+/// - 未读时名称加粗
+/// - 支持点击事件
+/// - 群聊使用缓存的九宫格头像 (Phase 13 优化)
+/// - 单聊显示在线状态 (Phase 23)
+class ConversationTile extends ConsumerWidget {
+  const ConversationTile({
+    super.key,
+    required this.conversation,
+    @Deprecated('不再使用，群头像从缓存获取') this.memberPreviews,
+    this.onTap,
+    this.onBadgeLongPress,
+  });
+
+  /// 会话数据
+  final Conversation conversation;
+
+  /// @deprecated 不再使用，群头像从缓存获取
+  final List<dynamic>? memberPreviews;
+
+  /// 点击回调
+  final VoidCallback? onTap;
+
+  /// 长按未读角标回调（用于调试）
+  final VoidCallback? onBadgeLongPress;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 使用 Builder 确保在正确的 Theme context 中获取颜色
+    return Builder(
+      builder: (context) {
+        final colors = ImDesignTokens.colorSchemeOf(context);
+
+        return Material(
+          color: conversation.isPinned
+              ? colors.surfaceVariant // 置顶背景色
+              : Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Container(
+              height: 72, // 固定高度（微信风格）
+              padding: const EdgeInsets.symmetric(
+                horizontal: ImDesignTokens.pagePadding,
+                vertical: ImDesignTokens.spacing12,
+              ),
+              child: Row(
+                children: [
+                  // 左侧：头像 (群聊使用组合头像，单聊显示在线状态)
+                  _buildAvatar(ref),
+
+                  const SizedBox(width: ImDesignTokens.spacing12),
+
+                  // 右侧：两行内容
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // 第一行：Name + Time
+                        _buildFirstRow(context, colors),
+
+                        // 第二行：Message + Badge
+                        _buildSecondRow(context, colors),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 构建第一行：Name + Time
+  Widget _buildFirstRow(BuildContext context, ImColorScheme colors) {
+    return Row(
+      children: [
+        // 名称区域（可扩展）
+        Expanded(
+          child: Row(
+            children: [
+              // 名称（有未读时加粗）
+              Flexible(
+                child: Text(
+                  conversation.name,
+                  style: TextStyle(
+                    fontSize: ImDesignTokens.fontSizeTitle,
+                    fontWeight: conversation.unreadCount > 0
+                        ? ImDesignTokens.fontWeightBold
+                        : ImDesignTokens.fontWeightRegular,
+                    color: colors.textPrimary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+
+              // 免打扰图标
+              if (conversation.isMuted)
+                Padding(
+                  padding: const EdgeInsets.only(
+                    left: ImDesignTokens.spacing4,
+                  ),
+                  child: Icon(
+                    Icons.notifications_off,
+                    size: 14,
+                    color: colors.textTertiary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+
+        const SizedBox(width: ImDesignTokens.spacing8),
+
+        // 时间
+        ImTimeLabel(
+          utcTime: conversation.lastMessageTime,
+          format: TimeLabelFormat.conversation,
+        ),
+      ],
+    );
+  }
+
+  /// 构建第二行：Message + Badge
+  Widget _buildSecondRow(BuildContext context, ImColorScheme colors) {
+    final l10n = AppLocalizations.of(context);
+    // 草稿优先显示（微信风格）
+    final rawText = conversation.draft != null
+        ? conversation.draft!
+        : (conversation.lastMessage ?? l10n.noMessages);
+
+    // 格式化 @提及：@[nickname](userId) → @nickname
+    final displayText = formatMentionsSimple(rawText);
+
+    return Row(
+      children: [
+        // 最后消息或草稿
+        Expanded(
+          child: conversation.draft != null
+              ? _buildDraftText(context, displayText, colors)
+              : Text(
+                  displayText,
+                  style: TextStyle(
+                    fontSize: ImDesignTokens.fontSizeBody,
+                    color: colors.textSecondary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+        ),
+
+        // 未读角标（长按可查看未读消息详情）
+        if (conversation.unreadCount > 0)
+          GestureDetector(
+            onLongPress: onBadgeLongPress,
+            child: Padding(
+              padding: const EdgeInsets.only(left: ImDesignTokens.spacing8),
+              child: ImBadge.count(count: conversation.unreadCount),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 构建草稿文本（红色"[草稿]"前缀 + 内容）
+  Widget _buildDraftText(BuildContext context, String draftContent, ImColorScheme colors) {
+    final l10n = AppLocalizations.of(context);
+    return RichText(
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      text: TextSpan(
+        children: [
+          // 红色 "[草稿]" 前缀
+          TextSpan(
+            text: '${l10n.draft} ',
+            style: TextStyle(
+              fontSize: ImDesignTokens.fontSizeBody,
+              color: const Color(0xFFFF3B30), // 微信红
+              fontWeight: ImDesignTokens.fontWeightMedium,
+            ),
+          ),
+          // 草稿内容
+          TextSpan(
+            text: draftContent,
+            style: TextStyle(
+              fontSize: ImDesignTokens.fontSizeBody,
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建头像 (单聊/群聊)
+  ///
+  /// Phase 23: 单聊显示在线状态指示器（仅管理员可见）
+  Widget _buildAvatar(WidgetRef ref) {
+    // 群聊头像逻辑
+    // conversation.id 对于群聊是 roomBareJid（如 "room@conference.server.com"）
+    if (conversation.isGroup) {
+      // 优先使用群专属头像
+      if (conversation.avatarUrl != null && conversation.avatarUrl!.isNotEmpty) {
+        return ImAvatar.medium(
+          bareJid: conversation.id,
+          name: conversation.name,
+          avatarUrl: conversation.avatarUrl,
+        );
+      }
+      // 兜底：九宫格头像
+      return CachedGroupAvatar.medium(roomBareJid: conversation.id);
+    }
+
+    // 检查当前用户是否有权限查看在线状态
+    final permissions = ref.watch(imPermissionsProvider);
+    final canViewPresence = permissions.canSubscribeToPresence;
+
+    // 只有有权限时才获取和显示在线状态
+    // conversation.id 对于单聊是对方的 userBareJid（如 "123@xmpp.server.com"）
+    if (canViewPresence) {
+      final presence = ref.watch(userPresenceProvider(conversation.id));
+      final isOnline = presence?.isOnline ?? false;
+
+      return ImAvatar.medium(
+        bareJid: conversation.id,
+        name: conversation.name,
+        avatarUrl: conversation.avatarUrl,
+        showOnlineStatus: true,
+        isOnline: isOnline,
+      );
+    }
+
+    // 无权限：不显示在线状态指示器
+    return ImAvatar.medium(
+      bareJid: conversation.id,
+      name: conversation.name,
+      avatarUrl: conversation.avatarUrl,
+    );
+  }
+}
