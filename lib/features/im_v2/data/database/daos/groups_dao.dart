@@ -71,6 +71,26 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     final bareJid = JidHelper.normalizeBareJid(roomBareJid);
     final fallbackName = name ?? JidHelper.getJidLocalpart(bareJid) ?? bareJid;
 
+    // ⭐ 修复：如果所有更新字段都为 null，DoUpdate 会生成无效 SQL
+    // 使用 insertOrIgnore 确保群组存在，无需更新
+    final hasFieldsToUpdate = name != null || subject != null || description != null;
+
+    if (!hasFieldsToUpdate) {
+      // 所有字段都是 null，只需确保记录存在
+      await into(groups).insert(
+        GroupsCompanion(
+          roomBareJid: Value(bareJid),
+          name: Value(fallbackName), // INSERT 时使用 fallback
+          subject: Value(subject),
+          description: Value(description),
+        ),
+        mode: InsertMode.insertOrIgnore, // 已存在则跳过
+      );
+      Logger.info('📁 GroupsDao: upsertGroupWithNameFallback (insertOrIgnore) $bareJid');
+      return;
+    }
+
+    // 有字段需要更新时，使用 DoUpdate
     await into(groups).insert(
       GroupsCompanion(
         roomBareJid: Value(bareJid),
