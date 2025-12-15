@@ -628,12 +628,19 @@ class PersistenceQueue {
   /// 解决 MAM 同步时未读数重复增加的问题：
   /// - 先检查消息是否已存在
   /// - 只有消息是新的（成功保存）时才增加未读数
+  /// - 自己发送的消息不增加未读数
   Future<void> _saveMessageWithUnread(
     ImMessage message,
     String conversationBareJid,
   ) async {
     // 尝试保存消息，返回是否是新消息
     final isNewMessage = await _saveMessage(message);
+
+    // 自己发送的消息不增加未读数
+    if (message.isSentByMe) {
+      imLog('📤 自己发送的消息，跳过增加未读数 - ${message.id}', tag: 'PersistenceQueue');
+      return;
+    }
 
     // 只有新消息才增加未读数
     if (isNewMessage) {
