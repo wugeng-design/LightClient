@@ -247,20 +247,26 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       );
     }
 
+    // 只有直播课和讨论课显示底部操作按钮
+    final showActionButton = lesson.lessonType == LessonType.live ||
+        lesson.lessonType == LessonType.discussion;
+
     return LessonCard(
       lessonType: lesson.lessonType,
       courseName: lesson.displayCourseName,
       lessonName: lesson.name,
       date: dateStr,
-      timeInfo: timeInfo,
+      timeInfo: timeInfo.isNotEmpty ? timeInfo : null,
       teachers: teachers,
-      actionButton: LessonActionButton(
-        lessonType: lesson.lessonType,
-        classBareJid: lesson.classBareJid,
-        className: lesson.displayCourseName, // 使用课程名作为群聊显示名
-        startTime: lesson.startTime,
-        endTime: lesson.endTime,
-      ),
+      actionButton: showActionButton
+          ? LessonActionButton(
+              lessonType: lesson.lessonType,
+              classBareJid: lesson.classBareJid,
+              className: lesson.displayCourseName, // 使用课程名作为群聊显示名
+              startTime: lesson.startTime,
+              endTime: lesson.endTime,
+            )
+          : null,
       onTap: () {
         Navigator.of(
           context,

@@ -85,17 +85,17 @@ class LessonCard extends ConsumerWidget {
               _buildTeacherSection(),
             ],
 
-            // 分隔线
-            const SizedBox(height: 16),
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: theme.divider,
-            ),
-
-            // 底部操作栏
-            const SizedBox(height: 10),
-            _buildActionBar(theme),
+            // 底部操作栏（仅当有时间信息或操作按钮时显示）
+            if (timeInfo != null || actionButton != null) ...[
+              const SizedBox(height: 16),
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: theme.divider,
+              ),
+              const SizedBox(height: 10),
+              _buildActionBar(theme),
+            ],
           ],
         ),
       ),
