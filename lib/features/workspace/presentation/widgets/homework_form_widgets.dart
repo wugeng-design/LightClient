@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/services/upload_service.dart';
@@ -274,19 +277,36 @@ class HomeworkFormTimeRow extends StatelessWidget {
 }
 
 /// 表单行 - 附件上传类型
-class HomeworkFormAttachmentRow extends StatelessWidget {
+///
+/// 基于 Figma 设计稿 (1295:13920)
+/// - 标签在上方
+/// - 带边框的上传按钮（白底、#D9D9D9 边框、8px 圆角、44px 高度）
+/// - 云上传图标 + "上传附件" 蓝色文字
+/// - 按钮下方有格式提示文字
+class HomeworkFormAttachmentRow extends StatefulWidget {
   const HomeworkFormAttachmentRow({
     super.key,
     required this.label,
     required this.uploadService,
     required this.maxFiles,
     required this.onFilesChanged,
+    this.hint = '支持pdf、ppt、png、jpeg格式文件，大小不超过20mb',
   });
 
   final String label;
   final UploadService uploadService;
   final int maxFiles;
   final void Function(List<AttachmentInfo> files) onFilesChanged;
+  final String hint;
+
+  @override
+  State<HomeworkFormAttachmentRow> createState() =>
+      _HomeworkFormAttachmentRowState();
+}
+
+class _HomeworkFormAttachmentRowState extends State<HomeworkFormAttachmentRow> {
+  final GlobalKey<_AttachmentUploadContentState> _uploadKey =
+      GlobalKey<_AttachmentUploadContentState>();
 
   @override
   Widget build(BuildContext context) {
@@ -295,23 +315,306 @@ class HomeworkFormAttachmentRow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 标签
           Text(
-            label,
+            widget.label,
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w400,
               color: HomeworkFormColors.textDark,
             ),
           ),
-          const SizedBox(height: 12),
-          AttachmentUploadWidget(
-            uploadService: uploadService,
-            maxFiles: maxFiles,
-            allowMultiple: false,
-            onFilesChanged: onFilesChanged,
+          const SizedBox(height: 8),
+          // 上传区域
+          _AttachmentUploadContent(
+            key: _uploadKey,
+            uploadService: widget.uploadService,
+            maxFiles: widget.maxFiles,
+            onFilesChanged: widget.onFilesChanged,
+            hint: widget.hint,
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 附件上传内容组件 - 匹配 Figma 设计
+class _AttachmentUploadContent extends StatefulWidget {
+  const _AttachmentUploadContent({
+    super.key,
+    required this.uploadService,
+    required this.maxFiles,
+    required this.onFilesChanged,
+    required this.hint,
+  });
+
+  final UploadService uploadService;
+  final int maxFiles;
+  final void Function(List<AttachmentInfo> files) onFilesChanged;
+  final String hint;
+
+  @override
+  State<_AttachmentUploadContent> createState() =>
+      _AttachmentUploadContentState();
+}
+
+class _AttachmentUploadContentState extends State<_AttachmentUploadContent> {
+  final List<AttachmentInfo> _attachments = [];
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Figma 样式的上传按钮
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: InkWell(
+            onTap: _pickFiles,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: const Color(0xFFD9D9D9)),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.cloud_upload_outlined,
+                    size: 16,
+                    color: HomeworkFormColors.primaryBlue,
+                  ),
+                  SizedBox(width: 4),
+                  Text(
+                    '上传附件',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: HomeworkFormColors.primaryBlue,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        // 提示文字
+        Center(
+          child: Text(
+            widget.hint,
+            style: const TextStyle(
+              fontSize: 10,
+              color: HomeworkFormColors.textSecondary,
+            ),
+          ),
+        ),
+        // 已选择的文件列表
+        if (_attachments.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          ..._attachments.asMap().entries.map((entry) {
+            return _buildAttachmentItem(entry.key, entry.value);
+          }),
+        ],
+      ],
+    );
+  }
+
+  /// 选择文件
+  Future<void> _pickFiles() async {
+    if (_attachments.length >= widget.maxFiles) {
+      _showToast('最多只能上传 ${widget.maxFiles} 个文件');
+      return;
+    }
+
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'ppt', 'pptx', 'png', 'jpeg', 'jpg'],
+        allowMultiple: false,
+      );
+
+      if (result == null || result.files.isEmpty) return;
+
+      final platformFile = result.files.first;
+      final filePath = platformFile.path;
+      if (filePath == null || filePath.isEmpty) return;
+
+      final file = File(filePath);
+      final attachment = AttachmentInfo(
+        file: file,
+        name: platformFile.name,
+        size: platformFile.size,
+      );
+
+      setState(() {
+        _attachments.add(attachment);
+      });
+
+      widget.onFilesChanged(_attachments);
+      _uploadFile(_attachments.length - 1);
+    } catch (e) {
+      _showToast('选择文件失败: ${e.toString()}');
+    }
+  }
+
+  /// 上传文件
+  Future<void> _uploadFile(int index) async {
+    if (index >= _attachments.length) return;
+
+    final attachment = _attachments[index];
+    if (attachment.file == null) return;
+
+    setState(() {
+      attachment.isUploading = true;
+      attachment.uploadProgress = 0.0;
+      attachment.error = null;
+    });
+
+    try {
+      final result = await widget.uploadService.uploadAttachment(
+        attachment.file!,
+        onProgress: (progress) {
+          if (mounted) {
+            setState(() {
+              attachment.uploadProgress = progress;
+            });
+          }
+        },
+      );
+
+      if (mounted) {
+        setState(() {
+          attachment.isUploading = false;
+          if (result.success) {
+            attachment.isUploaded = true;
+            attachment.uploadedUrl = result.url;
+          } else {
+            attachment.error = result.error ?? '上传失败';
+          }
+        });
+        widget.onFilesChanged(_attachments);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          attachment.isUploading = false;
+          attachment.error = e.toString();
+        });
+      }
+    }
+  }
+
+  /// 删除文件
+  void _removeFile(int index) {
+    setState(() {
+      _attachments.removeAt(index);
+    });
+    widget.onFilesChanged(_attachments);
+  }
+
+  /// 构建附件项
+  Widget _buildAttachmentItem(int index, AttachmentInfo attachment) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF6F7FB),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          // 文件图标
+          Icon(
+            _getFileIcon(attachment.name),
+            size: 24,
+            color: HomeworkFormColors.primaryBlue,
+          ),
+          const SizedBox(width: 8),
+          // 文件信息
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  attachment.name,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: HomeworkFormColors.textDark,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (attachment.isUploading)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: LinearProgressIndicator(
+                      value: attachment.uploadProgress,
+                      backgroundColor: const Color(0xFFE0E0E0),
+                      color: HomeworkFormColors.primaryBlue,
+                    ),
+                  ),
+                if (attachment.error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      attachment.error!,
+                      style: const TextStyle(fontSize: 10, color: Colors.red),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          // 状态/操作
+          if (attachment.isUploaded)
+            const Icon(Icons.check_circle, color: Colors.green, size: 18)
+          else if (attachment.error != null)
+            IconButton(
+              icon: const Icon(Icons.refresh, size: 18),
+              onPressed: () => _uploadFile(index),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+            ),
+          const SizedBox(width: 8),
+          // 删除按钮
+          GestureDetector(
+            onTap: () => _removeFile(index),
+            child: const Icon(
+              Icons.close,
+              size: 18,
+              color: HomeworkFormColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 获取文件图标
+  IconData _getFileIcon(String filename) {
+    final ext = filename.split('.').last.toLowerCase();
+    switch (ext) {
+      case 'pdf':
+        return Icons.picture_as_pdf;
+      case 'ppt':
+      case 'pptx':
+        return Icons.slideshow;
+      case 'png':
+      case 'jpeg':
+      case 'jpg':
+        return Icons.image;
+      default:
+        return Icons.insert_drive_file;
+    }
+  }
+
+  void _showToast(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
     );
   }
 }
