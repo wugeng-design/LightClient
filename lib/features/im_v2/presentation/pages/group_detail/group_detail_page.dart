@@ -10,7 +10,7 @@
 /// - 退出/解散群按钮
 /// - 群主/管理员特殊操作
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -437,9 +437,9 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
   // 调试信息
   // ===========================================================================
 
-  /// 点击群标题时打印群信息到控制台（仅 Debug 模式）
+  /// 点击群标题时打印群信息到控制台（仅非 Release 模式）
   void _printGroupDebugInfo(List<ImGroupMember> members, GroupRole displayedMyRole) {
-    if (!kDebugMode) return;
+    if (kReleaseMode) return;
 
     final groupAsync = ref.read(groupInfoProvider(widget.groupBareJid));
     final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';

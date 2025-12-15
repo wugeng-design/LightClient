@@ -5,7 +5,7 @@
 /// 支持 Web 和 Native 平台（使用条件导入）
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
+import 'package:flutter/foundation.dart' show debugPrint, kReleaseMode;
 
 import '../../core/im_debug_settings.dart';
 import 'tables.dart';
@@ -73,8 +73,8 @@ class AppDatabase extends _$AppDatabase {
         onUpgrade: (Migrator m, int from, int to) async {
           debugPrint('📦 [IM数据库] 检测到 schema 变化 ($from → $to)');
 
-          // Debug 模式下，检查是否启用了破坏性迁移
-          if (kDebugMode && ImDebugSettings.destructiveMigrationEnabled) {
+          // Debug/Profile 模式下，检查是否启用了破坏性迁移
+          if (!kReleaseMode && ImDebugSettings.destructiveMigrationEnabled) {
             debugPrint('🗑️ [IM数据库] 破坏性迁移已启用，删库重建...');
             // 删除所有表
             for (final table in allTables) {

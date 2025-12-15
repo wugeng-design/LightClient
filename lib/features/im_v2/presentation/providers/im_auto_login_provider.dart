@@ -14,7 +14,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/core/logging/logger.dart';
@@ -174,7 +174,7 @@ class ImAutoLoginNotifier extends StateNotifier<ImAutoLoginState> {
 
   /// 是否启用自动登录
   bool get _isAutoLoginEnabled {
-    if (kDebugMode) {
+    if (!kReleaseMode) {
       return ImDebugSettings.autoLoginEnabled;
     }
     return true;

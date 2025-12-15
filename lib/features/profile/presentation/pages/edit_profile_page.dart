@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -39,8 +39,8 @@ class EditProfilePage extends ConsumerWidget {
           ),
         ),
         actions: [
-          // Debug 工具入口（仅 DEBUG 模式显示）
-          if (kDebugMode)
+          // Debug 工具入口（非 Release 模式显示）
+          if (!kReleaseMode)
             IconButton(
               icon: Icon(Icons.build_outlined, color: theme.textPrimary),
               tooltip: 'Auth Debug',

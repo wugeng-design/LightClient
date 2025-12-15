@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -134,8 +134,8 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
   /// - IM 被动响应，不监听 Auth 状态
   /// - IM 连接状态独立展示，供 UI 显示
   Future<void> _connectIm(String bareJid) async {
-    // Debug 模式可通过设置关闭自动登录
-    if (kDebugMode && !ImDebugSettings.autoLoginEnabled) {
+    // 非 Release 模式可通过设置关闭自动登录
+    if (!kReleaseMode && !ImDebugSettings.autoLoginEnabled) {
       Logger.info('AuthNotifier: IM auto-login disabled in debug settings');
       return;
     }

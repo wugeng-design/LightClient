@@ -120,8 +120,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                       ],
                     ),
 
-                    // 调试选项（仅在 Debug 模式下显示）
-                    if (kDebugMode) ...[
+                    // 调试选项（非 Release 模式显示）
+                    if (!kReleaseMode) ...[
                       const SizedBox(height: 16),
                       ProfileSettingsSection(
                         theme: theme,

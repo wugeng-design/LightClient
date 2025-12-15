@@ -28,7 +28,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   void initState() {
     super.initState();
-    if (kDebugMode) {
+    if (!kReleaseMode) {
       // 测试账号 (密码统一: 123456)
       // 大使: wangdabing@126.com
       // 老师: teacher31@163.com

@@ -6,7 +6,7 @@
 /// - 显示所有会话（置顶在前）
 /// - 点击进入聊天详情
 /// - 左滑操作：置顶/取消置顶、删除
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -144,8 +144,8 @@ class ConversationListPage extends ConsumerWidget {
             tooltip: '通讯录',
             onPressed: () => _navigateToContacts(context),
           ),
-        // Debug 工具入口（仅 DEBUG 模式显示）
-        if (kDebugMode)
+        // Debug 工具入口（仅非 Release 模式显示）
+        if (!kReleaseMode)
           IconButton(
             icon: Icon(Icons.build_outlined, color: colors.textPrimary),
             tooltip: 'Debug 工具',
@@ -400,7 +400,7 @@ class ConversationListPage extends ConsumerWidget {
           );
         },
         // Debug: 长按未读角标查看未读消息详情
-        onBadgeLongPress: kDebugMode && conversation.unreadCount > 0
+        onBadgeLongPress: !kReleaseMode && conversation.unreadCount > 0
             ? () => _navigateToUnreadDebug(context, conversation)
             : null,
       ),

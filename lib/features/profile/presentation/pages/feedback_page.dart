@@ -43,7 +43,7 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage> {
     _uploadService ??= UploadService(
       dio: ref.read(dioProvider),
       baseUrl: AppConfig.uploadServiceBaseUrl,
-      allowSelfSignedCert: kDebugMode,
+      allowSelfSignedCert: !kReleaseMode,
     );
     return _uploadService!;
   }

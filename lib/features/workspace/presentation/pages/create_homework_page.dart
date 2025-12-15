@@ -142,7 +142,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
     _uploadService = UploadService(
       dio: Dio(),
       baseUrl: AppConfig.uploadServiceBaseUrl,
-      allowSelfSignedCert: kDebugMode, // debug 模式允许自签名证书
+      allowSelfSignedCert: !kReleaseMode, // 非 Release 模式允许自签名证书
     );
     _draftService = ref.read(homeworkDraftServiceProvider);
     // 自动设置用户默认时区

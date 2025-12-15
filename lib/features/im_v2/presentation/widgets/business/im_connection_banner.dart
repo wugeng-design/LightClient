@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart' show kReleaseMode, kIsWeb;
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -214,8 +214,8 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
       }
     }
 
-    // 回退：Debug 模式默认填充 XMPP 测试账号
-    if (kDebugMode) {
+    // 回退：Debug/Profile 模式默认填充 XMPP 测试账号
+    if (!kReleaseMode) {
       _userIdController.text = 'test1';
       imLog('回退到测试账号: test1', tag: 'ConnectionBanner');
     }
@@ -240,9 +240,9 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
     // Phase R10: 初始化逻辑已迁移到 ImLifecycleCoordinator
     // 协调器通过 EventBus 监听 ConnectionStateChanged 事件自动处理
 
-    // 已连接时：Debug 模式显示同步按钮，否则不显示
+    // 已连接时：Debug/Profile 模式显示同步按钮，否则不显示
     if (connectionState.isConnected) {
-      if (kDebugMode) {
+      if (!kReleaseMode) {
         return _buildDebugSyncBanner(colors);
       }
       return const SizedBox.shrink();
@@ -557,8 +557,8 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
             ],
           ),
         ],
-        // Debug 提示（仅 kDebugMode）
-        if (kDebugMode) ...[
+        // Debug 提示（仅 Debug/Profile 模式）
+        if (!kReleaseMode) ...[
           const SizedBox(height: 4),
           Text(
             '预设账号: ${config.debugCredentials.keys.join(', ')}',

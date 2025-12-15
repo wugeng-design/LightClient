@@ -21,7 +21,7 @@ library;
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kReleaseMode;
 import 'package:path_provider/path_provider.dart';
 
 /// IM 文件日志级别
@@ -107,11 +107,11 @@ class ImFileLogger {
       // 后台清理过期日志
       _cleanExpiredLogs();
 
-      if (kDebugMode) {
+      if (!kReleaseMode) {
         debugPrint('✅ ImFileLogger initialized: $_logsPath');
       }
     } catch (e) {
-      if (kDebugMode) {
+      if (!kReleaseMode) {
         debugPrint('❌ ImFileLogger init failed: $e');
       }
     }
@@ -130,7 +130,7 @@ class ImFileLogger {
     final now = DateTime.now();
 
     // 同时输出到控制台
-    if (kDebugMode) {
+    if (!kReleaseMode) {
       final timestamp = _formatTimestamp(now);
       final levelStr = _levelToString(level);
       debugPrint('[$timestamp] [$tag] [$levelStr] $message');
@@ -240,7 +240,7 @@ class ImFileLogger {
       }
     } catch (e) {
       // 静默失败，不影响主功能
-      if (kDebugMode) {
+      if (!kReleaseMode) {
         debugPrint('⚠️ ImFileLogger batch write failed: $e');
       }
     }
@@ -331,7 +331,7 @@ class ImFileLogger {
             if (stat.modified.isBefore(expiryDate)) {
               await file.delete();
               deletedCount++;
-              if (kDebugMode) {
+              if (!kReleaseMode) {
                 debugPrint('🗑️ ImFileLogger: deleted ${file.path}');
               }
             }
@@ -341,7 +341,7 @@ class ImFileLogger {
 
       return deletedCount;
     } catch (e) {
-      if (kDebugMode) {
+      if (!kReleaseMode) {
         debugPrint('⚠️ ImFileLogger cleanup failed: $e');
       }
       return 0;

@@ -9,7 +9,7 @@
 /// - 清空聊天记录
 ///
 /// 注意：聊天背景设置功能暂不实现（Phase 20 决策：暂时不做）
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -82,8 +82,8 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
         ),
         centerTitle: true,
         actions: [
-          // Debug 按钮（仅 Debug 模式显示）
-          if (kDebugMode)
+          // Debug 按钮（仅非 Release 模式显示）
+          if (!kReleaseMode)
             IconButton(
               icon: Icon(Icons.bug_report, color: colors.textSecondary),
               onPressed: () => _showDebugInfo(colors, l10n),

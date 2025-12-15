@@ -44,7 +44,7 @@ class _FullscreenEditorPageState extends State<FullscreenEditorPage> {
     _uploadService = UploadService(
       dio: Dio(),
       baseUrl: AppConfig.uploadServiceBaseUrl,
-      allowSelfSignedCert: kDebugMode,
+      allowSelfSignedCert: !kReleaseMode,
     );
   }
 

@@ -340,11 +340,11 @@ class ImConfig {
     return 'unknown';
   }
 
-  /// 获取 debug 密码（仅 kDebugMode）
+  /// 获取 debug 密码（非 Release 模式）
   ///
   /// 返回 null 表示未配置该用户
   String? getDebugPassword(String userId) {
-    if (!kDebugMode) return null;
+    if (kReleaseMode) return null;
     return debugCredentials[userId];
   }
 

@@ -16,7 +16,7 @@
 /// ```
 library;
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
@@ -78,7 +78,7 @@ class AuthImMapper {
     // }
 
     // 当前：Debug 模式使用本地映射
-    if (kDebugMode) {
+    if (!kReleaseMode) {
       return _getDebugCredentials(user);
     }
 
@@ -133,7 +133,7 @@ class AuthImMapper {
   bool canAutoMap(User? user) {
     if (user == null) return false;
 
-    if (kDebugMode) {
+    if (!kReleaseMode) {
       // 尝试 email 前缀
       final emailPrefix = JidHelper.getJidLocalpart(user.email) ?? user.email;
       if (_config.debugCredentials.containsKey(emailPrefix)) {
