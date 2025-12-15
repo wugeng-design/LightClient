@@ -250,6 +250,7 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
   void _showClassSelector(BuildContext context, List<ClassInfo> classes) {
     showModalBottomSheet(
       context: context,
+      useSafeArea: true,
       builder: (context) => _ClassSelectorSheet(
         classes: classes,
         selectedId: _selectedClass?.id,
