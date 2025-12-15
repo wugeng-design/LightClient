@@ -9,6 +9,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 
+import '../../../core/http/http_client_adapter_io.dart'
+    if (dart.library.html) '../../../core/http/http_client_adapter_stub.dart';
+
 /// 视频播放器组件
 ///
 /// 功能:
@@ -159,6 +162,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     debugPrint('🎬 VideoPlayerWidget: 开始下载 $url');
 
     final dio = Dio();
+    // 配置信任自签名证书（与项目其他 HTTP 请求一致）
+    dio.httpClientAdapter = createTrustAllCertAdapter();
+
     await dio.download(
       url,
       localPath,
