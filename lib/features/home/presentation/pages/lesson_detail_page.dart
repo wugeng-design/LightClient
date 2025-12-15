@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
+import '../../../../shared/utils/lesson_action_utils.dart';
 import '../../../im_v2/presentation/services/im_navigation_service.dart';
 import '../providers/lesson_detail_provider.dart';
 import '../widgets/lesson/lesson_attachments_list.dart';
@@ -105,7 +106,14 @@ class LessonDetailPage extends ConsumerWidget {
       return Center(child: CircularProgressIndicator(color: theme.primary));
     }
 
-    final showBottomButton = displayDetail.lessonType == LessonType.live;
+    // 获取按钮配置（基于课程类型和用户角色）
+    final user = ref.watch(currentUserProvider);
+    final buttonConfig = LessonActionUtils.getDetailPageConfig(
+      lessonType: displayDetail.lessonType,
+      user: user,
+      l10n: l10n,
+    );
+    final showBottomButton = buttonConfig.showButton && buttonConfig.buttonText != null;
 
     return Column(
       children: [
@@ -124,22 +132,95 @@ class LessonDetailPage extends ConsumerWidget {
             ],
           ),
         ),
-        // 底部固定按钮（直播课进入按钮）
-        if (showBottomButton) _buildBottomButton(displayDetail, theme, l10n),
+        // 底部固定按钮（直播课、讨论课、作业课学员）
+        if (showBottomButton)
+          _buildBottomButton(context, ref, displayDetail, buttonConfig, theme, l10n),
       ],
     );
   }
 
   /// 底部固定按钮区域
-  Widget _buildBottomButton(Lesson detail, AppThemeExtension theme, AppLocalizations l10n) {
+  ///
+  /// 根据课程类型显示不同按钮：
+  /// - 直播课：进入直播（使用 LessonLiveButton 处理时间逻辑）
+  /// - 讨论课：参与讨论
+  /// - 作业课（学员）：交作业
+  Widget _buildBottomButton(
+    BuildContext context,
+    WidgetRef ref,
+    Lesson detail,
+    LessonActionConfig config,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
     return Container(
       padding: const EdgeInsets.fromLTRB(30, 16, 30, 34),
       decoration: BoxDecoration(color: theme.background),
       child: SafeArea(
         top: false,
-        child: LessonLiveButton(detail: detail, theme: theme, l10n: l10n),
+        child: detail.lessonType == LessonType.live
+            // 直播课使用专用组件处理时间逻辑
+            ? LessonLiveButton(detail: detail, theme: theme, l10n: l10n)
+            // 其他类型使用通用按钮
+            : _buildGenericActionButton(context, ref, detail, config, theme),
       ),
     );
+  }
+
+  /// 通用操作按钮（讨论课、作业课）
+  Widget _buildGenericActionButton(
+    BuildContext context,
+    WidgetRef ref,
+    Lesson detail,
+    LessonActionConfig config,
+    AppThemeExtension theme,
+  ) {
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: ElevatedButton(
+        onPressed: () => _handleActionButtonTap(context, ref, detail),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: theme.primary,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(30),
+          ),
+          elevation: 0,
+        ),
+        child: Text(
+          config.buttonText!,
+          style: AppTypography.labelLarge.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+            fontSize: 17,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 处理按钮点击（讨论课、作业课）
+  Future<void> _handleActionButtonTap(
+    BuildContext context,
+    WidgetRef ref,
+    Lesson detail,
+  ) async {
+    switch (detail.lessonType) {
+      case LessonType.discussion:
+        // 讨论课：跳转到班级群聊
+        await ImNavigationService.openGroupChat(
+          context: context,
+          ref: ref,
+          groupBareJid: detail.classBareJid,
+          groupName: detail.className,
+        );
+      case LessonType.assignment:
+        // 作业课：跳转到班级群聊交作业
+        await _submitAssignment(context, ref, detail);
+      default:
+        break;
+    }
   }
 
   Widget _buildError(WidgetRef ref, AppThemeExtension theme, AppLocalizations l10n) {
@@ -192,9 +273,9 @@ class LessonDetailPage extends ConsumerWidget {
               child: LessonAttachmentsList(attachments: detail.attachments, theme: theme),
             ),
 
-          // 作业提交区域（仅作业类型显示）
+          // 作业提示区域（仅作业类型且学员显示）
           if (detail.lessonType == LessonType.assignment)
-            _buildAssignmentSubmitSection(context, ref, detail, theme, l10n),
+            _buildAssignmentHintSection(ref, detail, theme, l10n),
 
           const SizedBox(height: 32),
         ],
@@ -202,52 +283,38 @@ class LessonDetailPage extends ConsumerWidget {
     );
   }
 
-  /// 作业提交区域
-  Widget _buildAssignmentSubmitSection(
-    BuildContext context,
+  /// 作业提示区域（仅学员显示）
+  Widget _buildAssignmentHintSection(
     WidgetRef ref,
     Lesson detail,
     AppThemeExtension theme,
     AppLocalizations l10n,
   ) {
+    // 老师/大使不显示作业提示
+    final user = ref.watch(currentUserProvider);
+    final isTeacherOrMonitor =
+        (user?.isTeacher ?? false) || (user?.isClassMonitor ?? false);
+    if (isTeacherOrMonitor) {
+      return const SizedBox.shrink();
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: Column(
-        children: [
-          // 提示文字
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: theme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: theme.primary.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, color: theme.primary, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(l10n.goToChatToSubmit, style: TextStyle(color: theme.primary, fontSize: 13)),
             ),
-            child: Row(
-              children: [
-                Icon(Icons.info_outline, color: theme.primary, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(l10n.goToChatToSubmit, style: TextStyle(color: theme.primary, fontSize: 13)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // 交作业按钮
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () => _submitAssignment(context, ref, detail),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              child: Text(l10n.submitAssignment, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

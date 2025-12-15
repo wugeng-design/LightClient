@@ -143,8 +143,12 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['lessonActionExpired'] ?? '已过期';
   String get lessonActionStudy =>
       _localizedValues[locale.languageCode]?['lessonActionStudy'] ?? '去学习';
+  String get lessonActionLearn =>
+      _localizedValues[locale.languageCode]?['lessonActionLearn'] ?? '学习';
   String get lessonActionEnterLive =>
       _localizedValues[locale.languageCode]?['lessonActionEnterLive'] ?? '进入直播';
+  String get lessonActionJoinDiscussion =>
+      _localizedValues[locale.languageCode]?['lessonActionJoinDiscussion'] ?? '参与讨论';
   String get lessonActionLiveEnded =>
       _localizedValues[locale.languageCode]?['lessonActionLiveEnded'] ?? '直播已结束';
   String get liveLinkUnavailable =>
@@ -1106,7 +1110,9 @@ class AppLocalizations {
       'lessonStatusCompleted': '已完成',
       'lessonActionExpired': '已过期',
       'lessonActionStudy': '去学习',
+      'lessonActionLearn': '学习',
       'lessonActionEnterLive': '进入直播',
+      'lessonActionJoinDiscussion': '参与讨论',
       'lessonActionLiveEnded': '直播已结束',
       'liveLinkUnavailable': '直播链接不可用',
       'cannotOpenLiveLink': '无法打开直播链接，请检查是否安装了相应的应用',
@@ -1497,7 +1503,9 @@ class AppLocalizations {
       'lessonStatusCompleted': 'Completed',
       'lessonActionExpired': 'Expired',
       'lessonActionStudy': 'Study',
+      'lessonActionLearn': 'Learn',
       'lessonActionEnterLive': 'Enter Live',
+      'lessonActionJoinDiscussion': 'Join Discussion',
       'lessonActionLiveEnded': 'Live Ended',
       'liveLinkUnavailable': 'Live link unavailable',
       'cannotOpenLiveLink': 'Cannot open live link, please check if you have the required app installed',

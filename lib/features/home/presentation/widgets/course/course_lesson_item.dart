@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../../core/core.dart';
 import '../../../../../shared/domain/enums/enums.dart' as domain;
+import '../../../../../shared/utils/lesson_action_utils.dart';
 import '../../pages/lesson_detail_page.dart';
 
 /// 课节列表项组件
-class CourseLessonItem extends StatelessWidget {
+class CourseLessonItem extends ConsumerWidget {
   const CourseLessonItem({
     super.key,
     required this.lesson,
@@ -19,7 +21,7 @@ class CourseLessonItem extends StatelessWidget {
   final AppLocalizations l10n;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: InkWell(
@@ -184,7 +186,14 @@ class _LessonTypeTag extends StatelessWidget {
 }
 
 /// 课节操作按钮/文本组件
-class _LessonAction extends StatelessWidget {
+///
+/// 按钮规则：
+/// - 讨论课：显示 "参与讨论"
+/// - 直播课：显示 "进入直播"（当前可进入时为按钮）
+/// - 作业课（学员）：显示 "交作业"
+/// - 录播课/图文课（学员）：显示 "去学习"
+/// - 老师/大使看录播课/图文课/作业课：显示灰色 "去学习" 文字
+class _LessonAction extends ConsumerWidget {
   const _LessonAction({
     required this.lesson,
     required this.theme,
@@ -198,13 +207,21 @@ class _LessonAction extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(currentUserProvider);
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
-    // 如果没有时间信息，只根据状态显示
+    // 如果没有时间信息，使用默认配置
     final lessonStartTime = lesson.startTime;
     if (lessonStartTime == 0) {
-      return _buildActionText(l10n.lessonActionStudy, theme.textSecondary);
+      return _buildWithConfig(
+        LessonActionUtils.getLessonListConfig(
+          lessonType: lesson.lessonType,
+          user: user,
+          l10n: l10n,
+          isCurrentlyAvailable: true,
+        ),
+      );
     }
 
     final startTime = lessonStartTime;
@@ -215,31 +232,38 @@ class _LessonAction extends StatelessWidget {
       return _buildActionText(l10n.lessonActionExpired, theme.textSecondary);
     }
 
-    // 正在进行中（直播课）
-    if (lesson.lessonType == domain.LessonType.live &&
-        now >= startTime &&
-        now <= endTime) {
-      return _buildActionButton(l10n.lessonActionEnterLive, theme.primary);
-    }
-
-    // 可以学习（已开始但未结束）
-    if (now >= startTime) {
-      // 直播课：蓝色按钮
-      if (lesson.lessonType == domain.LessonType.live) {
-        return _buildActionButton(l10n.lessonActionStudy, theme.primary);
-      }
-      // 其他类型：灰色文本
-      return _buildActionText(l10n.lessonActionStudy, theme.textSecondary);
-    }
-
     // 未开始（显示开始日期）
-    final startDate = DateTime.fromMillisecondsSinceEpoch(startTime * 1000);
-    final dateStr = DateFormat('M月d日').format(startDate);
-    return _buildActionText(
-      l10n.formatAvailableDate(dateStr),
-      theme.textSecondary,
-      multiLine: true,
+    if (now < startTime) {
+      final startDate = DateTime.fromMillisecondsSinceEpoch(startTime * 1000);
+      final dateStr = DateFormat('M月d日').format(startDate);
+      return _buildActionText(
+        l10n.formatAvailableDate(dateStr),
+        theme.textSecondary,
+        multiLine: true,
+      );
+    }
+
+    // 可以进入（已开始但未结束）
+    final config = LessonActionUtils.getLessonListConfig(
+      lessonType: lesson.lessonType,
+      user: user,
+      l10n: l10n,
+      isCurrentlyAvailable: true,
     );
+
+    return _buildWithConfig(config);
+  }
+
+  Widget _buildWithConfig(LessonActionConfig config) {
+    if (!config.showButton || config.buttonText == null) {
+      return const SizedBox.shrink();
+    }
+
+    if (config.isPrimaryButton) {
+      return _buildActionButton(config.buttonText!, theme.primary);
+    } else {
+      return _buildActionText(config.buttonText!, theme.textSecondary);
+    }
   }
 
   Widget _buildActionText(String text, Color color, {bool multiLine = false}) {
