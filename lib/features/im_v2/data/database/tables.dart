@@ -335,6 +335,12 @@ class GroupMembers extends Table {
   // 加入时间
   DateTimeColumn get joinedAt => dateTime().nullable()();
 
+  // v9 新增：退群时间（软删除标记）
+  // - null：仍在群中
+  // - 有值：已退群，保留历史消息显示用
+  // 注意：退群成员不会从表中删除，便于历史消息昵称解析
+  DateTimeColumn get leftAt => dateTime().nullable()();
+
   // v7 说明：
   // - 用户详情（avatar, gender）通过 memberJid JOIN ImUserCache 获取
   // - 优先使用 ImUserCache，fallback 到本表的 nickname

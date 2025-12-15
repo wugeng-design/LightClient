@@ -60,6 +60,12 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
   Widget buildMessageList(ImColorScheme colors) {
     final currentUserBareJid = ref.watch(connectedImJidProvider) ?? '';
 
+    // 群聊时 watch 群成员列表，确保成员同步完成后自动刷新消息列表
+    // 这样 _buildGroupMemberResolver() 能获取到最新的成员数据
+    if (isGroupChat) {
+      ref.watch(groupMemberMapProvider(conversationId));
+    }
+
     // 根据当前模式选择不同的 Provider
     if (scrollMode == ScrollMode.jumpMode && scrollToMessageId != null) {
       return _buildJumpModeList(colors, currentUserBareJid);

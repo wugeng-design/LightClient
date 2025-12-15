@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/conversation.dart';
 import '../../providers/im_permission_provider.dart';
+import '../../providers/im_user_info_provider.dart' show resolveNicknameProvider;
 import '../../providers/transient_state_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/cached_group_avatar.dart';
@@ -81,7 +82,7 @@ class ConversationTile extends ConsumerWidget {
                         _buildFirstRow(context, colors),
 
                         // 第二行：Message + Badge
-                        _buildSecondRow(context, colors),
+                        _buildSecondRow(context, colors, ref),
                       ],
                     ),
                   ),
@@ -146,7 +147,7 @@ class ConversationTile extends ConsumerWidget {
   }
 
   /// 构建第二行：Message + Badge
-  Widget _buildSecondRow(BuildContext context, ImColorScheme colors) {
+  Widget _buildSecondRow(BuildContext context, ImColorScheme colors, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     // 草稿优先显示（微信风格）
     final rawText = conversation.draft != null
@@ -154,7 +155,13 @@ class ConversationTile extends ConsumerWidget {
         : (conversation.lastMessage ?? l10n.noMessages);
 
     // 格式化 @提及：@[nickname](userId) → @nickname
-    final displayText = formatMentionsSimple(rawText);
+    var displayText = formatMentionsSimple(rawText);
+
+    // 群聊：动态解析发送者昵称
+    // lastMessage 格式: "{nickname}: {content}" 或纯内容
+    if (conversation.isGroup && conversation.draft == null) {
+      displayText = _resolveGroupMessagePreview(displayText, ref);
+    }
 
     return Row(
       children: [
@@ -184,6 +191,36 @@ class ConversationTile extends ConsumerWidget {
           ),
       ],
     );
+  }
+
+  /// 解析群消息预览中的发送者昵称
+  ///
+  /// 将 XMPP 昵称（如 `user52`）替换为业务昵称
+  /// 格式: "{xmppNickname}: {content}" → "{businessNickname}: {content}"
+  ///
+  /// 使用统一的 resolveNicknameProvider 进行昵称解析
+  String _resolveGroupMessagePreview(String preview, WidgetRef ref) {
+    // 解析格式: "{nickname}: {content}"
+    final colonIndex = preview.indexOf(': ');
+    if (colonIndex <= 0) {
+      // 没有昵称前缀，直接返回
+      return preview;
+    }
+
+    final xmppNickname = preview.substring(0, colonIndex);
+    final content = preview.substring(colonIndex + 2);
+
+    // 构造 occupantFullJid：{roomJid}/{xmppNickname}
+    final occupantFullJid = '${conversation.id}/$xmppNickname';
+
+    // 使用统一的昵称解析 Provider
+    final resolvedNickname = ref.watch(resolveNicknameProvider((
+      conversationBareJid: conversation.id,
+      authorId: occupantFullJid,
+      isGroupChat: true,
+    )));
+
+    return '$resolvedNickname: $content';
   }
 
   /// 构建草稿文本（红色"[草稿]"前缀 + 内容）

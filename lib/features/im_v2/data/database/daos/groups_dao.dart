@@ -353,6 +353,95 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     return existing.role; // 返回 affiliation（存在 role 字段中）
   }
 
+  // ============ v9: 软删除（历史成员保留） ============
+
+  /// 标记成员退群（软删除）
+  ///
+  /// v9 新增：设置 leftAt 时间戳而非物理删除
+  /// 用于保留历史消息的发送者昵称显示
+  ///
+  /// [roomBareJid] 群组 bareJid
+  /// [memberJid] 成员 bareJid
+  Future<void> markMemberLeft(String roomBareJid, String memberJid) async {
+    final bareGroupJid = JidHelper.normalizeBareJid(roomBareJid);
+    final bareMemberJid = JidHelper.normalizeBareJid(memberJid);
+
+    await (update(groupMembers)
+          ..where((m) => m.roomBareJid.equals(bareGroupJid) & m.memberJid.equals(bareMemberJid)))
+        .write(GroupMembersCompanion(
+          leftAt: Value(DateTime.now()),
+          isOnline: const Value(false),
+        ));
+
+    Logger.info('📁 GroupsDao: 标记成员退群(软删除) $bareMemberJid from $bareGroupJid');
+  }
+
+  /// 获取群组所有成员（包含已退群）
+  ///
+  /// v9 新增：用于历史消息昵称解析
+  /// 返回所有成员记录（包括 leftAt != null 的已退群成员）
+  ///
+  /// [groupBareJid] 群组 bareJid
+  Future<List<GroupMember>> getGroupMembersIncludingLeft(String groupBareJid) async {
+    final bareGroupJid = JidHelper.normalizeBareJid(groupBareJid);
+    final query = select(groupMembers)
+      ..where((m) => m.roomBareJid.equals(bareGroupJid))
+      ..orderBy([
+        (m) => OrderingTerm.asc(m.role),
+        (m) => OrderingTerm.asc(m.nickname),
+      ]);
+    final results = await query.get();
+
+    // 过滤群 JID 本身
+    return results.where((m) {
+      final memberJid = m.memberJid;
+      if (JidHelper.equalsBareJid(memberJid, bareGroupJid)) return false;
+      return true;
+    }).toList();
+  }
+
+  /// 监听群组成员列表变化（包含已退群）
+  ///
+  /// v9 新增：用于历史消息昵称解析的响应式更新
+  /// 返回所有成员记录（包括 leftAt != null 的已退群成员）
+  ///
+  /// [groupBareJid] 群组 bareJid
+  Stream<List<GroupMember>> watchGroupMembersIncludingLeft(String groupBareJid) {
+    final bareGroupJid = JidHelper.normalizeBareJid(groupBareJid);
+    final query = select(groupMembers)
+      ..where((m) => m.roomBareJid.equals(bareGroupJid))
+      ..orderBy([
+        (m) => OrderingTerm.asc(m.role),
+        (m) => OrderingTerm.asc(m.nickname),
+      ]);
+
+    return query.watch().map((results) {
+      return results.where((m) {
+        final memberJid = m.memberJid;
+        if (JidHelper.equalsBareJid(memberJid, bareGroupJid)) return false;
+        return true;
+      }).toList();
+    });
+  }
+
+  /// 恢复已退群成员（重新加入）
+  ///
+  /// v9 新增：清除 leftAt 标记
+  /// 用于成员重新加入群组的场景
+  Future<void> restoreMember(String roomBareJid, String memberJid) async {
+    final bareGroupJid = JidHelper.normalizeBareJid(roomBareJid);
+    final bareMemberJid = JidHelper.normalizeBareJid(memberJid);
+
+    await (update(groupMembers)
+          ..where((m) => m.roomBareJid.equals(bareGroupJid) & m.memberJid.equals(bareMemberJid)))
+        .write(const GroupMembersCompanion(
+          leftAt: Value(null),
+          isOnline: Value(true),
+        ));
+
+    Logger.info('📁 GroupsDao: 恢复已退群成员 $bareMemberJid to $bareGroupJid');
+  }
+
   /// 批量插入群组成员
   Future<void> insertMembers(List<GroupMembersCompanion> memberList) async {
     await batch((batch) {
@@ -361,18 +450,20 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     Logger.info('📁 GroupsDao: 批量保存 ${memberList.length} 个群组成员');
   }
 
-  /// 获取群组所有成员
+  /// 获取群组当前成员（不含已退群）
   ///
   /// 包括：
   /// - 非匿名成员：有真实 JID
   /// - 匿名成员：只有 occupant JID（半匿名群），标记 isAnonymous=true
   ///
-  /// 自动过滤：群 JID 本身（不是用户）
+  /// 自动过滤：
+  /// - 群 JID 本身（不是用户）
+  /// - 已退群成员（leftAt != null）
   Future<List<GroupMember>> getGroupMembers(String groupBareJid) async {
     // ⭐ 入口规范化：确保 JID 小写化
     final bareGroupJid = JidHelper.normalizeBareJid(groupBareJid);
     final query = select(groupMembers)
-      ..where((m) => m.roomBareJid.equals(bareGroupJid))
+      ..where((m) => m.roomBareJid.equals(bareGroupJid) & m.leftAt.isNull())
       ..orderBy([
         // 按角色排序：owner > admin > member > visitor
         (m) => OrderingTerm.asc(m.role),
@@ -390,14 +481,16 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     }).toList();
   }
 
-  /// 监听群组成员列表变化
+  /// 监听群组当前成员列表变化（不含已退群）
   ///
-  /// 包括匿名成员（半匿名群），自动过滤群 JID 本身
+  /// 包括匿名成员（半匿名群），自动过滤：
+  /// - 群 JID 本身
+  /// - 已退群成员（leftAt != null）
   Stream<List<GroupMember>> watchGroupMembers(String groupBareJid) {
     // ⭐ 入口规范化：确保 JID 小写化
     final bareGroupJid = JidHelper.normalizeBareJid(groupBareJid);
     final query = select(groupMembers)
-      ..where((m) => m.roomBareJid.equals(bareGroupJid))
+      ..where((m) => m.roomBareJid.equals(bareGroupJid) & m.leftAt.isNull())
       ..orderBy([
         (m) => OrderingTerm.asc(m.role),
         (m) => OrderingTerm.asc(m.nickname),
@@ -413,12 +506,12 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     });
   }
 
-  /// 获取群组成员数量
+  /// 获取群组当前成员数量（不含已退群）
   Future<int> getGroupMemberCount(String groupBareJid) async {
     // ⭐ 入口规范化：确保 JID 小写化
     final bareGroupJid = JidHelper.normalizeBareJid(groupBareJid);
     final query = selectOnly(groupMembers)
-      ..where(groupMembers.roomBareJid.equals(bareGroupJid))
+      ..where(groupMembers.roomBareJid.equals(bareGroupJid) & groupMembers.leftAt.isNull())
       ..addColumns([groupMembers.memberJid.count()]);
     final result = await query.getSingle();
     return result.read(groupMembers.memberJid.count()) ?? 0;

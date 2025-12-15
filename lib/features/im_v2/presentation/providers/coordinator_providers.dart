@@ -43,7 +43,7 @@ import 'package:arise_edx/features/im_v2/data/processors/presence_processor.dart
 import 'package:arise_edx/features/im_v2/data/processors/iq_processor.dart';
 import 'package:arise_edx/features/im_v2/data/processors/processor_registry.dart';
 import 'package:arise_edx/shared/providers/shared_providers.dart' show networkInfoProvider;
-import 'package:arise_edx/shared/di/shared_dependency_injection.dart' show classRemoteDatasourceProvider;
+import 'package:arise_edx/shared/di/shared_dependency_injection.dart' show classRemoteDatasourceProvider, userRemoteDatasourceProvider;
 
 // 使用 hide 避免 imConfigProvider 冲突（已在 im_config.dart 定义）
 // closeDatabaseCache 函数也从此文件导入
@@ -417,6 +417,102 @@ final mucRejoinHandlerProvider = Provider<MucRejoinHandler>((ref) {
   });
 
   return handler;
+});
+
+// ===========================================================================
+// API 依赖 Provider - 统一管理 API Fetcher
+// ===========================================================================
+
+/// API 依赖类型
+///
+/// 封装班级成员和批量用户获取的 API 方法
+/// 用于 DataSyncCoordinator 和 ImUserInfoService
+class ApiDependency {
+  /// 班级成员获取器
+  /// gender: 0=未知, 1=男, 2=女
+  final Future<List<({String memberBareJid, int uid, String nickname, String? avatar, int? gender, String role})>>
+      Function(String classId)? classMembersFetcher;
+
+  /// 批量用户获取器（从 uid 列表获取用户信息）
+  /// gender: 0=未知, 1=男, 2=女
+  final Future<List<({int uid, String bareJid, String nickname, String? avatar, int? gender})>>
+      Function(List<int> uids)? batchUsersFetcher;
+
+  const ApiDependency({
+    this.classMembersFetcher,
+    this.batchUsersFetcher,
+  });
+}
+
+/// API 依赖 Provider
+///
+/// 提供统一的 API 获取器，供多个组件复用：
+/// - DataSyncCoordinator: 班级群成员同步
+/// - ImUserInfoService: 用户信息获取
+///
+/// 依赖 classRemoteDatasource 和 userRemoteDatasource 实现具体 API 调用
+final apiDependencyProvider = Provider<ApiDependency?>((ref) {
+  final classRemoteDatasource = ref.watch(classRemoteDatasourceProvider);
+  final userRemoteDatasource = ref.watch(userRemoteDatasourceProvider);
+
+  return ApiDependency(
+    // 班级成员获取器
+    classMembersFetcher: (String classId) async {
+      try {
+        final members = await classRemoteDatasource.getClassMembers(
+          classId: int.parse(classId),
+        );
+        final result =
+            <({String memberBareJid, int uid, String nickname, String? avatar, int? gender, String role})>[];
+
+        // 遍历不同角色列表，转换为统一格式
+        void addMembers(List<dynamic> memberList, String role) {
+          for (final member in memberList) {
+            // bareJid 可能为 null，跳过没有 JID 的成员
+            if (member.bareJid == null) continue;
+            result.add((
+              memberBareJid: member.bareJid!,
+              uid: member.id,
+              nickname: member.nickname,
+              avatar: member.avatar.isEmpty ? null : member.avatar,
+              gender: member.gender,
+              role: role,
+            ));
+          }
+        }
+
+        addMembers(members.seniorTeacher, 'seniorTeacher');
+        addMembers(members.teacher, 'teacher');
+        addMembers(members.classMonitor, 'classMonitor');
+        addMembers(members.student, 'student');
+
+        return result;
+      } catch (e) {
+        imLogWarn('获取班级成员失败 (classId=$classId): $e', tag: 'API');
+        return [];
+      }
+    },
+    // 批量用户获取器
+    // API: POST /api/v1/users/batch
+    batchUsersFetcher: (List<int> uids) async {
+      try {
+        final users = await userRemoteDatasource.batchGetUsers(uids);
+        return users
+            .where((u) => u.bareJid != null && u.bareJid!.isNotEmpty)
+            .map((u) => (
+                  uid: u.id,
+                  bareJid: u.bareJid!,
+                  nickname: u.nickname,
+                  avatar: u.avatar.isEmpty ? null : u.avatar,
+                  gender: u.gender,
+                ))
+            .toList();
+      } catch (e) {
+        imLogWarn('批量获取用户失败: $e', tag: 'API');
+        return [];
+      }
+    },
+  );
 });
 
 // ===========================================================================

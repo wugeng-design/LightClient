@@ -26,6 +26,7 @@ import '../providers/messages_provider.dart'
     show currentConversationProvider, messageActionsProvider;
 import '../providers/conversation_provider.dart'
     show conversationUnreadCountProvider;
+import '../providers/im_user_info_provider.dart' show ensureGroupMembersInfoProvider;
 import 'mixins/mixins.dart';
 
 /// 聊天详情页
@@ -97,6 +98,10 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       if (unreadCount > 0) {
         _markConversationAsRead();
       }
+      // 群聊：主动同步群成员信息，确保昵称/头像可用
+      if (isGroupChat) {
+        _ensureGroupMembersInfo();
+      }
     });
     // 加载草稿
     loadDraft();
@@ -128,6 +133,25 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   Future<void> _markConversationAsRead() async {
     final actions = ref.read(messageActionsProvider);
     await actions.markConversationAsRead(conversationId);
+  }
+
+  /// 确保群成员信息可用
+  ///
+  /// 进入群聊时异步同步群成员的用户信息（昵称、头像）
+  /// - 班级群：从业务 API 批量获取
+  /// - 普通群：从 ImUserCache 获取已有数据
+  ///
+  /// 这是 fire-and-forget 操作，不阻塞 UI
+  Future<void> _ensureGroupMembersInfo() async {
+    try {
+      final syncedCount = await ref.read(ensureGroupMembersInfoProvider(conversationId).future);
+      if (syncedCount > 0) {
+        imLogInfo('群成员信息同步完成: $syncedCount 人', tag: 'ChatDetail');
+      }
+    } catch (e) {
+      // 同步失败不影响聊天功能，仅记录日志
+      imLogWarn('群成员信息同步失败: $e', tag: 'ChatDetail');
+    }
   }
 
   @override

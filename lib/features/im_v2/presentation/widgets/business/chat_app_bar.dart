@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/conversation.dart';
-import '../../providers/group_members_provider.dart';
+import '../../providers/group_members_provider.dart' show groupMembersProvider, cachedUserCacheProvider;
 import '../../theme/im_design_tokens.dart';
 import '../base/cached_group_avatar.dart';
 import '../base/im_avatar.dart';
@@ -20,6 +20,7 @@ import '../base/im_group_avatar.dart';
 /// - 群聊可扩展显示成员数等（自动获取成员数据）
 /// - Phase 12.1.3.4: 显示对方输入状态
 /// - Phase 21: 多选模式操作按钮
+/// - 单聊优化：从 ImUserCache 获取对方最新昵称/头像
 class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   const ChatAppBar({
     super.key,
@@ -126,6 +127,10 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
     // 获取群成员数（用于显示"群聊 (N)"）
     final effectiveMemberCount = _getEffectiveMemberCount(ref);
 
+    // 单聊：从 ImUserCache 获取对方最新昵称
+    // conversation.id 对于单聊是对方的 bareJid
+    final displayName = _getDisplayName(ref);
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -139,7 +144,7 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(
-                conversation.name,
+                displayName,
                 style: TextStyle(
                   color: colors.textPrimary,
                   fontSize: 17,
@@ -176,6 +181,25 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
     );
   }
 
+  /// 获取显示名称
+  ///
+  /// 单聊：优先从 ImUserCache 获取最新昵称，fallback 到 conversation.name
+  /// 群聊：直接使用 conversation.name（群名称）
+  String _getDisplayName(WidgetRef ref) {
+    if (conversation.isGroup) {
+      return conversation.name;
+    }
+
+    // 单聊：从 ImUserCache 获取对方昵称
+    final userCache = ref.watch(cachedUserCacheProvider(conversation.id));
+    final cachedNickname = userCache?.nickname;
+    if (cachedNickname != null && cachedNickname.isNotEmpty) {
+      return cachedNickname;
+    }
+
+    return conversation.name;
+  }
+
   /// 获取有效的成员数
   int? _getEffectiveMemberCount(WidgetRef ref) {
     // 优先使用外部传入的
@@ -193,6 +217,7 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   /// Phase 13: 构建头像 (单聊/群聊)
   ///
   /// 群聊优先使用群专属头像，没有则用九宫格兜底
+  /// 单聊优先从 ImUserCache 获取最新头像
   Widget _buildAvatar(WidgetRef ref) {
     if (conversation.isGroup) {
       // 优先使用群专属头像
@@ -216,11 +241,17 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
       return CachedGroupAvatar.small(roomBareJid: conversation.id);
     }
 
-    // 单聊使用普通头像
+    // 单聊：从 ImUserCache 获取对方最新头像
+    final userCache = ref.watch(cachedUserCacheProvider(conversation.id));
+    final displayAvatar = userCache?.avatar ?? conversation.avatarUrl;
+    final displayName = (userCache?.nickname?.isNotEmpty ?? false)
+        ? userCache!.nickname!
+        : conversation.name;
+
     return ImAvatar(
       bareJid: conversation.id,
-      name: conversation.name,
-      avatarUrl: conversation.avatarUrl,
+      name: displayName,
+      avatarUrl: displayAvatar,
       size: ImDesignTokens.avatarSizeSmall,
     );
   }

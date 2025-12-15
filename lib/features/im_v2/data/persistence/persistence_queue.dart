@@ -551,15 +551,15 @@ class PersistenceQueue {
 
       case SetGroupMemberOffline(roomBareJid: final rawRoomBareJid, memberBareJid: final rawMemberBareJid):
         // ⭐ Phase 27: 处理 Presence unavailable
-        // 设置成员离线，如果是临时访客则删除
+        // 设置成员离线，如果是临时访客则软删除（保留历史记录）
         final roomBareJid = JidHelper.normalizeBareJid(rawRoomBareJid);
         final memberBareJid = JidHelper.normalizeBareJid(rawMemberBareJid);
 
         final affiliation = await _groupsDao.setMemberOffline(roomBareJid, memberBareJid);
         if (affiliation == 'none' || affiliation == null) {
-          // 临时访客（affiliation=none）离线后删除
-          await _groupsDao.deleteMember(roomBareJid, memberBareJid);
-          imLog('🗑️ 删除临时访客: $memberBareJid (affiliation=none)', tag: 'PersistenceQueue');
+          // v9 改进：临时访客使用软删除（标记 leftAt），保留历史消息昵称显示
+          await _groupsDao.markMemberLeft(roomBareJid, memberBareJid);
+          imLog('📤 临时访客退群(软删除): $memberBareJid (affiliation=none)', tag: 'PersistenceQueue');
         } else {
           // 永久成员（owner/admin/member）只设置离线
           imLog('📴 成员离线: $memberBareJid (affiliation=$affiliation)', tag: 'PersistenceQueue');

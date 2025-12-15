@@ -58,10 +58,11 @@ class AppDatabase extends _$AppDatabase {
   /// - v7: 用户数据表重构 - 新增 ImUserCache（用户详情）和 ImRoster（好友关系），
   ///       废弃 Contacts 和 ImUserProfiles（职责分离：详情表 vs 关系表）
   /// - v8: 删除废弃表（Contacts, ImUserProfiles），清理代码，仅保留 v7 表结构
+  /// - v9: GroupMembers 表添加 leftAt 字段（软删除），用于保留已退群成员的历史信息
   ///
   /// ⚠️ 注意：版本号递增时，Debug 模式自动删库重建，Release 需要写迁移
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
