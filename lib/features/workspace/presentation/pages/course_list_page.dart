@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
-import '../../../../shared/widgets/overlay/bottom_sheet_title.dart';
 import '../../../home/presentation/pages/course_detail_page.dart';
+import '../widgets/class_selector_panel.dart';
 
 /// 班级列表 Provider
 final _classListProvider =
@@ -153,7 +153,7 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
             ),
           ),
           child: InkWell(
-            onTap: classes.isEmpty ? null : () => _showClassSelector(context, classes),
+            onTap: classes.isEmpty ? null : () => _showClassSelector(context),
             child: Row(
               children: [
                 Text(
@@ -247,22 +247,17 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
     );
   }
 
-  void _showClassSelector(BuildContext context, List<ClassInfo> classes) {
-    showModalBottomSheet(
-      context: context,
-      useSafeArea: true,
-      builder: (context) => _ClassSelectorSheet(
-        classes: classes,
-        selectedId: _selectedClass?.id,
-        onSelected: (classInfo) {
-          logAction('切换班级', {'classId': classInfo.id, 'className': classInfo.name});
-          setState(() => _selectedClass = classInfo);
-          // 切换班级后重新加载课程列表
-          ref.read(_courseListProvider.notifier).loadCourses(classId: classInfo.id);
-          Navigator.pop(context);
-        },
-      ),
+  Future<void> _showClassSelector(BuildContext context) async {
+    final result = await ClassSelectorPanel.show(
+      context,
+      selectedClassId: _selectedClass?.id,
     );
+    if (result != null) {
+      logAction('切换班级', {'classId': result.id, 'className': result.name});
+      setState(() => _selectedClass = result);
+      // 切换班级后重新加载课程列表
+      ref.read(_courseListProvider.notifier).loadCourses(classId: result.id);
+    }
   }
 
   Widget _buildContent(
@@ -364,43 +359,3 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
   }
 }
 
-/// 班级选择器底部弹窗
-class _ClassSelectorSheet extends StatelessWidget {
-  const _ClassSelectorSheet({
-    required this.classes,
-    required this.selectedId,
-    required this.onSelected,
-  });
-
-  final List<ClassInfo> classes;
-  final int? selectedId;
-  final ValueChanged<ClassInfo> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          BottomSheetTitle(
-            title: '选择班级',
-            onClose: () => Navigator.pop(context),
-          ),
-          ...classes.map((classInfo) => ListTile(
-            title: Text(classInfo.name),
-            trailing: classInfo.id == selectedId
-                ? Icon(Icons.check, color: theme.colorScheme.primary)
-                : null,
-            onTap: () => onSelected(classInfo),
-          )),
-        ],
-      ),
-    );
-  }
-}
