@@ -105,8 +105,11 @@ class LessonDetailCard extends StatelessWidget {
           ],
 
           // 教师信息（两列布局：大使 + 教师，不显示助教）
+          // 图文课和作业课移动端不展示大使
           Builder(builder: (context) {
-            final seniorTeacher = detail.seniorTeacher;
+            final showSeniorTeacher = detail.lessonType != LessonType.text &&
+                detail.lessonType != LessonType.assignment;
+            final seniorTeacher = showSeniorTeacher ? detail.seniorTeacher : null;
             final teacher = detail.teacher;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,

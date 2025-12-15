@@ -219,9 +219,13 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     );
 
     // 组合教师信息（显示大使和教师，不显示助教）
+    // 只有直播、讨论、录播课程显示大使，图文课和作业课不显示大使
     final teachers = <TeacherInfoData>[];
+    final showSeniorTeacher = lesson.lessonType == LessonType.live ||
+        lesson.lessonType == LessonType.discussion ||
+        lesson.lessonType == LessonType.video;
     final seniorTeacher = lesson.seniorTeacher;
-    if (seniorTeacher != null) {
+    if (showSeniorTeacher && seniorTeacher != null) {
       teachers.add(
         TeacherInfoData(
           role: l10n.lessonRoleSeniorTeacher, // 大使
