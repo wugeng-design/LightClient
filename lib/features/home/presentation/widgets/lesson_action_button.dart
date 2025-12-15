@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
 import '../../../../shared/utils/lesson_action_utils.dart';
+import '../../../../shared/utils/lesson_time_utils.dart';
 import '../../../im_v2/presentation/services/im_navigation_service.dart';
 
 /// 课节操作按钮
@@ -40,6 +41,8 @@ class LessonActionButton extends ConsumerWidget {
     this.classBareJid,
     this.className,
     this.onSubmitAssignment,
+    this.startTime,
+    this.endTime,
   });
 
   /// 首页卡片使用的按钮
@@ -50,6 +53,8 @@ class LessonActionButton extends ConsumerWidget {
     String? classBareJid,
     String? className,
     VoidCallback? onSubmitAssignment,
+    int? startTime,
+    int? endTime,
   }) {
     return LessonActionButton._(
       key: key,
@@ -59,6 +64,8 @@ class LessonActionButton extends ConsumerWidget {
       classBareJid: classBareJid,
       className: className,
       onSubmitAssignment: onSubmitAssignment,
+      startTime: startTime,
+      endTime: endTime,
     );
   }
 
@@ -70,6 +77,8 @@ class LessonActionButton extends ConsumerWidget {
     String? classBareJid,
     String? className,
     VoidCallback? onSubmitAssignment,
+    int? startTime,
+    int? endTime,
   }) {
     return LessonActionButton._(
       key: key,
@@ -79,6 +88,8 @@ class LessonActionButton extends ConsumerWidget {
       classBareJid: classBareJid,
       className: className,
       onSubmitAssignment: onSubmitAssignment,
+      startTime: startTime,
+      endTime: endTime,
     );
   }
 
@@ -90,6 +101,8 @@ class LessonActionButton extends ConsumerWidget {
     String? classBareJid,
     String? className,
     VoidCallback? onSubmitAssignment,
+    int? startTime,
+    int? endTime,
   }) = _LessonActionButtonCompat;
 
   final LessonType lessonType;
@@ -105,6 +118,12 @@ class LessonActionButton extends ConsumerWidget {
   /// 交作业回调（可选，如果不提供且有 classBareJid 则自动跳转群聊）
   final VoidCallback? onSubmitAssignment;
 
+  /// 开始时间（秒级时间戳，用于直播课/讨论课时间控制）
+  final int? startTime;
+
+  /// 结束时间（秒级时间戳，用于直播课/讨论课时间控制）
+  final int? endTime;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = AppTheme.of(ref);
@@ -119,16 +138,63 @@ class LessonActionButton extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
+    // 判断时间状态（直播课和讨论课需要时间控制）
+    final needsTimeControl = LessonTimeUtils.needsTimeControl(lessonType);
+    final timeStatus = (needsTimeControl && startTime != null && endTime != null)
+        ? LessonTimeUtils.getTimeStatus(startTime: startTime!, endTime: endTime!)
+        : LessonTimeStatus.ongoing; // 没有时间信息则默认可进入
+    final canEnter = timeStatus == LessonTimeStatus.ongoing;
+    final isEnded = timeStatus == LessonTimeStatus.ended;
+
     // 处理点击事件
-    final effectiveOnPressed = lessonType == LessonType.assignment
-        ? () => _handleSubmitAssignment(context, ref)
-        : onPressed;
+    VoidCallback? effectiveOnPressed;
+    if (canEnter) {
+      if (lessonType == LessonType.assignment) {
+        effectiveOnPressed = () => _handleSubmitAssignment(context, ref);
+      } else if (lessonType == LessonType.discussion) {
+        effectiveOnPressed = () => _handleJoinDiscussion(context, ref);
+      } else {
+        effectiveOnPressed = onPressed;
+      }
+    }
+
+    // 获取按钮文案（已结束时显示特殊文案）
+    final buttonText = _getButtonText(config, isEnded, l10n);
 
     return SizedBox(
       height: 32,
-      child: config.isPrimaryButton
-          ? _buildPrimaryButton(theme, config, effectiveOnPressed)
-          : _buildSecondaryButton(theme, config, effectiveOnPressed),
+      child: Opacity(
+        // 不可进入时透明度为 40%
+        opacity: canEnter ? 1.0 : 0.4,
+        child: config.isPrimaryButton
+            ? _buildPrimaryButton(theme, config, effectiveOnPressed, buttonText)
+            : _buildSecondaryButton(theme, config, effectiveOnPressed, buttonText),
+      ),
+    );
+  }
+
+  /// 获取按钮文案
+  String _getButtonText(LessonActionConfig config, bool isEnded, AppLocalizations l10n) {
+    if (isEnded) {
+      if (lessonType == LessonType.live) {
+        return l10n.lessonActionLiveEnded;
+      } else if (lessonType == LessonType.discussion) {
+        return l10n.lessonActionDiscussionEnded;
+      }
+    }
+    return config.buttonText!;
+  }
+
+  /// 处理参与讨论操作
+  Future<void> _handleJoinDiscussion(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    await ImNavigationService.openGroupChat(
+      context: context,
+      ref: ref,
+      groupBareJid: classBareJid,
+      groupName: className ?? '讨论群',
     );
   }
 
@@ -157,15 +223,18 @@ class LessonActionButton extends ConsumerWidget {
     AppThemeExtension theme,
     LessonActionConfig config,
     VoidCallback? onPressed,
+    String buttonText,
   ) {
     if (config.showIcon) {
       return ElevatedButton.icon(
         onPressed: onPressed,
         icon: const Icon(Icons.play_circle_outline, size: 16),
-        label: Text(config.buttonText!),
+        label: Text(buttonText),
         style: ElevatedButton.styleFrom(
           backgroundColor: theme.primary,
           foregroundColor: theme.textOnPrimary,
+          disabledBackgroundColor: theme.primary,
+          disabledForegroundColor: theme.textOnPrimary,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -180,13 +249,15 @@ class LessonActionButton extends ConsumerWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: theme.primary,
         foregroundColor: theme.textOnPrimary,
+        disabledBackgroundColor: theme.primary,
+        disabledForegroundColor: theme.textOnPrimary,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
         elevation: 0,
       ),
-      child: Text(config.buttonText!),
+      child: Text(buttonText),
     );
   }
 
@@ -194,18 +265,20 @@ class LessonActionButton extends ConsumerWidget {
     AppThemeExtension theme,
     LessonActionConfig config,
     VoidCallback? onPressed,
+    String buttonText,
   ) {
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
         foregroundColor: theme.primary,
+        disabledForegroundColor: theme.primary,
         side: BorderSide(color: theme.primary),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
       ),
-      child: Text(config.buttonText!),
+      child: Text(buttonText),
     );
   }
 
@@ -245,5 +318,7 @@ class _LessonActionButtonCompat extends LessonActionButton {
     super.classBareJid,
     super.className,
     super.onSubmitAssignment,
+    super.startTime,
+    super.endTime,
   }) : super._(configGetter: LessonButtonContext.homeCard);
 }

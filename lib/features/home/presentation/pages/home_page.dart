@@ -256,6 +256,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         lessonType: lesson.lessonType,
         classBareJid: lesson.classBareJid,
         className: lesson.displayCourseName, // 使用课程名作为群聊显示名
+        startTime: lesson.startTime,
+        endTime: lesson.endTime,
       ),
       onTap: () {
         Navigator.of(

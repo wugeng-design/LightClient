@@ -7,6 +7,7 @@ import '../../../im_v2/presentation/services/im_navigation_service.dart';
 import '../providers/lesson_detail_provider.dart';
 import '../widgets/lesson/lesson_attachments_list.dart';
 import '../widgets/lesson/lesson_detail_card.dart';
+import '../widgets/lesson/lesson_discussion_button.dart';
 import '../widgets/lesson/lesson_live_button.dart';
 import '../widgets/lesson/lesson_video_section.dart';
 import 'course_detail_page.dart';
@@ -143,7 +144,7 @@ class LessonDetailPage extends ConsumerWidget {
   ///
   /// 根据课程类型显示不同按钮：
   /// - 直播课：进入直播（使用 LessonLiveButton 处理时间逻辑）
-  /// - 讨论课：参与讨论
+  /// - 讨论课：参与讨论（使用 LessonDiscussionButton 处理时间逻辑）
   /// - 作业课（学员）：交作业
   Widget _buildBottomButton(
     BuildContext context,
@@ -158,13 +159,31 @@ class LessonDetailPage extends ConsumerWidget {
       decoration: BoxDecoration(color: theme.background),
       child: SafeArea(
         top: false,
-        child: detail.lessonType == LessonType.live
-            // 直播课使用专用组件处理时间逻辑
-            ? LessonLiveButton(detail: detail, theme: theme, l10n: l10n)
-            // 其他类型使用通用按钮
-            : _buildGenericActionButton(context, ref, detail, config, theme),
+        child: _buildButtonByType(context, ref, detail, config, theme, l10n),
       ),
     );
+  }
+
+  /// 根据课程类型构建按钮
+  Widget _buildButtonByType(
+    BuildContext context,
+    WidgetRef ref,
+    Lesson detail,
+    LessonActionConfig config,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
+    switch (detail.lessonType) {
+      case LessonType.live:
+        // 直播课使用专用组件处理时间逻辑
+        return LessonLiveButton(detail: detail, theme: theme, l10n: l10n);
+      case LessonType.discussion:
+        // 讨论课使用专用组件处理时间逻辑
+        return LessonDiscussionButton(detail: detail, theme: theme, l10n: l10n);
+      default:
+        // 其他类型使用通用按钮
+        return _buildGenericActionButton(context, ref, detail, config, theme);
+    }
   }
 
   /// 通用操作按钮（讨论课、作业课）

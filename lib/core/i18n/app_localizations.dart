@@ -151,6 +151,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['lessonActionJoinDiscussion'] ?? '参与讨论';
   String get lessonActionLiveEnded =>
       _localizedValues[locale.languageCode]?['lessonActionLiveEnded'] ?? '直播已结束';
+  String get lessonActionDiscussionEnded =>
+      _localizedValues[locale.languageCode]?['lessonActionDiscussionEnded'] ?? '讨论已结束';
   String get liveLinkUnavailable =>
       _localizedValues[locale.languageCode]?['liveLinkUnavailable'] ?? '直播链接不可用';
   String get cannotOpenLiveLink =>
@@ -1114,6 +1116,7 @@ class AppLocalizations {
       'lessonActionEnterLive': '进入直播',
       'lessonActionJoinDiscussion': '参与讨论',
       'lessonActionLiveEnded': '直播已结束',
+      'lessonActionDiscussionEnded': '讨论已结束',
       'liveLinkUnavailable': '直播链接不可用',
       'cannotOpenLiveLink': '无法打开直播链接，请检查是否安装了相应的应用',
       'openLiveFailed': '打开直播失败',
@@ -1507,6 +1510,7 @@ class AppLocalizations {
       'lessonActionEnterLive': 'Enter Live',
       'lessonActionJoinDiscussion': 'Join Discussion',
       'lessonActionLiveEnded': 'Live Ended',
+      'lessonActionDiscussionEnded': 'Discussion Ended',
       'liveLinkUnavailable': 'Live link unavailable',
       'cannotOpenLiveLink': 'Cannot open live link, please check if you have the required app installed',
       'openLiveFailed': 'Failed to open live',
