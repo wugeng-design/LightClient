@@ -16,6 +16,7 @@ import '../../core/im_config.dart';
 import '../../core/jid_helper.dart';
 import '../providers/conversation_provider.dart' hide imConfigProvider;
 import '../providers/connection_provider.dart' show connectionProvider, connectedImJidProvider;
+import '../providers/class_group_sync_provider.dart';
 import '../providers/im_permission_provider.dart';
 import '../providers/subscription_provider.dart';
 import '../providers/usecase_providers.dart';
@@ -74,6 +75,13 @@ class ConversationListPage extends ConsumerWidget {
     // 正在连接或重连时显示等待状态
     if (connectionState.isConnecting || connectionState.isReconnecting) {
       return _buildConnectingState(colors);
+    }
+
+    // 已连接时触发班级群同步检查（5 分钟内不重复）
+    // 防止用户错过班级群邀请
+    if (connectionState.isConnected) {
+      // 触发同步，静默执行不影响 UI
+      ref.watch(classGroupSyncTriggerProvider);
     }
 
     // 已连接、断开、错误状态都显示会话列表
