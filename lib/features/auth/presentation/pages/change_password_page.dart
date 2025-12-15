@@ -173,6 +173,18 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                                     ),
                             ),
                           ),
+                          const SizedBox(height: 12),
+
+                          // 跳过按钮（调试用）
+                          TextButton(
+                            onPressed: _isLoading ? null : _handleSkip,
+                            child: Text(
+                              '跳过 (调试用)',
+                              style: AppTypography.bodySmall.copyWith(
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -184,6 +196,12 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
         ),
       ),
     );
+  }
+
+  /// 跳过修改密码（调试用）
+  void _handleSkip() {
+    // 直接跳转到首页，跳过修改密码流程
+    context.go('/');
   }
 
   void _handleChangePassword() async {
