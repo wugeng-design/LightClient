@@ -52,16 +52,19 @@ class LessonActionUtils {
   /// [lessonType] 课程类型
   /// [user] 当前用户（用于判断角色）
   /// [l10n] 本地化
+  ///
+  /// 所有课程类型都显示按钮：
+  /// - 讨论课：显示 "参与讨论"
+  /// - 直播课：显示 "进入直播"（带图标）
+  /// - 作业课：显示 "交作业"
+  /// - 录播课/图文课：显示 "学习"
   static LessonActionConfig getHomeCardConfig({
     required LessonType lessonType,
     required User? user,
     required AppLocalizations l10n,
   }) {
-    final isTeacherOrMonitor =
-        (user?.isTeacher ?? false) || (user?.isClassMonitor ?? false);
-
     switch (lessonType) {
-      // 讨论课：所有角色显示 "参与讨论"
+      // 讨论课：显示 "参与讨论"
       case LessonType.discussion:
         return LessonActionConfig(
           showButton: true,
@@ -69,7 +72,7 @@ class LessonActionUtils {
           isPrimaryButton: true,
         );
 
-      // 直播课：所有角色显示 "进入直播"（带图标）
+      // 直播课：显示 "进入直播"（带图标）
       case LessonType.live:
         return LessonActionConfig(
           showButton: true,
@@ -78,23 +81,17 @@ class LessonActionUtils {
           showIcon: true,
         );
 
-      // 作业课：学员显示 "交作业"，老师/大使不显示
+      // 作业课：显示 "交作业"
       case LessonType.assignment:
-        if (isTeacherOrMonitor) {
-          return LessonActionConfig.noButton;
-        }
         return LessonActionConfig(
           showButton: true,
           buttonText: l10n.submitAssignment,
           isPrimaryButton: true,
         );
 
-      // 录播课/图文课：学员显示 "学习"，老师/大使不显示
+      // 录播课/图文课：显示 "学习"
       case LessonType.video:
       case LessonType.text:
-        if (isTeacherOrMonitor) {
-          return LessonActionConfig.noButton;
-        }
         return LessonActionConfig(
           showButton: true,
           buttonText: l10n.lessonActionLearn,

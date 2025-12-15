@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/i18n/app_localizations.dart';
-import '../../../core/themes/themes.dart';
-import '../../domain/enums/lesson_type.dart';
+import '../../../../../core/i18n/app_localizations.dart';
+import '../../../../../core/themes/themes.dart';
+import '../../../../../shared/domain/enums/lesson_type.dart';
 
 /// 小节类型标签组件
 ///

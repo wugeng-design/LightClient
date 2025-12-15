@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/themes/themes.dart';
-import '../../domain/enums/lesson_type.dart';
+import '../../../../../core/themes/themes.dart';
+import '../../../../../shared/domain/enums/lesson_type.dart';
 import 'lesson_type_tag.dart';
 import 'teacher_info.dart';
 
-export '../../domain/enums/lesson_type.dart' show LessonType;
+export '../../../../../shared/domain/enums/lesson_type.dart' show LessonType;
 
 /// 小节卡片组件
 ///

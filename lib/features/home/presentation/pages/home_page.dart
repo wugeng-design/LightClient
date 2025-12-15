@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/core.dart';
-import '../../../../shared/widgets/lesson/lesson_card.dart';
-import '../../../../shared/widgets/lesson/teacher_info.dart';
 import '../../../workspace/presentation/pages/course_list_page.dart';
+import '../widgets/lesson/lesson_card.dart';
+import '../widgets/lesson/teacher_info.dart';
 import '../providers/home_provider.dart';
 import '../widgets/home_header.dart';
 import '../widgets/lesson_action_button.dart';
@@ -247,10 +247,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       );
     }
 
-    // 只有直播课和讨论课显示底部操作按钮
-    final showActionButton = lesson.lessonType == LessonType.live ||
-        lesson.lessonType == LessonType.discussion;
-
+    // 所有课程类型都显示底部操作按钮
     return LessonCard(
       lessonType: lesson.lessonType,
       courseName: lesson.displayCourseName,
@@ -258,15 +255,13 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       date: dateStr,
       timeInfo: timeInfo.isNotEmpty ? timeInfo : null,
       teachers: teachers,
-      actionButton: showActionButton
-          ? LessonActionButton(
-              lessonType: lesson.lessonType,
-              classBareJid: lesson.classBareJid,
-              className: lesson.displayCourseName, // 使用课程名作为群聊显示名
-              startTime: lesson.startTime,
-              endTime: lesson.endTime,
-            )
-          : null,
+      actionButton: LessonActionButton.forHomeCard(
+        lessonType: lesson.lessonType,
+        classBareJid: lesson.classBareJid,
+        className: lesson.displayCourseName,
+        startTime: lesson.startTime,
+        endTime: lesson.endTime,
+      ),
       onTap: () {
         Navigator.of(
           context,
@@ -278,13 +273,17 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   /// 格式化课程日期和时间
   /// 返回 (顶部日期字符串, 底部时间信息字符串)
   ///
-  /// 规则（来自 Figma 设计 1161:12317）：
+  /// 规则：
   /// - 顶部日期：显示 "2025年M月D日" 格式
-  /// - 底部时间（仅直播课和讨论课显示，因为有操作按钮）：
-  ///   - 当天：显示 "今天 HH:mm-HH:mm"
-  ///   - 明天：显示 "明天 HH:mm-HH:mm"
-  ///   - 其他：显示 "M月D日 周X HH:mm-HH:mm"
-  /// - 其他课程类型：底部时间为空（日期已在顶部显示，无操作按钮）
+  /// - 底部时间信息（所有课程类型都显示）：
+  ///   - 直播课/讨论课：
+  ///     - 当天：显示 "今天 HH:mm-HH:mm"
+  ///     - 明天：显示 "明天 HH:mm-HH:mm"
+  ///     - 其他：显示 "M月D日 周X HH:mm-HH:mm"
+  ///   - 其他课程类型（录播/图文/作业）：
+  ///     - 当天：显示 "今天"
+  ///     - 明天：显示 "明天"
+  ///     - 其他：显示 "M月D日 周X"（不显示时间）
   (String, String) _formatLessonDateTime(
     BuildContext context,
     DateTime startDateTime,
@@ -301,11 +300,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     final topDateFormat = DateFormat('yyyy年M月d日');
     final dateStr = topDateFormat.format(startDateTime);
 
-    // 只有直播课和讨论课显示底部时间信息（因为有操作按钮）
-    final showTimeInfo = lessonType == LessonType.live || lessonType == LessonType.discussion;
-    if (!showTimeInfo) {
-      return (dateStr, '');
-    }
+    // 只有直播课和讨论课显示具体时间
+    final showTime = lessonType == LessonType.live || lessonType == LessonType.discussion;
 
     // 时间范围格式
     final timeFormat = DateFormat('HH:mm');
@@ -314,16 +310,20 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     // 底部时间信息
     String timeInfo;
     if (difference == 0) {
-      // 当天：显示 "今天 HH:mm-HH:mm"
-      timeInfo = '${l10n.today} $timeRange';
+      // 当天
+      timeInfo = showTime ? '${l10n.today} $timeRange' : l10n.today;
     } else if (difference == 1) {
-      // 明天：显示 "明天 HH:mm-HH:mm"
-      timeInfo = '明天 $timeRange';
+      // 明天
+      timeInfo = showTime ? '明天 $timeRange' : '明天';
     } else {
-      // 其他：显示 "M月D日 周X HH:mm-HH:mm"
+      // 其他日期
       final monthDayFormat = DateFormat('M月d日');
       final dayOfWeek = _getWeekdayName(context, startDateTime.weekday);
-      timeInfo = '${monthDayFormat.format(startDateTime)} $dayOfWeek $timeRange';
+      if (showTime) {
+        timeInfo = '${monthDayFormat.format(startDateTime)} $dayOfWeek $timeRange';
+      } else {
+        timeInfo = '${monthDayFormat.format(startDateTime)} $dayOfWeek';
+      }
     }
 
     return (dateStr, timeInfo);

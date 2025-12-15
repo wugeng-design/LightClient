@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/themes/themes.dart';
-import '../../../core/utils/url_validator.dart';
+import '../../../../../core/themes/themes.dart';
+import '../../../../../core/utils/url_validator.dart';
 
 /// 老师信息组件
 ///

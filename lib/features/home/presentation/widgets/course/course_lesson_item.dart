@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../../core/core.dart';
 import '../../../../../shared/domain/enums/enums.dart' as domain;
-import '../../../../../shared/utils/lesson_action_utils.dart';
 import '../../pages/lesson_detail_page.dart';
 
 /// 课节列表项组件
-class CourseLessonItem extends ConsumerWidget {
+class CourseLessonItem extends StatelessWidget {
   const CourseLessonItem({
     super.key,
     required this.lesson,
@@ -21,7 +19,7 @@ class CourseLessonItem extends ConsumerWidget {
   final AppLocalizations l10n;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: InkWell(
@@ -100,18 +98,19 @@ class CourseLessonItem extends ConsumerWidget {
 
     final start = DateTime.fromMillisecondsSinceEpoch(startTimestamp * 1000);
     final dateFormat = DateFormat('yyyy年M月d日');
+    final weekdayStr = _getWeekdayString(start.weekday);
 
-    // 只有讨论课和直播课显示时间，其他类型只显示日期
-    final showTime = lesson.lessonType == domain.LessonType.discussion ||
-        lesson.lessonType == domain.LessonType.live;
+    // 只有直播课和讨论课显示时间，其他类型只显示日期+周几
+    final showTime = lesson.lessonType == domain.LessonType.live ||
+        lesson.lessonType == domain.LessonType.discussion;
 
     final endTimestamp = lesson.endTime;
     if (endTimestamp == 0) {
       // 只有开始时间
       if (showTime) {
-        return '${dateFormat.format(start)} ${DateFormat('HH:mm').format(start)}';
+        return '${dateFormat.format(start)} $weekdayStr ${DateFormat('HH:mm').format(start)}';
       }
-      return dateFormat.format(start);
+      return '${dateFormat.format(start)} $weekdayStr';
     }
 
     final end = DateTime.fromMillisecondsSinceEpoch(endTimestamp * 1000);
@@ -121,15 +120,20 @@ class CourseLessonItem extends ConsumerWidget {
 
     if (isSameDay) {
       if (showTime) {
-        // 讨论/直播：2025年9月1日 9:00-12:00
-        return '${dateFormat.format(start)} ${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
+        // 直播/讨论同一天：2025年9月1日 周一 9:00-12:00
+        return '${dateFormat.format(start)} $weekdayStr ${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
       }
-      // 其他类型：2025年9月1日
-      return dateFormat.format(start);
+      // 其他类型：2025年9月1日 周一
+      return '${dateFormat.format(start)} $weekdayStr';
     } else {
       // 跨天：2025年9月1日 - 2025年10月1日
       return '${dateFormat.format(start)} – ${dateFormat.format(end)}';
     }
+  }
+
+  String _getWeekdayString(int weekday) {
+    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    return weekdays[weekday - 1];
   }
 }
 
@@ -185,15 +189,14 @@ class _LessonTypeTag extends StatelessWidget {
   }
 }
 
-/// 课节操作按钮/文本组件
+/// 课节操作按钮组件
 ///
-/// 按钮规则：
+/// 按钮规则（始终显示）：
 /// - 讨论课：显示 "参与讨论"
-/// - 直播课：显示 "进入直播"（当前可进入时为按钮）
-/// - 作业课（学员）：显示 "交作业"
-/// - 录播课/图文课（学员）：显示 "去学习"
-/// - 老师/大使看录播课/图文课/作业课：显示灰色 "去学习" 文字
-class _LessonAction extends ConsumerWidget {
+/// - 直播课：显示 "进入直播"
+/// - 作业课：显示 "交作业"
+/// - 录播课/图文课：显示 "学习"
+class _LessonAction extends StatelessWidget {
   const _LessonAction({
     required this.lesson,
     required this.theme,
@@ -207,75 +210,23 @@ class _LessonAction extends ConsumerWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(currentUserProvider);
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-
-    // 如果没有时间信息，使用默认配置
-    final lessonStartTime = lesson.startTime;
-    if (lessonStartTime == 0) {
-      return _buildWithConfig(
-        LessonActionUtils.getLessonListConfig(
-          lessonType: lesson.lessonType,
-          user: user,
-          l10n: l10n,
-          isCurrentlyAvailable: true,
-        ),
-      );
-    }
-
-    final startTime = lessonStartTime;
-    final endTime = lesson.endTime > 0 ? lesson.endTime : startTime;
-
-    // 已过期（结束时间已过）
-    if (now > endTime) {
-      return _buildActionText(l10n.lessonActionExpired, theme.textSecondary);
-    }
-
-    // 未开始（显示开始日期）
-    if (now < startTime) {
-      final startDate = DateTime.fromMillisecondsSinceEpoch(startTime * 1000);
-      final dateStr = DateFormat('M月d日').format(startDate);
-      return _buildActionText(
-        l10n.formatAvailableDate(dateStr),
-        theme.textSecondary,
-        multiLine: true,
-      );
-    }
-
-    // 可以进入（已开始但未结束）
-    final config = LessonActionUtils.getLessonListConfig(
-      lessonType: lesson.lessonType,
-      user: user,
-      l10n: l10n,
-      isCurrentlyAvailable: true,
-    );
-
-    return _buildWithConfig(config);
+  Widget build(BuildContext context) {
+    final buttonText = _getButtonText();
+    return _buildActionButton(buttonText, theme.primary);
   }
 
-  Widget _buildWithConfig(LessonActionConfig config) {
-    if (!config.showButton || config.buttonText == null) {
-      return const SizedBox.shrink();
+  String _getButtonText() {
+    switch (lesson.lessonType) {
+      case domain.LessonType.live:
+        return l10n.lessonActionEnterLive;
+      case domain.LessonType.discussion:
+        return l10n.lessonActionJoinDiscussion;
+      case domain.LessonType.assignment:
+        return l10n.submitAssignment;
+      case domain.LessonType.video:
+      case domain.LessonType.text:
+        return l10n.lessonActionLearn;
     }
-
-    if (config.isPrimaryButton) {
-      return _buildActionButton(config.buttonText!, theme.primary);
-    } else {
-      return _buildActionText(config.buttonText!, theme.textSecondary);
-    }
-  }
-
-  Widget _buildActionText(String text, Color color, {bool multiLine = false}) {
-    return Text(
-      text,
-      style: AppTypography.bodySmall.copyWith(
-        color: color,
-        height: 1.2,
-      ),
-      textAlign: TextAlign.right,
-      maxLines: multiLine ? 2 : 1,
-    );
   }
 
   Widget _buildActionButton(String text, Color color) {
