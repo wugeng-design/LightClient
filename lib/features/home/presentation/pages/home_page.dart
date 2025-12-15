@@ -212,10 +212,12 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     final endDateTime = DateTime.fromMillisecondsSinceEpoch(lesson.endTime * 1000);
 
     // 格式化日期和时间
+    // 只有直播课和讨论课显示底部时间信息（因为有操作按钮）
     final (dateStr, timeInfo) = _formatLessonDateTime(
       context,
       startDateTime,
       endDateTime,
+      lessonType: lesson.lessonType,
     );
 
     // 组合教师信息（显示大使和教师，不显示助教）
@@ -270,47 +272,55 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   /// 格式化课程日期和时间
   /// 返回 (顶部日期字符串, 底部时间信息字符串)
   ///
-  /// 规则（来自 Figma 设计）：
+  /// 规则（来自 Figma 设计 1161:12317）：
   /// - 顶部日期：显示 "2025年M月D日" 格式
-  /// - 底部时间：
+  /// - 底部时间（仅直播课和讨论课显示，因为有操作按钮）：
   ///   - 当天：显示 "今天 HH:mm-HH:mm"
-  ///   - 非当天：显示 "M月D日 周X"
+  ///   - 明天：显示 "明天 HH:mm-HH:mm"
+  ///   - 其他：显示 "M月D日 周X HH:mm-HH:mm"
+  /// - 其他课程类型：底部时间为空（日期已在顶部显示，无操作按钮）
   (String, String) _formatLessonDateTime(
     BuildContext context,
     DateTime startDateTime,
-    DateTime endDateTime,
-  ) {
+    DateTime endDateTime, {
+    required LessonType lessonType,
+  }) {
     final l10n = AppLocalizations.of(context);
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final targetDay = DateTime(startDateTime.year, startDateTime.month, startDateTime.day);
+    final difference = targetDay.difference(today).inDays;
 
     // 顶部日期格式：2025年M月D日
     final topDateFormat = DateFormat('yyyy年M月d日');
     final dateStr = topDateFormat.format(startDateTime);
 
-    // 判断是否是今天
-    final isToday = _isSameDate(startDateTime, now);
+    // 只有直播课和讨论课显示底部时间信息（因为有操作按钮）
+    final showTimeInfo = lessonType == LessonType.live || lessonType == LessonType.discussion;
+    if (!showTimeInfo) {
+      return (dateStr, '');
+    }
+
+    // 时间范围格式
+    final timeFormat = DateFormat('HH:mm');
+    final timeRange = '${timeFormat.format(startDateTime)}-${timeFormat.format(endDateTime)}';
 
     // 底部时间信息
     String timeInfo;
-    if (isToday) {
+    if (difference == 0) {
       // 当天：显示 "今天 HH:mm-HH:mm"
-      final timeFormat = DateFormat('HH:mm');
-      final startTime = timeFormat.format(startDateTime);
-      final endTime = timeFormat.format(endDateTime);
-      timeInfo = '${l10n.today} $startTime-$endTime';
+      timeInfo = '${l10n.today} $timeRange';
+    } else if (difference == 1) {
+      // 明天：显示 "明天 HH:mm-HH:mm"
+      timeInfo = '明天 $timeRange';
     } else {
-      // 非当天：显示 "M月D日 周X"
+      // 其他：显示 "M月D日 周X HH:mm-HH:mm"
       final monthDayFormat = DateFormat('M月d日');
       final dayOfWeek = _getWeekdayName(context, startDateTime.weekday);
-      timeInfo = '${monthDayFormat.format(startDateTime)} $dayOfWeek';
+      timeInfo = '${monthDayFormat.format(startDateTime)} $dayOfWeek $timeRange';
     }
 
     return (dateStr, timeInfo);
-  }
-
-  /// 判断两个日期是否是同一天
-  bool _isSameDate(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
   /// 获取星期名称
