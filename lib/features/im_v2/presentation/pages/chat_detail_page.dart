@@ -150,10 +150,17 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
         // 重置 chatController，触发消息列表重建以显示正确的头像
         // 原因：首次渲染时 ImUserCache 可能还没有数据，头像显示为文字占位符
         // 同步完成后需要重新构建消息，让 resolveUser 使用新的缓存数据
-        if (mounted) {
+        //
+        // 优化：只在 chatController 已创建时才重建
+        // 如果还是 null（API 很快返回，首次 build 还未执行），
+        // 则首次 build 会直接使用新数据，无需重建
+        if (chatController != null && mounted) {
+          imLogInfo('重建 chatController 以应用新的成员信息', tag: 'ChatDetail');
           chatController?.dispose();
           chatController = null;
           setState(() {});
+        } else {
+          imLogInfo('chatController 未创建，首次 build 将使用新数据', tag: 'ChatDetail');
         }
       }
     } catch (e) {
@@ -288,6 +295,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     );
 
     return Chat(
+      key: ValueKey(chatController.hashCode), // Force rebuild when controller changes
       chatController: chatController!,
       currentUserId: currentUserBareJid,
       resolveUser: (String id) => resolveUser(

@@ -120,6 +120,10 @@ class ChatBuildersFactory {
           scrollController: scrollController,
           onEndReached: loadMoreHistory,
           onVisibleMessagesChanged: onVisibleMessagesChanged,
+          // 自动滚动行为配置
+          shouldScrollToEndWhenSendingMessage: true,  // 发送消息后自动滚动到底部
+          shouldScrollToEndWhenAtBottom: true,        // 已在底部时收到新消息自动滚动
+          scrollToBottomAppearanceThreshold: 300.0,   // 滚动按钮出现阈值
         );
       },
       composerBuilder: (context) => const SizedBox.shrink(),
