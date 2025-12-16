@@ -37,6 +37,7 @@ import 'package:arise_edx/features/im_v2/data/database/daos/im_user_cache_dao.da
 import 'package:arise_edx/features/im_v2/data/database/daos/retracted_originals_dao.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:whixp/whixp.dart' show BookmarksManager, ConferenceBookmark;
+import 'package:arise_edx/shared/domain/repositories/class_repository.dart';
 import 'send_coordinator.dart';
 import 'mam_sync_manager.dart';
 
@@ -124,13 +125,27 @@ class DataSyncCoordinator {
   /// 用途：
   /// 1. 补全 Bookmarks 可能缺失的班级群聊
   /// 2. 建立 classId ↔ classBareJid 映射，用于后续调用成员 API
-  final Future<List<({String classId, String classBareJid, String name})>> Function()? _classJidsFetcher;
+  ///
+  /// v11: classId 改为 int 类型，与业务系统保持一致
+  final Future<List<({int classId, String classBareJid, String name})>> Function()? _classJidsFetcher;
 
   /// 班级成员获取器
   ///
   /// 从业务 API (/api/v1/classes/{classId}/members) 获取班级成员列表
   /// 返回所有成员信息（包含 bareJid, nickname, avatar, role）
-  final Future<List<({String memberBareJid, int uid, String nickname, String? avatar, String role})>> Function(String classId)? _classMembersFetcher;
+  ///
+  /// v11: classId 参数改为 int 类型，与业务系统保持一致
+  final Future<List<({String memberBareJid, int uid, String nickname, String? avatar, String role})>> Function(int classId)? _classMembersFetcher;
+
+  /// v2.7: 班级信息仓库
+  ///
+  /// 用于发现新 classId 时检查缓存并触发刷新
+  final ClassRepository? _classRepository;
+
+  /// v2.7: 用户信息服务
+  ///
+  /// 用于批量获取单聊用户信息
+  final Future<void> Function(List<String> bareJids)? _batchEnsureUsersInfo;
 
   /// 同步进度流
   final _progressController = StreamController<SyncProgress>.broadcast();
@@ -170,8 +185,13 @@ class DataSyncCoordinator {
     RetractedOriginalsDao? retractedOriginalsDao,
     MamSyncManager? mamSyncManager,
     InitPerformanceCollector? perfCollector,
-    Future<List<({String classId, String classBareJid, String name})>> Function()? classJidsFetcher,
-    Future<List<({String memberBareJid, int uid, String nickname, String? avatar, String role})>> Function(String classId)? classMembersFetcher,
+    // v11: classId 改为 int 类型
+    Future<List<({int classId, String classBareJid, String name})>> Function()? classJidsFetcher,
+    Future<List<({String memberBareJid, int uid, String nickname, String? avatar, String role})>> Function(int classId)? classMembersFetcher,
+    // v2.7: 班级信息仓库（用于缓存检查和刷新）
+    ClassRepository? classRepository,
+    // v2.7: 批量获取用户信息（用于单聊用户信息同步）
+    Future<void> Function(List<String> bareJids)? batchEnsureUsersInfo,
   })  : _sendCoordinator = sendCoordinator,
         _eventBus = eventBus,
         _imRosterDao = imRosterDao,
@@ -186,7 +206,9 @@ class DataSyncCoordinator {
         _mamSyncManager = mamSyncManager,
         _perfCollector = perfCollector,
         _classJidsFetcher = classJidsFetcher,
-        _classMembersFetcher = classMembersFetcher;
+        _classMembersFetcher = classMembersFetcher,
+        _classRepository = classRepository,
+        _batchEnsureUsersInfo = batchEnsureUsersInfo;
 
   /// 首屏优先会话数量
   static const int _firstScreenLimit = 10;
@@ -275,10 +297,10 @@ class DataSyncCoordinator {
   /// 4. 更新群组的 memberSyncTime
   ///
   /// [roomBareJid] 群组的 bareJid
-  /// [classId] 班级 ID（从 JID 中提取，如 class123@domain 中的 "123"）
+  /// [classId] 班级 ID（v11: int 类型）
   ///
   /// 返回同步的成员数量，失败返回 0
-  Future<int> syncClassGroupMembers(String roomBareJid, String classId) async {
+  Future<int> syncClassGroupMembers(String roomBareJid, int classId) async {
     final membersFetcher = _classMembersFetcher;
     if (membersFetcher == null) {
       imLogWarn('👥 未配置 classMembersFetcher，无法同步班级群成员', tag: 'DataSync');
@@ -557,6 +579,9 @@ class DataSyncCoordinator {
         }
       }
 
+      // v2.7 优化：批量获取单聊用户信息
+      await _batchEnsureChatUsersInfo();
+
       imLogSuccess('Bookmarks 完成: ${groups.length} 个群组，${newJids.length} 个新', tag: 'DataSync');
       return newJids;
     } catch (e) {
@@ -587,7 +612,11 @@ class DataSyncCoordinator {
 
       groupCompanions.add(GroupsCompanion(
         roomBareJid: Value(roomBareJid),
-        name: Value(bookmark.name ?? JidHelper.getJidLocalpart(roomBareJid) ?? roomBareJid),
+        // v2.7: 只有当 bookmark.name 有值时才设置 name 字段
+        // 避免用 localPart 填充，让班级群等待 businessName 同步
+        name: bookmark.name != null && bookmark.name!.isNotEmpty
+            ? Value(bookmark.name!)
+            : const Value.absent(),
         // autojoin 作为是否已加入的初始值（实际加入状态由 Presence 更新）
         syncedAt: Value(DateTime.now()),
       ));
@@ -694,20 +723,29 @@ class DataSyncCoordinator {
             continue;
           }
 
-          // 执行更新
-          await _groupsDao.updateClassId(normalizedJid, classInfo.classId);
+          // 执行更新：同时更新 classId 和业务侧群组名称
+          // ⚠️ v2.7 变更：使用 businessName 而非 name，避免覆盖 XMPP 侧数据
+          await _groupsDao.updateGroup(
+            normalizedJid,
+            GroupsCompanion(
+              classId: Value(classInfo.classId),
+              businessName: Value(classInfo.name), // 写入业务侧名称
+            ),
+          );
 
-          // ⭐ 诊断日志 6: 验证保存结果
+          // ⭐ 诊断日志 6: 验证保存结果（classId + businessName）
           final updatedGroup = await _groupsDao.getGroup(normalizedJid);
-          if (updatedGroup?.classId == classInfo.classId) {
+          if (updatedGroup?.classId == classInfo.classId && updatedGroup?.businessName == classInfo.name) {
             imLog(
-              '✅ [诊断] classId 保存成功: $normalizedJid → ${updatedGroup?.classId}',
+              '✅ [诊断] 班级信息保存成功: $normalizedJid → classId=${updatedGroup?.classId}, businessName=${updatedGroup?.businessName}',
               tag: 'DataSync',
             );
             successCount++;
           } else {
             imLogWarn(
-              '❌ [诊断] classId 保存失败: $normalizedJid, 期望=${classInfo.classId}, 实际=${updatedGroup?.classId}',
+              '❌ [诊断] 班级信息保存失败: $normalizedJid\n'
+              '  classId 期望=${classInfo.classId}, 实际=${updatedGroup?.classId}\n'
+              '  businessName 期望=${classInfo.name}, 实际=${updatedGroup?.businessName}',
               tag: 'DataSync',
             );
             failedCount++;
@@ -722,6 +760,11 @@ class DataSyncCoordinator {
       imLog(
         '🔍 [诊断] classId 保存统计: 成功=$successCount, 失败=$failedCount, 群组不存在=$notFoundCount',
         tag: 'DataSync',
+      );
+
+      // v2.7 优化：批量检查班级信息缓存
+      await _batchCheckAndRefreshClassInfoCache(
+        classes.map((c) => c.classId).toList(),
       );
 
       imLogSuccess('📚 班级发现完成：${missingClasses.length} 个新书签，${classes.length} 个 classId 映射', tag: 'DataSync');
@@ -1269,6 +1312,139 @@ class DataSyncCoordinator {
         // 清理失败不影响正常同步
       }
     });
+  }
+
+  /// v2.7: 批量获取单聊用户信息
+  ///
+  /// 场景：应用首次启动或新增单聊时，批量获取所有单聊对方的用户信息
+  /// 优化：一次性批量请求，避免多次单独请求
+  ///
+  /// 流程：
+  /// 1. 获取所有会话
+  /// 2. 过滤出单聊（非群聊）
+  /// 3. 检查缓存，收集缺失的 bareJid
+  /// 4. 批量请求用户信息
+  Future<void> _batchEnsureChatUsersInfo() async {
+    final batchFetcher = _batchEnsureUsersInfo;
+    if (batchFetcher == null) {
+      // 未配置批量获取器，跳过
+      return;
+    }
+
+    try {
+      // 1. 获取所有会话
+      final conversations = await _conversationsDao.getAllConversations();
+      if (conversations.isEmpty) {
+        return;
+      }
+
+      // 2. 过滤出单聊（非群聊）
+      final chatJids = <String>[];
+      for (final conv in conversations) {
+        final bareJid = conv.bareJid;
+        // 使用 JidHelper 判断是否为群聊
+        if (!JidHelper.isGroupJid(bareJid)) {
+          chatJids.add(bareJid);
+        }
+      }
+
+      if (chatJids.isEmpty) {
+        imLog('✅ [v2.7] 无单聊会话，跳过用户信息同步', tag: 'DataSync');
+        return;
+      }
+
+      // 3. 检查缓存，收集缺失的 bareJid
+      final missingJids = <String>[];
+      for (final bareJid in chatJids) {
+        final cached = await _imUserCacheDao.getByBareJid(bareJid);
+        if (cached == null) {
+          missingJids.add(bareJid);
+        }
+      }
+
+      if (missingJids.isEmpty) {
+        imLog(
+          '✅ [v2.7] 所有单聊用户已在缓存中 (${chatJids.length} 个)',
+          tag: 'DataSync',
+        );
+        return;
+      }
+
+      imLog(
+        '🔄 [v2.7] 批量获取 ${missingJids.length} 个单聊用户信息',
+        tag: 'DataSync',
+      );
+
+      // 4. 批量请求用户信息（后台执行，不阻塞同步流程）
+      batchFetcher(missingJids).then((_) {
+        imLogSuccess(
+          '✅ [v2.7] 单聊用户信息同步完成 (${missingJids.length} 个)',
+          tag: 'DataSync',
+        );
+      }).catchError((e) {
+        imLogWarn('⚠️ [v2.7] 单聊用户信息同步失败: $e', tag: 'DataSync');
+      });
+    } catch (e) {
+      imLogWarn('⚠️ [v2.7] 批量获取单聊用户信息失败: $e', tag: 'DataSync');
+      // 不影响主流程
+    }
+  }
+
+  /// v2.7: 批量检查班级信息缓存，如果有缺失则触发一次性刷新
+  ///
+  /// 当发现新的 classId 列表时调用，批量检查缓存并统一刷新
+  ///
+  /// 场景：用户通过 Affiliation 被添加到新班级群，但班级信息缓存中没有这些班级
+  /// 优化：收集所有缺失的 classId，一次性触发 forceRefresh（避免多次重复拉取）
+  ///
+  /// v11: classId 参数改为 int 类型
+  Future<void> _batchCheckAndRefreshClassInfoCache(List<int> classIds) async {
+    final repository = _classRepository;
+    if (repository == null) {
+      // 未配置 ClassRepository，跳过检查
+      return;
+    }
+
+    if (classIds.isEmpty) {
+      return;
+    }
+
+    try {
+      // 批量检查缓存
+      final missingIds = <int>[];
+      for (final classId in classIds) {
+        final hasCache = await repository.hasClassId(classId);
+        if (!hasCache) {
+          missingIds.add(classId);
+        }
+      }
+
+      if (missingIds.isEmpty) {
+        imLog(
+          '✅ [v2.7] 所有 classId 已在缓存中 (${classIds.length} 个)',
+          tag: 'DataSync',
+        );
+        return;
+      }
+
+      imLog(
+        '🔄 [v2.7] 发现 ${missingIds.length} 个 classId 缺失缓存，触发全量刷新',
+        tag: 'DataSync',
+      );
+
+      // 一次性触发全量刷新（后台执行，不阻塞同步流程）
+      repository.forceRefresh().then((_) {
+        imLogSuccess(
+          '✅ [v2.7] 班级信息刷新完成（含 ${missingIds.length} 个新 classId）',
+          tag: 'DataSync',
+        );
+      }).catchError((e) {
+        imLogWarn('⚠️ [v2.7] 班级信息刷新失败: $e', tag: 'DataSync');
+      });
+    } catch (e) {
+      imLogWarn('⚠️ [v2.7] 批量检查班级缓存失败: $e', tag: 'DataSync');
+      // 不影响主流程
+    }
   }
 
   /// 释放资源

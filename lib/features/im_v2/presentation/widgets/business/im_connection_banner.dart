@@ -702,6 +702,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
   Future<void> _triggerManualSync() async {
     imLog('🔄 [按钮点击] 同步按钮', tag: 'ConnectionBanner');
     try {
+      // v2.7.1: DataSyncCoordinator 现在是同步 Provider
       final coordinator = ref.read(dataSyncCoordinatorProvider);
       await coordinator.startSync();
       imLogSuccess('手动同步已触发', tag: 'ConnectionBanner');

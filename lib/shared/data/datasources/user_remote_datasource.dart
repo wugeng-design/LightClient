@@ -11,16 +11,24 @@ abstract class UserRemoteDatasource {
   /// 只返回用户显示信息（nickname, avatar, gender 等），不涉及 token
   Future<UserDto> getCurrentUser();
 
-  /// 批量获取用户信息
+  /// 批量获取用户信息（通过 UID）
   ///
   /// API: POST /api/v1/users/batch
   /// [userIds] 用户 ID 列表，最多 50 个
   /// 返回用户 DTO 列表
   Future<List<UserDto>> batchGetUsers(List<int> userIds);
 
+  /// 批量获取用户信息（通过 bareJid）
+  ///
+  /// API: POST /api/v1/users/batch-jid
+  /// [bareJids] bareJid 列表，最多 50 个
+  /// 返回用户 DTO 列表
+  Future<List<UserDto>> batchGetUsersByJids(List<String> bareJids);
+
   /// 获取单个用户信息
   ///
-  /// API: POST /api/v1/users/batch (复用批量接口，传单个 ID)
+  /// API: POST /api/v1/users/batch
+  /// 请求体: {"userIds": [userId]}
   /// [userId] 用户 ID
   Future<UserDto> getUserById(int userId);
 

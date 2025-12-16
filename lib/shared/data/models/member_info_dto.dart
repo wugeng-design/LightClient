@@ -26,13 +26,7 @@ class MemberInfoDto {
   Map<String, dynamic> toJson() => _$MemberInfoDtoToJson(this);
 
   MemberInfo toEntity() {
-    // TODO: 后端应下发 bareJid，待后端实现后移除此检查
-    assert(() {
-      if (bareJid == null || bareJid!.isEmpty) {
-        print('[MemberInfoDto] ⚠️ bareJid is null/empty for member id=$id');
-      }
-      return true;
-    }());
+    // NOTE: homepage API 不下发 bareJid，属于预期行为，不打印警告
     return MemberInfo(
       id: id,
       bareJid: bareJid,

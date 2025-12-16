@@ -50,10 +50,19 @@ final userRemoteDatasourceProvider = Provider<UserRemoteDatasource>((ref) {
   return UserRemoteDatasourceImpl(dio);
 });
 
-/// 班级Repository Provider
+/// 班级Repository Provider (v2.7.1: ProviderScope Override 模式)
+///
+/// 依赖：ClassRemoteDatasource + SharedPreferences
+/// 缓存策略：两级缓存（内存 + 磁盘），15 天有效期，SWR 模式
+///
+/// **v2.7.1 优化**：
+/// - SharedPreferences 通过 main.dart 的 ProviderScope.overrides 注入
+/// - 避免异步竞态条件，所有依赖同步获取
 final classRepositoryProvider = Provider<ClassRepository>((ref) {
   final datasource = ref.watch(classRemoteDatasourceProvider);
-  return ClassRepositoryImpl(datasource);
+  final prefs = ref.watch(sharedPreferencesProvider);
+
+  return ClassRepositoryImpl(datasource, prefs);
 });
 
 /// 课程Repository Provider

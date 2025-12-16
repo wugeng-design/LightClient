@@ -179,7 +179,9 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     await into(groups).insert(
       GroupsCompanion(
         roomBareJid: Value(bareJid),
-        name: Value(JidHelper.getJidLocalpart(bareJid) ?? bareJid), // 默认名称
+        // v2.7: 不设置 name，避免用 localPart 填充
+        // 让 Bookmarks 或 businessName 来设置正确的名称
+        name: const Value.absent(),
         isJoined: const Value(true),
         myNickname: Value(myNickname),
         myRole: Value(myRole),
@@ -255,7 +257,9 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   ///
   /// 用于建立 roomBareJid ↔ classId 的映射关系
   /// 后续可通过 classId 调用 /api/v1/classes/{classId}/members
-  Future<void> updateClassId(String roomBareJid, String classId) async {
+  ///
+  /// v11: classId 改为 int 类型，与业务系统保持一致
+  Future<void> updateClassId(String roomBareJid, int classId) async {
     final bareJid = JidHelper.normalizeBareJid(roomBareJid);
     await (update(groups)..where((g) => g.roomBareJid.equals(bareJid))).write(
       GroupsCompanion(classId: Value(classId)),

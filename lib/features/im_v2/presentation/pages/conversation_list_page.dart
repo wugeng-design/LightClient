@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../../shared/di/shared_dependency_injection.dart' show classRepositoryProvider;
 import '../../core/im_config.dart';
 import '../../core/jid_helper.dart';
 import '../providers/conversation_provider.dart' hide imConfigProvider;
@@ -328,13 +329,28 @@ class ConversationListPage extends ConsumerWidget {
       return ConversationListEmptyState(colors: colors);
     }
 
-    return ListView.separated(
-      itemCount: conversations.length,
-      separatorBuilder: (context, index) => _buildSeparator(conversations, index, colors),
-      itemBuilder: (context, index) {
-        final conversation = conversations[index];
-        return _buildConversationItem(context, ref, conversation, colors);
+    // v2.7 优化：添加下拉刷新，强制刷新班级信息缓存
+    return RefreshIndicator(
+      onRefresh: () async {
+        // 1. 强制刷新班级信息（清空缓存，重新拉取）
+        try {
+          final classRepository = ref.read(classRepositoryProvider);
+          await classRepository.forceRefresh();
+        } catch (e) {
+          // 忽略班级刷新失败（可能未配置 classRepository）
+        }
+
+        // 2. 刷新会话列表
+        ref.invalidate(conversationProvider);
       },
+      child: ListView.separated(
+        itemCount: conversations.length,
+        separatorBuilder: (context, index) => _buildSeparator(conversations, index, colors),
+        itemBuilder: (context, index) {
+          final conversation = conversations[index];
+          return _buildConversationItem(context, ref, conversation, colors);
+        },
+      ),
     );
   }
 

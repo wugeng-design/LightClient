@@ -2,6 +2,7 @@ import '../../core/jid_helper.dart';
 import '../../domain/entities/conversation.dart';
 import '../../domain/repositories/contact_repository.dart';
 import '../../domain/repositories/conversation_repository.dart';
+import '../../presentation/services/im_user_info_service.dart' show SyncMode;
 import '../database/daos/conversations_dao.dart';
 import '../database/daos/groups_dao.dart';
 import '../mappers/conversation_mapper.dart';
@@ -54,9 +55,18 @@ class ConversationRepositoryImpl implements ConversationRepository {
   /// Phase 26: 提取为独立方法，供 Provider 层调用
   /// Provider 层可以使用 ref.watch() 获取最新的依赖实例
   ///
+  /// v2.6 班级群优化：优先使用班级成员接口
+  /// - 班级群：调用 /api/v1/classes/{classId}/members（一次性获取所有成员）
+  /// - 非班级 JID：通过 batch-jid 接口补充
+  ///
+  /// v2.6.1 防抖优化：避免频繁触发
+  /// - 会话列表首次加载：同步所有班级群（合理）
+  /// - 进入群聊详情页标记已读：不应该再次同步（防抖）
+  ///
   /// [conversations] 基础会话列表（无联系人/群组信息）
   /// [contactRepository] 联系人仓库（从 Provider 传入，确保最新实例）
   /// [groupsDao] 群组 DAO（从 Provider 传入，确保最新实例）
+  /// [imUserInfoService] IM 用户信息服务（用于班级群成员同步）
   /// [currentUserUid] 当前用户 UID
   ///
   /// 返回增强后的会话列表
@@ -64,6 +74,7 @@ class ConversationRepositoryImpl implements ConversationRepository {
     required List<Conversation> conversations,
     required ContactRepository? contactRepository,
     required GroupsDao? groupsDao,
+    required dynamic imUserInfoService, // ImUserInfoService
     required int currentUserUid,
   }) async {
     if (conversations.isEmpty) return conversations;
@@ -79,19 +90,16 @@ class ConversationRepositoryImpl implements ConversationRepository {
         .map((conv) => conv.id)
         .toList();
 
-    // 同步并获取联系人信息（单聊）
+    // v2.6 渐进式显示：只读取本地缓存（不触发远程同步）
+    // 缺失的用户信息由 ImUserInfoService 懒加载（批量+防抖）
     Map<String, dynamic> contactsMap = {};
     if (contactRepository != null && singleChatJids.isNotEmpty) {
       try {
-        await contactRepository.syncContactsByJids(
-          jids: singleChatJids,
-          requesterUid: currentUserUid,
-        );
         contactsMap = await contactRepository.getContactsByJids(singleChatJids);
       } catch (e) {
         // 数据库关闭等错误：跳过，使用空 map
         // ignore: avoid_print
-        print('📋 [enrichConversations] ⚠️ 联系人同步失败: $e');
+        print('📋 [enrichConversations] ⚠️ 联系人查询失败: $e');
       }
     }
 
@@ -108,6 +116,51 @@ class ConversationRepositoryImpl implements ConversationRepository {
       } catch (e) {
         // ignore: avoid_print
         print('📋 [enrichConversations] ⚠️ 群组查询失败: $e');
+      }
+    }
+
+    // v2.6.1 优化：班级群成员同步（会话列表加载时）
+    //
+    // 设计决策：
+    // - ✅ 会话列表首次加载时同步所有班级群成员（合理，用户可接受）
+    // - ❌ 进入群聊详情页标记已读时不应该再触发（避免扩大化）
+    //
+    // 实现：使用 30 分钟被动缓存（ImUserInfoService SyncMode.passive）
+    // - 缓存命中：跳过 API 调用
+    // - 缓存过期：重新同步
+    //
+    // 优势：
+    // 1. 会话列表可以提前显示成员昵称（异步加载，不阻塞）
+    // 2. 进入群聊详情页时不会触发重复同步（30分钟缓存保护）
+    // 3. 精准按需：进入群聊详情页时单独同步当前群（SyncMode.active 1分钟缓存）
+    if (imUserInfoService != null && groupsMap.isNotEmpty) {
+      for (final entry in groupsMap.entries) {
+        final roomBareJid = entry.key;
+        final group = entry.value;
+
+        // 检查是否是班级群（有 classId）
+        if (group.classId != null) {
+          try {
+            // 调用班级成员接口（被动同步：30分钟缓存，带短超时：1s）
+            // 超时或失败不影响后续流程，会回退到懒加载
+            await imUserInfoService
+                .ensureGroupMembersInfo(
+                  roomBareJid,
+                  mode: SyncMode.passive, // 会话列表加载，30分钟缓存
+                )
+                .timeout(
+                  const Duration(seconds: 1),
+                  onTimeout: () {
+                    // ignore: avoid_print
+                    print('📋 [enrichConversations] ⚠️ 班级群成员同步超时: $roomBareJid');
+                    return 0;
+                  },
+                );
+          } catch (e) {
+            // ignore: avoid_print
+            print('📋 [enrichConversations] ⚠️ 班级群成员同步失败: $roomBareJid, $e');
+          }
+        }
       }
     }
 
@@ -134,7 +187,30 @@ class ConversationRepositoryImpl implements ConversationRepository {
       if (groupInfo != null) {
         // 群组信息：Group（只有 name，没有 avatar 字段）
         // 群头像由 GroupAvatarService 单独处理（九宫格成员头像）
-        name = groupInfo.name;
+
+        // v2.7: 班级群与普通群的名称处理分离
+        // ⭐ 严格判断：classId 不为 null（v11: int? 类型，不需要 isNotEmpty）
+        if (groupInfo.classId != null) {
+          // 班级群：必须使用业务侧名称（businessName），不回退到 XMPP name
+          // 业务保证：有 classId 必有 businessName（className）
+          if (groupInfo.businessName != null && groupInfo.businessName!.isNotEmpty) {
+            name = groupInfo.businessName!;
+          } else {
+            // businessName 未同步时的 fallback：避免显示 class39 这种 localPart
+            // 检查 groupInfo.name 是否看起来像 localPart（纯数字或 classXX 格式）
+            final xmppName = groupInfo.name;
+            if (xmppName.startsWith('class') || int.tryParse(xmppName) != null) {
+              // 是 localPart 格式，使用友好名称
+              name = '班级群 ${groupInfo.classId}';
+            } else {
+              // 不是 localPart，可能是有意义的名称，使用它
+              name = xmppName;
+            }
+          }
+        } else {
+          // 非班级群：使用 XMPP name
+          name = groupInfo.name;
+        }
       }
 
       return conv.copyWith(

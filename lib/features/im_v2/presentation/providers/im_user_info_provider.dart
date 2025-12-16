@@ -17,9 +17,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/im_config.dart' show ImConfig;
 import '../../core/jid_helper.dart';
+import '../../core/im_logger.dart' show imLogWarn;
+import '../../core/progressive_display_config.dart' show ProgressiveDisplayConfig;
 import '../../data/database/app_database.dart' show ImUserCacheData;
 import '../../domain/entities/group_member.dart';
-import '../services/im_user_info_service.dart';
+import '../services/im_user_info_service.dart' show ImUserInfoService, SyncMode;
 import 'conversation_provider.dart'
     show imConfigProvider, imUserCacheDaoProvider, groupsDaoProvider;
 import 'coordinator_providers.dart' show apiDependencyProvider;
@@ -62,6 +64,7 @@ final imUserInfoServiceProvider = Provider<ImUserInfoService>((ref) {
     config: config,
     classMembersFetcher: apiDeps?.classMembersFetcher,
     batchUsersFetcher: apiDeps?.batchUsersFetcher,
+    batchUsersByJidsFetcher: apiDeps?.batchUsersByJidsFetcher, // v2.7.1: 新增
   );
 
   // 生命周期管理：Provider 失效时清理资源
@@ -203,9 +206,10 @@ String? _resolveMemberBareJid(ImGroupMember member, ImConfig config) {
 
 /// 解析 bareJid 的昵称（查 ImUserCache）
 ///
-/// 优化：缓存未命中时触发懒加载
-/// - 假设 localpart 是 uid，调用 batch API 验证
-/// - API 返回后会更新缓存，下次渲染时自动刷新
+/// v2.7.1 优化：缓存未命中时触发懒加载（使用 batch-jid API）
+/// - 不再显示 JID localpart（用户不需要看到技术细节）
+/// - 缓存未命中时显示空字符串，触发懒加载
+/// - API 返回后会更新缓存，UI 自动刷新
 String _resolveBareJidNickname(Ref ref, String bareJid, ImConfig config) {
   final normalizedJid = JidHelper.normalizeBareJid(bareJid);
   final userCache = ref.watch(cachedUserCacheProvider(normalizedJid));
@@ -215,36 +219,25 @@ String _resolveBareJidNickname(Ref ref, String bareJid, ImConfig config) {
     return nickname;
   }
 
-  // 缓存未命中：触发懒加载
+  // 缓存未命中：触发懒加载（使用 batch-jid）
   _triggerLazyLoadIfNeeded(ref, normalizedJid);
 
-  // 兜底：从 JID 提取 localpart
-  return _extractFallbackNickname(normalizedJid);
+  // v2.7.1 变更：不再显示 JID localpart，返回空字符串
+  // 理由：暴露问题，让用户意识到信息缺失，而非用技术细节兜底
+  if (ProgressiveDisplayConfig.enableMetrics) {
+    imLogWarn('用户信息缺失（懒加载中）: $normalizedJid', tag: 'ImUserInfoProvider');
+  }
+  return '';
 }
 
 /// 触发懒加载用户信息（如果条件满足）
 ///
-/// 策略：
-/// - 从 bareJid 提取 localpart，假设是 uid
-/// - 只有 localpart 是纯数字且 > 0 时才触发
-/// - 调用 Service 的 queueUserInfoFetch，带上期望的 bareJid
-/// - API 返回后会验证 bareJid 是否匹配
+/// v2.7.1 优化：使用 batch-jid API，支持非纯数字 JID
+/// - 不再假设 localpart 是 uid
+/// - 直接使用 bareJid 调用 batch-jid API
 void _triggerLazyLoadIfNeeded(Ref ref, String normalizedBareJid) {
-  // 从 bareJid 提取 localpart（假设是 uid）
-  final localpart = JidHelper.getJidLocalpart(normalizedBareJid);
-  if (localpart == null || localpart.isEmpty) {
-    return;
-  }
-
-  // 尝试解析为 uid（只有纯数字才有效）
-  final possibleUid = int.tryParse(localpart);
-  if (possibleUid == null || possibleUid <= 0) {
-    return;
-  }
-
-  // 触发懒加载
   final service = ref.read(imUserInfoServiceProvider);
-  service.queueUserInfoFetch(possibleUid, normalizedBareJid);
+  service.queueUserInfoFetchByJid(normalizedBareJid);
 }
 
 /// 提取兜底昵称（从 JID 或 occupant JID）
@@ -292,6 +285,11 @@ final userInfoProvider =
 ///
 /// 进入群聊时调用，确保群成员的用户信息已加载
 ///
+/// 确保群组成员信息可用（主动同步）
+///
+/// 用于进入群聊详情页时主动同步群成员信息
+/// 缓存策略：1 分钟内不重复同步
+///
 /// 用法:
 /// ```dart
 /// // 进入群聊时
@@ -300,5 +298,8 @@ final userInfoProvider =
 final ensureGroupMembersInfoProvider =
     FutureProvider.family<int, String>((ref, roomBareJid) async {
   final service = ref.watch(imUserInfoServiceProvider);
-  return service.ensureGroupMembersInfo(roomBareJid);
+  return service.ensureGroupMembersInfo(
+    roomBareJid,
+    mode: SyncMode.active, // 主动同步：1 分钟缓存
+  );
 });

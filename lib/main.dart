@@ -9,6 +9,9 @@ import 'package:flutter/material.dart';
 // 🏗️ Riverpod 状态管理库 - 提供现代化的状态管理解决方案
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+// 💾 SharedPreferences - 本地存储
+import 'package:shared_preferences/shared_preferences.dart';
+
 // 🏠 应用主组件
 import 'app/app.dart';
 
@@ -20,6 +23,9 @@ import 'core/logging/logger.dart';
 import 'core/logging/talker_logger_adapter.dart';
 import 'features/im_v2/core/im_file_logger.dart';
 import 'features/im_v2/core/im_debug_settings.dart';
+
+// 🔧 Provider 注入（v2.7.1）
+import 'shared/providers/shared_providers.dart' show sharedPreferencesProvider;
 
 /// 允许自签名证书的 HttpOverrides
 ///
@@ -48,6 +54,11 @@ void main() async {
   HttpOverrides.global = DevHttpOverrides();
 
   try {
+    // 💾 优先初始化 SharedPreferences (修复竞态条件)
+    // 确保所有 Provider 访问 SharedPreferences 时已经初始化完成
+    final prefs = await SharedPreferences.getInstance();
+    Logger.info('✅ SharedPreferences 初始化完成');
+
     // 🔥 初始化 Talker 日志系统 (优先初始化)
     await TalkerLoggerAdapter.init();
 
@@ -60,17 +71,25 @@ void main() async {
     // 🚀 系统级依赖初始化
     await SystemInitializer.initialize();
     Logger.info('✅ 系统初始化完成，启动应用');
+
+    // 🏃‍♂️ 启动 Flutter 应用（v2.7.1: 注入 SharedPreferences 实例）
+    //
+    // 🏗️ 架构层次：
+    // ProviderScope (Riverpod 状态管理容器 + SharedPreferences 注入)
+    //   └── AriseEdxApp (应用主组件)
+    //       └── MaterialApp.router (Flutter 应用容器)
+    //           └── 各种页面和组件 (快速启动优化)
+    runApp(
+      ProviderScope(
+        overrides: [
+          // 注入已初始化的 SharedPreferences 实例，避免竞态条件
+          sharedPreferencesProvider.overrideWith((ref) => prefs),
+        ],
+        child: const AriseEdxApp(),
+      ),
+    );
   } catch (e) {
     Logger.error('❌ 应用启动失败', error: e);
     // 可以显示错误页面或重试
   }
-
-  // 🏃‍♂️ 启动 Flutter 应用
-  //
-  // 🏗️ 架构层次：
-  // ProviderScope (Riverpod 状态管理容器)
-  //   └── AriseEdxApp (应用主组件)
-  //       └── MaterialApp.router (Flutter 应用容器)
-  //           └── 各种页面和组件 (快速启动优化)
-  runApp(const ProviderScope(child: AriseEdxApp()));
 }

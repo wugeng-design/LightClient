@@ -21,9 +21,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/data/cache/presence_cache.dart';
+import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show ImUserCacheCompanion;
+import 'package:drift/drift.dart' show Value;
 // GroupsDao now imported via conversation_provider.dart
 import 'package:arise_edx/features/im_v2/data/parsers/message_parser.dart';
 import 'package:arise_edx/features/im_v2/data/parsers/presence_parser.dart';
@@ -43,7 +46,7 @@ import 'package:arise_edx/features/im_v2/data/processors/presence_processor.dart
 import 'package:arise_edx/features/im_v2/data/processors/iq_processor.dart';
 import 'package:arise_edx/features/im_v2/data/processors/processor_registry.dart';
 import 'package:arise_edx/shared/providers/shared_providers.dart' show networkInfoProvider;
-import 'package:arise_edx/shared/di/shared_dependency_injection.dart' show classRemoteDatasourceProvider, userRemoteDatasourceProvider;
+import 'package:arise_edx/shared/di/shared_dependency_injection.dart' show classRemoteDatasourceProvider, userRemoteDatasourceProvider, classRepositoryProvider;
 
 // 使用 hide 避免 imConfigProvider 冲突（已在 im_config.dart 定义）
 // closeDatabaseCache 函数也从此文件导入
@@ -430,17 +433,24 @@ final mucRejoinHandlerProvider = Provider<MucRejoinHandler>((ref) {
 class ApiDependency {
   /// 班级成员获取器
   /// gender: 0=未知, 1=男, 2=女
+  /// v11: classId 改为 int 类型
   final Future<List<({String memberBareJid, int uid, String nickname, String? avatar, int? gender, String role})>>
-      Function(String classId)? classMembersFetcher;
+      Function(int classId)? classMembersFetcher;
 
   /// 批量用户获取器（从 uid 列表获取用户信息）
   /// gender: 0=未知, 1=男, 2=女
   final Future<List<({int uid, String bareJid, String nickname, String? avatar, int? gender})>>
       Function(List<int> uids)? batchUsersFetcher;
 
+  /// 批量用户获取器（从 bareJid 列表获取用户信息）v2.7 新增
+  /// gender: 0=未知, 1=男, 2=女
+  final Future<List<({int uid, String bareJid, String nickname, String? avatar, int? gender})>>
+      Function(List<String> bareJids)? batchUsersByJidsFetcher;
+
   const ApiDependency({
     this.classMembersFetcher,
     this.batchUsersFetcher,
+    this.batchUsersByJidsFetcher,
   });
 }
 
@@ -457,10 +467,11 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
 
   return ApiDependency(
     // 班级成员获取器
-    classMembersFetcher: (String classId) async {
+    // v11: classId 改为 int 类型
+    classMembersFetcher: (int classId) async {
       try {
         final members = await classRemoteDatasource.getClassMembers(
-          classId: int.parse(classId),
+          classId: classId,
         );
         final result =
             <({String memberBareJid, int uid, String nickname, String? avatar, int? gender, String role})>[];
@@ -492,7 +503,7 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
         return [];
       }
     },
-    // 批量用户获取器
+    // 批量用户获取器（通过 UID）
     // API: POST /api/v1/users/batch
     batchUsersFetcher: (List<int> uids) async {
       try {
@@ -512,6 +523,26 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
         return [];
       }
     },
+    // v2.7: 批量用户获取器（通过 bareJid）
+    // API: POST /api/v1/users/batch-jid
+    batchUsersByJidsFetcher: (List<String> bareJids) async {
+      try {
+        final users = await userRemoteDatasource.batchGetUsersByJids(bareJids);
+        return users
+            .where((u) => u.bareJid != null && u.bareJid!.isNotEmpty)
+            .map((u) => (
+                  uid: u.id,
+                  bareJid: u.bareJid!,
+                  nickname: u.nickname,
+                  avatar: u.avatar.isEmpty ? null : u.avatar,
+                  gender: u.gender,
+                ))
+            .toList();
+      } catch (e) {
+        imLogWarn('批量获取用户失败 (by jids): $e', tag: 'API');
+        return [];
+      }
+    },
   );
 });
 
@@ -519,7 +550,7 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
 // DataSyncCoordinator - 数据同步协调器
 // ===========================================================================
 
-/// DataSyncCoordinator Provider
+/// DataSyncCoordinator Provider (v2.7.1: ProviderScope Override 模式)
 ///
 /// 数据同步协调器，管理连接成功后的数据同步流程：
 /// - Roster 同步（联系人列表）
@@ -534,6 +565,7 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
 /// Phase R13: 添加 syncMetaDao 支持增量 MAM 同步
 /// Phase: 班级发现 - 从 /api/v1/classes 补全缺失的班级群聊书签
 /// v7: 使用 ImRosterDao 替代 ContactsDao，移除 ImUserProfilesDao
+/// v2.7.1: SharedPreferences 通过 ProviderScope Override 注入，避免竞态条件
 final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
   final eventBus = ref.watch(eventBusProvider);
@@ -554,6 +586,10 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
   final perfCollector = ref.watch(initPerformanceProvider);
   // 班级发现：获取 ClassRemoteDatasource
   final classRemoteDatasource = ref.watch(classRemoteDatasourceProvider);
+  // v2.7.1: ClassRepository 现在是同步 Provider（SharedPreferences 已通过 Override 注入）
+  final classRepository = ref.watch(classRepositoryProvider);
+  // v2.7: API 依赖（用于批量用户获取器）
+  final apiDeps = ref.watch(apiDependencyProvider);
 
   final coordinator = DataSyncCoordinator(
     sendCoordinator: sendCoordinator,
@@ -584,7 +620,7 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
         return classes
             .where((c) => c.classBareJid != null) // 防御性检查
             .map((c) => (
-                  classId: c.id.toString(),
+                  classId: c.id, // v11: 直接使用 int
                   classBareJid: c.classBareJid!,
                   name: c.name,
                 ))
@@ -596,10 +632,11 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
     },
     // Phase 5: 从业务 API 获取班级成员（替代 XMPP Affiliations 查询）
     // XMPP Affiliations 查询需要管理员权限，使用业务 API 避免权限问题
-    classMembersFetcher: (String classId) async {
+    // v11: classId 改为 int 类型
+    classMembersFetcher: (int classId) async {
       try {
         final members = await classRemoteDatasource.getClassMembers(
-          classId: int.parse(classId),
+          classId: classId,
         );
         final result =
             <({String memberBareJid, int uid, String nickname, String? avatar, String role})>[];
@@ -630,6 +667,53 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
         return [];
       }
     },
+    // v2.7: 班级信息仓库（用于缓存检查和刷新）
+    classRepository: classRepository,
+    // v2.7: 批量获取用户信息（用于单聊用户信息同步）
+    batchEnsureUsersInfo: apiDeps?.batchUsersByJidsFetcher != null
+        ? (List<String> bareJids) async {
+            try {
+              if (bareJids.isEmpty) {
+                return;
+              }
+
+              // 规范化 bareJids
+              final normalizedJids = bareJids
+                  .map((jid) => JidHelper.normalizeBareJid(jid))
+                  .toSet()
+                  .toList();
+
+              // 调用批量用户获取器（通过 bareJid）
+              final fetcher = apiDeps!.batchUsersByJidsFetcher!;
+              final users = await fetcher(normalizedJids);
+
+              if (users.isEmpty) {
+                imLog('[v2.7] 批量用户信息：API 返回为空', tag: 'DataSync');
+                return;
+              }
+
+              // 保存到 ImUserCache
+              for (final user in users) {
+                await imUserCacheDao.upsert(
+                  ImUserCacheCompanion.insert(
+                    bareJid: JidHelper.normalizeBareJid(user.bareJid),
+                    uid: Value(user.uid),
+                    nickname: Value(user.nickname),
+                    avatar: Value(user.avatar),
+                    gender: Value(user.gender),
+                  ),
+                );
+              }
+
+              imLogSuccess(
+                '[v2.7] 批量用户信息同步成功：${users.length} 个',
+                tag: 'DataSync',
+              );
+            } catch (e) {
+              imLogWarn('[v2.7] 批量用户信息同步失败: $e', tag: 'DataSync');
+            }
+          }
+        : null, // 如果没有 batchUsersByJidsFetcher，传 null
   );
 
   ref.onDispose(() {
@@ -655,7 +739,7 @@ final triggerDataSyncProvider = FutureProvider<void>((ref) async {
   // 确保 XmppStreamBridge 已建立
   ref.watch(xmppStreamBridgeProvider);
 
-  // 触发数据同步
+  // v2.7.1: DataSyncCoordinator 现在是同步 Provider
   final coordinator = ref.read(dataSyncCoordinatorProvider);
   await coordinator.startSync();
 });
@@ -704,8 +788,7 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
       ref.read(groupInvitationsProvider);
     },
     triggerDataSync: () async {
-      // 触发数据同步（Roster、Bookmarks、MAM）
-      // 同时缓存引用，供断开时使用
+      // v2.7.1: DataSyncCoordinator 现在是同步 Provider（SharedPreferences 已通过 Override 注入）
       cachedDataSyncCoordinator = ref.read(dataSyncCoordinatorProvider);
       await cachedDataSyncCoordinator!.startSync();
     },

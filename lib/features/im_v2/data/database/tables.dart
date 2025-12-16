@@ -261,11 +261,23 @@ class Groups extends Table {
 
   // 业务系统班级 ID（用于调用 /api/v1/classes/{classId}/members）
   // 非班级群此字段为 null
-  TextColumn get classId => text().nullable()();
+  // v11: 改为 IntColumn，与业务系统 int 类型保持一致
+  IntColumn get classId => integer().nullable()();
 
   // 成员列表上次同步时间（Unix 时间戳，秒）
   // 用于判断是否需要刷新成员（默认 0 表示从未同步）
   IntColumn get memberSyncTime => integer().withDefault(const Constant(0))();
+
+  // === v2.7 新增：业务名称分离 ===
+
+  /// 业务侧名称（从 /api/v1/classes 获取）
+  ///
+  /// 与 name 字段分离，避免 XMPP 数据覆盖业务数据
+  /// - 只能由业务 API 写入（/api/v1/classes）
+  /// - 优先级高于 name 字段
+  /// - 非班级群此字段为 null
+  /// - 显示时：businessName ?? name
+  TextColumn get businessName => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {roomBareJid};

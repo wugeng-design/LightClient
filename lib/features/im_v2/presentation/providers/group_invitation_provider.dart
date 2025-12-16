@@ -151,24 +151,29 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
       }
 
       // 5. 检测是否是班级群，如果是则同步成员信息
-      final classId = JidHelper.extractClassId(event.roomBareJid);
-      if (classId != null) {
-        imLog('检测到班级群 (classId=$classId)，开始同步成员', tag: 'GroupInvitation');
-        try {
-          // 5.1 保存 classId 到 Groups 表
-          final groupsDao = _ref.read(groupsDaoProvider);
-          await groupsDao.updateClassId(event.roomBareJid, classId);
+      final classIdStr = JidHelper.extractClassId(event.roomBareJid);
+      if (classIdStr != null) {
+        // v11: 转换 String → int
+        final classId = int.tryParse(classIdStr);
+        if (classId != null) {
+          imLog('检测到班级群 (classId=$classId)，开始同步成员', tag: 'GroupInvitation');
+          try {
+            // 5.1 保存 classId 到 Groups 表
+            final groupsDao = _ref.read(groupsDaoProvider);
+            await groupsDao.updateClassId(event.roomBareJid, classId);
 
-          // 5.2 同步班级成员（调用业务 API 获取成员信息）
-          final dataSyncCoordinator = _ref.read(dataSyncCoordinatorProvider);
-          final memberCount = await dataSyncCoordinator.syncClassGroupMembers(
-            event.roomBareJid,
-            classId,
-          );
-          imLogSuccess('班级群成员同步完成: $memberCount 个成员', tag: 'GroupInvitation');
-        } catch (e) {
-          // 成员同步失败不影响加入群组，仅记录警告
-          imLogWarn('同步班级群成员失败: $e', tag: 'GroupInvitation');
+            // 5.2 同步班级成员（调用业务 API 获取成员信息）
+            // v2.7.1: DataSyncCoordinator 现在是同步 Provider
+            final dataSyncCoordinator = _ref.read(dataSyncCoordinatorProvider);
+            final memberCount = await dataSyncCoordinator.syncClassGroupMembers(
+              event.roomBareJid,
+              classId,
+            );
+            imLogSuccess('班级群成员同步完成: $memberCount 个成员', tag: 'GroupInvitation');
+          } catch (e) {
+            // 成员同步失败不影响加入群组，仅记录警告
+            imLogWarn('同步班级群成员失败: $e', tag: 'GroupInvitation');
+          }
         }
       }
     } catch (e) {

@@ -28,6 +28,17 @@ class ClassInfoDto {
   factory ClassInfoDto.fromJson(Map<String, dynamic> json) =>
       _$ClassInfoDtoFromJson(json);
 
+  factory ClassInfoDto.fromEntity(ClassInfo entity) {
+    return ClassInfoDto(
+      id: entity.id,
+      classBareJid: entity.classBareJid,
+      name: entity.name,
+      startTime: entity.startTime,
+      endTime: entity.endTime,
+      status: entity.status.value,
+    );
+  }
+
   Map<String, dynamic> toJson() => _$ClassInfoDtoToJson(this);
 
   ClassInfo toEntity() {

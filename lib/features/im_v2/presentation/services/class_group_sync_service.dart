@@ -170,7 +170,7 @@ class ClassGroupSyncService {
           // ⭐ 后处理：确保会话列表显示、成员同步、历史消息加载
           await _postJoinProcessing(
             roomBareJid: normalizedJid,
-            classId: classInfo.id.toString(),
+            classId: classInfo.id, // v11: 直接传 int
             conversationsDao: conversationsDao,
             dataSyncCoordinator: dataSyncCoordinator,
             mamSyncManager: mamSyncManager,
@@ -270,9 +270,11 @@ class ClassGroupSyncService {
   /// 优化策略：
   /// - 有成员缓存 → 异步更新（快速响应）
   /// - 无成员缓存 → 同步等待（确保首次显示正确）
+  ///
+  /// v11: classId 改为 int 类型
   static Future<void> _postJoinProcessing({
     required String roomBareJid,
-    required String classId,
+    required int classId,
     ConversationsDao? conversationsDao,
     DataSyncCoordinator? dataSyncCoordinator,
     MamSyncManager? mamSyncManager,
@@ -391,6 +393,183 @@ class ClassGroupSyncService {
       imLogWarn('检查成员缓存失败: $e', tag: 'ClassGroupSync');
       return false; // 出错时默认无缓存
     }
+  }
+
+  /// 确保班级群可用（直接进入支持）
+  ///
+  /// **用途**：用户通过 classId 或 classBareJid 直接进入群聊时调用
+  ///
+  /// **策略**：非阻塞渐进式展示 ⭐
+  /// - ✅ 立即返回，不等待任何数据
+  /// - ✅ 后台异步拉取：班级信息、成员信息、历史消息
+  /// - ✅ UI 通过 Riverpod Provider 实时响应数据到达
+  ///
+  /// **UI 展示规则**：
+  /// - 消息可用 → 立即显示消息列表
+  /// - 成员信息到达 → 刷新昵称和头像
+  /// - 班级信息到达 → 刷新会话 title
+  /// - 非班级群 → 从 IM 获取 title，失败时显示 "***群聊"
+  ///
+  /// **参数**：
+  /// - [identifier]: classId 或 classBareJid
+  /// - [classRepository]: 班级仓库
+  /// - [groupRepository]: 群组仓库
+  /// - [joinGroupUseCase]: 加入群组用例
+  /// - [currentUserBareJid]: 当前用户 JID
+  /// - [conversationsDao]: 会话 DAO
+  /// - [dataSyncCoordinator]: 数据同步协调器
+  /// - [mamSyncManager]: MAM 同步管理器
+  ///
+  /// **示例**：
+  /// ```dart
+  /// // 用户点击班级群链接：class://123
+  /// await ClassGroupSyncService.ensureClassGroupAvailable(
+  ///   identifier: '123',  // classId
+  ///   // ... 其他参数
+  /// );
+  /// // → 立即返回，UI 显示空占位符
+  /// // → 后台拉取班级信息 → UI 显示班级名称
+  /// // → 后台拉取成员信息 → UI 刷新昵称头像
+  /// // → 后台拉取历史消息 → UI 显示消息列表
+  /// ```
+  static Future<void> ensureClassGroupAvailable({
+    required String identifier,
+    required ClassRepository classRepository,
+    required GroupRepository groupRepository,
+    required JoinGroupUseCase joinGroupUseCase,
+    required String currentUserBareJid,
+    ConversationsDao? conversationsDao,
+    DataSyncCoordinator? dataSyncCoordinator,
+    MamSyncManager? mamSyncManager,
+  }) async {
+    // 1. 立即返回，不阻塞 UI ⭐
+    imLog('🚀 直接进入群聊: $identifier (非阻塞)', tag: 'ClassGroupSync');
+
+    // 2. 后台异步处理（Fire-and-forget）
+    Future(() async {
+      try {
+        // 2.1 判断 identifier 类型
+        final String? roomBareJid;
+        final String? classId;
+
+        if (JidHelper.isValidJid(identifier)) {
+          // 是 JID
+          roomBareJid = JidHelper.normalizeBareJid(identifier);
+          classId = null;
+        } else {
+          // 是 classId，需要查询班级信息
+          classId = identifier;
+          roomBareJid = null;
+        }
+
+        // 2.2 获取班级信息（如果是 classId）
+        ClassInfo? classInfo;
+        if (classId != null && roomBareJid == null) {
+          try {
+            // 获取班级列表，找到对应班级
+            final classes = await classRepository.getClasses();
+            classInfo = classes.where((c) => c.id.toString() == classId).firstOrNull;
+
+            if (classInfo == null) {
+              imLogWarn('班级不存在: $classId', tag: 'ClassGroupSync');
+              return;
+            }
+
+            if (classInfo.classBareJid == null || classInfo.classBareJid!.isEmpty) {
+              imLogWarn('班级无 IM 群: $classId', tag: 'ClassGroupSync');
+              return;
+            }
+          } catch (e) {
+            imLogError('获取班级信息失败: $classId', tag: 'ClassGroupSync', error: e);
+            return;
+          }
+        }
+
+        // 2.3 确定最终的 roomBareJid
+        final finalRoomBareJid = roomBareJid ?? JidHelper.normalizeBareJid(classInfo!.classBareJid!);
+
+        // 2.4 检查是否已加入群组
+        final existingGroup = await groupRepository.getGroupByJid(finalRoomBareJid);
+        final needsJoin = existingGroup == null || !existingGroup.isJoined;
+
+        if (needsJoin) {
+          // 2.5 加入群组（非阻塞）
+          final nickname = JidHelper.getJidLocalpart(currentUserBareJid) ?? 'user';
+          final displayName = classInfo?.name ?? '';
+
+          final result = await joinGroupUseCase.execute(
+            JoinGroupRequest(
+              groupBareJid: finalRoomBareJid,
+              nickname: nickname,
+              displayName: displayName,
+            ),
+          );
+
+          if (!result.success) {
+            imLogWarn('加入群组失败: $finalRoomBareJid - ${result.errorMessage}', tag: 'ClassGroupSync');
+            // 失败不返回，继续尝试后续处理（可能群组已存在）
+          } else {
+            imLog('✅ 成功加入群组: $finalRoomBareJid', tag: 'ClassGroupSync');
+          }
+        }
+
+        // 2.6 创建会话条目（Fire-and-forget）⭐
+        if (conversationsDao != null) {
+          Future(() async {
+            try {
+              await conversationsDao.ensureExists(finalRoomBareJid);
+              imLog('✅ 创建会话条目: $finalRoomBareJid', tag: 'ClassGroupSync');
+            } catch (e) {
+              imLogWarn('创建会话条目失败: $e', tag: 'ClassGroupSync');
+            }
+          });
+        }
+
+        // 2.7 同步班级成员（Fire-and-forget）⭐
+        if (dataSyncCoordinator != null && classInfo != null) {
+          final classId = classInfo.id; // Extract to local variable
+          if (classId != null) {
+            Future(() async {
+              try {
+                final memberCount = await dataSyncCoordinator.syncClassGroupMembers(
+                  finalRoomBareJid,
+                  classId, // v11: 直接传 int
+                );
+                imLog('✅ 同步班级成员: $memberCount 人', tag: 'ClassGroupSync');
+              } catch (e) {
+                imLogWarn('同步班级成员失败: $e', tag: 'ClassGroupSync');
+              }
+            });
+          }
+        }
+
+        // 2.8 触发历史消息同步（Fire-and-forget）⭐
+        if (mamSyncManager != null) {
+          Future(() async {
+            try {
+              await mamSyncManager.checkForGaps();
+              imLog('✅ 触发历史消息检查: $finalRoomBareJid', tag: 'ClassGroupSync');
+            } catch (e) {
+              imLogWarn('触发历史消息检查失败: $e', tag: 'ClassGroupSync');
+            }
+          });
+        }
+
+        // 2.9 如果是非班级群，title 由 Repository/Provider 层处理
+        if (classInfo == null) {
+          // 非班级群的 title 获取逻辑应该在 Repository 或 Provider 层实现
+          // 这里只负责触发，UI 层会通过 Provider 监听变化
+          // 失败时 UI 显示 "***群聊" 的逻辑在 UI 层实现
+          imLog('⚠️ 非班级群，title 需要从 IM 获取: $finalRoomBareJid', tag: 'ClassGroupSync');
+        }
+
+      } catch (e, stack) {
+        imLogError('后台处理失败', tag: 'ClassGroupSync', error: e, stackTrace: stack);
+      }
+    });
+
+    // 3. 立即返回，不等待后台任务 ⭐
+    imLog('✅ 群聊准备完成（非阻塞返回，后台处理中）', tag: 'ClassGroupSync');
   }
 }
 

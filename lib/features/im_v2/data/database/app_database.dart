@@ -59,10 +59,12 @@ class AppDatabase extends _$AppDatabase {
   ///       废弃 Contacts 和 ImUserProfiles（职责分离：详情表 vs 关系表）
   /// - v8: 删除废弃表（Contacts, ImUserProfiles），清理代码，仅保留 v7 表结构
   /// - v9: GroupMembers 表添加 leftAt 字段（软删除），用于保留已退群成员的历史信息
+  /// - v10: Groups 表添加 businessName 字段（业务侧名称），与 name 字段分离，避免 XMPP 覆盖
+  /// - v11: Groups 表 classId 字段类型修改（TextColumn → IntColumn），与业务系统 int 类型保持一致
   ///
   /// ⚠️ 注意：版本号递增时，Debug 模式自动删库重建，Release 需要写迁移
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

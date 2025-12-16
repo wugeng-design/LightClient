@@ -68,28 +68,20 @@ final NetworkInfo _networkInfoInstance = NetworkInfo(connectivity: Connectivity(
 // 存储相关基础设施
 // ============================================================================
 
-/// 共享偏好设置Provider (优化：使用StateNotifier处理异步初始化)
-final sharedPreferencesProvider = StateNotifierProvider<SharedPreferencesNotifier, AsyncValue<SharedPreferences>>((
-  ref,
-) {
-  return SharedPreferencesNotifier();
+/// 共享偏好设置Provider (v2.7.1: ProviderScope Override 模式)
+///
+/// ⚠️ 重要：此 Provider 必须在 main.dart 中通过 ProviderScope.overrides 注入
+/// main.dart 会预先调用 SharedPreferences.getInstance() 并注入实例
+///
+/// 设计理由：
+/// - 避免 Provider 内部异步初始化导致的竞态条件
+/// - SharedPreferences.getInstance() 在 main.dart 中只调用一次
+/// - 后续所有依赖通过 Provider 同步获取已初始化的实例
+final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
+  throw UnimplementedError(
+    'sharedPreferencesProvider 必须在 main.dart 的 ProviderScope.overrides 中注入',
+  );
 });
-
-/// SharedPreferences状态管理器
-class SharedPreferencesNotifier extends StateNotifier<AsyncValue<SharedPreferences>> {
-  SharedPreferencesNotifier() : super(const AsyncValue.loading()) {
-    _initialize();
-  }
-
-  Future<void> _initialize() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      state = AsyncValue.data(prefs);
-    } catch (error, stackTrace) {
-      state = AsyncValue.error(error, stackTrace);
-    }
-  }
-}
 
 /// 安全存储Provider (如果需要的话)
 // final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {

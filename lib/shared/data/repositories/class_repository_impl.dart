@@ -1,23 +1,151 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../domain/entities/class_info.dart';
 import '../../domain/entities/class_members.dart';
 import '../../domain/entities/course.dart';
 import '../../domain/enums/enums.dart';
 import '../../domain/repositories/class_repository.dart';
 import '../datasources/class_remote_datasource.dart';
+import '../models/class_info_dto.dart';
 
+/// Class repository implementation with 15-day persistent cache
+///
+/// **缓存策略（v2.6 优化）**：
+/// - ✅ **15 天有效期**：班级信息变化不频繁
+/// - ✅ **两级缓存**：内存（快）+ SharedPreferences（持久化）
+/// - ✅ **SWR 模式**：缓存过期时后台刷新，但不清理旧数据
+/// - ✅ **API 失败回退**：使用过期缓存兜底，保证本地有数可用
+/// - ✅ **触发点**：
+///   - 下拉刷新（forceRefresh）
+///   - 发现新会话（自动检查 hasClassId）
 class ClassRepositoryImpl implements ClassRepository {
-  ClassRepositoryImpl(this._remoteDatasource);
+  ClassRepositoryImpl(
+    this._remoteDatasource,
+    this._prefs,
+  );
 
   final ClassRemoteDatasource _remoteDatasource;
+  final SharedPreferences _prefs;
+
+  // ============================================================================
+  // Cache Configuration
+  // ============================================================================
+
+  /// Cache validity: 15 days (class info rarely changes)
+  static const Duration _cacheValidDuration = Duration(days: 15);
+
+  /// Cache keys
+  static const String _cacheKeyPrefix = 'class_list_cache_';
+  static const String _cacheTimeKeyPrefix = 'class_list_cache_timestamp_';
+
+  // ============================================================================
+  // Memory Cache (Level 1: Fast)
+  // ============================================================================
+
+  /// Memory cache: status → classes
+  final Map<String, List<ClassInfo>> _memoryCache = {};
+
+  // ============================================================================
+  // Public API
+  // ============================================================================
 
   @override
   Future<List<ClassInfo>> getClasses({
     ClassStatus? status,
   }) async {
-    final dtos = await _remoteDatasource.getClasses(
-      status: status?.value,
-    );
-    return dtos.map((e) => e.toEntity()).toList();
+    final cacheKey = _getCacheKey(status);
+    final cacheTimeKey = _getCacheTimeKey(status);
+
+    // 1. Check memory cache (fastest) ⚡
+    if (_memoryCache.containsKey(cacheKey)) {
+      final cached = _memoryCache[cacheKey]!;
+      print('📋 [ClassCache] Memory cache hit (${cached.length} classes)');
+      return cached;
+    }
+
+    // 2. Check persistent cache (SharedPreferences) 💾
+    final cachedJson = _prefs.getString(cacheKey);
+    final cachedTime = _prefs.getInt(cacheTimeKey);
+
+    if (cachedJson != null && cachedTime != null) {
+      final classes = _parseCachedJson(cachedJson);
+      _memoryCache[cacheKey] = classes; // Warm up memory cache
+
+      final cacheAge = DateTime.now().millisecondsSinceEpoch - cachedTime;
+      final isExpired = cacheAge >= _cacheValidDuration.inMilliseconds;
+
+      if (!isExpired) {
+        // ✅ Valid cache
+        print('📋 [ClassCache] Persistent cache hit (${classes.length} classes, age: ${(cacheAge / 3600000).toStringAsFixed(1)}h)');
+        return classes;
+      } else {
+        // ⚠️ Cache expired, but return it first (SWR pattern)
+        print('📋 [ClassCache] Cache expired (age: ${(cacheAge / 86400000).toStringAsFixed(1)} days), using stale data + background refresh');
+
+        // Background refresh (Fire-and-forget) 🔄
+        _backgroundRefresh(status, cacheKey, cacheTimeKey);
+
+        // Return stale data immediately (SWR)
+        return classes;
+      }
+    }
+
+    // 3. No cache, fetch from API (cold start)
+    print('📋 [ClassCache] Cold start, fetching from API...');
+    return await _fetchAndCache(status, cacheKey, cacheTimeKey);
+  }
+
+  @override
+  Future<List<ClassInfo>> forceRefresh({
+    ClassStatus? status,
+  }) async {
+    final cacheKey = _getCacheKey(status);
+    final cacheTimeKey = _getCacheTimeKey(status);
+
+    print('📋 [ClassCache] Force refresh triggered');
+
+    // Clear memory cache
+    _memoryCache.remove(cacheKey);
+
+    // Fetch from API and update persistent cache
+    return await _fetchAndCache(status, cacheKey, cacheTimeKey);
+  }
+
+  @override
+  Future<bool> hasClassId(int classId) async {
+    // Check all cached class lists (all status values)
+    final allStatuses = [
+      null, // No filter
+      ClassStatus.notStarted,
+      ClassStatus.ongoing,
+      ClassStatus.completed,
+    ];
+
+    for (final status in allStatuses) {
+      final cacheKey = _getCacheKey(status);
+
+      // Check memory cache first
+      if (_memoryCache.containsKey(cacheKey)) {
+        final classes = _memoryCache[cacheKey]!;
+        if (classes.any((c) => c.id == classId)) {
+          return true;
+        }
+        continue;
+      }
+
+      // Check persistent cache
+      final cachedJson = _prefs.getString(cacheKey);
+      if (cachedJson != null) {
+        final classes = _parseCachedJson(cachedJson);
+        if (classes.any((c) => c.id == classId)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   @override
@@ -38,5 +166,101 @@ class ClassRepositoryImpl implements ClassRepository {
       status: status?.value,
     );
     return dtos.map((e) => e.toEntity()).toList();
+  }
+
+  // ============================================================================
+  // Private Helpers
+  // ============================================================================
+
+  /// Generate cache key
+  String _getCacheKey(ClassStatus? status) {
+    return '$_cacheKeyPrefix${status?.value ?? 'all'}';
+  }
+
+  /// Generate cache time key
+  String _getCacheTimeKey(ClassStatus? status) {
+    return '$_cacheTimeKeyPrefix${status?.value ?? 'all'}';
+  }
+
+  /// Fetch from API and cache
+  Future<List<ClassInfo>> _fetchAndCache(
+    ClassStatus? status,
+    String cacheKey,
+    String cacheTimeKey,
+  ) async {
+    try {
+      // Call API
+      final dtos = await _remoteDatasource.getClasses(
+        status: status?.value,
+      );
+      final classes = dtos.map((e) => e.toEntity()).toList();
+
+      // Persist to SharedPreferences 💾
+      await _saveToPersistentCache(classes, cacheKey, cacheTimeKey);
+
+      // Update memory cache ⚡
+      _memoryCache[cacheKey] = classes;
+
+      print('📋 [ClassCache] Fetched and cached ${classes.length} classes');
+      return classes;
+    } catch (e, stackTrace) {
+      print('📋 [ClassCache] ❌ API failed: $e');
+
+      // API failed, use expired cache as fallback (SWR guarantee) ⛑️
+      final cachedJson = _prefs.getString(cacheKey);
+      if (cachedJson != null) {
+        final classes = _parseCachedJson(cachedJson);
+        print('📋 [ClassCache] ⛑️ Fallback to expired cache (${classes.length} classes)');
+        _memoryCache[cacheKey] = classes;
+        return classes;
+      }
+
+      // No cache available, rethrow
+      print('📋 [ClassCache] ❌ No fallback cache available');
+      Error.throwWithStackTrace(e, stackTrace);
+    }
+  }
+
+  /// Background refresh (Fire-and-forget)
+  void _backgroundRefresh(
+    ClassStatus? status,
+    String cacheKey,
+    String cacheTimeKey,
+  ) {
+    Future(() async {
+      try {
+        await _fetchAndCache(status, cacheKey, cacheTimeKey);
+        print('📋 [ClassCache] ✅ Background refresh completed');
+      } catch (e) {
+        print('📋 [ClassCache] ⚠️ Background refresh failed: $e (keeping stale cache)');
+      }
+    });
+  }
+
+  /// Save to persistent cache (SharedPreferences)
+  Future<void> _saveToPersistentCache(
+    List<ClassInfo> classes,
+    String cacheKey,
+    String cacheTimeKey,
+  ) async {
+    // Convert to JSON
+    final dtos = classes.map((entity) => ClassInfoDto.fromEntity(entity)).toList();
+    final json = jsonEncode(dtos.map((dto) => dto.toJson()).toList());
+
+    // Save to SharedPreferences
+    await _prefs.setString(cacheKey, json);
+    await _prefs.setInt(cacheTimeKey, DateTime.now().millisecondsSinceEpoch);
+  }
+
+  /// Parse cached JSON
+  List<ClassInfo> _parseCachedJson(String cachedJson) {
+    try {
+      final List<dynamic> jsonList = jsonDecode(cachedJson) as List;
+      final dtos = jsonList.map((json) => ClassInfoDto.fromJson(json as Map<String, dynamic>)).toList();
+      return dtos.map((dto) => dto.toEntity()).toList();
+    } catch (e) {
+      print('📋 [ClassCache] ⚠️ Failed to parse cached JSON: $e');
+      return [];
+    }
   }
 }

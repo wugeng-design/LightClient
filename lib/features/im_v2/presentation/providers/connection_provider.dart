@@ -174,6 +174,11 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
           connectedJid: event.connectedJid,
         );
 
+        // v2.7.1 TODO: 保存当前用户信息到 ImUserCache
+        // 由于 connectionProvider ↔ appDatabaseRequiredProvider 的循环依赖，
+        // 此操作应移至 ImLifecycleCoordinator 或独立的 ref.listen 监听器中实现
+        // 当前策略: 首次消息接收时会触发用户信息懒加载，自动填充缓存
+
       case ConnectionState.connecting:
         state = state.copyWith(
           status: ConnectionState.connecting,
@@ -208,7 +213,7 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
   }
 
   // ===========================================================================
-  // Phase 11.3: 新增 connect/disconnect 方法
+  // Phase 11.3: connect/disconnect 方法
   // ===========================================================================
 
   /// 连接到 XMPP 服务器
@@ -371,6 +376,7 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
       // 在断开 XMPP 之前停止，避免 stopSync 在队列刷新时还在添加操作
       imLog('   1. 停止后台同步任务', tag: 'ConnectionProvider');
       try {
+        // v2.7.1: DataSyncCoordinator 现在是同步 Provider
         final syncCoordinator = _ref.read(dataSyncCoordinatorProvider);
         syncCoordinator.stopSync();
         imLog('      ✅ DataSyncCoordinator 已停止', tag: 'ConnectionProvider');

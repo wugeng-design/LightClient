@@ -38,10 +38,35 @@ import 'dart:async';
 import '../../core/im_config.dart';
 import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
+import '../../core/progressive_display_config.dart';
 import '../../data/database/app_database.dart' show ImUserCacheCompanion, ImUserCacheData;
 import '../../data/database/daos/im_user_cache_dao.dart';
 import '../../data/database/daos/groups_dao.dart';
 import 'package:drift/drift.dart' show Value;
+
+/// 群组成员同步模式
+enum SyncMode {
+  /// 被动同步：会话列表加载时后台同步
+  ///
+  /// 缓存时间：15 天（v2.7 优化：从 30 分钟延长）
+  /// 适用场景：会话列表加载、应用启动
+  /// 设计理由：人员信息录入后很少刷新，和班级信息保持一致
+  passive,
+
+  /// 主动同步：用户查看群成员列表时
+  ///
+  /// 缓存时间：5 分钟（v2.7 优化：从 1 分钟调整）
+  /// 适用场景：用户打开群成员列表页面
+  /// 设计理由：用户期望看到较新数据，单群数据量不大，5分钟平衡新鲜度和性能
+  active,
+
+  /// 强制刷新：用户手动下拉刷新
+  ///
+  /// 缓存时间：0（忽略缓存）
+  /// 适用场景：用户下拉刷新
+  /// 设计理由：尊重用户主动刷新意图
+  force,
+}
 
 /// 用户信息获取结果
 class UserInfoResult {
@@ -92,27 +117,46 @@ class ImUserInfoService {
   ///
   /// 从业务 API (/api/v1/classes/{classId}/members) 获取班级成员列表
   /// 返回 ClassMemberBrief 列表（包含 memberBareJid, uid, nickname, avatar, role）
-  final Future<List<ClassMemberBrief>> Function(String classId)?
+  ///
+  /// v11: classId 改为 int 类型
+  final Future<List<ClassMemberBrief>> Function(int classId)?
       _classMembersFetcher;
 
-  /// 批量用户获取器
+  /// 批量用户获取器（by UID）
   ///
   /// 从业务 API (/api/v1/users/batch) 批量获取用户信息
   /// 输入：uid 列表
   /// 输出：UserBrief 列表
   final Future<List<UserBrief>> Function(List<int> uids)? _batchUsersFetcher;
 
-  /// 防抖控制：批量获取用户的延迟时间（毫秒）
-  static const int _batchDelayMs = 100;
+  /// 批量用户获取器（by bareJid） - v2.7.1 新增
+  ///
+  /// 从业务 API (/api/v1/users/batch-jid) 批量获取用户信息
+  /// 输入：bareJid 列表
+  /// 输出：UserBrief 列表
+  ///
+  /// 用途：懒加载非纯数字 JID 的用户信息（如业务管理员）
+  final Future<List<UserBrief>> Function(List<String> bareJids)? _batchUsersByJidsFetcher;
+
+  /// 防抖控制：批量获取用户的延迟时间
+  /// 使用 ProgressiveDisplayConfig.batchDebounceDelay
+  int get _batchDelayMs => ProgressiveDisplayConfig.batchDebounceDelay.inMilliseconds;
 
   /// 批量获取的最大数量
-  static const int _batchSize = 50;
+  /// 使用 ProgressiveDisplayConfig.batchSize
+  int get _batchSize => ProgressiveDisplayConfig.batchSize;
 
   /// 待批量获取的 uid 队列
   final Set<int> _pendingUids = {};
 
-  /// 批量获取定时器
+  /// 待批量获取的 bareJid 队列（v2.7.1 新增，Set 自动去重）
+  final Set<String> _pendingBareJids = {};
+
+  /// 批量获取定时器（by UID）
   Timer? _batchTimer;
+
+  /// 批量获取定时器（by bareJid） - v2.7.1 新增
+  Timer? _batchTimerByJid;
 
   /// 批量获取完成的 Completer
   final Map<int, Completer<ImUserCacheData?>> _pendingCompleters = {};
@@ -123,18 +167,59 @@ class ImUserInfoService {
   /// 只有匹配时才认为 uid-jid 关系有效并保存到缓存
   final Map<int, String> _expectedBareJidMap = {};
 
+  // 🆕 新增：并发控制
+  /// 当前执行中的批次数
+  int _activeBatches = 0;
+
+  /// 最大并发批次数
+  int get _maxConcurrentBatches => ProgressiveDisplayConfig.maxConcurrentBatches;
+
+  /// 等待执行的批次队列
+  final List<List<int>> _pendingBatches = [];
+
+  /// 群组成员同步缓存（roomBareJid → 最后同步时间）
+  ///
+  /// 用于避免短时间内重复同步同一个群组
+  final Map<String, DateTime> _groupSyncCache = {};
+
+  /// 被动同步缓存时间（15 天）
+  ///
+  /// v2.7 优化：人员信息录入后很少刷新，延长缓存时间（和班级信息一致）
+  ///
+  /// 适用场景：会话列表加载时后台同步
+  /// 设计理由：
+  /// - 人员信息变化频率低（头像、昵称很少修改）
+  /// - 学校环境下人员信息相对稳定
+  /// - 和班级信息缓存时间保持一致
+  static const Duration _passiveSyncInterval = Duration(days: 15);
+
+  /// 主动同步缓存时间（5 分钟）
+  ///
+  /// v2.7 优化：用户主动查看群成员列表时，给出较新的数据
+  ///
+  /// 适用场景：用户查看群成员列表
+  /// 设计理由：
+  /// - 用户期望看到最新信息，万一有变化用户会觉得奇怪
+  /// - 单群数据量不大，5 分钟平衡新鲜度和性能
+  /// - 避免像之前 1 分钟那么频繁，但比 15 天更及时
+  static const Duration _activeSyncInterval = Duration(minutes: 5);
+
   ImUserInfoService({
     required ImUserCacheDao userCacheDao,
     required GroupsDao groupsDao,
     required ImConfig config,
-    Future<List<ClassMemberBrief>> Function(String classId)?
+    // v11: classId 改为 int 类型
+    Future<List<ClassMemberBrief>> Function(int classId)?
         classMembersFetcher,
     Future<List<UserBrief>> Function(List<int> uids)? batchUsersFetcher,
+    // v2.7.1: 新增 batch-jid fetcher
+    Future<List<UserBrief>> Function(List<String> bareJids)? batchUsersByJidsFetcher,
   })  : _userCacheDao = userCacheDao,
         _groupsDao = groupsDao,
         _config = config,
         _classMembersFetcher = classMembersFetcher,
-        _batchUsersFetcher = batchUsersFetcher;
+        _batchUsersFetcher = batchUsersFetcher,
+        _batchUsersByJidsFetcher = batchUsersByJidsFetcher;
 
   // ===========================================================================
   // 核心查询方法
@@ -239,34 +324,84 @@ class ImUserInfoService {
   /// 进入群聊时调用，确保群成员的用户信息已加载
   ///
   /// 策略：
-  /// 1. 检查是否是班级群（有 classId）
-  /// 2. 班级群：调用班级成员 API
-  /// 3. 非班级群：从 GroupMembers 收集 uid，批量获取缺失的
+  /// 1. 根据同步模式检查缓存
+  ///    - passive: 15 天缓存（v2.7 优化：会话列表加载）
+  ///    - active: 5 分钟缓存（v2.7 优化：用户主动查看，给出较新数据）
+  ///    - force: 忽略缓存（用户下拉刷新）
+  /// 2. 检查是否是班级群（有 classId）
+  /// 3. 班级群：调用班级成员 API
+  /// 4. 非班级群：从 GroupMembers 收集 uid，批量获取缺失的
+  /// 5. v2.7 优化：API 失败时使用本地缓存回退
   ///
   /// [roomBareJid] 群组的 bareJid
+  /// [mode] 同步模式（默认 passive）
   ///
   /// 返回同步的用户数量
-  Future<int> ensureGroupMembersInfo(String roomBareJid) async {
+  Future<int> ensureGroupMembersInfo(
+    String roomBareJid, {
+    SyncMode mode = SyncMode.passive,
+  }) async {
     final normalizedRoomJid = JidHelper.normalizeBareJid(roomBareJid);
 
-    // 检查是否是班级群
+    // 1. 根据同步模式选择缓存间隔
+    Duration? cacheInterval;
+    switch (mode) {
+      case SyncMode.passive:
+        cacheInterval = _passiveSyncInterval;
+        break;
+      case SyncMode.active:
+        cacheInterval = _activeSyncInterval;
+        break;
+      case SyncMode.force:
+        cacheInterval = null; // 强制刷新，忽略缓存
+        break;
+    }
+
+    // 2. 检查同步缓存
+    if (cacheInterval != null) {
+      final lastSyncTime = _groupSyncCache[normalizedRoomJid];
+      if (lastSyncTime != null) {
+        final elapsed = DateTime.now().difference(lastSyncTime);
+        if (elapsed < cacheInterval) {
+          imLog(
+            '群组成员同步缓存命中: $normalizedRoomJid '
+            '(模式: $mode, 距离上次同步 ${elapsed.inMinutes}分钟 < ${cacheInterval.inMinutes}分钟)',
+            tag: 'ImUserInfoService',
+          );
+          return 0; // 缓存有效，跳过同步
+        }
+      }
+    }
+
+    // 2. 检查是否是班级群
     final group = await _groupsDao.getGroup(normalizedRoomJid);
     final classId = group?.classId;
 
-    if (classId != null && classId.isNotEmpty) {
-      // 班级群：使用班级成员 API
-      return _syncClassGroupMembers(normalizedRoomJid, classId);
+    int syncedCount;
+    if (classId != null) {
+      // 3. 班级群：使用班级成员 API
+      syncedCount = await _syncClassGroupMembers(normalizedRoomJid, classId);
     } else {
-      // 非班级群：从 GroupMembers 收集缺失的 uid，批量获取
-      return _syncNonClassGroupMembers(normalizedRoomJid);
+      // 4. 非班级群：从 GroupMembers 收集缺失的 uid，批量获取
+      syncedCount = await _syncNonClassGroupMembers(normalizedRoomJid);
     }
+
+    // 3. 更新同步缓存
+    if (syncedCount > 0 || mode == SyncMode.force) {
+      _groupSyncCache[normalizedRoomJid] = DateTime.now();
+    }
+
+    return syncedCount;
   }
 
   /// 同步班级群成员信息
   ///
   /// 调用 /api/v1/classes/{classId}/members 获取完整成员列表
+  ///
+  /// v2.7 优化：API 失败时回退到本地缓存
+  /// v11: classId 改为 int 类型
   Future<int> _syncClassGroupMembers(
-      String roomBareJid, String classId) async {
+      String roomBareJid, int classId) async {
     final fetcher = _classMembersFetcher;
     if (fetcher == null) {
       imLogWarn('未配置 classMembersFetcher，无法同步班级群成员',
@@ -291,7 +426,23 @@ class ImUserInfoService {
       return members.length;
     } catch (e) {
       imLogWarn('班级群成员同步失败: $e', tag: 'ImUserInfoService');
-      return 0;
+
+      // v2.7 优化：API 失败回退 ⛑️
+      // 尝试从本地缓存获取群成员信息（即使可能过期）
+      try {
+        final cachedMembers = await _getCachedGroupMembers(roomBareJid);
+        if (cachedMembers.isNotEmpty) {
+          imLog(
+            '⛑️ API 失败，使用本地缓存回退 (${cachedMembers.length} 人)',
+            tag: 'ImUserInfoService',
+          );
+          return 0; // 返回 0 表示未刷新，但有缓存可用
+        }
+      } catch (cacheError) {
+        imLogWarn('本地缓存读取失败: $cacheError', tag: 'ImUserInfoService');
+      }
+
+      return 0; // 无缓存可用
     }
   }
 
@@ -354,7 +505,23 @@ class ImUserInfoService {
       return cachedUsersMap.length + fetchedUsers.length;
     } catch (e) {
       imLogWarn('非班级群成员同步失败: $e', tag: 'ImUserInfoService');
-      return 0;
+
+      // v2.7 优化：API 失败回退 ⛑️
+      // 尝试从本地缓存获取群成员信息（即使可能过期）
+      try {
+        final cachedMembers = await _getCachedGroupMembers(roomBareJid);
+        if (cachedMembers.isNotEmpty) {
+          imLog(
+            '⛑️ API 失败，使用本地缓存回退 (${cachedMembers.length} 人)',
+            tag: 'ImUserInfoService',
+          );
+          return 0; // 返回 0 表示未刷新，但有缓存可用
+        }
+      } catch (cacheError) {
+        imLogWarn('本地缓存读取失败: $cacheError', tag: 'ImUserInfoService');
+      }
+
+      return 0; // 无缓存可用
     }
   }
 
@@ -383,19 +550,12 @@ class ImUserInfoService {
     return completer.future;
   }
 
-  /// 执行批量获取
+  /// 执行批量获取（带并发控制）
   void _executeBatchFetch() async {
     final fetcher = _batchUsersFetcher;
     if (fetcher == null) {
       // 没有 fetcher，完成所有等待的 completer
-      for (final completer in _pendingCompleters.values) {
-        if (!completer.isCompleted) {
-          completer.complete(null);
-        }
-      }
-      _pendingUids.clear();
-      _pendingCompleters.clear();
-      _expectedBareJidMap.clear();
+      _completeAllPending();
       return;
     }
 
@@ -407,10 +567,61 @@ class ImUserInfoService {
       return;
     }
 
-    try {
-      imLog('批量获取 ${uidsToFetch.length} 个用户信息', tag: 'ImUserInfoService');
+    // 🆕 并发控制：等待可用槽位
+    await _waitForAvailableSlot();
 
-      final users = await fetcher(uidsToFetch);
+    // 🆕 执行批量请求（带监控）
+    await _executeBatchWithMetrics(uidsToFetch, fetcher);
+
+    // 如果还有待处理的 uid，继续下一批
+    if (_pendingUids.isNotEmpty) {
+      _batchTimer = Timer(Duration(milliseconds: _batchDelayMs), _executeBatchFetch);
+    }
+  }
+
+  /// 等待可用的并发槽位
+  Future<void> _waitForAvailableSlot() async {
+    while (_activeBatches >= _maxConcurrentBatches) {
+      // 等待 50ms 后重试
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// 执行单批请求（带性能监控）
+  Future<void> _executeBatchWithMetrics(
+    List<int> uidsToFetch,
+    Future<List<UserBrief>> Function(List<int>) fetcher,
+  ) async {
+    _activeBatches++;
+    final batchId = 'batch_${DateTime.now().millisecondsSinceEpoch}';
+
+    try {
+      // 🆕 性能监控：开始
+      if (ProgressiveDisplayConfig.enableMetrics) {
+        imLog(
+          '━━━ 批量请求开始 ━━━\n'
+          'ID: $batchId\n'
+          'UID数量: ${uidsToFetch.length}\n'
+          '当前并发: $_activeBatches/$_maxConcurrentBatches',
+          tag: 'Metrics',
+        );
+      }
+
+      final stopwatch = Stopwatch()..start();
+
+      // 🆕 添加超时控制
+      final users = await fetcher(uidsToFetch).timeout(
+        ProgressiveDisplayConfig.remoteDataTimeout,
+        onTimeout: () {
+          imLogWarn(
+            '批量请求超时 (${ProgressiveDisplayConfig.remoteDataTimeout.inSeconds}s)',
+            tag: 'ImUserInfoService',
+          );
+          return <UserBrief>[];
+        },
+      );
+
+      stopwatch.stop();
 
       // 过滤并保存到缓存（验证 bareJid）
       final validatedUsers = <UserBrief>[];
@@ -442,8 +653,25 @@ class ImUserInfoService {
       // 保存验证通过的用户
       if (validatedUsers.isNotEmpty) {
         await _saveUserBriefs(validatedUsers);
-        imLog('保存 ${validatedUsers.length} 个验证通过的用户',
-            tag: 'ImUserInfoService');
+      }
+
+      // 🆕 性能监控：结束
+      if (ProgressiveDisplayConfig.enableMetrics) {
+        final elapsed = stopwatch.elapsedMilliseconds;
+        final avgTime = validatedUsers.isNotEmpty
+            ? (elapsed / validatedUsers.length).toStringAsFixed(1)
+            : '0';
+
+        imLog(
+          '━━━ 批量请求完成 ━━━\n'
+          'ID: $batchId\n'
+          '耗时: ${elapsed}ms\n'
+          '成功: ${validatedUsers.length}\n'
+          '跳过: ${skippedCount.length}\n'
+          '平均: ${avgTime}ms/用户\n'
+          '当前并发: ${_activeBatches - 1}/$_maxConcurrentBatches',
+          tag: 'Metrics',
+        );
       }
 
       // 完成 completers
@@ -477,12 +705,21 @@ class ImUserInfoService {
           completer.complete(null);
         }
       }
+    } finally {
+      _activeBatches--;
     }
+  }
 
-    // 如果还有待处理的 uid，继续下一批
-    if (_pendingUids.isNotEmpty) {
-      _batchTimer = Timer(Duration(milliseconds: _batchDelayMs), _executeBatchFetch);
+  /// 完成所有等待中的 completer
+  void _completeAllPending() {
+    for (final completer in _pendingCompleters.values) {
+      if (!completer.isCompleted) {
+        completer.complete(null);
+      }
     }
+    _pendingUids.clear();
+    _pendingCompleters.clear();
+    _expectedBareJidMap.clear();
   }
 
   // ===========================================================================
@@ -522,6 +759,98 @@ class ImUserInfoService {
 
     imLog('懒加载用户信息: uid=$uid, expectedJid=$normalizedJid',
         tag: 'ImUserInfoService');
+  }
+
+  /// 将用户加入批量获取队列（by bareJid） - v2.7.1 新增
+  ///
+  /// 用于懒加载场景：UI 显示时发现缓存未命中，触发异步获取
+  ///
+  /// 特点：
+  /// - 支持非纯数字 JID（如业务管理员）
+  /// - 使用 Set 自动去重（多群加载时防止重复请求）
+  /// - 使用防抖机制聚合短时间内的多个请求
+  /// - 直接使用 bareJid 调用 /api/v1/users/batch-jid API
+  ///
+  /// [bareJid] 用户的 bareJid
+  void queueUserInfoFetchByJid(String bareJid) {
+    if (_batchUsersByJidsFetcher == null) return;
+
+    final normalizedJid = JidHelper.normalizeBareJid(bareJid);
+
+    // Set 自动去重
+    _pendingBareJids.add(normalizedJid);
+
+    // 重置定时器（聚合）
+    _batchTimerByJid?.cancel();
+    _batchTimerByJid = Timer(
+      Duration(milliseconds: _batchDelayMs),
+      _executeBatchFetchByJids,
+    );
+
+    imLog('懒加载用户信息（bareJid）: $normalizedJid', tag: 'ImUserInfoService');
+  }
+
+  /// 执行批量获取（by bareJids） - v2.7.1 新增
+  ///
+  /// 批量获取用户信息（通过 bareJid 列表）
+  ///
+  /// 流程：
+  /// 1. 取出待处理的 bareJids（最多 _batchSize 个）
+  /// 2. 调用 batch-jid API
+  /// 3. 保存到 ImUserCache
+  /// 4. 如果还有待处理的，继续下一批
+  ///
+  /// 超时处理：
+  /// - 使用 ProgressiveDisplayConfig.remoteDataTimeout
+  /// - 超时返回空列表，不影响后续批次
+  Future<void> _executeBatchFetchByJids() async {
+    final fetcher = _batchUsersByJidsFetcher;
+    if (fetcher == null) {
+      _pendingBareJids.clear();
+      return;
+    }
+
+    // 取出当前待处理的 bareJids
+    final jidsToFetch = _pendingBareJids.take(_batchSize).toList();
+    _pendingBareJids.removeAll(jidsToFetch);
+
+    if (jidsToFetch.isEmpty) {
+      return;
+    }
+
+    try {
+      imLog('批量获取用户信息（by bareJid）: ${jidsToFetch.length} 个',
+          tag: 'ImUserInfoService');
+
+      // 调用 batch-jid API（带超时）
+      final users = await fetcher(jidsToFetch).timeout(
+        ProgressiveDisplayConfig.remoteDataTimeout,
+        onTimeout: () {
+          imLogWarn(
+            '批量请求超时（bareJid）(${ProgressiveDisplayConfig.remoteDataTimeout.inSeconds}s)',
+            tag: 'ImUserInfoService',
+          );
+          return <UserBrief>[];
+        },
+      );
+
+      // 保存到缓存
+      if (users.isNotEmpty) {
+        await _saveUserBriefs(users);
+        imLogSuccess('批量获取成功（bareJid）: ${users.length} 人',
+            tag: 'ImUserInfoService');
+      }
+    } catch (e) {
+      imLogWarn('批量获取用户信息失败（bareJid）: $e', tag: 'ImUserInfoService');
+    }
+
+    // 继续处理剩余的
+    if (_pendingBareJids.isNotEmpty) {
+      _batchTimerByJid = Timer(
+        Duration(milliseconds: _batchDelayMs),
+        _executeBatchFetchByJids,
+      );
+    }
   }
 
   // ===========================================================================
@@ -568,11 +897,50 @@ class ImUserInfoService {
     await _userCacheDao.batchUpsert(companions);
   }
 
+  /// 从本地缓存获取群成员信息（用于 API 失败回退）
+  ///
+  /// v2.7 优化：API 失败时不返回空，而是使用过期缓存兜底
+  ///
+  /// 返回成员的 ImUserCacheData 列表（可能为空）
+  Future<List<ImUserCacheData>> _getCachedGroupMembers(String roomBareJid) async {
+    try {
+      // 1. 从 GroupMembers 表获取成员 uid 列表
+      final members = await _groupsDao.getGroupMembers(roomBareJid);
+      if (members.isEmpty) {
+        return [];
+      }
+
+      // 2. 提取有效的 uid
+      final uids = members
+          .where((m) => m.uid != null && m.uid! > 0)
+          .map((m) => m.uid!)
+          .toSet()
+          .toList();
+
+      if (uids.isEmpty) {
+        return [];
+      }
+
+      // 3. 从 ImUserCache 批量查询
+      final cachedUsersMap = await _userCacheDao.getByUids(uids);
+
+      // 4. 返回缓存的用户信息列表
+      return cachedUsersMap.values.toList();
+    } catch (e) {
+      imLogWarn('从本地缓存读取群成员失败: $e', tag: 'ImUserInfoService');
+      return [];
+    }
+  }
+
   /// 释放资源
   void dispose() {
     _batchTimer?.cancel();
+    _batchTimerByJid?.cancel(); // v2.7.1: 清理 batch-jid 定时器
+
     _pendingUids.clear();
+    _pendingBareJids.clear(); // v2.7.1: 清理待处理 bareJids
     _expectedBareJidMap.clear();
+    _groupSyncCache.clear(); // 清理群组同步缓存
 
     // 完成所有等待的 completer
     for (final completer in _pendingCompleters.values) {
@@ -581,5 +949,37 @@ class ImUserInfoService {
       }
     }
     _pendingCompleters.clear();
+  }
+
+  // ===========================================================================
+  // Debug 诊断方法
+  // ===========================================================================
+
+  /// 获取当前批量请求状态（Debug 用）
+  Map<String, dynamic> getDebugStatus() {
+    return {
+      'pendingUids': _pendingUids.length,
+      'pendingBareJids': _pendingBareJids.length, // v2.7.1: bareJid 队列
+      'activeBatches': _activeBatches,
+      'maxConcurrent': _maxConcurrentBatches,
+      'pendingCompleters': _pendingCompleters.length,
+      'expectedJids': _expectedBareJidMap.length,
+      'groupSyncCache': _groupSyncCache.length, // 群组同步缓存数量
+    };
+  }
+
+  /// 打印当前状态（Debug 用）
+  void printStatus() {
+    if (!ProgressiveDisplayConfig.enableMetrics) return;
+
+    print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    print('📊 ImUserInfoService 状态');
+    print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    print('⏳ 待处理 UID: ${_pendingUids.length}');
+    print('🔄 执行中批次: $_activeBatches/$_maxConcurrentBatches');
+    print('⏸️  等待完成: ${_pendingCompleters.length}');
+    print('🏷️  期望验证: ${_expectedBareJidMap.length}');
+    print('💾 群组同步缓存: ${_groupSyncCache.length}');
+    print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   }
 }

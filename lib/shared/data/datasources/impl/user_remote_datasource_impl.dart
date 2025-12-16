@@ -67,6 +67,39 @@ class UserRemoteDatasourceImpl implements UserRemoteDatasource {
   }
 
   @override
+  Future<List<UserDto>> batchGetUsersByJids(List<String> bareJids) async {
+    if (bareJids.isEmpty) {
+      return [];
+    }
+
+    if (bareJids.length > 50) {
+      throw ArgumentError('最多查询 50 个用户');
+    }
+
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/users/batch-jid',
+      data: {
+        'jids': bareJids,
+      },
+    );
+
+    if (response.data == null) {
+      throw Exception('批量获取用户失败：服务器无响应');
+    }
+
+    final apiResponse = ApiResponse.fromJson(
+      response.data!,
+      (json) => SafeJsonParser.parseList(json, UserDto.fromJson),
+    );
+
+    if (!apiResponse.isSuccess) {
+      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '批量获取用户失败');
+    }
+
+    return apiResponse.data ?? [];
+  }
+
+  @override
   Future<UserDto> getUserById(int userId) async {
     // 复用批量接口获取单个用户
     final users = await batchGetUsers([userId]);

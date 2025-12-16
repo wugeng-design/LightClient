@@ -36,7 +36,7 @@ final classGroupSyncTriggerProvider = FutureProvider<ClassGroupSyncResult>((ref)
     return const ClassGroupSyncResult.skipped('未连接 IM');
   }
 
-  // 获取依赖
+  // 获取依赖（v2.7.1: 现在是同步Provider）
   final classRepository = ref.watch(classRepositoryProvider);
   final groupRepository = ref.watch(groupRepositoryProvider);
   final joinGroupUseCase = ref.watch(joinGroupUseCaseProvider);
@@ -74,6 +74,7 @@ final forceClassGroupSyncProvider = FutureProvider<ClassGroupSyncResult>((ref) a
     return const ClassGroupSyncResult.skipped('未连接 IM');
   }
 
+  // v2.7.1: 现在是同步Provider
   final classRepository = ref.watch(classRepositoryProvider);
   final groupRepository = ref.watch(groupRepositoryProvider);
   final joinGroupUseCase = ref.watch(joinGroupUseCaseProvider);

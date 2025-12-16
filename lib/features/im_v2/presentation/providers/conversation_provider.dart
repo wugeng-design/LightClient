@@ -41,6 +41,7 @@ import '../../../../shared/di/shared_dependency_injection.dart';
 // ===========================================================================
 import 'im_session_provider.dart';
 import 'connection_provider.dart' show connectedImJidProvider, pendingImJidProvider;
+import 'im_user_info_provider.dart' show imUserInfoServiceProvider;
 
 /// IM 配置 Provider
 ///
@@ -503,19 +504,126 @@ final conversationProvider = StreamProvider<List<Conversation>>((ref) {
   final groupsDao = ref.watch(groupsDaoProvider);
   final currentUserUid = ref.watch(imUserIdProvider);
 
-  // Repository 返回基础会话列表（同步 map，无异步操作）
-  // 然后在 Provider 层做异步数据增强
-  return repository.watchConversations().asyncMap((baseConversations) async {
-    // asyncMap 回调中使用的是上面 ref.watch() 获取的实例
-    // 当 Provider 重建时，这个回调也会被新的替代
-    return ConversationRepositoryImpl.enrichConversations(
-      conversations: baseConversations,
-      contactRepository: contactRepository,
-      groupsDao: groupsDao,
-      currentUserUid: currentUserUid,
-    );
+  // v2.6: 添加 ImUserInfoService 用于班级群成员同步
+  // 懒加载，避免循环依赖
+  dynamic getImUserInfoService() {
+    try {
+      return ref.read(imUserInfoServiceProvider);
+    } catch (e) {
+      // Provider 未初始化时返回 null
+      return null;
+    }
+  }
+
+  // v2.6.1 优化：差异检测，避免不必要的 enrichConversations 调用
+  //
+  // 问题根源：
+  // - Drift 的 watch 机制：任何对 conversations 表的更新都会触发 stream
+  // - 无论是新增/删除会话（结构变化），还是更新未读数/最后消息（元数据变化）
+  // - 之前的实现：每次触发都调用 enrichConversations → 遍历所有班级群
+  //
+  // 优化方案：
+  // - 结构性变化（新增/删除会话）→ 调用 enrichConversations（合理）
+  // - 元数据变化（未读数、最后消息）→ 直接返回，不调用 enrichConversations（避免扩大化）
+  //
+  // 实现：
+  // - 缓存上一次的会话列表
+  // - Stream 触发时，比较新旧列表的 ID 集合
+  // - ID 集合变化 → 结构变化 → 调用 enrichConversations
+  // - ID 集合不变 → 元数据变化 → 直接返回
+
+  // 缓存上一次的会话列表（闭包变量）
+  List<Conversation>? previousConversations;
+
+  return repository.watchConversations().asyncMap((newConversations) async {
+    // 判断是否是结构性变化
+    final isStructuralChange = _isStructuralChange(previousConversations, newConversations);
+
+    if (isStructuralChange) {
+      // 结构变化：调用 enrichConversations（同步班级群成员）
+      imLog('📋 结构性变化检测到（新增/删除会话），调用 enrichConversations', tag: 'ConvProvider');
+      final enriched = await ConversationRepositoryImpl.enrichConversations(
+        conversations: newConversations,
+        contactRepository: contactRepository,
+        groupsDao: groupsDao,
+        imUserInfoService: getImUserInfoService(),
+        currentUserUid: currentUserUid,
+      );
+      previousConversations = enriched;
+      return enriched;
+    } else {
+      // 元数据变化：合并之前增强的数据（保持 name/avatarUrl）
+      // v2.7 修复：避免返回未增强的数据导致显示 localPart
+      imLog('📋 元数据变化检测到（未读数/最后消息），合并增强数据', tag: 'ConvProvider');
+
+      if (previousConversations != null) {
+        // 创建 ID → Conversation 的映射（增强后的数据）
+        final enrichedMap = <String, Conversation>{
+          for (var conv in previousConversations!) conv.id: conv,
+        };
+
+        // 合并：保留增强的 name/avatarUrl，更新元数据
+        final merged = newConversations.map((newConv) {
+          final enriched = enrichedMap[newConv.id];
+          if (enriched != null) {
+            // 保留增强的 name 和 avatarUrl，更新其他字段
+            return enriched.copyWith(
+              lastMessage: newConv.lastMessage,
+              lastMessageTime: newConv.lastMessageTime,
+              unreadCount: newConv.unreadCount,
+              isPinned: newConv.isPinned,
+              isMuted: newConv.isMuted,
+              draft: newConv.draft,
+            );
+          } else {
+            // 新会话（不应该出现，因为已经过结构变化检测）
+            return newConv;
+          }
+        }).toList();
+
+        previousConversations = merged;
+        return merged;
+      } else {
+        // 没有缓存（不应该发生），直接返回
+        previousConversations = newConversations;
+        return newConversations;
+      }
+    }
   });
 });
+
+/// 判断是否是结构性变化
+///
+/// 结构性变化：新增/删除会话
+/// 元数据变化：未读数、最后消息、置顶等
+///
+/// 判断依据：比较会话 ID 集合是否变化
+bool _isStructuralChange(List<Conversation>? old, List<Conversation> newList) {
+  // 首次加载：视为结构变化
+  if (old == null) {
+    imLog('📋 首次加载，视为结构变化', tag: 'ConvProvider');
+    return true;
+  }
+
+  // 数量变化：结构变化
+  if (old.length != newList.length) {
+    imLog('📋 会话数量变化 (${old.length} → ${newList.length})，视为结构变化', tag: 'ConvProvider');
+    return true;
+  }
+
+  // 比较会话 ID 集合是否变化
+  final oldIds = old.map((c) => c.id).toSet();
+  final newIds = newList.map((c) => c.id).toSet();
+
+  // ID 集合不同 → 结构变化
+  if (!oldIds.containsAll(newIds) || !newIds.containsAll(oldIds)) {
+    imLog('📋 会话 ID 集合变化，视为结构变化', tag: 'ConvProvider');
+    return true;
+  }
+
+  // ID 集合相同 → 元数据变化
+  return false;
+}
 
 /// 单个会话 Provider（响应式）
 ///
