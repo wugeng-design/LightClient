@@ -174,6 +174,7 @@ class ClassGroupSyncService {
             conversationsDao: conversationsDao,
             dataSyncCoordinator: dataSyncCoordinator,
             mamSyncManager: mamSyncManager,
+            groupRepository: groupRepository,
           );
         } else {
           failedClasses.add(classInfo.name);
@@ -265,12 +266,17 @@ class ClassGroupSyncService {
   /// 1. 会话列表能正确显示（创建 Conversations 条目）
   /// 2. 班级成员能正确同步（调用 DataSyncCoordinator）
   /// 3. 历史消息能正确加载（调用 MamSyncManager）
+  ///
+  /// 优化策略：
+  /// - 有成员缓存 → 异步更新（快速响应）
+  /// - 无成员缓存 → 同步等待（确保首次显示正确）
   static Future<void> _postJoinProcessing({
     required String roomBareJid,
     required String classId,
     ConversationsDao? conversationsDao,
     DataSyncCoordinator? dataSyncCoordinator,
     MamSyncManager? mamSyncManager,
+    GroupRepository? groupRepository,
   }) async {
     final normalizedJid = JidHelper.normalizeBareJid(roomBareJid);
 
@@ -286,20 +292,42 @@ class ClassGroupSyncService {
       imLogWarn('⚠️ 未提供 conversationsDao，会话列表可能不显示', tag: 'ClassGroupSync');
     }
 
-    // 2. 同步班级成员（异步执行，不阻塞）
+    // 2. 智能同步班级成员（⭐ 优化：缓存优先 + 按需同步）
     if (dataSyncCoordinator != null) {
-      // 使用 Future 异步执行，不等待结果
-      Future(() async {
+      // 检查是否已有成员缓存（通过 memberSyncTime 判断）
+      final hasCachedMembers = await _checkHasCachedMembers(
+        normalizedJid,
+        groupRepository,
+      );
+
+      if (hasCachedMembers) {
+        // 有缓存：异步更新（不阻塞，UI 立即显示缓存数据）
+        imLog('📦 检测到成员缓存，后台异步更新', tag: 'ClassGroupSync');
+        Future(() async {
+          try {
+            final memberCount = await dataSyncCoordinator.syncClassGroupMembers(
+              normalizedJid,
+              classId,
+            );
+            imLog('✅ 后台更新班级成员: $memberCount 人', tag: 'ClassGroupSync');
+          } catch (e) {
+            imLogWarn('后台更新失败: $e', tag: 'ClassGroupSync');
+          }
+        });
+      } else {
+        // 无缓存：同步等待（确保首次显示正确）
+        imLog('🔄 首次加载，同步等待成员信息', tag: 'ClassGroupSync');
         try {
           final memberCount = await dataSyncCoordinator.syncClassGroupMembers(
             normalizedJid,
             classId,
           );
-          imLog('✅ 同步班级成员完成: $memberCount 人', tag: 'ClassGroupSync');
+          imLog('✅ 首次同步班级成员: $memberCount 人', tag: 'ClassGroupSync');
         } catch (e) {
-          imLogWarn('同步班级成员失败: $e', tag: 'ClassGroupSync');
+          imLogWarn('首次同步失败: $e', tag: 'ClassGroupSync');
+          // 同步失败不影响加入群组流程
         }
-      });
+      }
     } else {
       imLogWarn('⚠️ 未提供 dataSyncCoordinator，成员列表可能不完整', tag: 'ClassGroupSync');
     }
@@ -317,6 +345,51 @@ class ClassGroupSyncService {
       });
     } else {
       imLogWarn('⚠️ 未提供 mamSyncManager，历史消息可能延迟加载', tag: 'ClassGroupSync');
+    }
+  }
+
+  /// 检查是否已有成员缓存
+  ///
+  /// 判断策略：
+  /// 1. 通过 Groups 表的 memberSyncTime 字段判断
+  /// 2. memberSyncTime > 0 → 有缓存
+  /// 3. memberSyncTime == 0 → 无缓存（从未同步过）
+  ///
+  /// 注意：不设置过期时间，因为：
+  /// - 有缓存时会异步更新，保证数据最新
+  /// - Riverpod StreamProvider 会自动刷新 UI
+  static Future<bool> _checkHasCachedMembers(
+    String roomBareJid,
+    GroupRepository? groupRepository,
+  ) async {
+    if (groupRepository == null) {
+      return false; // 无法检查，保守返回 false
+    }
+
+    try {
+      final group = await groupRepository.getGroupByJid(roomBareJid);
+
+      if (group == null) {
+        return false; // 群组不存在，肯定无缓存
+      }
+
+      // memberSyncTime > 0 表示已同步过成员信息
+      final hasSynced = group.memberSyncTime > 0;
+
+      if (hasSynced) {
+        final syncTime = DateTime.fromMillisecondsSinceEpoch(
+          group.memberSyncTime * 1000,
+        );
+        imLog(
+          '✅ 检测到成员缓存 (同步时间: ${syncTime.toIso8601String()})',
+          tag: 'ClassGroupSync',
+        );
+      }
+
+      return hasSynced;
+    } catch (e) {
+      imLogWarn('检查成员缓存失败: $e', tag: 'ClassGroupSync');
+      return false; // 出错时默认无缓存
     }
   }
 }

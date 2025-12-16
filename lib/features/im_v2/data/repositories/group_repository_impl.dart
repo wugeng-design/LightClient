@@ -159,16 +159,12 @@ class GroupRepositoryImpl implements GroupRepository {
 
     if (existingGroup != null) {
       // 已有群组记录，更新状态
-      // 如果提供了 displayName 且当前名称是 JID localpart，则更新名称
-      final currentName = existingGroup.name;
-      final jidLocalpart = JidHelper.getJidLocalpart(groupBareJid);
-      final shouldUpdateName = displayName != null &&
-          (currentName == jidLocalpart || currentName == groupBareJid);
-
+      // ⭐ 修复：如果提供了 displayName（如班级名称），始终更新群名称
+      // 确保班级群的标题能正确显示班级名称
       await saveGroup(existingGroup.copyWith(
         isJoined: true,
         myNickname: nickname,
-        name: shouldUpdateName ? displayName : null,
+        name: displayName ?? existingGroup.name,  // displayName 优先，fallback 到原名称
       ));
     } else {
       // 新群组，创建基础记录
