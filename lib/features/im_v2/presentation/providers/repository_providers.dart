@@ -17,6 +17,7 @@ import 'connection_provider.dart';
 import 'conversation_provider.dart';
 import 'coordinator_providers.dart';
 import 'messages_provider.dart';
+import 'upload_providers.dart';
 
 // ===========================================================================
 // DataSource Providers
@@ -64,11 +65,13 @@ final xmppConnectionProvider = Provider<XmppConnection>((ref) {
 final messageRepositoryProvider = Provider<MessageRepository>((ref) {
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
   final messagesDao = ref.watch(messagesDaoProvider);
+  final mediaMessageSender = ref.watch(mediaMessageSenderProvider);
   final currentUserBareJid = ref.watch(connectedImJidProvider) ?? '';
 
   return MessageRepositoryImpl(
     sendCoordinator: sendCoordinator,
     messagesDao: messagesDao,
+    mediaMessageSender: mediaMessageSender,
     currentUserBareJid: currentUserBareJid,
   );
 });

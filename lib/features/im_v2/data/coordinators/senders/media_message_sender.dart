@@ -16,6 +16,8 @@ import 'package:uuid/uuid.dart';
 
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
+import 'package:arise_edx/features/im_v2/data/mappers/message_mapper.dart';
 import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart';
 import 'package:arise_edx/features/im_v2/data/services/image_processor.dart';
 import 'package:arise_edx/features/im_v2/data/services/video_processor.dart';
@@ -47,6 +49,7 @@ class MediaMessageSender {
   final UploadTasksNotifier _uploadTasksNotifier;
   final PersistenceQueue _queue;
   final ImageProcessor _imageProcessor;
+  final MessagesDao _messagesDao;
 
   static const _uuid = Uuid();
 
@@ -58,13 +61,15 @@ class MediaMessageSender {
     required UploadTasksNotifier uploadTasksNotifier,
     required PersistenceQueue queue,
     required ImageProcessor imageProcessor,
+    required MessagesDao messagesDao,
   })  : _sendCoordinator = sendCoordinator,
         _eventBus = eventBus,
         _uploadQueue = uploadQueue,
         _validator = validator,
         _uploadTasksNotifier = uploadTasksNotifier,
         _queue = queue,
-        _imageProcessor = imageProcessor;
+        _imageProcessor = imageProcessor,
+        _messagesDao = messagesDao;
 
   // ===========================================================================
   // 校验方法
@@ -309,6 +314,350 @@ class MediaMessageSender {
   }
 
   // ===========================================================================
+  // 重试方法
+  // ===========================================================================
+
+  /// 重试发送图片消息
+  ///
+  /// 用于图片上传失败后的重试，会复用原消息ID
+  ///
+  /// **使用场景**：
+  /// - 用户点击失败消息的重试按钮
+  /// - 长按菜单选择重试
+  ///
+  /// **重要**：调用前应确认本地文件仍然存在
+  ///
+  /// 返回消息 ID（与原消息相同）
+  Future<String> retrySendImage({
+    required String messageId,
+    required File file,
+    required String toJid,
+    required String fromJid,
+    String type = 'chat',
+  }) async {
+    const tag = '图片重试';
+    imLog('📸 开始重试发送图片: $messageId', tag: tag);
+
+    // 1. 检查本地文件是否存在
+    if (!file.existsSync()) {
+      const errorMsg = '本地文件已删除，无法重试';
+      imLogError(errorMsg, tag: tag);
+      throw MediaValidationException(
+        errorMsg,
+        UploadFailureType.fileNotFound,
+      );
+    }
+
+    // 2. 重新校验图片（确保没有被修改）
+    final validation = await _validator.validateImage(file.path);
+    if (!validation.isValid) {
+      imLogError('图片校验失败: ${validation.errorMessage}', tag: tag);
+      throw MediaValidationException(
+        validation.errorMessage ?? '图片校验失败',
+        validation.failureType ?? UploadFailureType.unknown,
+      );
+    }
+
+    // 3. 从数据库获取原始消息（保留原有media信息）
+    final dbMessage = await _messagesDao.getById(messageId);
+    if (dbMessage == null) {
+      const errorMsg = '消息不存在';
+      imLogError('$errorMsg: $messageId', tag: tag);
+      throw Exception(errorMsg);
+    }
+    final originalMessage = MessageMapper.toDomain(dbMessage);
+
+    // 4. 重置上传任务状态
+    try {
+      await _uploadTasksNotifier.retryTask(messageId);
+      imLog('上传任务已重置: $messageId', tag: tag);
+    } catch (e) {
+      // 如果上传任务不存在，重新创建
+      imLog('重新创建上传任务: $messageId', tag: tag);
+      final fileSize = await file.length();
+      await _uploadTasksNotifier.createTask(
+        messageId: messageId,
+        conversationBareJid: toJid,
+        localFilePath: file.path,
+        contentType: 'image',
+        totalBytes: fileSize,
+      );
+    }
+
+    // 5. 更新消息状态为 sending
+    await _queue.enqueue([
+      UpdateMessageStatus(
+        messageId: messageId,
+        newStatus: MessageStatus.sending,
+      ),
+    ]);
+    imLog('消息状态已更新: sending', tag: tag);
+
+    // 6. 构建占位消息（用于后续处理）
+    final fileName = file.path.split('/').last;
+    final fileSize = await file.length();
+
+    // 获取图片尺寸（如果原消息有尺寸信息则复用）
+    int previewWidth = originalMessage.media?.mediaWidth ?? 180;
+    int previewHeight = originalMessage.media?.mediaHeight ?? 180;
+
+    // 如果原消息没有尺寸信息，重新计算
+    if (originalMessage.media?.mediaWidth == null ||
+        originalMessage.media?.mediaHeight == null) {
+      final (originalWidth, originalHeight) =
+          await _imageProcessor.getImageDimensions(file);
+      final (calculatedWidth, calculatedHeight) = _calculatePreviewSize(
+        originalWidth,
+        originalHeight,
+        defaultWidth: 180,
+        defaultHeight: 180,
+      );
+      previewWidth = calculatedWidth;
+      previewHeight = calculatedHeight;
+    }
+
+    final placeholderMessage = ImMessage(
+      id: messageId,
+      fromJid: fromJid,
+      toJid: toJid,
+      body: '',
+      type: type,
+      contentType: MessageContentType.image,
+      timestamp: originalMessage.timestamp, // 保留原时间戳
+      status: MessageStatus.sending,
+      isSentByMe: true,
+      media: MessageMediaInfo(
+        fileUrl: file.path, // 使用本地路径
+        fileName: fileName,
+        fileSize: fileSize,
+        mimeType: 'image/jpeg',
+        mediaWidth: previewWidth,
+        mediaHeight: previewHeight,
+      ),
+    );
+
+    // 7. 启动后台上传（非阻塞）
+    _processInBackground(
+      messageId: messageId,
+      file: file,
+      mediaType: MediaType.image,
+      mimeType: 'image/jpeg',
+      placeholderMessage: placeholderMessage,
+      tag: tag,
+    );
+    imLog('后台重试任务已启动: $messageId', tag: tag);
+
+    return messageId;
+  }
+
+  /// 重试发送视频消息
+  ///
+  /// 用于视频上传失败后的重试，会复用原消息ID
+  Future<String> retrySendVideo({
+    required String messageId,
+    required File file,
+    required String toJid,
+    required String fromJid,
+    String type = 'chat',
+  }) async {
+    const tag = '视频重试';
+    imLog('🎬 开始重试发送视频: $messageId', tag: tag);
+
+    // 检查本地文件
+    if (!file.existsSync()) {
+      const errorMsg = '本地文件已删除，无法重试';
+      imLogError(errorMsg, tag: tag);
+      throw MediaValidationException(
+        errorMsg,
+        UploadFailureType.fileNotFound,
+      );
+    }
+
+    // 重新校验视频
+    final validation = await _validator.validateVideo(file.path);
+    if (!validation.isValid) {
+      imLogError('视频校验失败: ${validation.errorMessage}', tag: tag);
+      throw MediaValidationException(
+        validation.errorMessage ?? '视频校验失败',
+        validation.failureType ?? UploadFailureType.unknown,
+      );
+    }
+
+    // 获取原始消息
+    final dbMessage = await _messagesDao.getById(messageId);
+    if (dbMessage == null) {
+      throw Exception('消息不存在: $messageId');
+    }
+    final originalMessage = MessageMapper.toDomain(dbMessage);
+
+    // 重置上传任务
+    try {
+      await _uploadTasksNotifier.retryTask(messageId);
+    } catch (e) {
+      final fileSize = await file.length();
+      await _uploadTasksNotifier.createTask(
+        messageId: messageId,
+        conversationBareJid: toJid,
+        localFilePath: file.path,
+        contentType: 'video',
+        totalBytes: fileSize,
+      );
+    }
+
+    // 更新状态
+    await _queue.enqueue([
+      UpdateMessageStatus(
+        messageId: messageId,
+        newStatus: MessageStatus.sending,
+      ),
+    ]);
+
+    // 构建占位消息
+    final fileName = file.path.split('/').last;
+    final fileSize = await file.length();
+    final mimeType = VideoProcessor.getMimeType(file.path);
+
+    // 复用原消息的尺寸信息
+    int previewWidth = originalMessage.media?.mediaWidth ?? 200;
+    int previewHeight = originalMessage.media?.mediaHeight ?? 150;
+    int? durationMs = originalMessage.media?.mediaDuration;
+
+    final placeholderMessage = ImMessage(
+      id: messageId,
+      fromJid: fromJid,
+      toJid: toJid,
+      body: '',
+      type: type,
+      contentType: MessageContentType.video,
+      timestamp: originalMessage.timestamp,
+      status: MessageStatus.sending,
+      isSentByMe: true,
+      media: MessageMediaInfo(
+        fileUrl: file.path,
+        fileName: fileName,
+        fileSize: fileSize,
+        mimeType: mimeType,
+        mediaWidth: previewWidth,
+        mediaHeight: previewHeight,
+        mediaDuration: durationMs,
+      ),
+    );
+
+    // 启动后台上传
+    _processInBackground(
+      messageId: messageId,
+      file: file,
+      mediaType: MediaType.video,
+      mimeType: mimeType,
+      placeholderMessage: placeholderMessage,
+      tag: tag,
+    );
+
+    return messageId;
+  }
+
+  /// 重试发送文件消息
+  ///
+  /// 用于文件上传失败后的重试，会复用原消息ID
+  Future<String> retrySendFile({
+    required String messageId,
+    required File file,
+    required String toJid,
+    required String fromJid,
+    String? displayName,
+    String type = 'chat',
+  }) async {
+    const tag = '文件重试';
+    imLog('📄 开始重试发送文件: $messageId', tag: tag);
+
+    // 检查本地文件
+    if (!file.existsSync()) {
+      const errorMsg = '本地文件已删除，无法重试';
+      imLogError(errorMsg, tag: tag);
+      throw MediaValidationException(
+        errorMsg,
+        UploadFailureType.fileNotFound,
+      );
+    }
+
+    // 重新校验文件
+    final validation = await _validator.validateFile(file.path);
+    if (!validation.isValid) {
+      imLogError('文件校验失败: ${validation.errorMessage}', tag: tag);
+      throw MediaValidationException(
+        validation.errorMessage ?? '文件校验失败',
+        validation.failureType ?? UploadFailureType.unknown,
+      );
+    }
+
+    // 获取原始消息
+    final dbMessage = await _messagesDao.getById(messageId);
+    if (dbMessage == null) {
+      throw Exception('消息不存在: $messageId');
+    }
+    final originalMessage = MessageMapper.toDomain(dbMessage);
+
+    // 重置上传任务
+    try {
+      await _uploadTasksNotifier.retryTask(messageId);
+    } catch (e) {
+      final fileSize = await file.length();
+      await _uploadTasksNotifier.createTask(
+        messageId: messageId,
+        conversationBareJid: toJid,
+        localFilePath: file.path,
+        contentType: 'file',
+        totalBytes: fileSize,
+      );
+    }
+
+    // 更新状态
+    await _queue.enqueue([
+      UpdateMessageStatus(
+        messageId: messageId,
+        newStatus: MessageStatus.sending,
+      ),
+    ]);
+
+    // 构建占位消息
+    final fileSize = await file.length();
+    final fileName = displayName ??
+                    originalMessage.media?.fileName ??
+                    file.path.split('/').last;
+    final mimeType = _getMimeType(fileName);
+
+    final placeholderMessage = ImMessage(
+      id: messageId,
+      fromJid: fromJid,
+      toJid: toJid,
+      body: '',
+      type: type,
+      contentType: MessageContentType.file,
+      timestamp: originalMessage.timestamp,
+      status: MessageStatus.sending,
+      isSentByMe: true,
+      media: MessageMediaInfo(
+        fileUrl: file.path,
+        fileName: fileName,
+        fileSize: fileSize,
+        mimeType: mimeType,
+      ),
+    );
+
+    // 启动后台上传
+    _processInBackground(
+      messageId: messageId,
+      file: file,
+      mediaType: MediaType.file,
+      mimeType: mimeType,
+      placeholderMessage: placeholderMessage,
+      tag: tag,
+    );
+
+    return messageId;
+  }
+
+  // ===========================================================================
   // 内部方法
   // ===========================================================================
 
@@ -324,9 +673,18 @@ class MediaMessageSender {
   }) async {
     final fileSize = await file.length();
 
-    // 1. 保存到数据库
-    await _queue.enqueue([SaveMessage(placeholderMessage)]);
-    imLog('占位消息已保存: $messageId', tag: tag);
+    // 1. 保存到数据库并更新会话 lastMessage
+    await _queue.enqueue([
+      SaveMessage(placeholderMessage),
+      // ⚠️ 修复：添加 UpdateConversationMetadata 更新会话 lastMessage
+      // 确保媒体消息发送时会话列表能正常更新
+      UpdateConversationMetadata(
+        conversationBareJid: toJid,
+        lastMessagePreview: _getMessagePreview(placeholderMessage),
+        lastMessageTime: placeholderMessage.timestamp,
+      ),
+    ]);
+    imLog('占位消息已保存并更新会话: $messageId', tag: tag);
 
     // 2. 触发事件
     _eventBus.emit(MessageReceived(placeholderMessage));
@@ -355,6 +713,29 @@ class MediaMessageSender {
       tag: tag,
     );
     imLog('后台任务已入队: $messageId', tag: tag);
+  }
+
+  /// 获取消息预览文本
+  ///
+  /// 用于更新会话的 lastMessage
+  String _getMessagePreview(ImMessage message) {
+    if (message.isImageMessage) {
+      return '[图片]';
+    } else if (message.isVideoMessage) {
+      return '[视频]';
+    } else if (message.isAudioMessage) {
+      return '[语音]';
+    } else if (message.isDocumentMessage) {
+      return '[文件]';
+    } else {
+      // 文本消息：取前50个字符
+      final body = message.body;
+      if (body.length > 50) {
+        return '${body.substring(0, 50)}...';
+      } else {
+        return body.isEmpty ? '[消息]' : body;
+      }
+    }
   }
 
   /// 后台处理上传

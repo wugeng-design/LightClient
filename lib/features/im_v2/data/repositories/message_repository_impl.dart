@@ -18,11 +18,14 @@
 /// ```
 library;
 
+import 'dart:io';
+
 import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
 import '../../domain/entities/im_message.dart';
 import '../../domain/repositories/message_repository.dart';
 import '../coordinators/send_coordinator.dart';
+import '../coordinators/senders/media_message_sender.dart';
 import '../database/app_database.dart' show Message;
 import '../database/daos/messages_dao.dart';
 import '../mappers/message_mapper.dart';
@@ -33,6 +36,7 @@ import '../mappers/message_mapper.dart';
 class MessageRepositoryImpl implements MessageRepository {
   final SendCoordinator _sendCoordinator;
   final MessagesDao _messagesDao;
+  final MediaMessageSender _mediaMessageSender;
 
   // 保留用于未来功能（如消息过滤、权限检查）
   // ignore: unused_field
@@ -41,9 +45,11 @@ class MessageRepositoryImpl implements MessageRepository {
   MessageRepositoryImpl({
     required SendCoordinator sendCoordinator,
     required MessagesDao messagesDao,
+    required MediaMessageSender mediaMessageSender,
     required String currentUserBareJid,
   })  : _sendCoordinator = sendCoordinator,
         _messagesDao = messagesDao,
+        _mediaMessageSender = mediaMessageSender,
         _currentUserBareJid = currentUserBareJid;
 
   // ===========================================================================
@@ -58,6 +64,90 @@ class MessageRepositoryImpl implements MessageRepository {
   @override
   Future<void> resendMessage(ImMessage message) async {
     await _sendCoordinator.resendMessage(message);
+  }
+
+  @override
+  Future<void> retryMediaMessage(String messageId) async {
+    const tag = '重试媒体消息';
+    imLog('开始重试媒体消息: $messageId', tag: tag);
+
+    // 1. 获取消息信息
+    final dbMessage = await _messagesDao.getById(messageId);
+    if (dbMessage == null) {
+      const errorMsg = '消息不存在';
+      imLogError('$errorMsg: $messageId', tag: tag);
+      throw Exception(errorMsg);
+    }
+
+    final message = MessageMapper.toDomain(dbMessage);
+
+    // 2. 检查是否是媒体消息
+    if (!message.isFileMessage) {
+      const errorMsg = '不是媒体消息';
+      imLogError('$errorMsg: $messageId, contentType: ${message.contentType}', tag: tag);
+      throw Exception(errorMsg);
+    }
+
+    // 3. 检查本地文件是否存在
+    final localFilePath = message.media?.fileUrl;
+    if (localFilePath == null || localFilePath.isEmpty) {
+      const errorMsg = '本地文件路径为空';
+      imLogError('$errorMsg: $messageId', tag: tag);
+      throw Exception(errorMsg);
+    }
+
+    // 检查是否是远程URL（已上传成功的消息不需要重试）
+    if (localFilePath.startsWith('http://') || localFilePath.startsWith('https://')) {
+      imLog('消息已上传成功，无需重试: $messageId', tag: tag);
+      return;
+    }
+
+    final file = File(localFilePath);
+    if (!file.existsSync()) {
+      const errorMsg = '本地文件已删除';
+      imLogError('$errorMsg: $localFilePath', tag: tag);
+      throw Exception(errorMsg);
+    }
+
+    // 4. 根据消息类型调用对应的重试方法
+    try {
+      if (message.isImageMessage) {
+        await _mediaMessageSender.retrySendImage(
+          messageId: messageId,
+          file: file,
+          toJid: message.toJid,
+          fromJid: message.fromJid,
+          type: message.type,
+        );
+        imLog('图片消息重试成功: $messageId', tag: tag);
+      } else if (message.isVideoMessage) {
+        await _mediaMessageSender.retrySendVideo(
+          messageId: messageId,
+          file: file,
+          toJid: message.toJid,
+          fromJid: message.fromJid,
+          type: message.type,
+        );
+        imLog('视频消息重试成功: $messageId', tag: tag);
+      } else if (message.isDocumentMessage) {
+        await _mediaMessageSender.retrySendFile(
+          messageId: messageId,
+          file: file,
+          toJid: message.toJid,
+          fromJid: message.fromJid,
+          displayName: message.media?.fileName,
+          type: message.type,
+        );
+        imLog('文件消息重试成功: $messageId', tag: tag);
+      } else {
+        const errorMsg = '不支持的媒体类型';
+        imLogError('$errorMsg: ${message.contentType}', tag: tag);
+        throw Exception(errorMsg);
+      }
+    } catch (e, stack) {
+      imLogError('媒体消息重试失败: $messageId', tag: tag, error: e, stackTrace: stack);
+      rethrow;
+    }
   }
 
   @override

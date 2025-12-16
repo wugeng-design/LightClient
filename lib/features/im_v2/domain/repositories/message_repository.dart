@@ -56,9 +56,9 @@ abstract class MessageRepository {
   /// - [ArgumentError] 如果消息数据无效
   Future<void> sendMessage(ImMessage message);
 
-  /// 重发失败的消息
+  /// 重发失败的消息（文本消息）
   ///
-  /// 用于发送失败后的重试。消息已存在于数据库中。
+  /// 用于文本消息发送失败后的重试。消息已存在于数据库中。
   ///
   /// 流程：
   /// 1. 更新消息状态为 sending
@@ -67,6 +67,29 @@ abstract class MessageRepository {
   ///
   /// [message] 要重发的消息实体
   Future<void> resendMessage(ImMessage message);
+
+  /// 重试发送失败的媒体消息（图片/视频/文件）
+  ///
+  /// 用于媒体消息上传失败后的重试。
+  /// 与 [resendMessage] 不同，此方法会：
+  /// 1. 检查本地文件是否存在
+  /// 2. 重新上传媒体文件
+  /// 3. 发送 XMPP 消息
+  ///
+  /// 流程：
+  /// 1. 检查本地文件
+  /// 2. 重置上传任务状态
+  /// 3. 重新压缩/处理媒体
+  /// 4. HTTP 上传到文件服务器
+  /// 5. 发送包含远程 URL 的 XMPP 消息
+  ///
+  /// [messageId] 要重试的消息 ID
+  ///
+  /// Throws:
+  /// - [Exception] 如果本地文件已删除
+  /// - [Exception] 如果消息不存在
+  /// - [Exception] 如果消息不是媒体类型
+  Future<void> retryMediaMessage(String messageId);
 
   /// 撤回消息
   ///

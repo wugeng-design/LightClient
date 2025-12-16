@@ -23,6 +23,7 @@ import 'usecase_providers.dart';
 import 'coordinator_providers.dart';
 import 'connection_provider.dart';
 import 'conversation_provider.dart' show appDatabaseProvider;
+import 'messages_provider.dart' show messagesDaoProvider;
 
 // ===========================================================================
 // HttpUploadService - 文件上传服务
@@ -379,6 +380,7 @@ final mediaMessageSenderProvider = Provider<MediaMessageSender>((ref) {
   final uploadTasksNotifier = ref.watch(uploadTasksProvider.notifier);
   final queue = ref.watch(persistenceQueueProvider);
   final imageProcessor = ref.watch(imageProcessorProvider);
+  final messagesDao = ref.watch(messagesDaoProvider);
 
   return MediaMessageSender(
     sendCoordinator: sendCoordinator,
@@ -388,5 +390,6 @@ final mediaMessageSenderProvider = Provider<MediaMessageSender>((ref) {
     uploadTasksNotifier: uploadTasksNotifier,
     queue: queue,
     imageProcessor: imageProcessor,
+    messagesDao: messagesDao,
   );
 });
