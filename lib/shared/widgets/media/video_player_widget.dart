@@ -414,7 +414,10 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   @override
   void dispose() {
     _chewieController?.dispose();
-    _videoPlayerController.dispose();
+    // 只有在已初始化时才 dispose（避免访问未初始化的 late 字段）
+    if (_isInitialized) {
+      _videoPlayerController.dispose();
+    }
     super.dispose();
   }
 
