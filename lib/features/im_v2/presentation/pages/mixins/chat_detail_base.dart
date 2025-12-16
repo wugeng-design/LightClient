@@ -22,6 +22,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
+import '../../../core/im_logger.dart';
+
 /// ChatDetailPage widget 需要实现的接口
 ///
 /// 用于让 Mixin 访问 widget 属性（避免循环导入）
@@ -104,4 +106,40 @@ abstract class ChatDetailStateBase<T extends ConsumerStatefulWidget>
   /// 销毁前调用（子类覆盖后需调用 super）
   @protected
   void onDispose() {}
+
+  // ===========================================================================
+  // 共享辅助方法
+  // ===========================================================================
+
+  /// 滚动到底部（最新消息）
+  ///
+  /// **注意**: 通常不需要手动调用此方法，flutter_chat_ui 会自动处理：
+  /// - 发送消息后自动滚动（shouldScrollToEndWhenSendingMessage）
+  /// - 已在底部时收到新消息自动滚动（shouldScrollToEndWhenAtBottom）
+  ///
+  /// 仅在特殊场景（如跳转到最新消息）时使用
+  @protected
+  void scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      final controller = chatController;
+      if (controller is chat_core.InMemoryChatController) {
+        final messages = controller.messages;
+        if (messages.isEmpty) return;
+
+        // 非反向列表：index = messages.length - 1 是最新消息（底部）
+        // 使用 alignment: 1.0 确保消息在视口底部对齐
+        final lastIndex = messages.length - 1;
+        controller.scrollToIndex(
+          lastIndex,
+          alignment: 1.0, // 底部对齐
+        ).then((_) {
+          imLog('📜 滚动到底部完成 (index=$lastIndex)', tag: 'UI');
+        }).catchError((e) {
+          imLogWarn('📜 滚动到底部失败', tag: 'UI', error: e);
+        });
+      }
+    });
+  }
 }

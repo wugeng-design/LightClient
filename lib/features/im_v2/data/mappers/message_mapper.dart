@@ -15,6 +15,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../core/jid_helper.dart';
 import '../../domain/entities/im_message.dart';
 import '../database/app_database.dart' as db;
 
@@ -31,10 +32,21 @@ class MessageMapper {
   /// - 嵌套对象 → 扁平字段
   /// - DateTime → 毫秒时间戳
   static db.MessagesCompanion toCompanion(ImMessage message) {
+    // 🔧 JID 规范化：确保存储时 JID 小写化，与查询时一致
+    // - fromJid: 使用 normalizeJid 保留 resource（群聊占用者 JID）
+    // - toJid: 使用 normalizeBareJid 转为裸 JID
+    // - 空字符串跳过规范化（某些群聊回显消息 toJid 可能为空）
+    final normalizedFromJid = message.fromJid.isNotEmpty
+        ? JidHelper.normalizeJid(message.fromJid)
+        : message.fromJid;
+    final normalizedToJid = message.toJid.isNotEmpty
+        ? JidHelper.normalizeBareJid(message.toJid)
+        : message.toJid;
+
     return db.MessagesCompanion(
       id: Value(message.id),
-      fromJid: Value(message.fromJid),
-      toJid: Value(message.toJid),
+      fromJid: Value(normalizedFromJid),
+      toJid: Value(normalizedToJid),
       body: Value(message.body),
       timestamp: Value(message.timestamp.millisecondsSinceEpoch),
       type: Value(message.type),

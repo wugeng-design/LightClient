@@ -71,6 +71,10 @@ mixin ChatMessageActionsMixin<T extends ConsumerStatefulWidget>
         // 发送成功后清除草稿和回复状态
         await clearDraft();
         _clearReplyState();
+
+        // 注意：不再手动调用 scrollToBottom()
+        // flutter_chat_ui 的 shouldScrollToEndWhenSendingMessage 参数会自动处理
+        // 手动调用会导致滚动到错误位置（index 0 是最老消息，不是最新消息）
       }
     } finally {
       if (mounted) {

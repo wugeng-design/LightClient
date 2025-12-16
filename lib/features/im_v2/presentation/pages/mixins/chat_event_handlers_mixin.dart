@@ -508,6 +508,9 @@ isGroupChat: $isGroupChat
       );
 
       imLog('📷 乐观发送已返回', tag: 'UI');
+
+      // 发送成功后滚动到底部，确保新消息可见
+      scrollToBottom();
     } catch (e) {
       // 校验失败（格式、大小、Magic Bytes）需要提示用户
       if (mounted) {
@@ -520,36 +523,56 @@ isGroupChat: $isGroupChat
   /// Phase 20: 乐观发送 - 每张图片立即显示占位消息，后台处理上传
   ///
   /// 图片发送是后台任务，成功/失败通过消息状态和上传进度遮罩显示
+  ///
+  /// **优化**：并发处理（最多 3 张同时），避免顺序 await 导致的累积卡顿
   Future<void> handleMultipleImagesSelected(List<File> imageFiles) async {
     if (imageFiles.isEmpty) return;
 
-    imLog('📷 多图选择，开始发送 ${imageFiles.length} 张图片', tag: 'UI');
+    imLog('📷 多图选择，开始发送 ${imageFiles.length} 张图片（并发模式）', tag: 'UI');
 
     final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
     final messageType = isGroupChat ? 'groupchat' : 'chat';
-
     final sender = ref.read(mediaMessageSenderProvider);
 
-    // 逐张发送图片（按选择顺序）
-    for (final imageFile in imageFiles) {
-      try {
-        // Phase 20: 使用乐观发送，立即返回（<500ms）
-        // 消息气泡立即显示本地图片，上传进度通过 MediaUploadOverlay 显示
-        await sender.sendImageOptimistic(
-          file: imageFile,
-          toJid: conversationId,
-          fromJid: currentUserBareJid,
-          type: messageType,
-        );
-      } catch (e) {
-        // 单张图片校验失败（格式、大小、Magic Bytes）需要提示用户
-        if (mounted) {
-          AppToast.error(context, e.toString());
-        }
-      }
+    // 并发限制：最多 3 张同时处理
+    const maxConcurrent = 3;
+    final errors = <String>[];
+
+    // 分批并发处理
+    for (var i = 0; i < imageFiles.length; i += maxConcurrent) {
+      final batch = imageFiles.skip(i).take(maxConcurrent).toList();
+
+      // 并发发送这一批
+      final results = await Future.wait(
+        batch.map((imageFile) async {
+          try {
+            await sender.sendImageOptimistic(
+              file: imageFile,
+              toJid: conversationId,
+              fromJid: currentUserBareJid,
+              type: messageType,
+            );
+            return null; // 成功返回 null
+          } catch (e) {
+            return e.toString(); // 失败返回错误信息
+          }
+        }),
+        eagerError: false, // 不要因为一个失败就中断其他
+      );
+
+      // 收集错误
+      errors.addAll(results.whereType<String>());
     }
 
-    imLog('📷 多图乐观发送已完成', tag: 'UI');
+    // 显示错误（如果有）
+    if (errors.isNotEmpty && mounted) {
+      AppToast.error(context, errors.first);
+    }
+
+    imLog('📷 多图乐观发送已完成，失败: ${errors.length}/${imageFiles.length}', tag: 'UI');
+
+    // 发送成功后滚动到底部，确保新消息可见
+    scrollToBottom();
   }
 
   /// Phase 19: 视频选择处理
@@ -575,6 +598,9 @@ isGroupChat: $isGroupChat
       );
 
       imLog('🎬 乐观发送已返回', tag: 'UI');
+
+      // 发送成功后滚动到底部，确保新消息可见
+      scrollToBottom();
     } catch (e) {
       // 校验失败（格式、大小、Magic Bytes）需要提示用户
       if (mounted) {
@@ -606,6 +632,9 @@ isGroupChat: $isGroupChat
       );
 
       imLog('📁 乐观发送已返回', tag: 'UI');
+
+      // 发送成功后滚动到底部，确保新消息可见
+      scrollToBottom();
     } catch (e) {
       // 校验失败（格式、大小）需要提示用户
       if (mounted) {

@@ -14,13 +14,14 @@ library;
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show Uint8List;
+import 'package:flutter/foundation.dart' show Uint8List, compute;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/data/services/image_header_parser.dart';
 
 /// 图片处理结果
 class ImageProcessResult {
@@ -293,12 +294,61 @@ class ImageProcessor {
   ///
   /// 用于乐观上传场景，在压缩前快速获取原图尺寸
   /// 这样占位消息就能立即显示正确的宽高比
+  ///
+  /// **优化**：使用头部解析器在后台线程运行，避免阻塞 UI
+  /// - 只读取文件前 64KB（足够解析头部）
+  /// - 使用 compute() 在 isolate 中解析
+  /// - 支持 JPEG, PNG, GIF, WebP, BMP
   Future<(int, int)> getImageDimensions(File file) async {
     try {
+      // 只读取前 64KB，足够解析所有支持格式的头部
+      final raf = await file.open(mode: FileMode.read);
+      try {
+        final length = await raf.length();
+        final bytesToRead = length > 65536 ? 65536 : length;
+        final headerData = await raf.read(bytesToRead);
+
+        // 在后台线程解析头部
+        final dimensions = await compute(parseImageDimensions, headerData);
+
+        if (dimensions.isValid) {
+          imLog('快速解析尺寸: ${dimensions.width}x${dimensions.height}',
+              tag: 'ImageProcessor');
+          return (dimensions.width, dimensions.height);
+        }
+      } finally {
+        await raf.close();
+      }
+
+      // 头部解析失败，回退到完整解码（较慢）
+      imLogWarn('头部解析失败，回退到完整解码', tag: 'ImageProcessor');
       final data = await file.readAsBytes();
       return await _getImageDimensions(data);
     } catch (e) {
       imLogWarn('无法读取图片文件', tag: 'ImageProcessor', error: e);
+      return (0, 0);
+    }
+  }
+
+  /// 从已加载的字节数据获取尺寸
+  ///
+  /// 如果调用者已经有完整数据，使用此方法避免重复读取文件
+  Future<(int, int)> getImageDimensionsFromBytes(Uint8List data) async {
+    try {
+      // 先尝试快速头部解析
+      final headerData = data.length > 65536
+          ? Uint8List.sublistView(data, 0, 65536)
+          : data;
+      final dimensions = await compute(parseImageDimensions, headerData);
+
+      if (dimensions.isValid) {
+        return (dimensions.width, dimensions.height);
+      }
+
+      // 回退到完整解码
+      return await _getImageDimensions(data);
+    } catch (e) {
+      imLogWarn('无法解析图片尺寸', tag: 'ImageProcessor', error: e);
       return (0, 0);
     }
   }
