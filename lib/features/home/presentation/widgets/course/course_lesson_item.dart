@@ -39,21 +39,26 @@ class CourseLessonItem extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 类型标签
-                    _LessonTypeTag(
-                      type: lesson.lessonType,
-                      theme: theme,
-                      l10n: l10n,
-                    ),
-                    const SizedBox(height: 8),
-
-                    // 课节名称
-                    Text(
-                      lesson.name,
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: theme.textPrimary,
-                        height: 1.3,
-                      ),
+                    // 类型标签 + 课节名称（同一行）
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _LessonTypeTag(
+                          type: lesson.lessonType,
+                          theme: theme,
+                          l10n: l10n,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            lesson.name,
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: theme.textPrimary,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 4),
 
