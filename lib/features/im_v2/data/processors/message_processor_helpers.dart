@@ -21,19 +21,38 @@ mixin MessageProcessorHelpers {
   /// [senderNickname] 群聊发送者昵称（仅群聊消息有值，此参数保留兼容性但不使用）
   ///
   /// 注意：
-  /// - 单聊：直接比较 bare JID，结果准确
-  /// - 群聊：数据层无法准确判断（fromJid 是 occupant JID），返回 false
-  ///   表现层会根据 GroupMembers 数据重新计算 isSentByMe
+  /// - 单聊：直接比较 bare JID
+  /// - 群聊：对比 occupant resource（群昵称）与当前用户 localpart
+  ///   因为用户加入群时使用 JID localpart 作为昵称
   bool isSentByMe(String fromJid, {String? messageType, String? senderNickname}) {
-    // 群聊消息：数据层无法准确判断，保守返回 false
-    // 原因：fromJid 是 occupant JID (room@conference/nickname)，无法与用户 bare JID 匹配
-    // 表现层会使用 GroupMembers 数据正确计算 isSentByMe
+    // 🐛 调试日志：打印当前用户 JID
+    imLog('🔍 isSentByMe 检查: currentUserBareJid="$currentUserBareJid", fromJid="$fromJid", messageType=$messageType', tag: 'MessageProcessor');
+
+    // 群聊消息：对比 occupant resource 与当前用户 localpart
+    // fromJid 格式：room@conference/nickname (如 class61@conference.domain/user70)
+    // currentUserBareJid 格式：user70@domain
+    // 对比：nickname (user70) == localpart (user70)
     if (messageType == 'groupchat') {
-      return false;
+      final occupantResource = JidHelper.getJidResource(fromJid); // 'user70'
+      final currentUserLocalpart = JidHelper.getJidLocalpart(currentUserBareJid); // 'user70'
+
+      imLog('  群聊检查: occupantResource="$occupantResource", currentUserLocalpart="$currentUserLocalpart"', tag: 'MessageProcessor');
+
+      if (occupantResource == null || currentUserLocalpart == null) {
+        imLog('  ❌ 无法判断，返回 false', tag: 'MessageProcessor');
+        return false; // 无法判断时保守返回 false
+      }
+
+      // 不区分大小写对比
+      final result = occupantResource.toLowerCase() == currentUserLocalpart.toLowerCase();
+      imLog('  ${result ? "✅" : "❌"} 对比结果: $result', tag: 'MessageProcessor');
+      return result;
     }
 
     // 单聊消息：比较 bare JID
-    return JidHelper.equalsBareJid(fromJid, currentUserBareJid);
+    final result = JidHelper.equalsBareJid(fromJid, currentUserBareJid);
+    imLog('  单聊检查: ${result ? "✅" : "❌"} 结果: $result', tag: 'MessageProcessor');
+    return result;
   }
 
   /// 确定消息内容类型

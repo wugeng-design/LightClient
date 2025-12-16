@@ -10,6 +10,7 @@
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../core/im_logger.dart';
+import '../../core/jid_helper.dart';
 import '../../domain/entities/im_message.dart';
 
 /// 群成员解析器类型
@@ -277,12 +278,29 @@ class MessageMapper {
     final resolvedBareJid = groupMemberResolver(senderNickname);
 
     if (resolvedBareJid == null) {
-      // 无法解析（匿名成员或未同步），显示为他人消息
+      // 无法解析时，fallback：直接从 fromJid 提取 occupant resource 对比
+      // fromJid 格式：room@conference/nickname (如 class61@conference.domain/user70)
+      // currentUserId 格式：user70@domain
+      // 对比：nickname (user70) == localpart (user70)
+      final occupantResource = JidHelper.getJidResource(imMessage.fromJid); // 'user70'
+      final currentUserLocalpart = JidHelper.getJidLocalpart(currentUserId); // 'user70'
+
+      if (occupantResource != null && currentUserLocalpart != null) {
+        final result = occupantResource.toLowerCase() == currentUserLocalpart.toLowerCase();
+        imLog(
+          'isSentByMe 解析: nickname=$senderNickname 无法解析, fallback到fromJid对比: '
+          'occupantResource=$occupantResource, currentUserLocalpart=$currentUserLocalpart, result=$result',
+          tag: 'MessageMapper',
+        );
+        return result;
+      }
+
+      // 如果连 fromJid 都无法解析，使用存储值 fallback
       imLog(
-        'isSentByMe 解析: nickname=$senderNickname 无法解析, 显示为他人消息',
+        'isSentByMe 解析: nickname=$senderNickname 和 fromJid 都无法解析, 使用存储值=${imMessage.isSentByMe}',
         tag: 'MessageMapper',
       );
-      return false;
+      return imMessage.isSentByMe;
     }
 
     // 比较真实 JID 与当前用户（忽略大小写）
