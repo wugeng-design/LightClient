@@ -94,20 +94,9 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
   ///
   /// 直接使用 Message 属性和 `get<T>()`，无需 toXML()
   ParsedMessage _parseMessageFromWhixp(Message message) {
-    // 调试：打印消息原始信息
-    imLog('解析消息: id=${message.id}, from=${message.from}, type=${message.type}', tag: 'MessageParser');
-    imLog('body=${message.body}', tag: 'MessageParser');
-
-    // 调试：打印所有 payloads
-    final oobList = message.get<OobStanza>();
-    final simsList = message.get<SimsStanza>();
-    imLog('OobStanza 数量: ${oobList.length}', tag: 'MessageParser');
-    imLog('SimsStanza 数量: ${simsList.length}', tag: 'MessageParser');
-    if (oobList.isNotEmpty) {
-      for (final oob in oobList) {
-        imLog('OOB: url=${oob.url}, desc=${oob.desc}', tag: 'MessageParser');
-      }
-    }
+    // ❌ 删除：'解析消息' - 冗余日志（已在处理完成时打印）
+    // ❌ 删除：'body' - 详细日志
+    // ❌ 删除：'OobStanza 数量' / 'SimsStanza 数量' - 详细日志
 
     // 直接使用 whixp Message 属性
     final type = message.type ?? 'normal';
@@ -126,7 +115,7 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
     final stanzaIdStanza = message.get<StanzaID>().firstOrNull;
     final extractedStanzaId = stanzaIdStanza?.id;
     final extractedStanzaIdBy = stanzaIdStanza?.by;
-    imLog('stanzaId=$extractedStanzaId, by=$extractedStanzaIdBy (在线消息)', tag: 'MessageParser');
+    // ❌ 删除：'stanzaId=... (在线消息)' - 冗余日志
 
     // 如果没有 message.id，使用 stanza-id 作为备选
     if (id == null && extractedStanzaId != null) {
@@ -153,7 +142,7 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
       if (chatStateStanza != null) {
         // 为 ChatState 消息生成临时 ID，使其可以被处理
         id = 'chatstate_${DateTime.now().millisecondsSinceEpoch}';
-        imLog('ChatState-only 消息，生成临时 id=$id', tag: 'MessageParser');
+        // ❌ 删除：'ChatState-only 消息' - 详细日志
       }
     }
 
@@ -164,7 +153,7 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
         if (ext.name == 'x' && ext.attributes['xmlns'] == XmppNamespaces.mucDirectInvite) {
           // 为 MUC 邀请消息生成临时 ID
           id = 'muc_invite_${DateTime.now().millisecondsSinceEpoch}';
-          imLog('MUC 邀请消息，生成临时 id=$id', tag: 'MessageParser');
+          // ❌ 删除：'MUC 邀请消息' - 详细日志
           break;
         }
       }
@@ -467,10 +456,9 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
       mediaWidth = media.width;
       mediaHeight = media.height;
       mediaDuration = media.duration;
-      imLog('SIMS 解析: fileUrl=$fileUrl, mimeType=$mimeType, fileName=$fileName, size=$fileSize', tag: 'MessageParser');
-    } else {
-      imLog('未检测到 SIMS stanza', tag: 'MessageParser');
+      // ❌ 删除：'SIMS 解析' - 详细日志
     }
+    // ❌ 删除：'未检测到 SIMS stanza' - 冗余日志
 
     // 如果没有 SIMS，尝试从 OOB 获取基本文件信息
     if (fileUrl == null) {
@@ -478,10 +466,9 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
       if (oob != null && oob.url.isNotEmpty) {
         fileUrl = oob.url;
         fileName ??= oob.desc;
-        imLog('OOB 解析: fileUrl=$fileUrl, desc=$fileName', tag: 'MessageParser');
-      } else {
-        imLog('未检测到 OOB stanza 或 URL 为空', tag: 'MessageParser');
+        // ❌ 删除：'OOB 解析' - 详细日志
       }
+      // ❌ 删除：'未检测到 OOB stanza' - 冗余日志
     }
 
     // XEP-0334: Message Processing Hints - 使用 message.get<HintStanza>() (返回 List)
@@ -531,9 +518,9 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
     // </message>
     if (mucInviteRoomJid == null) {
       // 只有在没有检测到 Mediated Invitation 时才检查 Direct Invitation
-      imLog('检查 Direct MUC 邀请, extensions 数量: ${message.extensions.length}', tag: 'MessageParser');
+      // ❌ 删除：'检查 Direct MUC 邀请, extensions 数量' - 详细日志
       for (final ext in message.extensions) {
-        imLog('检查 extension: name=${ext.name}, xmlns=${ext.attributes['xmlns']}', tag: 'MessageParser');
+        // ❌ 删除：'检查 extension: name=...' - 详细日志
         if (ext.name == 'x' && ext.attributes['xmlns'] == XmppNamespaces.mucDirectInvite) {
           final roomJid = ext.attributes['jid'];
           if (roomJid != null && roomJid.isNotEmpty) {

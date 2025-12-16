@@ -189,7 +189,7 @@ class ReceiveCoordinator {
 
   /// 内部处理方法
   Future<void> _processStanza(_StanzaWrapper wrapper) async {
-    imLog('_processStanza 开始处理 ${wrapper.type.name}', tag: 'ReceiveCoordinator');
+    // ❌ 删除：'_processStanza 开始处理' - 冗余日志
     final totalWatch = _metrics?.startOperation('message_inbound');
 
     try {
@@ -202,7 +202,7 @@ class ReceiveCoordinator {
         }
         return;
       }
-      imLog('解析成功: ${parsed.runtimeType}', tag: 'ReceiveCoordinator');
+      // ❌ 删除：'解析成功' - 冗余日志
 
       // 2. 处理
       final result = _registry.process(parsed);
@@ -213,19 +213,17 @@ class ReceiveCoordinator {
         }
         return;
       }
-      imLog('处理完成: ${result.events.length} events, ${result.actions.length} actions', tag: 'ReceiveCoordinator');
+      // ❌ 删除：'处理完成: N events, N actions' - 冗余日志
 
       // 3. 持久化（非阻塞，批量处理）
       if (result.actions.isNotEmpty) {
-        final actionTypes = result.actions.map((a) => a.runtimeType.toString()).join(', ');
-        imLog('入队持久化操作: $actionTypes', tag: 'ReceiveCoordinator');
+        // ❌ 删除：'入队持久化操作' - 冗余日志
         _persistenceQueue.enqueueAsync(result.actions);
       }
 
       // 4. 发送事件
       if (result.events.isNotEmpty) {
-        final eventTypes = result.events.map((e) => e.runtimeType.toString()).join(', ');
-        imLog('发送事件: $eventTypes', tag: 'ReceiveCoordinator');
+        // ❌ 删除：'发送事件' - 冗余日志
         _eventBus.emitAll(result.events);
       }
 
@@ -234,6 +232,7 @@ class ReceiveCoordinator {
         _metrics!.endOperation('message_inbound', totalWatch);
       }
 
+      // ✅ 只保留最终结果日志
       imLogSuccess(
         '${wrapper.type.name} 处理完成 → ${result.events.length} events, ${result.actions.length} actions',
         tag: 'ReceiveCoordinator',

@@ -120,6 +120,10 @@ class ImFileLogger {
   /// 写入日志
   ///
   /// 完全异步，不阻塞调用线程
+  ///
+  /// ⚠️ 注意：已移除控制台输出（debugPrint）
+  /// 原因：避免与全局 Logger (Talker) 重复打印
+  /// 现在只负责文件持久化，控制台输出由 Logger.debug() 处理
   static void log(
     String message, {
     String tag = 'IM',
@@ -129,13 +133,8 @@ class ImFileLogger {
   }) {
     final now = DateTime.now();
 
-    // 同时输出到控制台
-    if (!kReleaseMode) {
-      final timestamp = _formatTimestamp(now);
-      final levelStr = _levelToString(level);
-      debugPrint('[$timestamp] [$tag] [$levelStr] $message');
-      if (error != null) debugPrint('  Error: $error');
-    }
+    // ❌ 已移除控制台输出，避免重复打印
+    // 控制台输出现在由全局 Logger (Talker) 统一处理
 
     // 加入队列（异步写入文件）
     _enqueue(_LogEntry(

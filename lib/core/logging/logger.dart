@@ -71,9 +71,13 @@ class Logger {
     );
   }
 
-  /// 统一日志输出 (保持原有行为)
+  /// 统一日志输出 (已移除 debugPrint 避免重复)
   ///
   /// 格式: [2025-12-05 14:30:45.123] [TAG] [LEVEL] message
+  ///
+  /// ⚠️ 注意：此方法已不再调用 debugPrint()
+  /// 原因：避免与 Talker 日志重复打印
+  /// 现在日志只通过 _logToTalker() 输出到 Talker（包含控制台和文件）
   static void _log(
     String level,
     String message, {
@@ -81,23 +85,13 @@ class Logger {
     Object? error,
     StackTrace? stackTrace,
   }) {
-    final now = DateTime.now();
-    final timestamp = _formatTimestamp(now);
+    // 不再调用 debugPrint，避免重复打印
+    // 日志现在只通过 Talker 输出（见 _logToTalker 方法）
 
-    final buffer = StringBuffer();
-    buffer.write('[$timestamp] ');
-    buffer.write('[${tag ?? _tag}] ');
-    buffer.write('[$level] ');
-    buffer.write(message);
-
-    if (error != null) {
-      buffer.write('\n  Error: $error');
-    }
-    if (stackTrace != null) {
-      buffer.write('\n  StackTrace: $stackTrace');
-    }
-
-    debugPrint(buffer.toString());
+    // 保留此方法是为了：
+    // 1. 保持接口兼容性
+    // 2. 如果需要，可以在这里添加额外的日志处理逻辑
+    // 3. 作为未来可能的扩展点
   }
 
   /// 格式化时间戳: YYYY-MM-DD HH:mm:ss.SSS

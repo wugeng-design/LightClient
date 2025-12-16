@@ -77,16 +77,9 @@ class PresenceParser extends StanzaParser<Presence, ParsedPresence> {
         mucStatusCodes = mucUser.statusCodes;
       }
 
-      // 🔍 调试：检查 MUC 解析结果
-      imLog(
-        '🔍 MUC Presence 解析: from=$from, '
-        'role=$mucRole, affiliation=$mucAffiliation, '
-        'realJid=$mucJid, statusCodes=$mucStatusCodes, '
-        'itemsCount=${mucUser.items.length}',
-        tag: 'PresenceParser',
-      );
+      // ❌ 删除：'MUC Presence 解析' - 冗余日志（已在处理完成时打印）
     } else if (from.contains('/') && from.contains('@conference')) {
-      // 🔍 调试：可能是 MUC presence 但没有解析到 MucUserX
+      // ⚠️ 保留 WARN: MUC-like presence 但没有解析到 MucUserX（异常情况）
       imLogWarn(
         '⚠️ MUC-like presence 但 MucUserX 为 null: from=$from, '
         'payloads=${presence.payloads.map((p) => p.runtimeType).toList()}',

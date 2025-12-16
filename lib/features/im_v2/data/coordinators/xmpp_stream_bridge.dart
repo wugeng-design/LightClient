@@ -58,34 +58,23 @@ class XmppStreamBridge {
       final from = presence.from?.toString() ?? '';
       final isMucLike = from.contains('/') && from.contains('@conference');
 
+      // ❌ 删除：详细的 Presence 日志 - 冗余（已在处理完成时打印）
+      // 只在异常情况下打印 WARN
       if (isMucLike) {
         final mucUserX = presence.get<MucUserX>();
-        if (mucUserX != null) {
-          imLog(
-            '🏠 MUC Presence 收到: from=$from, '
-            'itemsCount=${mucUserX.items.length}, '
-            'statusCodes=${mucUserX.statusCodes}, '
-            'role=${mucUserX.role?.name}, '
-            'affiliation=${mucUserX.affiliation?.name}, '
-            'payloads=${presence.payloads.map((p) => p.runtimeType).toList()}',
-            tag: 'XmppStreamBridge',
-          );
-        } else {
+        if (mucUserX == null) {
           imLogWarn(
-            '⚠️ MUC-like Presence 但无 MucUserX: from=$from, '
-            'payloads=${presence.payloads.map((p) => p.runtimeType).toList()}',
+            '⚠️ MUC-like Presence 但无 MucUserX: from=$from',
             tag: 'XmppStreamBridge',
           );
         }
-      } else {
-        imLog('收到 Presence (from: $from)', tag: 'XmppStreamBridge');
       }
 
       coordinator.ingestPresence(presence);
     });
 
     final iqSubscription = onIQ.listen((iq) {
-      imLog('收到 IQ', tag: 'XmppStreamBridge');
+      // ❌ 删除：'收到 IQ' - 冗余日志（已在处理完成时打印）
       coordinator.ingestIQ(iq);
     });
 

@@ -41,8 +41,7 @@ class IQParser extends StanzaParser<whixp.IQ, ParsedIQ> {
     // 使用 payload 类型分发
     final payload = iq.payload;
 
-    // 🔍 调试：打印 payload 类型
-    imLog('🔍 IQParser: id=$id, from=$from, type=$type, payloadType=${payload?.runtimeType}', tag: 'IQParser');
+    // ❌ 删除：'IQParser: id=...' - 冗余日志（已在处理完成时打印）
 
     if (payload == null) {
       // 空 IQ（可能是 result 响应）
@@ -132,13 +131,11 @@ class IQParser extends StanzaParser<whixp.IQ, ParsedIQ> {
   /// 解析 Disco Info IQ
   ParsedDiscoInfoIQ _parseDiscoInfo(
       String id, String? from, String? to, String type, whixp.DiscoInformation disco) {
-    // 🔍 调试：打印 disco#info 详情
-    imLog('🔍 _parseDiscoInfo: from=$from, identitiesCount=${disco.identities.length}, featuresCount=${disco.features.length}', tag: 'IQParser');
+    // ❌ 删除：'_parseDiscoInfo: from=...' - 详细日志
 
     final identities = <DiscoIdentity>[];
     for (final identity in disco.identities) {
-      // 🔍 调试：打印每个 identity
-      imLog('  📋 Identity: category=${identity.category}, type=${identity.type}, name=${identity.name}', tag: 'IQParser');
+      // ❌ 删除：'Identity: category=...' - 详细日志
       identities.add(DiscoIdentity(
         category: identity.category ?? 'unknown',
         type: identity.type ?? 'unknown',
@@ -152,7 +149,7 @@ class IQParser extends StanzaParser<whixp.IQ, ParsedIQ> {
         .where((v) => v.isNotEmpty)
         .toList();
 
-    imLog('🔍 _parseDiscoInfo 完成: ${identities.length} 个 identity, ${features.length} 个 feature', tag: 'IQParser');
+    // ❌ 删除：'_parseDiscoInfo 完成' - 冗余日志
 
     return ParsedDiscoInfoIQ(
       id: id,
@@ -260,12 +257,12 @@ class IQParser extends StanzaParser<whixp.IQ, ParsedIQ> {
   /// 解析 MUC Admin Query IQ (affiliations 列表)
   ParsedMucAdminIQ _parseMucAdmin(
       String id, String? from, String? to, String type, whixp.MucAdminQuery admin) {
-    imLog('🔍 _parseMucAdmin: from=$from, type=$type, itemsCount=${admin.items.length}', tag: 'IQParser');
+    // ❌ 删除：'_parseMucAdmin: from=...' - 详细日志
 
     final items = <MucAdminItem>[];
 
     for (final item in admin.items) {
-      imLog('  📋 MucAdminItem: jid=${item.jid}, nick=${item.nick}, affiliation=${item.affiliation?.value}, role=${item.role?.value}', tag: 'IQParser');
+      // ❌ 删除：'MucAdminItem: jid=...' - 详细日志
       items.add(MucAdminItem(
         xmppJid: item.jid,
         nick: item.nick,
@@ -274,7 +271,7 @@ class IQParser extends StanzaParser<whixp.IQ, ParsedIQ> {
       ));
     }
 
-    imLog('🔍 _parseMucAdmin 解析完成: ${items.length} 个成员', tag: 'IQParser');
+    // ❌ 删除：'_parseMucAdmin 解析完成' - 冗余日志
     return ParsedMucAdminIQ(
       id: id,
       from: from,
@@ -356,7 +353,7 @@ class IQParser extends StanzaParser<whixp.IQ, ParsedIQ> {
         ));
       }
 
-      imLog('解析完成: ${conferences.length} 个群组', tag: 'Bookmarks');
+      // ❌ 删除：'解析完成: N 个群组' - 冗余日志（已在处理完成时打印）
 
       return ParsedBookmarksIQ(
         id: id,
