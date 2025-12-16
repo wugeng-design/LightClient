@@ -306,6 +306,11 @@ class XmppConnection {
               imLogWarn('接受自签名证书 - ${cert.subject}', tag: 'XMPP');
               return true;
             } : null,
+        // Whitespace Keepalive 配置
+        // 定期发送空格字符保持 TCP 连接活跃，防止被 NAT/防火墙断开
+        // 60 秒是业界标准（WhatsApp、Telegram 等），适合移动网络
+        pingKeepAlive: true,
+        pingKeepAliveInterval: 60,  // 60 秒（默认 300 秒太长）
       );
 
       // 注册事件处理器
@@ -497,11 +502,36 @@ class XmppConnection {
 
   /// 发送前验证连接
   ///
+  /// 立即发送 XMPP Ping 并等待响应
+  ///
+  /// 用于手动验证连接是否存活
+  /// - [timeout] 超时时间，默认 5 秒
+  ///
+  /// 返回 true 表示连接存活，false 表示超时或失败
+  Future<bool> pingNow({Duration timeout = const Duration(seconds: 5)}) async {
+    if (!isConnected) return false;
+
+    try {
+      // HeartbeatManager.pingNow() 本身已经有超时处理
+      // 但我们再包一层 timeout 以确保不会无限等待
+      return await _heartbeatManager.pingNow().timeout(
+        timeout,
+        onTimeout: () {
+          imLogWarn('pingNow 外层超时', tag: 'XMPP');
+          return false;
+        },
+      );
+    } catch (e) {
+      imLogError('pingNow 异常', tag: 'XMPP', error: e);
+      return false;
+    }
+  }
+
   /// Phase R15: 对于重要消息（用户主动发送），可以先调用此方法验证
   /// 返回 true 表示连接可用，false 表示连接可能断开
   Future<bool> verifyConnection() async {
     if (!isConnected) return false;
-    return _heartbeatManager.pingNow();
+    return pingNow();
   }
 
   // ===========================================================================

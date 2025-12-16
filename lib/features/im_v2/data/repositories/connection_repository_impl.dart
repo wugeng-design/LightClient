@@ -121,10 +121,22 @@ class ConnectionRepositoryImpl implements ConnectionRepository {
 
   @override
   Future<bool> ping({Duration timeout = const Duration(seconds: 5)}) async {
-    // TODO: 实现 XMPP Ping (XEP-0199)
-    // 目前简单返回连接状态
-    imLogWarn('ping 暂未实现，返回连接状态', tag: 'Connection');
-    return isConnected;
+    try {
+      // 使用 HeartbeatManager 的 pingNow() 方法
+      // 这会立即发送 XMPP Ping 并等待响应
+      final result = await _xmppConnection.pingNow(timeout: timeout);
+
+      if (result) {
+        imLog('Ping 成功', tag: 'Connection');
+      } else {
+        imLogWarn('Ping 失败或超时', tag: 'Connection');
+      }
+
+      return result;
+    } catch (e) {
+      imLogError('Ping 异常', tag: 'Connection', error: e);
+      return false;
+    }
   }
 
   // ===========================================================================
