@@ -131,6 +131,12 @@ class ImConfig {
   /// MAM 批次间延迟（毫秒）
   final int mamBatchDelayMs;
 
+  /// 成员同步缓存过期天数
+  ///
+  /// 超过此天数未同步的班级群将在后台自动重新同步成员信息
+  /// 默认 30 天
+  final int memberSyncExpiryDays;
+
   // === MUC 群组发现相关 ===
 
   /// 是否启用 MUC Affiliation 群组发现（客户端回退方案）
@@ -241,6 +247,7 @@ class ImConfig {
     this.syncResponseWaitMs = 1500, // 增加等待时间确保 IQ 响应被处理
     this.mamBatchConcurrency = 5,
     this.mamBatchDelayMs = 200,
+    this.memberSyncExpiryDays = 30, // 成员同步缓存 30 天
     // MUC 群组发现
     this.discoverAffiliatedGroups = true, // 启用客户端回退方案
     // 文件上传 (XEP-0363)
@@ -376,6 +383,7 @@ class ImConfig {
     int? syncResponseWaitMs,
     int? mamBatchConcurrency,
     int? mamBatchDelayMs,
+    int? memberSyncExpiryDays,
     bool? discoverAffiliatedGroups,
     String? httpUploadDomain,
     int? fileUploadTimeoutSec,
@@ -428,6 +436,7 @@ class ImConfig {
       syncResponseWaitMs: syncResponseWaitMs ?? this.syncResponseWaitMs,
       mamBatchConcurrency: mamBatchConcurrency ?? this.mamBatchConcurrency,
       mamBatchDelayMs: mamBatchDelayMs ?? this.mamBatchDelayMs,
+      memberSyncExpiryDays: memberSyncExpiryDays ?? this.memberSyncExpiryDays,
       discoverAffiliatedGroups:
           discoverAffiliatedGroups ?? this.discoverAffiliatedGroups,
       httpUploadDomain: httpUploadDomain ?? this.httpUploadDomain,
@@ -474,6 +483,7 @@ class ImConfig {
       'syncResponseWaitMs': syncResponseWaitMs,
       'mamBatchConcurrency': mamBatchConcurrency,
       'mamBatchDelayMs': mamBatchDelayMs,
+      'memberSyncExpiryDays': memberSyncExpiryDays,
       'discoverAffiliatedGroups': discoverAffiliatedGroups,
     },
     'fileUpload': {

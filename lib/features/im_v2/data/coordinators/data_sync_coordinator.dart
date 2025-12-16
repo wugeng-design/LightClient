@@ -662,14 +662,67 @@ class DataSyncCoordinator {
 
       // 4. 为所有班级群保存 classId 映射（不论是否新增）
       imLog('📚 保存 classId 映射...', tag: 'DataSync');
+
+      // ⭐ 诊断日志 4: 检查数据库中现有的群组（复用上面的 existingGroups）
+      imLog(
+        '🔍 [诊断] 数据库现有群组数: ${existingGroups.length}',
+        tag: 'DataSync',
+      );
+
+      int successCount = 0;
+      int failedCount = 0;
+      int notFoundCount = 0;
+
       for (final classInfo in classes) {
         try {
           final normalizedJid = JidHelper.normalizeBareJid(classInfo.classBareJid);
+
+          // ⭐ 诊断日志 5: 准备保存的数据
+          imLog(
+            '🔍 [诊断] 准备保存 classId: jid=$normalizedJid, classId=${classInfo.classId}',
+            tag: 'DataSync',
+          );
+
+          // 检查群组是否存在
+          final existingGroup = await _groupsDao.getGroup(normalizedJid);
+          if (existingGroup == null) {
+            imLogWarn(
+              '⚠️ [诊断] 群组不存在于数据库: $normalizedJid',
+              tag: 'DataSync',
+            );
+            notFoundCount++;
+            continue;
+          }
+
+          // 执行更新
           await _groupsDao.updateClassId(normalizedJid, classInfo.classId);
+
+          // ⭐ 诊断日志 6: 验证保存结果
+          final updatedGroup = await _groupsDao.getGroup(normalizedJid);
+          if (updatedGroup?.classId == classInfo.classId) {
+            imLog(
+              '✅ [诊断] classId 保存成功: $normalizedJid → ${updatedGroup?.classId}',
+              tag: 'DataSync',
+            );
+            successCount++;
+          } else {
+            imLogWarn(
+              '❌ [诊断] classId 保存失败: $normalizedJid, 期望=${classInfo.classId}, 实际=${updatedGroup?.classId}',
+              tag: 'DataSync',
+            );
+            failedCount++;
+          }
         } catch (e) {
-          imLogWarn('📚 保存 classId 失败 (${classInfo.classBareJid}): $e', tag: 'DataSync');
+          imLogWarn('❌ 保存 classId 异常 (${classInfo.classBareJid}): $e', tag: 'DataSync');
+          failedCount++;
         }
       }
+
+      // ⭐ 诊断日志 7: 总结保存结果
+      imLog(
+        '🔍 [诊断] classId 保存统计: 成功=$successCount, 失败=$failedCount, 群组不存在=$notFoundCount',
+        tag: 'DataSync',
+      );
 
       imLogSuccess('📚 班级发现完成：${missingClasses.length} 个新书签，${classes.length} 个 classId 映射', tag: 'DataSync');
     } catch (e) {
@@ -703,12 +756,13 @@ class DataSyncCoordinator {
       try {
         imLog('👥 成员同步：开始后台同步班级群成员...', tag: 'DataSync');
 
-        // 计算 1 天前的时间戳
+        // 计算过期时间戳（从配置读取天数）
         final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-        final oneDayAgo = now - 86400; // 86400 秒 = 1 天
+        final expirySeconds = _config.memberSyncExpiryDays * 86400; // 天数 * 86400 秒/天
+        final expiryTimestamp = now - expirySeconds;
 
         // 获取需要同步的班级群
-        final groupsNeedingSync = await _groupsDao.getGroupsNeedingMemberSync(oneDayAgo);
+        final groupsNeedingSync = await _groupsDao.getGroupsNeedingMemberSync(expiryTimestamp);
         if (groupsNeedingSync.isEmpty) {
           imLog('👥 成员同步：无班级群需要同步成员', tag: 'DataSync');
           return;

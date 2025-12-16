@@ -29,6 +29,7 @@ class GroupMapper {
   /// - isJoined → isJoined
   /// - createdAt → createdAt
   /// - lastActiveAt → lastActiveAt
+  /// - memberSyncTime → memberSyncTime
   static ImGroup toDomain(db.Group dbGroup, {int? memberCount}) {
     return ImGroup(
       roomBareJid: dbGroup.roomBareJid,
@@ -41,6 +42,7 @@ class GroupMapper {
       createdAt: dbGroup.createdAt,
       lastActiveAt: dbGroup.lastActiveAt,
       memberCount: memberCount,
+      memberSyncTime: dbGroup.memberSyncTime,
     );
   }
 
@@ -60,6 +62,7 @@ class GroupMapper {
       isJoined: Value(group.isJoined),
       createdAt: Value(group.createdAt),
       lastActiveAt: Value(group.lastActiveAt),
+      memberSyncTime: Value(group.memberSyncTime),
     );
   }
 

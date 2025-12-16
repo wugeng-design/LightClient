@@ -113,6 +113,7 @@ class ImGroup extends Equatable {
     this.createdAt,
     this.lastActiveAt,
     this.memberCount,
+    this.memberSyncTime = 0,
   });
 
   /// 群组 JID（格式：room@conference.example.com）
@@ -145,6 +146,12 @@ class ImGroup extends Equatable {
   /// 成员数量（可选）
   final int? memberCount;
 
+  /// 成员同步时间（Unix 时间戳，秒）
+  ///
+  /// - 0: 未同步过
+  /// - > 0: 最后一次同步成员的时间戳
+  final int memberSyncTime;
+
   @override
   List<Object?> get props => [
         roomBareJid,
@@ -157,6 +164,7 @@ class ImGroup extends Equatable {
         createdAt,
         lastActiveAt,
         memberCount,
+        memberSyncTime,
       ];
 
   /// 复制并修改部分字段
@@ -171,6 +179,7 @@ class ImGroup extends Equatable {
     DateTime? createdAt,
     DateTime? lastActiveAt,
     int? memberCount,
+    int? memberSyncTime,
   }) {
     return ImGroup(
       roomBareJid: roomBareJid ?? this.roomBareJid,
@@ -183,6 +192,7 @@ class ImGroup extends Equatable {
       createdAt: createdAt ?? this.createdAt,
       lastActiveAt: lastActiveAt ?? this.lastActiveAt,
       memberCount: memberCount ?? this.memberCount,
+      memberSyncTime: memberSyncTime ?? this.memberSyncTime,
     );
   }
 
