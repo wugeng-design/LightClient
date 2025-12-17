@@ -23,8 +23,10 @@ class _HomeworkListState {
 }
 
 /// 作业列表 Provider
+///
+/// 使用 autoDispose 确保页面关闭时清理，避免用户切换后旧数据残留
 final _homeworkListProvider =
-    StateNotifierProvider<_HomeworkListNotifier, _HomeworkListState>((ref) {
+    StateNotifierProvider.autoDispose<_HomeworkListNotifier, _HomeworkListState>((ref) {
   return _HomeworkListNotifier(ref);
 });
 

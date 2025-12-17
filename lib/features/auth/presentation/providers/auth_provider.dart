@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/cache/user_cache_manager.dart';
 import '../../../../core/logging/logger.dart';
 import '../../../../core/storage/secure_storage_service.dart';
 import '../../../../shared/domain/entities/auth_result.dart';
@@ -303,8 +304,9 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
   /// 正确顺序：
   /// 1. 先断开 IM 连接（必须完成，确保数据库正确关闭）
   /// 2. 清理 IM Session
-  /// 3. 设置 auth state 为 unauthenticated（触发 UI 导航）
-  /// 4. API logout 可以 fire-and-forget
+  /// 3. 清理用户业务缓存（防止数据泄漏）
+  /// 4. 设置 auth state 为 unauthenticated（触发 UI 导航）
+  /// 5. API logout 可以 fire-and-forget
   Future<void> logout() async {
     Logger.info('AuthNotifier: Starting logout...');
 
@@ -330,11 +332,21 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     Logger.info('AuthNotifier: Step 2 - Cleanup IM session');
     _ref.read(imSessionProvider.notifier).cleanup();
 
-    // 3. 🚪 设置状态为 unauthenticated，触发 UI 导航
-    Logger.info('AuthNotifier: Step 3 - Set auth state to unauthenticated');
+    // 3. 🧹 清理用户业务缓存（班级、作业草稿等）
+    Logger.info('AuthNotifier: Step 3 - Cleanup user business cache');
+    try {
+      await _ref.read(userCacheManagerProvider).clearAllUserCache();
+      Logger.info('AuthNotifier: User cache cleared successfully');
+    } catch (e) {
+      Logger.warning('AuthNotifier: Failed to clear user cache', error: e);
+      // 继续执行，不阻塞 logout
+    }
+
+    // 4. 🚪 设置状态为 unauthenticated，触发 UI 导航
+    Logger.info('AuthNotifier: Step 4 - Set auth state to unauthenticated');
     state = const AuthState(status: AuthStatus.unauthenticated);
 
-    // 4. 📡 API logout（fire-and-forget，不阻塞）
+    // 5. 📡 API logout（fire-and-forget，不阻塞）
     _callLogoutApi();
   }
 

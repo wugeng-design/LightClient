@@ -30,8 +30,10 @@ class _CourseListState {
 }
 
 /// 课程列表 Provider
+///
+/// 使用 autoDispose 确保页面关闭时清理，避免用户切换后旧数据残留
 final _courseListProvider =
-    StateNotifierProvider<_CourseListNotifier, _CourseListState>((ref) {
+    StateNotifierProvider.autoDispose<_CourseListNotifier, _CourseListState>((ref) {
   return _CourseListNotifier(ref);
 });
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/logging/logger.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../shared/domain/entities/lesson.dart';
+import '../../../../shared/utils/role_utils.dart';
 
 /// Home page status enum
 enum HomeStatus { initial, loading, loaded, error }
@@ -151,7 +152,11 @@ class HomeNotifier extends StateNotifier<HomeState> {
 }
 
 /// Home provider
+///
+/// 监听 currentUserProvider 确保用户切换时重建，避免旧用户数据残留
 final homeProvider = StateNotifierProvider<HomeNotifier, HomeState>((ref) {
+  // 监听用户变化，用户切换时 Provider 会被自动重建
+  ref.watch(currentUserProvider);
   return HomeNotifier(ref);
 });
 

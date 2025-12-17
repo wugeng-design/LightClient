@@ -39,4 +39,9 @@ abstract class ClassRepository {
     required int classId,
     CourseStatus? status,
   });
+
+  /// Clear all cache (memory + persistent)
+  ///
+  /// 用于用户登出时清理缓存，防止用户数据泄漏
+  Future<void> clearCache();
 }

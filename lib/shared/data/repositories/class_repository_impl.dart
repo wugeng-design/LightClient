@@ -198,6 +198,31 @@ class ClassRepositoryImpl implements ClassRepository {
     return dtos.map((e) => e.toEntity()).toList();
   }
 
+  @override
+  Future<void> clearCache() async {
+    print('📋 [ClassCache] Clearing all cache (logout)...');
+
+    // 1. Clear memory cache
+    _memoryCache.clear();
+
+    // 2. Clear persistent cache (all status variants)
+    final allStatuses = [
+      null, // No filter (all)
+      ClassStatus.notStarted,
+      ClassStatus.ongoing,
+      ClassStatus.completed,
+    ];
+
+    for (final status in allStatuses) {
+      final cacheKey = _getCacheKey(status);
+      final cacheTimeKey = _getCacheTimeKey(status);
+      await _prefs.remove(cacheKey);
+      await _prefs.remove(cacheTimeKey);
+    }
+
+    print('📋 [ClassCache] ✅ All cache cleared');
+  }
+
   // ============================================================================
   // Private Helpers
   // ============================================================================
