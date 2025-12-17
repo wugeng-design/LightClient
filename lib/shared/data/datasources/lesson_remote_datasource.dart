@@ -1,5 +1,6 @@
 import '../models/attachment_dto.dart';
 import '../models/lesson_dto.dart';
+import '../models/video_dto.dart';
 
 /// Lesson remote datasource interface
 abstract class LessonRemoteDatasource {
@@ -26,4 +27,7 @@ abstract class LessonRemoteDatasource {
 
   /// Get my created assignments
   Future<List<LessonDto>> getMyAssignments();
+
+  /// Get video information by MD5
+  Future<VideoDto> getVideoUrlByMd5({required String md5});
 }

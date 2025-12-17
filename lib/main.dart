@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 
 // 🏗️ Riverpod 状态管理库 - 提供现代化的状态管理解决方案
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart'; // Provides [Player], [Media], [Playlist] etc.
+import 'package:media_kit_video/media_kit_video.dart'; // Provides [VideoController] & [Video] etc.
 
 // 🏠 应用主组件
 import 'app/app.dart';
@@ -29,7 +31,8 @@ class DevHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     return super.createHttpClient(context)
-      ..badCertificateCallback = (X509Certificate cert, String host, int port) => true;
+      ..badCertificateCallback =
+          (X509Certificate cert, String host, int port) => true;
   }
 }
 
@@ -65,6 +68,8 @@ void main() async {
     // 可以显示错误页面或重试
   }
 
+  // Necessary initialization for package:media_kit.
+  MediaKit.ensureInitialized();
   // 🏃‍♂️ 启动 Flutter 应用
   //
   // 🏗️ 架构层次：
