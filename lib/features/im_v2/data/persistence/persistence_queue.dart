@@ -80,6 +80,10 @@ class PersistenceQueue {
   /// 背压处理常量
   static const int maxQueueSize = 100;
 
+  /// 数据库是否可用
+  /// 当检测到数据库关闭错误时设为 false，防止继续操作
+  bool _isDatabaseAvailable = true;
+
   PersistenceQueue({
     required AppDatabase db,
     required MessagesDao messagesDao,
@@ -119,6 +123,12 @@ class PersistenceQueue {
       imLog('   - ${action.runtimeType}', tag: 'PersistenceQueue');
     }
     if (actions.isEmpty) return;
+
+    // 数据库不可用时静默返回，防止抛出异常
+    if (!_isDatabaseAvailable) {
+      imLogWarn('数据库不可用，跳过 ${actions.length} 个操作', tag: 'PersistenceQueue');
+      return;
+    }
 
     // 背压：队列满时精准等待（事件驱动，不轮询）
     // 超时保护：防止无限期阻塞
@@ -175,6 +185,12 @@ class PersistenceQueue {
   void enqueueAsync(List<PersistenceAction> actions) {
     if (actions.isEmpty) return;
 
+    // 数据库不可用时静默返回
+    if (!_isDatabaseAvailable) {
+      imLogWarn('数据库不可用，跳过异步入队 ${actions.length} 个操作', tag: 'PersistenceQueue');
+      return;
+    }
+
     _queue.addAll(actions);
     _scheduleProcess();
   }
@@ -201,6 +217,13 @@ class PersistenceQueue {
   Future<void> _processQueue() async {
     if (_processingCompleter != null || _queue.isEmpty) return;
 
+    // 数据库不可用时清空队列并返回
+    if (!_isDatabaseAvailable) {
+      imLogWarn('数据库不可用，清空 ${_queue.length} 个待处理操作', tag: 'PersistenceQueue');
+      _queue.clear();
+      return;
+    }
+
     // 创建新的锁
     _processingCompleter = Completer<void>();
 
@@ -223,28 +246,38 @@ class PersistenceQueue {
         _metrics!.endOperation('persistence_batch', watch);
       }
     } catch (e, stack) {
-      // 埋点失败
-      if (watch != null) {
-        _metrics!.endOperation(
-          'persistence_batch',
-          watch,
-          success: false,
-          errorType: e.runtimeType.toString(),
+      // 检测数据库关闭错误，标记为不可用
+      final errorStr = e.toString().toLowerCase();
+      if (_isDatabaseClosedError(errorStr)) {
+        _isDatabaseAvailable = false;
+        imLogWarn('检测到数据库已关闭，标记为不可用', tag: 'PersistenceQueue');
+        // 清空队列，防止后续继续尝试
+        _queue.clear();
+        // 数据库关闭错误不向外传播，静默处理
+      } else {
+        // 埋点失败
+        if (watch != null) {
+          _metrics!.endOperation(
+            'persistence_batch',
+            watch,
+            success: false,
+            errorType: e.runtimeType.toString(),
+          );
+        }
+
+        imLogError('处理队列错误: $e', tag: 'PersistenceQueue', error: e, stackTrace: stack);
+
+        // 发送错误事件（如果 EventBus 可用）
+        _eventBus?.emit(
+          SystemError(
+            source: 'PersistenceQueue',
+            error: e,
+            stackTrace: stack,
+            severity: ErrorSeverity.error,
+            recoverable: true, // 下次 enqueue 会重试
+          ),
         );
       }
-
-      imLogError('处理队列错误: $e', tag: 'PersistenceQueue', error: e, stackTrace: stack);
-
-      // 发送错误事件（如果 EventBus 可用）
-      _eventBus?.emit(
-        SystemError(
-          source: 'PersistenceQueue',
-          error: e,
-          stackTrace: stack,
-          severity: ErrorSeverity.error,
-          recoverable: true, // 下次 enqueue 会重试
-        ),
-      );
 
       // 事务失败，队列中剩余的操作会在下次 enqueue 时重试
     } finally {
@@ -775,6 +808,35 @@ class PersistenceQueue {
 
   /// 获取待处理操作数量
   int get pendingCount => _queue.length;
+
+  /// 数据库是否可用
+  bool get isDatabaseAvailable => _isDatabaseAvailable;
+
+  /// 重置数据库可用状态
+  ///
+  /// 当数据库重新打开时调用此方法，恢复队列功能。
+  /// 通常在重连成功、数据库重新初始化后调用。
+  void resetDatabaseAvailability() {
+    if (!_isDatabaseAvailable) {
+      _isDatabaseAvailable = true;
+      imLog('数据库可用状态已重置', tag: 'PersistenceQueue');
+    }
+  }
+
+  /// 检测是否为数据库关闭错误
+  ///
+  /// 匹配常见的数据库关闭错误消息：
+  /// - "Can't re-open a database after closing it"
+  /// - "after closing"
+  /// - "database is closed"
+  /// - "数据库未初始化"
+  bool _isDatabaseClosedError(String errorStr) {
+    return errorStr.contains('re-open') ||
+        errorStr.contains('after closing') ||
+        errorStr.contains('database is closed') ||
+        errorStr.contains('数据库未初始化') ||
+        errorStr.contains('not initialized');
+  }
 
   // TODO(hzy): 暂时禁用角色变更系统消息，当前业务不关心此功能
   // 后续如需启用，取消以下注释即可

@@ -68,11 +68,13 @@ class ConnectionUnhealthyException implements Exception {
 /// - 无监听者时，事件存入缓冲区
 /// - 首个监听者订阅时，立即发送缓冲区中的事件
 /// - 缓冲区大小有限制，防止内存泄漏
+/// - 关闭后静默忽略新事件，防止 "Bad state: Cannot add event after closing" 异常
 class _BufferedBroadcastController<T> {
   static const int _maxBufferSize = 100;
 
   final List<T> _buffer = [];
   bool _hasListeners = false;
+  bool _isClosed = false;
   late final StreamController<T> _controller;
 
   _BufferedBroadcastController() {
@@ -85,8 +87,10 @@ class _BufferedBroadcastController<T> {
   void _onFirstListener() {
     _hasListeners = true;
     // 发送缓冲区中的事件
-    for (final event in _buffer) {
-      _controller.add(event);
+    if (!_isClosed) {
+      for (final event in _buffer) {
+        _controller.add(event);
+      }
     }
     _buffer.clear();
   }
@@ -96,6 +100,9 @@ class _BufferedBroadcastController<T> {
   }
 
   void add(T event) {
+    // 关闭后静默忽略，防止抛出异常
+    if (_isClosed) return;
+
     if (_hasListeners) {
       _controller.add(event);
     } else {
@@ -109,7 +116,14 @@ class _BufferedBroadcastController<T> {
 
   Stream<T> get stream => _controller.stream;
 
-  Future<void> close() => _controller.close();
+  /// 是否已关闭
+  bool get isClosed => _isClosed;
+
+  Future<void> close() {
+    _isClosed = true;
+    _buffer.clear(); // 清空缓冲区
+    return _controller.close();
+  }
 }
 
 /// XMPP 连接管理器

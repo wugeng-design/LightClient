@@ -814,6 +814,46 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
       // 关闭数据库缓存（主动断开时调用）
       await closeDatabaseCache();
     },
+    retryFailedMessages: () async {
+      // 自动重发失败消息（连接恢复后调用）
+      try {
+        final messagesDao = ref.read(messagesDaoProvider);
+        final sendCoordinator = ref.read(sendCoordinatorProvider);
+
+        // 获取可重试的失败消息（24小时内，最多3次重试，最多50条）
+        final failedMessages = await messagesDao.getRetryableFailedMessages(
+          maxRetryCount: 3,
+          expireHours: 24,
+          limit: 50,
+        );
+
+        if (failedMessages.isEmpty) {
+          imLog('没有需要重试的消息', tag: 'ImLifecycle');
+          return;
+        }
+
+        imLog('找到 ${failedMessages.length} 条失败消息，开始重试...', tag: 'ImLifecycle');
+
+        // 逐条重试，避免并发冲突
+        for (final message in failedMessages) {
+          try {
+            // 转换为 domain 实体
+            final imMessage = MessageMapper.toDomain(message);
+            await sendCoordinator.resendMessage(imMessage);
+            imLogSuccess('重发成功: ${message.id}', tag: 'ImLifecycle');
+          } catch (e) {
+            imLogError('重发失败: ${message.id}', tag: 'ImLifecycle', error: e);
+            // 单条失败不影响其他消息，继续重试
+          }
+          // 每条消息之间稍微延迟，避免服务器压力
+          await Future.delayed(const Duration(milliseconds: 200));
+        }
+
+        imLogSuccess('失败消息重试完成，共处理 ${failedMessages.length} 条', tag: 'ImLifecycle');
+      } catch (e, stack) {
+        imLogError('获取失败消息出错', tag: 'ImLifecycle', error: e, stackTrace: stack);
+      }
+    },
   );
 
   // 自动开始监听连接状态变化

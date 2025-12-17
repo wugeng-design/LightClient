@@ -59,6 +59,14 @@ class ImLifecycleCoordinator {
   // ignore: unused_field
   final Future<void> Function() _closeDatabaseCache;
 
+  /// 重试失败消息的回调
+  ///
+  /// 连接恢复时调用，自动重发之前因断网失败的消息
+  /// - 查询数据库中 status=failed 的消息
+  /// - 逐条调用 SendCoordinator.resendMessage()
+  /// - 可选回调，不设置则不自动重发
+  final Future<void> Function()? _retryFailedMessages;
+
   /// 连接状态变化订阅
   StreamSubscription<ConnectionStateChanged>? _connectionSubscription;
 
@@ -74,11 +82,13 @@ class ImLifecycleCoordinator {
     required Future<void> Function() triggerDataSync,
     required void Function() stopDataSync,
     required Future<void> Function() closeDatabaseCache,
+    Future<void> Function()? retryFailedMessages,
   })  : _eventBus = eventBus,
         _initializeStreamBridge = initializeStreamBridge,
         _triggerDataSync = triggerDataSync,
         _stopDataSync = stopDataSync,
-        _closeDatabaseCache = closeDatabaseCache;
+        _closeDatabaseCache = closeDatabaseCache,
+        _retryFailedMessages = retryFailedMessages;
 
   /// 开始监听连接状态变化
   ///
@@ -131,14 +141,30 @@ class ImLifecycleCoordinator {
 
     try {
       // 1. 初始化 XmppStreamBridge（包含 Handler 初始化）
-      imLog('步骤 1/2: 初始化 XmppStreamBridge...', tag: 'ImLifecycle');
+      imLog('步骤 1/3: 初始化 XmppStreamBridge...', tag: 'ImLifecycle');
       _initializeStreamBridge();
       imLogSuccess('XmppStreamBridge 初始化完成', tag: 'ImLifecycle');
 
       // 2. 触发数据同步
-      imLog('步骤 2/2: 触发数据同步...', tag: 'ImLifecycle');
+      imLog('步骤 2/3: 触发数据同步...', tag: 'ImLifecycle');
       await _triggerDataSync();
       imLogSuccess('数据同步已触发', tag: 'ImLifecycle');
+
+      // 3. 自动重发失败消息（可选）
+      final retryCallback = _retryFailedMessages;
+      if (retryCallback != null) {
+        imLog('步骤 3/3: 重试失败消息...', tag: 'ImLifecycle');
+        // 异步执行，不阻塞主流程
+        // 使用 Future.delayed 稍微延迟，等数据同步完成
+        Future.delayed(const Duration(seconds: 2), () async {
+          try {
+            await retryCallback();
+            imLogSuccess('失败消息重试完成', tag: 'ImLifecycle');
+          } catch (e, stack) {
+            imLogError('失败消息重试出错', tag: 'ImLifecycle', error: e, stackTrace: stack);
+          }
+        });
+      }
 
       imLogSuccess('✅ IM 模块初始化完成', tag: 'ImLifecycle');
     } catch (e, stack) {
