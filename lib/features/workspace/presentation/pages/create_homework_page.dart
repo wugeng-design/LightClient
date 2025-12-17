@@ -424,8 +424,9 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
         name: _nameController.text.trim(),
         chapterId: _chapterId!,
         content: _content,
-        startTime: _startTime!.millisecondsSinceEpoch ~/ 1000,
-        endTime: _endTime!.millisecondsSinceEpoch ~/ 1000,
+        // 根据用户选择的时区转换为 UTC 秒级时间戳
+        startTime: TimezoneUtils.convertToUtcSeconds(_startTime!, _timezone!),
+        endTime: TimezoneUtils.convertToUtcSeconds(_endTime!, _timezone!),
         teacherId: _teacherId!,
         attachments: attachments.isNotEmpty ? attachments : null,
       );

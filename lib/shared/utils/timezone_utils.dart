@@ -4,6 +4,36 @@
 class TimezoneUtils {
   TimezoneUtils._();
 
+  /// 时区 UTC 偏移量（分钟）
+  ///
+  /// 正数表示东时区（UTC+），负数表示西时区（UTC-）
+  /// 注意：此处使用标准时间偏移量，不考虑夏令时
+  static const Map<String, int> _timezoneOffsets = {
+    'Asia/Shanghai': 8 * 60, // UTC+8
+    'Asia/Hong_Kong': 8 * 60, // UTC+8
+    'Asia/Taipei': 8 * 60, // UTC+8
+    'Asia/Singapore': 8 * 60, // UTC+8
+    'Asia/Tokyo': 9 * 60, // UTC+9
+    'Asia/Seoul': 9 * 60, // UTC+9
+    'Asia/Bangkok': 7 * 60, // UTC+7
+    'Asia/Dubai': 4 * 60, // UTC+4
+    'Asia/Kolkata': 5 * 60 + 30, // UTC+5:30
+    'Europe/London': 0, // UTC+0
+    'Europe/Paris': 1 * 60, // UTC+1
+    'Europe/Berlin': 1 * 60, // UTC+1
+    'Europe/Moscow': 3 * 60, // UTC+3
+    'America/New_York': -5 * 60, // UTC-5
+    'America/Chicago': -6 * 60, // UTC-6
+    'America/Denver': -7 * 60, // UTC-7
+    'America/Los_Angeles': -8 * 60, // UTC-8
+    'America/Vancouver': -8 * 60, // UTC-8
+    'America/Toronto': -5 * 60, // UTC-5
+    'America/Sao_Paulo': -3 * 60, // UTC-3
+    'Australia/Sydney': 10 * 60, // UTC+10
+    'Australia/Melbourne': 10 * 60, // UTC+10
+    'Pacific/Auckland': 12 * 60, // UTC+12
+  };
+
   /// 时区数据：id -> 显示名称
   static const Map<String, String> _timezoneNames = {
     'Asia/Shanghai': 'UTC+8 北京/上海',
@@ -176,6 +206,83 @@ class TimezoneUtils {
   /// 检查时区 ID 是否有效
   static bool isValidTimezone(String timezoneId) {
     return _timezoneNames.containsKey(timezoneId);
+  }
+
+  /// 获取时区的 UTC 偏移量（分钟）
+  ///
+  /// 如果时区 ID 无效，返回 null
+  static int? getUtcOffsetMinutes(String timezoneId) {
+    return _timezoneOffsets[timezoneId];
+  }
+
+  /// 将指定时区的本地时间转换为 UTC 秒级时间戳
+  ///
+  /// [localDateTime] 用户在指定时区下选择的本地时间（DateTime 对象，不含时区信息）
+  /// [timezoneId] 时区 ID（如 'Asia/Shanghai'）
+  ///
+  /// 返回 UTC 秒级时间戳，用于发送给服务器
+  ///
+  /// 示例：
+  /// ```dart
+  /// // 用户在上海时区选择 2025-12-20 10:00
+  /// final localTime = DateTime(2025, 12, 20, 10, 0);
+  /// final utcSeconds = TimezoneUtils.convertToUtcSeconds(localTime, 'Asia/Shanghai');
+  /// // 结果：对应 UTC 时间 2025-12-20 02:00 的秒级时间戳
+  /// ```
+  ///
+  /// 如果时区 ID 无效，会使用设备当前时区作为 fallback
+  static int convertToUtcSeconds(DateTime localDateTime, String timezoneId) {
+    final offsetMinutes = _timezoneOffsets[timezoneId];
+
+    if (offsetMinutes == null) {
+      // fallback: 使用设备当前时区（兼容旧行为）
+      return localDateTime.toUtc().millisecondsSinceEpoch ~/ 1000;
+    }
+
+    // 构造一个 UTC DateTime，其年月日时分秒与用户输入相同
+    // 然后减去时区偏移量得到真正的 UTC 时间
+    final utcDateTime = DateTime.utc(
+      localDateTime.year,
+      localDateTime.month,
+      localDateTime.day,
+      localDateTime.hour,
+      localDateTime.minute,
+      localDateTime.second,
+    ).subtract(Duration(minutes: offsetMinutes));
+
+    return utcDateTime.millisecondsSinceEpoch ~/ 1000;
+  }
+
+  /// 将 UTC 秒级时间戳转换为指定时区的本地时间
+  ///
+  /// [utcSeconds] UTC 秒级时间戳
+  /// [timezoneId] 目标时区 ID（如 'Asia/Shanghai'）
+  ///
+  /// 返回该时区下的本地 DateTime
+  ///
+  /// 如果时区 ID 无效，会使用设备当前时区作为 fallback
+  static DateTime convertFromUtcSeconds(int utcSeconds, String timezoneId) {
+    final offsetMinutes = _timezoneOffsets[timezoneId];
+    final utcDateTime =
+        DateTime.fromMillisecondsSinceEpoch(utcSeconds * 1000, isUtc: true);
+
+    if (offsetMinutes == null) {
+      // fallback: 使用设备当前时区
+      return utcDateTime.toLocal();
+    }
+
+    // 加上时区偏移量得到该时区的本地时间
+    final localDateTime = utcDateTime.add(Duration(minutes: offsetMinutes));
+
+    // 返回一个"本地"DateTime（isUtc=false），但其值是目标时区的时间
+    return DateTime(
+      localDateTime.year,
+      localDateTime.month,
+      localDateTime.day,
+      localDateTime.hour,
+      localDateTime.minute,
+      localDateTime.second,
+    );
   }
 }
 
