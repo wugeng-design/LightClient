@@ -49,9 +49,9 @@ import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart'
 import 'package:arise_edx/features/im_v2/domain/entities/group.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
-import 'package:uuid/uuid.dart';
-
-const _uuid = Uuid();
+// TODO(hzy): 暂时禁用角色变更系统消息，uuid 暂不需要
+// import 'package:uuid/uuid.dart';
+// const _uuid = Uuid();
 
 /// 持久化操作队列
 class PersistenceQueue {
@@ -572,18 +572,19 @@ class PersistenceQueue {
         await _conversationsDao.ensureExists(roomBareJid);
         imLog('📁 确保群会话存在: $roomBareJid', tag: 'PersistenceQueue');
 
+        // TODO(hzy): 暂时禁用角色变更系统消息，后续根据产品需求决定是否启用
         // 如果角色变化，生成系统消息
-        if (currentGroup != null && oldRole != newRole) {
-          final message = _createRoleChangeMessage(
-            roomBareJid: roomBareJid,
-            oldRole: oldRole,
-            newRole: newRole,
-          );
-          if (message != null) {
-            await _saveMessage(message);
-            imLog('💬 生成角色变更系统消息: ${message.body}', tag: 'PersistenceQueue');
-          }
-        }
+        // if (currentGroup != null && oldRole != newRole) {
+        //   final message = _createRoleChangeMessage(
+        //     roomBareJid: roomBareJid,
+        //     oldRole: oldRole,
+        //     newRole: newRole,
+        //   );
+        //   if (message != null) {
+        //     await _saveMessage(message);
+        //     imLog('💬 生成角色变更系统消息: ${message.body}', tag: 'PersistenceQueue');
+        //   }
+        // }
 
       case DeleteGroupMember(roomBareJid: final rawRoomBareJid, memberBareJid: final rawMemberBareJid):
         // ⭐ 规范化 JID（与 SaveGroupMember 保持一致）
@@ -775,57 +776,60 @@ class PersistenceQueue {
   /// 获取待处理操作数量
   int get pendingCount => _queue.length;
 
-  /// 创建角色变更系统消息
-  ///
-  /// 根据角色变化生成对应的提示消息，返回 null 表示无需生成消息
-  ///
-  /// ⭐ Phase 27: 如果 oldRole 是 unknown，不生成消息（首次设置角色，非真正变更）
-  ImMessage? _createRoleChangeMessage({
-    required String roomBareJid,
-    required GroupRole oldRole,
-    required GroupRole newRole,
-  }) {
-    // ⭐ 如果旧角色是 unknown（未设置），这是首次获取角色，不是角色变更
-    if (oldRole.isUnknown) {
-      imLog(
-        '⏭️ 跳过角色变更消息：oldRole=unknown（首次设置）, newRole=$newRole',
-        tag: 'PersistenceQueue',
-      );
-      return null;
-    }
-
-    String? messageBody;
-
-    // 根据角色变化生成不同的消息
-    if (oldRole == GroupRole.visitor && newRole == GroupRole.member) {
-      messageBody = '您已被批准为群成员';
-    } else if (oldRole == GroupRole.member && newRole == GroupRole.admin) {
-      messageBody = '您已被设为管理员';
-    } else if (oldRole == GroupRole.admin && newRole == GroupRole.owner) {
-      messageBody = '您已成为群主';
-    } else if (oldRole == GroupRole.member && newRole == GroupRole.owner) {
-      messageBody = '您已成为群主';
-    } else if (oldRole == GroupRole.admin && newRole == GroupRole.member) {
-      messageBody = '您的管理员身份已被撤销';
-    } else if (oldRole == GroupRole.owner && newRole == GroupRole.admin) {
-      messageBody = '群主已转让，您已成为管理员';
-    } else if (oldRole == GroupRole.owner && newRole == GroupRole.member) {
-      messageBody = '群主已转让，您已成为普通成员';
-    } else if (newRole == GroupRole.visitor) {
-      messageBody = '您已成为访客，无法发言';
-    }
-
-    if (messageBody == null) return null;
-
-    return ImMessage(
-      id: _uuid.v4(),
-      fromJid: roomBareJid,
-      toJid: roomBareJid,
-      body: messageBody,
-      timestamp: DateTime.now(),
-      type: 'groupchat',
-      contentType: MessageContentType.system,
-      status: MessageStatus.sent,
-    );
-  }
+  // TODO(hzy): 暂时禁用角色变更系统消息，当前业务不关心此功能
+  // 后续如需启用，取消以下注释即可
+  //
+  // /// 创建角色变更系统消息
+  // ///
+  // /// 根据角色变化生成对应的提示消息，返回 null 表示无需生成消息
+  // ///
+  // /// ⭐ Phase 27: 如果 oldRole 是 unknown，不生成消息（首次设置角色，非真正变更）
+  // ImMessage? _createRoleChangeMessage({
+  //   required String roomBareJid,
+  //   required GroupRole oldRole,
+  //   required GroupRole newRole,
+  // }) {
+  //   // ⭐ 如果旧角色是 unknown（未设置），这是首次获取角色，不是角色变更
+  //   if (oldRole.isUnknown) {
+  //     imLog(
+  //       '⏭️ 跳过角色变更消息：oldRole=unknown（首次设置）, newRole=$newRole',
+  //       tag: 'PersistenceQueue',
+  //     );
+  //     return null;
+  //   }
+  //
+  //   String? messageBody;
+  //
+  //   // 根据角色变化生成不同的消息
+  //   if (oldRole == GroupRole.visitor && newRole == GroupRole.member) {
+  //     messageBody = '您已被批准为群成员';
+  //   } else if (oldRole == GroupRole.member && newRole == GroupRole.admin) {
+  //     messageBody = '您已被设为管理员';
+  //   } else if (oldRole == GroupRole.admin && newRole == GroupRole.owner) {
+  //     messageBody = '您已成为群主';
+  //   } else if (oldRole == GroupRole.member && newRole == GroupRole.owner) {
+  //     messageBody = '您已成为群主';
+  //   } else if (oldRole == GroupRole.admin && newRole == GroupRole.member) {
+  //     messageBody = '您的管理员身份已被撤销';
+  //   } else if (oldRole == GroupRole.owner && newRole == GroupRole.admin) {
+  //     messageBody = '群主已转让，您已成为管理员';
+  //   } else if (oldRole == GroupRole.owner && newRole == GroupRole.member) {
+  //     messageBody = '群主已转让，您已成为普通成员';
+  //   } else if (newRole == GroupRole.visitor) {
+  //     messageBody = '您已成为访客，无法发言';
+  //   }
+  //
+  //   if (messageBody == null) return null;
+  //
+  //   return ImMessage(
+  //     id: _uuid.v4(),
+  //     fromJid: roomBareJid,
+  //     toJid: roomBareJid,
+  //     body: messageBody,
+  //     timestamp: DateTime.now(),
+  //     type: 'groupchat',
+  //     contentType: MessageContentType.system,
+  //     status: MessageStatus.sent,
+  //   );
+  // }
 }
