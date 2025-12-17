@@ -322,11 +322,17 @@ class PersistenceQueue {
 
       case RetractMessage(:final messageId):
         imLog('🚫 执行 RetractMessage: $messageId', tag: 'PersistenceQueue');
-        // 1. 获取原消息内容，保存到 RetractedOriginals 表（用于"重新编辑"）
-        final originalMessage = await _messagesDao.getById(messageId);
-        if (originalMessage != null && originalMessage.body.isNotEmpty) {
-          await _retractedOriginalsDao.saveOriginal(messageId, originalMessage.body);
-          imLog('🚫 原内容已保存到 RetractedOriginals', tag: 'PersistenceQueue');
+        // 1. 检查是否已保存原内容（避免 XMPP echo 覆盖）
+        final existingOriginal = await _retractedOriginalsDao.getOriginal(messageId);
+        if (existingOriginal == null) {
+          // 首次撤回：保存原内容到 RetractedOriginals 表（用于"重新编辑"）
+          final originalMessage = await _messagesDao.getById(messageId);
+          if (originalMessage != null && originalMessage.body.isNotEmpty) {
+            await _retractedOriginalsDao.saveOriginal(messageId, originalMessage.body);
+            imLog('🚫 原内容已保存到 RetractedOriginals', tag: 'PersistenceQueue');
+          }
+        } else {
+          imLog('🚫 跳过保存（原内容已存在，避免 echo 覆盖）', tag: 'PersistenceQueue');
         }
         // 2. 标记消息为已撤回
         await _messagesDao.markMessageAsRetracted(messageId);
