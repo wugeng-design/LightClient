@@ -131,6 +131,12 @@ class ImConfig {
   /// MAM 批次间延迟（毫秒）
   final int mamBatchDelayMs;
 
+  /// MAM Metadata 查询超时（毫秒）
+  ///
+  /// Gap Detection 时查询服务器最新 stanzaId 的超时时间
+  /// 默认 5000ms，比 syncResponseWaitMs 更长，因为 MAM Metadata 查询较慢
+  final int mamMetadataTimeoutMs;
+
   /// 成员同步缓存过期天数
   ///
   /// 超过此天数未同步的班级群将在后台自动重新同步成员信息
@@ -247,6 +253,7 @@ class ImConfig {
     this.syncResponseWaitMs = 1500, // 增加等待时间确保 IQ 响应被处理
     this.mamBatchConcurrency = 5,
     this.mamBatchDelayMs = 200,
+    this.mamMetadataTimeoutMs = 5000, // MAM Metadata 查询 5 秒超时
     this.memberSyncExpiryDays = 30, // 成员同步缓存 30 天
     // MUC 群组发现
     this.discoverAffiliatedGroups = true, // 启用客户端回退方案
@@ -383,6 +390,7 @@ class ImConfig {
     int? syncResponseWaitMs,
     int? mamBatchConcurrency,
     int? mamBatchDelayMs,
+    int? mamMetadataTimeoutMs,
     int? memberSyncExpiryDays,
     bool? discoverAffiliatedGroups,
     String? httpUploadDomain,
@@ -436,6 +444,7 @@ class ImConfig {
       syncResponseWaitMs: syncResponseWaitMs ?? this.syncResponseWaitMs,
       mamBatchConcurrency: mamBatchConcurrency ?? this.mamBatchConcurrency,
       mamBatchDelayMs: mamBatchDelayMs ?? this.mamBatchDelayMs,
+      mamMetadataTimeoutMs: mamMetadataTimeoutMs ?? this.mamMetadataTimeoutMs,
       memberSyncExpiryDays: memberSyncExpiryDays ?? this.memberSyncExpiryDays,
       discoverAffiliatedGroups:
           discoverAffiliatedGroups ?? this.discoverAffiliatedGroups,
@@ -483,6 +492,7 @@ class ImConfig {
       'syncResponseWaitMs': syncResponseWaitMs,
       'mamBatchConcurrency': mamBatchConcurrency,
       'mamBatchDelayMs': mamBatchDelayMs,
+      'mamMetadataTimeoutMs': mamMetadataTimeoutMs,
       'memberSyncExpiryDays': memberSyncExpiryDays,
       'discoverAffiliatedGroups': discoverAffiliatedGroups,
     },

@@ -85,6 +85,18 @@ class MamSyncManager {
   /// 是否因网络问题暂停
   bool _isPausedForNetwork = false;
 
+  /// 是否正在进行 Gap Detection（防止并发调用）
+  bool _isCheckingGaps = false;
+
+  /// 初始同步是否已完成（由 DataSyncCompleted 事件触发）
+  ///
+  /// 在初始同步完成前，Gap Detection 会被跳过
+  /// 避免与 Roster/Bookmarks/首屏 MAM 竞争服务器资源
+  bool _initialSyncCompleted = false;
+
+  /// DataSyncCompleted 事件订阅
+  StreamSubscription<IMEvent>? _dataSyncCompletedSubscription;
+
   /// 任务重试计数（内存管理，避免数据库迁移）
   /// key: taskId, value: retryCount
   final _retryCountMap = <int, int>{};
@@ -155,6 +167,16 @@ class MamSyncManager {
           latestTimestamp: event.latestTimestamp,
           isEmpty: event.isEmpty,
         ));
+      }
+    });
+
+    // 订阅 DataSyncCompleted 事件（初始同步完成后才允许 Gap Detection）
+    _dataSyncCompletedSubscription =
+        _eventBus.on<DataSyncCompleted>().listen((event) {
+      if (!event.mamPending) {
+        // 初始同步完全完成（包括 MAM）
+        _initialSyncCompleted = true;
+        imLog('🔍 初始同步完成，Gap Detection 已就绪');
       }
     });
   }
@@ -939,9 +961,12 @@ class MamSyncManager {
   }
 
   /// 停止 Gap Detection 定时器
+  ///
+  /// 断开连接时调用，重置状态以便重连后重新同步
   void stopGapDetection() {
     _gapCheckTimer?.cancel();
     _gapCheckTimer = null;
+    _initialSyncCompleted = false; // 重置，等待下次 DataSyncCompleted
     imLog('🔍 Gap Detection 已停止');
   }
 
@@ -957,15 +982,33 @@ class MamSyncManager {
   ///
   /// 流程：
   /// 1. 获取所有会话的同步元数据
-  /// 2. 对每个会话查询服务器 MAM Metadata
+  /// 2. 对每个会话查询服务器 MAM Metadata（**批量限流**）
   /// 3. 比较 lastOnlineStanzaId 与服务器最新 stanzaId
   /// 4. 如果不匹配，创建补全任务
+  ///
+  /// **限流机制**：
+  /// - 使用 `mamBatchConcurrency` 控制并发数（默认 5）
+  /// - 使用 `mamBatchDelayMs` 控制批次间延迟（默认 200ms）
+  /// - Circuit Breaker：连续失败 5 次后停止检查
   Future<void> checkForGaps() async {
+    // 防止并发调用
+    if (_isCheckingGaps) {
+      imLogWarn(' Gap Detection 正在进行中，跳过重复调用');
+      return;
+    }
+
     if (_isRunning) {
       imLogWarn(' 同步正在进行中，跳过 Gap Detection');
       return;
     }
 
+    // 等待初始同步完成（Roster/Bookmarks/首屏 MAM）
+    if (!_initialSyncCompleted) {
+      imLogWarn(' 初始同步未完成，跳过 Gap Detection');
+      return;
+    }
+
+    _isCheckingGaps = true;
     imLog('🔍 开始检查消息空洞...');
 
     try {
@@ -977,11 +1020,49 @@ class MamSyncManager {
       }
 
       int gapsFound = 0;
+      int consecutiveFailures = 0;
+      const maxConsecutiveFailures = 5; // Circuit breaker 阈值
 
-      for (final meta in metaList) {
-        final gap = await _checkConversationGap(meta.conversationBareJid);
-        if (gap) {
-          gapsFound++;
+      // 使用配置的限流参数
+      final batchSize = _config.mamBatchConcurrency;
+      final delayMs = _config.mamBatchDelayMs;
+
+      imLog('🔍 检查 ${metaList.length} 个会话 '
+          '(batch=$batchSize, delay=${delayMs}ms)');
+
+      // 批量处理
+      for (var i = 0; i < metaList.length; i += batchSize) {
+        // Circuit breaker 检查
+        if (consecutiveFailures >= maxConsecutiveFailures) {
+          imLogWarn(' 连续失败 $maxConsecutiveFailures 次，停止 Gap Detection');
+          break;
+        }
+
+        final batch = metaList.skip(i).take(batchSize).toList();
+
+        // 并发执行当前批次
+        final results = await Future.wait(
+          batch.map((meta) => _checkConversationGapSafe(meta.conversationBareJid)),
+        );
+
+        // 统计结果
+        for (final result in results) {
+          if (result == true) {
+            // 发现空洞
+            gapsFound++;
+            consecutiveFailures = 0;
+          } else if (result == null) {
+            // 查询失败
+            consecutiveFailures++;
+          } else {
+            // 无空洞
+            consecutiveFailures = 0;
+          }
+        }
+
+        // 批次间延迟（最后一批不延迟）
+        if (i + batchSize < metaList.length) {
+          await Future.delayed(Duration(milliseconds: delayMs));
         }
       }
 
@@ -994,19 +1075,48 @@ class MamSyncManager {
       }
     } catch (e) {
       imLogError(' Gap Detection 失败 - $e');
+    } finally {
+      _isCheckingGaps = false;
+    }
+  }
+
+  /// 检查单个会话空洞（安全版本，捕获异常）
+  ///
+  /// 返回值：
+  /// - `true`: 发现空洞
+  /// - `false`: 无空洞
+  /// - `null`: 查询失败
+  Future<bool?> _checkConversationGapSafe(String conversationBareJid) async {
+    try {
+      return await _checkConversationGap(conversationBareJid);
+    } catch (e) {
+      imLogWarn(' Gap 检查失败 ($conversationBareJid): $e');
+      return null;
     }
   }
 
   /// 检查单个会话是否有空洞
   ///
   /// 返回 true 表示有空洞（已创建补全任务）
+  ///
+  /// **注意**：MUC 房间跳过 MAM Metadata 查询
+  /// - ejabberd 的 mod_muc_mam 不支持 MAM Metadata（返回 service-unavailable）
+  /// - MUC 房间使用其他机制检测空洞（如 lastOnlineStanzaId 对比）
   Future<bool> _checkConversationGap(String conversationBareJid) async {
     try {
+      // ⭐ 跳过 MUC 房间的 MAM Metadata 查询
+      // ejabberd mod_muc_mam 不支持 MAM Metadata，会返回 service-unavailable
+      if (JidHelper.isGroupJid(conversationBareJid)) {
+        // MUC 房间暂时跳过 Gap Detection
+        // TODO: 可以使用 MAM Query with max=1 获取最新消息来检测空洞
+        return false;
+      }
+
       // 获取本地最后在线 stanzaId
       final meta = await _syncMetaDao.get(conversationBareJid);
       final localStanzaId = meta?.lastOnlineStanzaId;
 
-      // 查询服务器 MAM Metadata
+      // 查询服务器 MAM Metadata（仅单聊）
       final serverMetadata = await _queryMamMetadata(conversationBareJid);
       if (serverMetadata.isEmpty) {
         // 服务器 archive 为空，无需检查
@@ -1054,11 +1164,12 @@ class MamSyncManager {
         await _sendCoordinator.requestMamMetadata();
       }
 
-      // 等待响应
+      // 等待响应（使用 MAM Metadata 专用超时，默认 5 秒）
       final result = await completer.future.timeout(
-        Duration(milliseconds: _config.syncResponseWaitMs),
+        Duration(milliseconds: _config.mamMetadataTimeoutMs),
         onTimeout: () {
-          imLogWarn(' MAM Metadata 查询超时 ($conversationBareJid)');
+          imLogWarn(' MAM Metadata 查询超时 ($conversationBareJid) '
+              '[timeout=${_config.mamMetadataTimeoutMs}ms]');
           return const MamMetadataResult(isEmpty: true);
         },
       );
@@ -1157,6 +1268,7 @@ class MamSyncManager {
   void dispose() {
     _mamEventSubscription?.cancel();
     _networkSubscription?.cancel();
+    _dataSyncCompletedSubscription?.cancel();
     _networkDebounceTimer?.cancel();
     _mamResponseCompleters.clear();
     _metadataCompleters.clear();
