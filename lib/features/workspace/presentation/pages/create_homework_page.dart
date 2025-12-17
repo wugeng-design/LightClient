@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../shared/utils/timezone_utils.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../../../shared/widgets/upload/attachment_upload_widget.dart';
 import '../../../../shared/services/upload_service.dart';
@@ -41,7 +42,8 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
   String? _courseName;
   int? _chapterId;
   String? _chapterName;
-  String? _timezone;
+  String? _timezone; // 时区 ID (如 Asia/Shanghai)
+  String? _timezoneDisplayName; // 时区显示名称 (如 UTC+8 北京/上海)
   DateTime? _startTime;
   DateTime? _endTime;
   int? _teacherId;
@@ -53,9 +55,6 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
   List<MemberInfo> _teachers = [];
 
   bool _isLoading = false;
-
-  /// 获取用户默认时区
-  static String get _defaultTimezone => DateTime.now().timeZoneName;
 
   // ========== HomeworkDraftMixin 接口实现 ==========
 
@@ -145,7 +144,9 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
     );
     _draftService = ref.read(homeworkDraftServiceProvider);
     // 自动设置用户默认时区
-    _timezone = _defaultTimezone;
+    final currentTimezone = TimezoneUtils.getCurrentTimezone();
+    _timezone = currentTimezone.id;
+    _timezoneDisplayName = currentTimezone.displayName;
     // 延迟检查草稿，等待 context 可用
     WidgetsBinding.instance.addPostFrameCallback((_) {
       checkAndLoadDraft(); // 使用 mixin 提供的方法
@@ -308,6 +309,25 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
         setState(() {
           _teacherId = teacher.id;
           _teacherName = teacher.nickname;
+        });
+        Navigator.pop(context);
+      },
+    );
+  }
+
+  void _selectTimezone() {
+    final l10n = AppLocalizations.of(context);
+    final timezones = TimezoneUtils.getCommonTimezones();
+
+    HomeworkPickerHelper.showTimezonePicker(
+      context: context,
+      title: l10n.selectTimezone,
+      timezones: timezones,
+      selectedId: _timezone,
+      onSelect: (timezone) {
+        setState(() {
+          _timezone = timezone.id;
+          _timezoneDisplayName = timezone.displayName;
         });
         Navigator.pop(context);
       },
@@ -546,9 +566,9 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
               ),
               HomeworkFormSelectorRow(
                 label: l10n.timezone,
-                value: _timezone,
+                value: _timezoneDisplayName,
                 placeholder: l10n.pleaseSelect,
-                onTap: null, // 自动获取用户默认时区，不需要选择
+                onTap: _selectTimezone,
                 isRequired: true,
                 showDivider: true,
               ),

@@ -67,24 +67,39 @@ class MessageSender {
   /// 发送聊天消息
   ///
   /// 流程：
-  /// 1. 保存消息到数据库 (status=sending)
+  /// 1. 保存消息到数据库 (status=sending) - 乐观更新
   /// 2. 检查连接可用性（快速检查，不发 ping）
   /// 3. 序列化为 Stanza
   /// 4. 发送到 XMPP 服务器
   /// 5. 发送成功后更新状态为 sent
-  /// 6. 如果发送失败，通知 Guardian 并更新状态为 failed
+  /// 6. 如果发送失败或连接不可用，更新状态为 failed（可重试）
   Future<void> send(ImMessage message) async {
     final watch = _metrics?.startOperation('outbound_message');
 
     try {
-      // 1. 保存到数据库 (status=sending)
+      // 1. 保存到数据库 (status=sending) - 乐观更新，UI 立即显示
       final sendingMessage = message.copyWith(status: MessageStatus.sending);
       await _queue.enqueue([SaveMessage(sendingMessage)]);
 
       imLog('保存消息 - ${message.id}', tag: 'MessageSender');
 
       // 2. 检查连接可用性（快速检查）
-      _checkConnectionAvailable(message.id);
+      // 连接不可用时静默失败，不崩溃，让用户稍后重试
+      if (!_checkConnectionAvailable(message.id)) {
+        await _queue.enqueue([
+          UpdateMessageStatus(
+            messageId: message.id,
+            newStatus: MessageStatus.failed,
+            errorMessage: '网络不可用，点击重试',
+          ),
+        ]);
+        imLogWarn('连接不可用，消息暂存 - ${message.id}', tag: 'MessageSender');
+        // 不抛异常，静默返回
+        if (watch != null) {
+          _metrics!.endOperation('outbound_message', watch, success: false, errorType: 'connection_unavailable');
+        }
+        return;
+      }
 
       // 3. 序列化为类型化 Stanza
       final stanza = _serializer.serializeMessage(message, config: _config);
@@ -135,7 +150,21 @@ class MessageSender {
       imLog('重发消息 - ${message.id}', tag: 'MessageSender');
 
       // 2. 检查连接可用性（快速检查）
-      _checkConnectionAvailable(message.id);
+      // 连接不可用时静默失败，不崩溃
+      if (!_checkConnectionAvailable(message.id)) {
+        await _queue.enqueue([
+          UpdateMessageStatus(
+            messageId: message.id,
+            newStatus: MessageStatus.failed,
+            errorMessage: '网络不可用，点击重试',
+          ),
+        ]);
+        imLogWarn('连接不可用，重发暂停 - ${message.id}', tag: 'MessageSender');
+        if (watch != null) {
+          _metrics!.endOperation('outbound_resend', watch, success: false, errorType: 'connection_unavailable');
+        }
+        return;
+      }
 
       // 3. 序列化为类型化 Stanza
       final stanza = _serializer.serializeMessage(message, config: _config);
@@ -287,23 +316,24 @@ class MessageSender {
   /// 检查连接可用性
   ///
   /// 发送前快速检查连接状态（不发网络请求）
-  /// 如果不可用，立即抛出异常
+  /// 返回 true 表示可用，false 表示不可用
   ///
-  /// 如果没有提供检查回调，则跳过检查（向后兼容）
-  void _checkConnectionAvailable(String operationId) {
+  /// 如果没有提供检查回调，则默认可用（向后兼容）
+  bool _checkConnectionAvailable(String operationId) {
     final isConnectionAvailable = _isConnectionAvailable;
 
-    // 没有配置连接回调，跳过检查
+    // 没有配置连接回调，默认可用
     if (isConnectionAvailable == null) {
-      return;
+      return true;
     }
 
-    if (!isConnectionAvailable()) {
+    final available = isConnectionAvailable();
+    if (!available) {
       imLogWarn('连接不可用 - $operationId', tag: 'MessageSender');
-      throw StateError('连接不可用，请检查网络后重试');
+    } else {
+      imLog('连接可用 - $operationId', tag: 'MessageSender');
     }
-
-    imLog('连接可用 - $operationId', tag: 'MessageSender');
+    return available;
   }
 
   /// 带超时发送

@@ -69,6 +69,13 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
   /// Phase R15: 上次网络状态是否断开
   bool _wasDisconnected = false;
 
+  /// 错误状态防抖：避免短暂错误闪烁
+  /// - 错误状态需要持续超过此时间才显示
+  /// - 解决后台回前台时的瞬间错误提示问题
+  Timer? _errorDebounceTimer;
+  bool _shouldShowError = false;
+  static const _errorDebounceDelay = Duration(seconds: 2);
+
   @override
   void initState() {
     super.initState();
@@ -245,6 +252,8 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
     WidgetsBinding.instance.removeObserver(this);
     // Phase R15: 取消网络连接监听
     _connectivitySubscription?.cancel();
+    // 取消错误防抖定时器
+    _errorDebounceTimer?.cancel();
     _userIdController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -257,6 +266,10 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
 
     // Phase R10: 初始化逻辑已迁移到 ImLifecycleCoordinator
     // 协调器通过 EventBus 监听 ConnectionStateChanged 事件自动处理
+
+    // 错误状态防抖处理：避免短暂错误闪烁
+    // 当状态变为 error 时，延迟显示；变为其他状态时，立即取消
+    _handleErrorDebounce(connectionState);
 
     // 已连接时：Debug/Profile 模式显示同步按钮，否则不显示
     if (connectionState.isConnected) {
@@ -279,6 +292,35 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
     );
   }
 
+  /// 处理错误状态的防抖逻辑
+  ///
+  /// - error 状态需要持续 2 秒才显示，避免瞬间错误闪烁
+  /// - 状态变为 connected/connecting/reconnecting 时立即取消错误显示
+  void _handleErrorDebounce(ImConnectionState connectionState) {
+    if (connectionState.hasError) {
+      // 状态是 error，启动防抖定时器
+      if (_errorDebounceTimer == null && !_shouldShowError) {
+        _errorDebounceTimer = Timer(_errorDebounceDelay, () {
+          if (mounted) {
+            setState(() => _shouldShowError = true);
+          }
+        });
+      }
+    } else {
+      // 状态不是 error，取消防抖并隐藏错误
+      _errorDebounceTimer?.cancel();
+      _errorDebounceTimer = null;
+      if (_shouldShowError) {
+        // 使用 addPostFrameCallback 避免在 build 中调用 setState
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            setState(() => _shouldShowError = false);
+          }
+        });
+      }
+    }
+  }
+
   Color _getBannerColor(ImConnectionState state, ImColorScheme colors) {
     switch (state.status) {
       case ConnectionState.connected:
@@ -287,6 +329,10 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
       case ConnectionState.reconnecting:
         return colors.warning.withValues(alpha: 0.1);
       case ConnectionState.error:
+        // 防抖：error 状态但未达到显示阈值时，使用 warning 颜色（静默重连中）
+        if (!_shouldShowError) {
+          return colors.warning.withValues(alpha: 0.1);
+        }
         return colors.error.withValues(alpha: 0.1);
       case ConnectionState.disconnected:
         return colors.surface;
@@ -299,12 +345,42 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
       case ConnectionState.reconnecting:
         return _buildConnectingView(state, colors);
       case ConnectionState.error:
+        // 防抖：error 状态但未达到显示阈值时，显示为静默重连中
+        if (!_shouldShowError) {
+          return _buildSilentReconnectingView(colors);
+        }
         return _buildErrorView(state, colors);
       case ConnectionState.disconnected:
         return _buildDisconnectedView(colors);
       case ConnectionState.connected:
         return const SizedBox.shrink();
     }
+  }
+
+  /// 静默重连中视图
+  ///
+  /// 用于错误状态防抖期间，避免显示错误信息
+  Widget _buildSilentReconnectingView(ImColorScheme colors) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            valueColor: AlwaysStoppedAnimation(colors.warning),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '连接恢复中...',
+          style: TextStyle(
+            fontSize: 14,
+            color: colors.warning,
+          ),
+        ),
+      ],
+    );
   }
 
   /// 连接中视图
