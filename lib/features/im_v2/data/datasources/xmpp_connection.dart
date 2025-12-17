@@ -621,8 +621,7 @@ class XmppConnection {
       final errorMessage = error?.toString() ?? '连接失败';
       imLogError('连接失败: $errorMessage', tag: 'XMPP');
 
-      // 只在连接建立过程中处理
-      // 已连接后的网络断开由 disconnected 事件处理
+      // 连接建立过程中失败
       if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
         _connectionState = ConnectionState.error;
         _eventBus.emit(ConnectionStateChanged(
@@ -634,6 +633,14 @@ class XmppConnection {
           StateError('连接失败: $errorMessage'),
         );
         _connectionCompleter = null;
+      } else if (_connectionState == ConnectionState.connected) {
+        // 已连接后断开（网络异常等）
+        // 注意：Whixp 的 disconnected 事件可能不会触发，这里主动处理
+        imLogWarn('连接意外断开，触发重连', tag: 'XMPP');
+        _heartbeatManager.stop();
+        _connectionState = ConnectionState.disconnected;
+        _eventBus.emit(ConnectionStateChanged(_connectionState, errorMessage: errorMessage));
+        _reconnectManager.scheduleReconnect(reason: DisconnectReason.networkError);
       }
     });
     imLog('   ✅ connectionFailure 处理器已注册', tag: 'XMPP');
