@@ -60,6 +60,11 @@ class AppRouter {
   /// 用于 Debug 工具 (浮动按钮、摇一摇、隐藏触发) 直接访问 Navigator
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
+  /// 全局 ScaffoldMessenger Key
+  /// 用于在任何地方显示 SnackBar/Toast，不依赖局部 context
+  /// 特别适用于第三方库（image_picker、file_picker）回调后显示提示
+  static final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
   static final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
     // 创建刷新通知器，监听认证状态变化
     final refreshNotifier = GoRouterRefreshNotifier(ref);

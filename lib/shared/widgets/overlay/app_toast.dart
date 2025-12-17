@@ -5,14 +5,22 @@
 /// - 自动消失
 /// - 支持 success/error/warning/info 四种类型
 /// - 支持自定义图标和消息
+/// - 支持全局显示（不依赖局部 context，适用于第三方库回调）
 ///
 /// 使用方式：
 /// ```dart
+/// // 常规使用（有 context 时）
 /// AppToast.show(context, message: '操作成功', type: ToastType.success);
 /// AppToast.success(context, '保存成功');
 /// AppToast.error(context, '网络错误');
+///
+/// // 全局使用（第三方库回调后，context 可能失效）
+/// AppToast.globalError('文件选择失败');
+/// AppToast.globalSuccess('上传成功');
 /// ```
 import 'package:flutter/material.dart';
+
+import '../../../app/router/app_router.dart';
 
 /// Toast 类型
 enum ToastType {
@@ -88,6 +96,81 @@ class AppToast {
   /// 显示信息 Toast
   static void info(BuildContext context, String message) {
     show(context, message: message, type: ToastType.info);
+  }
+
+  // ============================================================================
+  // 全局方法（不依赖局部 context，使用 ScaffoldMessengerKey）
+  // 适用于第三方库（image_picker、file_picker）回调后显示提示
+  // ============================================================================
+
+  /// 全局显示 Toast（使用 SnackBar）
+  ///
+  /// 不依赖局部 context，通过全局 ScaffoldMessengerKey 显示
+  /// 适用于第三方库回调后 context 可能失效的场景
+  static void showGlobal({
+    required String message,
+    ToastType type = ToastType.info,
+    Duration duration = const Duration(seconds: 2),
+  }) {
+    final messenger = AppRouter.scaffoldMessengerKey.currentState;
+    if (messenger == null) {
+      debugPrint('⚠️ AppToast.showGlobal: ScaffoldMessenger not available');
+      return;
+    }
+
+    final config = _getConfig(type);
+
+    // 先清除之前的 SnackBar
+    messenger.clearSnackBars();
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(config.icon, color: config.iconColor, size: 20),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: config.backgroundColor,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        duration: duration,
+      ),
+    );
+  }
+
+  /// 全局显示成功 Toast
+  static void globalSuccess(String message) {
+    showGlobal(message: message, type: ToastType.success);
+  }
+
+  /// 全局显示错误 Toast
+  static void globalError(String message) {
+    showGlobal(message: message, type: ToastType.error);
+  }
+
+  /// 全局显示警告 Toast
+  static void globalWarning(String message) {
+    showGlobal(message: message, type: ToastType.warning);
+  }
+
+  /// 全局显示信息 Toast
+  static void globalInfo(String message) {
+    showGlobal(message: message, type: ToastType.info);
   }
 
   /// 手动关闭 Toast

@@ -505,7 +505,16 @@ isGroupChat: $isGroupChat
   Future<void> handleImageSelected(File imageFile) async {
     imLog('📷 图片选择，开始发送', tag: 'UI');
 
-    final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
+    // Phase R17: 检查 IM 连接状态，未连接时显示友好提示
+    final currentUserBareJid = ref.read(connectedImJidProvider);
+    if (currentUserBareJid == null || currentUserBareJid.isEmpty) {
+      imLog('📷 IM 未连接，无法发送图片', tag: 'UI');
+      if (mounted) {
+        AppToast.error(context, '连接已断开，正在重连中...');
+      }
+      return;
+    }
+
     final messageType = isGroupChat ? 'groupchat' : 'chat';
 
     final sender = ref.read(mediaMessageSenderProvider);
@@ -526,9 +535,8 @@ isGroupChat: $isGroupChat
       scrollToBottom();
     } catch (e) {
       // 校验失败（格式、大小、Magic Bytes）需要提示用户
-      if (mounted) {
-        AppToast.error(context, e.toString());
-      }
+      // 使用全局 Toast，避免第三方选择器返回后 context 失效
+      AppToast.globalError(e.toString());
     }
   }
 
@@ -543,7 +551,16 @@ isGroupChat: $isGroupChat
 
     imLog('📷 多图选择，开始发送 ${imageFiles.length} 张图片（并发模式）', tag: 'UI');
 
-    final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
+    // Phase R17: 检查 IM 连接状态，未连接时显示友好提示
+    final currentUserBareJid = ref.read(connectedImJidProvider);
+    if (currentUserBareJid == null || currentUserBareJid.isEmpty) {
+      imLog('📷 IM 未连接，无法发送图片', tag: 'UI');
+      if (mounted) {
+        AppToast.error(context, '连接已断开，正在重连中...');
+      }
+      return;
+    }
+
     final messageType = isGroupChat ? 'groupchat' : 'chat';
     final sender = ref.read(mediaMessageSenderProvider);
 
@@ -578,8 +595,9 @@ isGroupChat: $isGroupChat
     }
 
     // 显示错误（如果有）
-    if (errors.isNotEmpty && mounted) {
-      AppToast.error(context, errors.first);
+    // 使用全局 Toast，避免第三方选择器返回后 context 失效
+    if (errors.isNotEmpty) {
+      AppToast.globalError(errors.first);
     }
 
     imLog('📷 多图乐观发送已完成，失败: ${errors.length}/${imageFiles.length}', tag: 'UI');
@@ -616,9 +634,8 @@ isGroupChat: $isGroupChat
       scrollToBottom();
     } catch (e) {
       // 校验失败（格式、大小、Magic Bytes）需要提示用户
-      if (mounted) {
-        AppToast.error(context, e.toString());
-      }
+      // 使用全局 Toast，避免第三方选择器返回后 context 失效
+      AppToast.globalError(e.toString());
     }
   }
 
@@ -650,9 +667,8 @@ isGroupChat: $isGroupChat
       scrollToBottom();
     } catch (e) {
       // 校验失败（格式、大小）需要提示用户
-      if (mounted) {
-        AppToast.error(context, e.toString());
-      }
+      // 使用全局 Toast，避免第三方选择器返回后 context 失效
+      AppToast.globalError(e.toString());
     }
   }
 

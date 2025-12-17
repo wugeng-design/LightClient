@@ -79,6 +79,18 @@ class ImConfig {
   /// 消息发送超时（秒）
   final int messageSendTimeoutSec;
 
+  /// 失败消息最大重试次数
+  ///
+  /// 消息发送失败后，自动重试的最大次数
+  /// 达到此次数后，消息将不再自动重发，需要用户手动触发
+  final int maxMessageRetryCount;
+
+  /// 失败消息重试过期时间（小时）
+  ///
+  /// 超过此时间的失败消息将不再自动重试
+  /// 防止过旧的消息被重发导致用户困惑
+  final int messageRetryExpireHours;
+
   // === 联系人/Roster 相关 ===
 
   /// 创建单聊时是否自动添加对方到 Roster
@@ -222,7 +234,7 @@ class ImConfig {
     this.xmppDomain = '114.55.60.47',
     this.mucDomain = 'conference.114.55.60.47',
     // 连接
-    this.maxReconnectAttempts = 2,
+    this.maxReconnectAttempts = 5, // 拍照等短时前后台切换需要足够重连次数
     this.reconnectBaseDelaySec = 2,
     this.connectionTimeoutSec = 30,
     // 心跳检测 (XEP-0199)
@@ -238,6 +250,8 @@ class ImConfig {
     this.messagePreviewMaxLength = 50,
     this.messageRetractLimitMin = 2,
     this.messageSendTimeoutSec = 30,
+    this.maxMessageRetryCount = 3,
+    this.messageRetryExpireHours = 24,
     // 联系人/Roster
     this.autoAddToRosterOnChat = true,
     // 回执 (XEP-0184)
@@ -261,7 +275,7 @@ class ImConfig {
     this.httpUploadDomain = 'upload.114.55.60.47',
     this.fileUploadTimeoutSec = 120,
     this.maxFileSizeMb = 20,
-    this.maxImageSizeMb = 10, // 图片压缩后限制 10MB
+    this.maxImageSizeMb = 15, // 图片压缩后限制 15MB（适应高端手机大图）
     this.maxVideoSizeMb = 50, // 视频不压缩，限制 50MB
     this.imageCompressionQuality = 85,
     this.thumbnailMaxSize = 200,
@@ -278,7 +292,7 @@ class ImConfig {
   /// 开发环境配置
   static const dev = ImConfig(
     connectionTimeoutSec: 10, // 更短超时
-    maxReconnectAttempts: 1, // 更少重试
+    maxReconnectAttempts: 5, // 拍照等前后台切换场景需要足够重连次数
     messageSendTimeoutSec: 10, // 更短发送超时
     fileUploadTimeoutSec: 300, // 大文件上传需要更长时间 (5分钟)
     // Debug 凭证 - XMPP 测试服务器
@@ -379,6 +393,8 @@ class ImConfig {
     int? messagePreviewMaxLength,
     int? messageRetractLimitMin,
     int? messageSendTimeoutSec,
+    int? maxMessageRetryCount,
+    int? messageRetryExpireHours,
     bool? autoAddToRosterOnChat,
     bool? requestReceiptForChat,
     bool? requestReceiptForGroupchat,
@@ -429,6 +445,9 @@ class ImConfig {
           messageRetractLimitMin ?? this.messageRetractLimitMin,
       messageSendTimeoutSec:
           messageSendTimeoutSec ?? this.messageSendTimeoutSec,
+      maxMessageRetryCount: maxMessageRetryCount ?? this.maxMessageRetryCount,
+      messageRetryExpireHours:
+          messageRetryExpireHours ?? this.messageRetryExpireHours,
       autoAddToRosterOnChat:
           autoAddToRosterOnChat ?? this.autoAddToRosterOnChat,
       requestReceiptForChat:
@@ -481,6 +500,8 @@ class ImConfig {
       'previewMaxLength': messagePreviewMaxLength,
       'retractLimitMin': messageRetractLimitMin,
       'sendTimeoutSec': messageSendTimeoutSec,
+      'maxRetryCount': maxMessageRetryCount,
+      'retryExpireHours': messageRetryExpireHours,
     },
     'ui': {
       'errorToastDurationMs': errorToastDurationMs,

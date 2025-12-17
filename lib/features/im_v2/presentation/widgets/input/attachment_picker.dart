@@ -28,15 +28,24 @@ class AttachmentPicker {
   /// [source] 图片来源（相册或相机）
   /// [onSelected] 选择成功回调
   /// [onError] 选择失败回调
+  ///
+  /// **拍照优化**:
+  /// - 拍照时使用 85% 质量压缩，避免文件过大
+  /// - 拍照时限制最大分辨率 1920px，减少文件大小
+  /// - 相册选择保持原图质量，由 ImageProcessor 处理
   Future<void> pickImage({
     required ImageSource source,
     required void Function(File file, AttachmentType type) onSelected,
     required void Function(String error) onError,
   }) async {
     try {
+      // 拍照时预压缩，避免生成过大的原图
+      final isCamera = source == ImageSource.camera;
       final pickedFile = await _picker.pickImage(
         source: source,
-        imageQuality: 100, // 原图质量，压缩由 ImageProcessor 处理
+        imageQuality: isCamera ? 85 : 100, // 拍照压缩到 85%，相册保持原图
+        maxWidth: isCamera ? 1920 : null, // 拍照限制最大宽度
+        maxHeight: isCamera ? 1920 : null, // 拍照限制最大高度
       );
 
       if (pickedFile != null) {

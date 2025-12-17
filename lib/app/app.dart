@@ -53,6 +53,10 @@ class AriseEdxApp extends ConsumerWidget {
     // - 浮动按钮 (Debug) - DebugFloatingButton
     return ShakeDebugWrapper(
       child: MaterialApp.router(
+        // 全局 ScaffoldMessenger Key
+        // 用于在任何地方显示 SnackBar/Toast，不依赖局部 context
+        // 特别适用于第三方库（image_picker、file_picker）回调后显示提示
+        scaffoldMessengerKey: AppRouter.scaffoldMessengerKey,
         title: AppConfig.appName, // 应用名称，用于任务管理器显示
         debugShowCheckedModeBanner: false, // 隐藏调试横幅，生产环境更美观
         theme: AppThemeData.light, // 亮色主题配置

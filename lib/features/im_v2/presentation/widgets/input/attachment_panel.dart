@@ -290,8 +290,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
   }
 
   void _showError(String message) {
-    if (mounted) {
-      AppToast.error(context, message);
-    }
+    // 使用全局 Toast，避免第三方选择器返回后 context 失效
+    AppToast.globalError(message);
   }
 }

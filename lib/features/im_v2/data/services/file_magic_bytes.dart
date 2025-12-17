@@ -18,6 +18,7 @@ class FileMagicBytes {
     'image/gif': [0x47, 0x49, 0x46, 0x38],
     'image/webp': [0x52, 0x49, 0x46, 0x46], // RIFF
     'image/bmp': [0x42, 0x4D],
+    // HEIC/HEIF 格式使用 ftyp box，需要特殊处理（见 detectMimeType）
 
     // 文档格式
     'application/pdf': [0x25, 0x50, 0x44, 0x46],
@@ -51,11 +52,24 @@ class FileMagicBytes {
   static String? detectMimeType(List<int> bytes) {
     if (bytes.isEmpty) return null;
 
-    // 特殊处理：MP4/MOV/M4A（ftyp box）
+    // 特殊处理：ftyp box 格式（MP4/MOV/M4A/HEIC/HEIF）
+    // ftyp box 结构: [size(4)] [ftyp(4)] [brand(4)] [version(4)] [compatible brands...]
     if (bytes.length >= 12 &&
         bytes[4] == 0x66 && bytes[5] == 0x74 &&
         bytes[6] == 0x79 && bytes[7] == 0x70) {
       final brand = String.fromCharCodes(bytes.sublist(8, 12));
+
+      // HEIC/HEIF 格式（iOS 拍照默认格式）
+      if (brand == 'heic' || brand == 'heix' || brand == 'hevc' ||
+          brand == 'hevx' || brand == 'heim' || brand == 'heis' ||
+          brand == 'mif1' || brand == 'msf1') {
+        return 'image/heic';
+      }
+      // AVIF 格式
+      if (brand == 'avif' || brand == 'avis') {
+        return 'image/avif';
+      }
+      // 视频格式
       if (brand.startsWith('isom') || brand.startsWith('mp4') || brand.startsWith('M4V')) {
         return 'video/mp4';
       } else if (brand.startsWith('qt')) {
@@ -122,6 +136,9 @@ class FileMagicBytes {
     'gif': ['image/gif'],
     'webp': ['image/webp'],
     'bmp': ['image/bmp'],
+    'heic': ['image/heic', 'image/heif'],
+    'heif': ['image/heif', 'image/heic'],
+    'avif': ['image/avif'],
     'pdf': ['application/pdf'],
     'doc': ['application/msword'],
     'docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
