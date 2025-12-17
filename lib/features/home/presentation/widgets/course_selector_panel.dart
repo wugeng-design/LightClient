@@ -167,14 +167,16 @@ class _CourseSelectorPanelState extends ConsumerState<CourseSelectorPanel> {
     }
 
     if (state.isError) {
+      // 优先显示业务错误信息，否则显示网络错误
+      final errorMessage = _extractErrorMessage(state.error) ?? l10n.networkError;
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(Icons.error_outline, size: 48, color: Colors.red),
             const SizedBox(height: 16),
-            Text(l10n.networkError,
-                style: const TextStyle(color: _textGray)),
+            Text(errorMessage,
+                style: const TextStyle(color: _textGray), textAlign: TextAlign.center),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () =>
@@ -214,6 +216,16 @@ class _CourseSelectorPanelState extends ConsumerState<CourseSelectorPanel> {
     }
 
     return listView;
+  }
+
+  /// 从异常信息中提取可显示的错误消息
+  String? _extractErrorMessage(String? error) {
+    if (error == null || error.isEmpty) return null;
+    // 移除 "Exception: " 前缀
+    if (error.startsWith('Exception: ')) {
+      return error.substring('Exception: '.length);
+    }
+    return error;
   }
 
   /// 构建课程列表项 - 点击直接选中并关闭

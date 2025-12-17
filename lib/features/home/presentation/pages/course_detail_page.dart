@@ -154,7 +154,7 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
 
     // 错误状态（且没有可显示的数据）
     if (state.isError && displayDetail == null) {
-      return _buildError(theme, l10n);
+      return _buildError(state, theme, l10n);
     }
 
     // 完全没有数据
@@ -182,7 +182,14 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
     return _buildDetail(context, displayDetail, theme, l10n);
   }
 
-  Widget _buildError(AppThemeExtension theme, AppLocalizations l10n) {
+  Widget _buildError(
+    CourseDetailState state,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
+    // 优先显示业务错误信息，否则显示网络错误
+    final errorMessage = _extractErrorMessage(state.error) ?? l10n.networkError;
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -190,8 +197,9 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
           Icon(Icons.error_outline, size: 64, color: theme.error),
           const SizedBox(height: 16),
           Text(
-            l10n.networkError,
+            errorMessage,
             style: AppTypography.titleMedium.copyWith(color: theme.textPrimary),
+            textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),
           ElevatedButton.icon(
@@ -208,6 +216,16 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
         ],
       ),
     );
+  }
+
+  /// 从异常信息中提取可显示的错误消息
+  String? _extractErrorMessage(String? error) {
+    if (error == null || error.isEmpty) return null;
+    // 移除 "Exception: " 前缀
+    if (error.startsWith('Exception: ')) {
+      return error.substring('Exception: '.length);
+    }
+    return error;
   }
 
   Widget _buildDetail(

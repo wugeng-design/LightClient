@@ -88,14 +88,17 @@ class HomeworkListPage extends ConsumerWidget {
     }
 
     if (state.status == HomeworkListStatus.error) {
+      // 优先显示业务错误信息，否则显示网络错误
+      final errorMessage = _extractErrorMessage(state.error) ?? l10n.networkError;
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.error_outline, size: 48, color: theme.error),
             const SizedBox(height: 16),
-            Text(l10n.networkError,
-                style: TextStyle(color: theme.textSecondary)),
+            Text(errorMessage,
+                style: TextStyle(color: theme.textSecondary),
+                textAlign: TextAlign.center),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () =>
@@ -137,6 +140,16 @@ class HomeworkListPage extends ConsumerWidget {
         },
       ),
     );
+  }
+
+  /// 从异常信息中提取可显示的错误消息
+  String? _extractErrorMessage(String? error) {
+    if (error == null || error.isEmpty) return null;
+    // 移除 "Exception: " 前缀
+    if (error.startsWith('Exception: ')) {
+      return error.substring('Exception: '.length);
+    }
+    return error;
   }
 
   Widget _buildAssignmentItem(

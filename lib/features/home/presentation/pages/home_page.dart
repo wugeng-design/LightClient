@@ -109,6 +109,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   }
 
   Widget _buildError(WidgetRef ref, AppThemeExtension theme, AppLocalizations l10n, String? error) {
+    // 优先显示业务错误信息，否则显示网络错误
+    final errorMessage = _extractErrorMessage(error) ?? l10n.networkError;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -117,17 +120,11 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
           children: [
             Icon(Icons.error_outline, size: 64, color: theme.error),
             const SizedBox(height: 16),
-            Text(l10n.networkError, style: AppTypography.titleMedium.copyWith(color: theme.textPrimary)),
-            if (error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                error,
-                style: AppTypography.bodySmall.copyWith(color: theme.textSecondary),
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+            Text(
+              errorMessage,
+              style: AppTypography.titleMedium.copyWith(color: theme.textPrimary),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
               onPressed: () => ref.read(homeProvider.notifier).refresh(),
@@ -139,6 +136,16 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         ),
       ),
     );
+  }
+
+  /// 从异常信息中提取可显示的错误消息
+  String? _extractErrorMessage(String? error) {
+    if (error == null || error.isEmpty) return null;
+    // 移除 "Exception: " 前缀
+    if (error.startsWith('Exception: ')) {
+      return error.substring('Exception: '.length);
+    }
+    return error;
   }
 
   Widget _buildEmpty(BuildContext context, AppThemeExtension theme, AppLocalizations l10n) {

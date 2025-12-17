@@ -118,7 +118,7 @@ class LessonDetailPage extends ConsumerWidget {
     final displayDetail = detail ?? lesson;
 
     if (state.isError) {
-      return _buildError(ref, theme, l10n);
+      return _buildError(ref, state, theme, l10n);
     }
 
     if (displayDetail == null) {
@@ -306,9 +306,13 @@ class LessonDetailPage extends ConsumerWidget {
 
   Widget _buildError(
     WidgetRef ref,
+    LessonDetailState state,
     AppThemeExtension theme,
     AppLocalizations l10n,
   ) {
+    // 优先显示业务错误信息，否则显示网络错误
+    final errorMessage = _extractErrorMessage(state.error) ?? l10n.networkError;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -318,10 +322,11 @@ class LessonDetailPage extends ConsumerWidget {
             Icon(Icons.error_outline, size: 64, color: theme.error),
             const SizedBox(height: 16),
             Text(
-              l10n.networkError,
+              errorMessage,
               style: AppTypography.titleMedium.copyWith(
                 color: theme.textPrimary,
               ),
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
@@ -338,6 +343,16 @@ class LessonDetailPage extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// 从异常信息中提取可显示的错误消息
+  String? _extractErrorMessage(String? error) {
+    if (error == null || error.isEmpty) return null;
+    // 移除 "Exception: " 前缀
+    if (error.startsWith('Exception: ')) {
+      return error.substring('Exception: '.length);
+    }
+    return error;
   }
 
   Widget _buildDetail(

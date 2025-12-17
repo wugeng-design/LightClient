@@ -181,14 +181,16 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
     }
 
     if (state.isError) {
+      // 优先显示业务错误信息，否则显示网络错误
+      final errorMessage = _extractErrorMessage(state.error) ?? l10n.networkError;
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(Icons.error_outline, size: 32, color: Colors.red),
             const SizedBox(height: 8),
-            Text(l10n.networkError,
-                style: const TextStyle(color: _textGray, fontSize: 14)),
+            Text(errorMessage,
+                style: const TextStyle(color: _textGray, fontSize: 14), textAlign: TextAlign.center),
             const SizedBox(height: 8),
             TextButton(
               onPressed: () =>
@@ -215,6 +217,16 @@ class _ClassSelectorPanelState extends ConsumerState<ClassSelectorPanel> {
         return _buildClassItem(classInfo);
       },
     );
+  }
+
+  /// 从异常信息中提取可显示的错误消息
+  String? _extractErrorMessage(String? error) {
+    if (error == null || error.isEmpty) return null;
+    // 移除 "Exception: " 前缀
+    if (error.startsWith('Exception: ')) {
+      return error.substring('Exception: '.length);
+    }
+    return error;
   }
 
   /// 构建班级列表项 - 点击直接选中并关闭
