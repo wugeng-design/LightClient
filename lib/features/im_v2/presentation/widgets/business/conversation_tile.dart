@@ -119,18 +119,18 @@ class ConversationTile extends ConsumerWidget {
                 ),
               ),
 
-              // 免打扰图标
-              if (conversation.isMuted)
-                Padding(
-                  padding: const EdgeInsets.only(
-                    left: ImDesignTokens.spacing4,
-                  ),
-                  child: Icon(
-                    Icons.notifications_off,
-                    size: 14,
-                    color: colors.textTertiary,
-                  ),
-                ),
+              // 免打扰图标 - 本期不做，隐藏
+              // if (conversation.isMuted)
+              //   Padding(
+              //     padding: const EdgeInsets.only(
+              //       left: ImDesignTokens.spacing4,
+              //     ),
+              //     child: Icon(
+              //       Icons.notifications_off,
+              //       size: 14,
+              //       color: colors.textTertiary,
+              //     ),
+              //   ),
             ],
           ),
         ),

@@ -82,13 +82,13 @@ class GroupSettingsSection extends StatelessWidget {
       color: colors.surface,
       child: Column(
         children: [
-          // 消息免打扰
-          _buildSwitchTile(
-            title: muteText,
-            value: isMuted,
-            onChanged: onMutedChanged,
-          ),
-          _buildDivider(),
+          // 消息免打扰 - 本期不做，隐藏
+          // _buildSwitchTile(
+          //   title: muteText,
+          //   value: isMuted,
+          //   onChanged: onMutedChanged,
+          // ),
+          // _buildDivider(),
           // 置顶聊天
           _buildSwitchTile(
             title: pinText,

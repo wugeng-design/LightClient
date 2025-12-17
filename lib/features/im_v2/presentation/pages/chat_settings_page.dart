@@ -195,14 +195,14 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
       color: colors.surface,
       child: Column(
         children: [
-          // 免打扰
-          _buildSwitchTile(
-            title: l10n.muteNotifications,
-            value: isMuted,
-            onChanged: _onMutedChanged,
-            colors: colors,
-          ),
-          Divider(height: 1, indent: 16, color: colors.divider),
+          // 免打扰 - 本期不做，隐藏
+          // _buildSwitchTile(
+          //   title: l10n.muteNotifications,
+          //   value: isMuted,
+          //   onChanged: _onMutedChanged,
+          //   colors: colors,
+          // ),
+          // Divider(height: 1, indent: 16, color: colors.divider),
           // 置顶聊天
           _buildSwitchTile(
             title: l10n.pinChat,
