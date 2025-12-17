@@ -1,3 +1,5 @@
+import 'environment_config.dart';
+
 /// 应用配置类
 ///
 /// 管理可配置的限制值，后续可能由 API 下发
@@ -37,34 +39,34 @@ class AppConfig {
   static const String logTag = appName;
 
   // ========== 服务器地址 ==========
-  // 📍 统一在此处修改服务器地址，切换环境只需修改这一处
-
-  /// 生产服务器地址
-  ///
-  /// 当前使用自签名 HTTPS，后续会更换为正式域名
-  /// 修改此值会同时影响: API请求、文件上传、CDN地址
-  static const String productionServerUrl = 'https://114.55.60.47:7799';
-
-  /// 本地开发服务器地址
-  static const String mockServerUrl = 'http://localhost:8080';
+  // 📍 服务器地址由 EnvironmentConfig 统一管理
+  // 📍 切换环境使用: --dart-define=ENV=dev/staging/production
+  //
+  // 环境配置:
+  // - 开发环境 (dev):     https://114.55.60.47:7799
+  // - 预发环境 (staging): https://114.55.60.47:9933
+  // - 正式环境 (prod):    待配置
 
   /// API Base URL
   ///
-  /// Debug 模式使用本地 Mock 服务器，Release 使用生产服务器
-  /// 可通过 --dart-define=USE_MOCK=false 强制使用生产服务器
-  static const String apiBaseUrl = productionServerUrl;
+  /// 从 EnvironmentConfig 获取，根据编译参数自动切换
+  /// 使用方式: --dart-define=ENV=dev/staging/production
+  static String get apiBaseUrl => EnvironmentConfig.apiBaseUrl;
 
   /// 上传服务 Base URL
   ///
   /// 文件上传接口的服务器地址
-  static const String uploadServiceBaseUrl = productionServerUrl;
+  static String get uploadServiceBaseUrl => EnvironmentConfig.uploadServiceBaseUrl;
 
   /// CDN Base URL
   ///
   /// 用于拼接已上传文件的完整 URL
   /// 例如: 如果服务器返回相对路径 '/uploads/image.jpg'
   /// 完整 URL = cdnBaseUrl + '/uploads/image.jpg'
-  static const String cdnBaseUrl = productionServerUrl;
+  static String get cdnBaseUrl => EnvironmentConfig.cdnBaseUrl;
+
+  /// 本地开发服务器地址（Mock 服务器）
+  static const String mockServerUrl = 'http://localhost:8080';
 
   // ========== 文件上传 ==========
 

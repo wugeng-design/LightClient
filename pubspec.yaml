@@ -185,9 +185,10 @@ dev_dependencies:
   freezed: ^3.2.3               # Freezed代码生成
 
   # UI测试与质量
-  integration_test:              # 集成测试
-    sdk: flutter
-  patrol: ^3.11.2               # Patrol UI自动化测试框架
+  # TODO: patrol 与 release 构建有兼容性问题，暂时注释
+  # integration_test:              # 集成测试
+  #   sdk: flutter
+  # patrol: ^3.11.2               # Patrol UI自动化测试框架
   matcher: ^0.12.16              # 测试匹配器
   logging: ^1.2.0                # 日志库（测试用）
 

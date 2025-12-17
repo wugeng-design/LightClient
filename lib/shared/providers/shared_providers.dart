@@ -26,11 +26,11 @@ import '../../core/config/app_config.dart';
 
 /// API Base URL
 ///
-/// 服务器地址统一在 AppConfig 中配置
-/// 本地开发: flutter run --dart-define=USE_MOCK=true
-/// 打包测试/Release: 使用 AppConfig.apiBaseUrl
+/// 服务器地址统一在 EnvironmentConfig 中配置
+/// 本地 Mock: flutter run --dart-define=USE_MOCK=true
+/// 环境切换: flutter run --dart-define=ENV=dev/staging/production
 const bool _useMockServer = bool.fromEnvironment('USE_MOCK', defaultValue: false);
-const String _apiBaseUrl = _useMockServer ? AppConfig.mockServerUrl : AppConfig.apiBaseUrl;
+String get _apiBaseUrl => _useMockServer ? AppConfig.mockServerUrl : AppConfig.apiBaseUrl;
 
 // ============================================================================
 // 网络相关基础设施

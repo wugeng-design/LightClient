@@ -6,6 +6,8 @@
 /// - 连接参数解析
 library;
 
+import 'package:arise_edx/core/config/environment_config.dart';
+
 /// XMPP 工具函数集
 class XmppUtils {
   XmppUtils._();
@@ -33,8 +35,13 @@ class XmppUtils {
   /// 解析连接参数
   ///
   /// 返回 (host, port, useTLS)
-  /// - Native端: websocketUrl 是纯域名/IP，使用 TCP 5222 + STARTTLS
+  /// - Native端: websocketUrl 是纯域名/IP，使用 TCP + STARTTLS
   /// - Web端: websocketUrl 是 ws/wss URL，解析协议和端口
+  ///
+  /// 端口配置从 EnvironmentConfig 获取:
+  /// - 开发环境: TCP 5222, WS 5280, WSS 5443
+  /// - 预发环境: TCP 6222, WS 6280, WSS 6443
+  /// - 正式环境: 待配置
   ///
   /// [websocketUrl] 连接 URL 或域名
   /// [jid] 用户 JID（用于提取域名作为后备）
@@ -48,7 +55,7 @@ class XmppUtils {
       final uri = Uri.parse(websocketUrl);
       return (
         host: uri.host,
-        port: uri.hasPort ? uri.port : 5443,
+        port: uri.hasPort ? uri.port : EnvironmentConfig.xmppWssPort,
         useTLS: true,
       );
     } else if (websocketUrl.startsWith('ws://')) {
@@ -56,12 +63,12 @@ class XmppUtils {
       final uri = Uri.parse(websocketUrl);
       return (
         host: uri.host,
-        port: uri.hasPort ? uri.port : 5280,
+        port: uri.hasPort ? uri.port : EnvironmentConfig.xmppWsPort,
         useTLS: false,
       );
     } else {
       // Native端：websocketUrl 是纯域名/IP
-      // 使用 TCP 5222 端口 + STARTTLS（useTLS=false）
+      // 使用 TCP 端口 + STARTTLS（useTLS=false）
       String host = websocketUrl;
 
       // 如果 websocketUrl 为空，从 JID 提取域名
@@ -72,8 +79,8 @@ class XmppUtils {
         }
       }
 
-      // Native端默认：TCP 5222 + STARTTLS
-      return (host: host, port: 5222, useTLS: false);
+      // Native端：从 EnvironmentConfig 获取 TCP 端口
+      return (host: host, port: EnvironmentConfig.xmppTcpPort, useTLS: false);
     }
   }
 }

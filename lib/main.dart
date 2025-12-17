@@ -29,6 +29,9 @@ import 'features/im_v2/core/im_debug_settings.dart';
 // 🔧 Provider 注入（v2.7.1）
 import 'shared/providers/shared_providers.dart' show sharedPreferencesProvider;
 
+// ⚙️ 环境配置
+import 'core/config/environment_config.dart';
+
 /// 允许自签名证书的 HttpOverrides
 ///
 /// 用于开发/测试环境连接自签名 HTTPS 服务器
@@ -77,6 +80,9 @@ void main() async {
     // 🚀 系统级依赖初始化
     await SystemInitializer.initialize();
     Logger.info('✅ 系统初始化完成，启动应用');
+
+    // 📋 打印环境配置（仅 Debug 模式）
+    EnvironmentConfig.printConfig();
 
     // 🏃‍♂️ 启动 Flutter 应用（v2.7.1: 注入 SharedPreferences 实例）
     //

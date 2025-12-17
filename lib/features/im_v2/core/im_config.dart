@@ -1,6 +1,7 @@
 /// IM 模块统一配置
 ///
 /// 收集所有可配置参数，支持环境差异化配置
+/// XMPP 服务器地址和端口由 EnvironmentConfig 统一管理
 ///
 /// 使用方式:
 /// ```dart
@@ -12,6 +13,8 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
+import 'package:arise_edx/core/config/environment_config.dart';
 
 /// IM 模块配置
 class ImConfig {
@@ -176,6 +179,26 @@ class ImConfig {
   /// 用于请求上传 slot
   final String httpUploadDomain;
 
+  // === XMPP 端口配置 ===
+
+  /// Native 端 TCP 端口 (STARTTLS)
+  ///
+  /// Mobile/Desktop 使用 TCP 连接
+  /// 开发环境: 5222, 预发环境: 6222
+  final int xmppTcpPort;
+
+  /// Web 端 WebSocket 端口 (非 TLS)
+  ///
+  /// ws://domain:{port}/ws
+  /// 开发环境: 5280, 预发环境: 6280
+  final int xmppWsPort;
+
+  /// Web 端 WebSocket 端口 (TLS)
+  ///
+  /// wss://domain:{port}/ws
+  /// 开发环境: 5443, 预发环境: 6443
+  final int xmppWssPort;
+
   /// 文件上传超时（秒）
   final int fileUploadTimeoutSec;
 
@@ -230,9 +253,13 @@ class ImConfig {
   final double warnErrorRate;
 
   const ImConfig({
-    // XMPP 服务器
+    // XMPP 服务器（默认值为占位符，实际值由 EnvironmentConfig 提供）
     this.xmppDomain = '114.55.60.47',
     this.mucDomain = 'conference.114.55.60.47',
+    // XMPP 端口（默认值为开发环境端口，实际值由 EnvironmentConfig 提供）
+    this.xmppTcpPort = 5222,
+    this.xmppWsPort = 5280,
+    this.xmppWssPort = 5443,
     // 连接
     this.maxReconnectAttempts = 5, // 拍照等短时前后台切换需要足够重连次数
     this.reconnectBaseDelaySec = 2,
@@ -315,13 +342,24 @@ class ImConfig {
 
   /// 根据当前环境获取配置
   ///
-  /// - Debug 模式: 返回 dev 配置
-  /// - Profile 模式: 返回 dev 配置（用于测试自签名证书服务器）
-  /// - Release 模式: 返回 prod 配置
+  /// 从 EnvironmentConfig 获取 XMPP 服务器地址和端口配置
+  /// 其他配置根据 Debug/Release 模式选择
+  ///
+  /// 环境切换方式: --dart-define=ENV=dev/staging/production
   factory ImConfig.forCurrentEnvironment() {
-    // kReleaseMode 在 Release 模式下为 true，其他模式（Debug/Profile）为 false
-    if (kReleaseMode) return prod;
-    return dev;
+    // 基础配置：Release 模式使用 prod，其他使用 dev
+    final baseConfig = kReleaseMode ? prod : dev;
+
+    // 从 EnvironmentConfig 获取环境相关配置
+    return baseConfig.copyWith(
+      xmppDomain: EnvironmentConfig.xmppDomain,
+      mucDomain: EnvironmentConfig.mucDomain,
+      httpUploadDomain: EnvironmentConfig.httpUploadDomain,
+      xmppTcpPort: EnvironmentConfig.xmppTcpPort,
+      xmppWsPort: EnvironmentConfig.xmppWsPort,
+      xmppWssPort: EnvironmentConfig.xmppWssPort,
+      allowSelfSignedCert: EnvironmentConfig.allowSelfSignedCert,
+    );
   }
 
   // === 便捷方法 ===
@@ -380,6 +418,9 @@ class ImConfig {
   ImConfig copyWith({
     String? xmppDomain,
     String? mucDomain,
+    int? xmppTcpPort,
+    int? xmppWsPort,
+    int? xmppWssPort,
     int? maxReconnectAttempts,
     int? reconnectBaseDelaySec,
     int? connectionTimeoutSec,
@@ -426,6 +467,9 @@ class ImConfig {
     return ImConfig(
       xmppDomain: xmppDomain ?? this.xmppDomain,
       mucDomain: mucDomain ?? this.mucDomain,
+      xmppTcpPort: xmppTcpPort ?? this.xmppTcpPort,
+      xmppWsPort: xmppWsPort ?? this.xmppWsPort,
+      xmppWssPort: xmppWssPort ?? this.xmppWssPort,
       maxReconnectAttempts: maxReconnectAttempts ?? this.maxReconnectAttempts,
       reconnectBaseDelaySec:
           reconnectBaseDelaySec ?? this.reconnectBaseDelaySec,
@@ -486,6 +530,14 @@ class ImConfig {
 
   /// 导出为 JSON（用于调试）
   Map<String, dynamic> toJson() => {
+    'xmpp': {
+      'domain': xmppDomain,
+      'mucDomain': mucDomain,
+      'httpUploadDomain': httpUploadDomain,
+      'tcpPort': xmppTcpPort,
+      'wsPort': xmppWsPort,
+      'wssPort': xmppWssPort,
+    },
     'connection': {
       'maxReconnectAttempts': maxReconnectAttempts,
       'reconnectBaseDelaySec': reconnectBaseDelaySec,
