@@ -17,6 +17,8 @@ import '../../../core/im_logger.dart';
 import '../../../core/jid_helper.dart';
 import '../../../domain/events/im_event.dart' show ConnectionState, AppResumedEvent, NetworkRestoredEvent;
 import '../../providers/connection_provider.dart';
+import '../../providers/repository_providers.dart' show xmppConnectionProvider;
+import '../../../data/datasources/xmpp_reconnect_manager.dart' show DisconnectReason;
 import '../../../data/coordinators/data_sync_coordinator.dart' show SyncProgress;
 import '../../providers/coordinator_providers.dart'
     show syncProgressProvider, dataSyncCoordinatorProvider, imLifecycleCoordinatorProvider;
@@ -120,23 +122,37 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
   void _onAppResumed() {
     imLog('应用回到前台', tag: 'Lifecycle');
 
+    // 检查后台停留时间
+    final lastPaused = _lastPausedTime;
+    final elapsed = lastPaused != null
+        ? DateTime.now().difference(lastPaused)
+        : Duration.zero;
+    imLog('后台停留时间: ${elapsed.inSeconds}s', tag: 'Lifecycle');
+
     final connectionState = ref.read(connectionProvider);
     if (!connectionState.isConnected) {
-      imLog('当前未连接，跳过验证', tag: 'Lifecycle');
+      // 后台时连接已断开，触发重连
+      imLog('后台期间连接已断开，触发重连...', tag: 'Lifecycle');
+      _triggerReconnect();
       return;
     }
 
-    // 检查是否在后台停留过长时间
-    final lastPaused = _lastPausedTime;
-    if (lastPaused != null) {
-      final elapsed = DateTime.now().difference(lastPaused);
-      imLog('后台停留时间: ${elapsed.inSeconds}s', tag: 'Lifecycle');
+    // 已连接状态，检查是否需要验证
+    if (elapsed > _backgroundThreshold) {
+      // 超过阈值，验证连接是否还有效
+      imLog('后台停留超过 ${_backgroundThreshold.inSeconds}s，验证连接...', tag: 'Lifecycle');
+      _verifyConnectionAfterResume();
+    }
+  }
 
-      if (elapsed > _backgroundThreshold) {
-        // 超过阈值，验证连接
-        imLog('后台停留超过 ${_backgroundThreshold.inSeconds}s，验证连接...', tag: 'Lifecycle');
-        _verifyConnectionAfterResume();
-      }
+  /// 触发 XMPP 重连
+  void _triggerReconnect() {
+    try {
+      final xmppConnection = ref.read(xmppConnectionProvider);
+      xmppConnection.scheduleReconnect(reason: DisconnectReason.appResumed);
+      imLog('已调度重连', tag: 'Lifecycle');
+    } catch (e) {
+      imLogError('触发重连失败', tag: 'Lifecycle', error: e);
     }
   }
 
@@ -178,7 +194,9 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
         // 已连接状态，发送事件验证连接是否真的可用
         _verifyConnectionAfterNetworkRestored();
       } else {
-        imLog('当前未连接 IM，跳过验证', tag: 'Network');
+        // 未连接，触发重连
+        imLog('网络恢复但 IM 未连接，触发重连...', tag: 'Network');
+        _triggerReconnect();
       }
     }
   }

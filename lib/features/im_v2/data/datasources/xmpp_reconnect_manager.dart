@@ -39,6 +39,9 @@ enum DisconnectReason {
   /// 服务器问题：过载、维护等（有限重连）
   serverError,
 
+  /// 应用从后台恢复（立即重连）
+  appResumed,
+
   /// 未知原因（根据 hasConnectedSuccessfully 决定）
   unknown,
 }
@@ -139,8 +142,9 @@ class XmppReconnectManager {
   /// 根据断开原因决定是否重连：
   /// - [DisconnectReason.manual]: 不重连
   /// - [DisconnectReason.authenticationFailed]: 不重连（需用户修正）
-  /// - [DisconnectReason.networkError]: 自动重连
+  /// - [DisconnectReason.networkError]: 自动重连（指数退避）
   /// - [DisconnectReason.serverError]: 有限重连（更长间隔）
+  /// - [DisconnectReason.appResumed]: 立即重连（首次无延迟）
   /// - [DisconnectReason.unknown]: 根据 hasConnectedSuccessfully 决定
   void scheduleReconnect({DisconnectReason reason = DisconnectReason.unknown}) {
     // 主动断开或认证失败 - 不重连
@@ -169,6 +173,23 @@ class XmppReconnectManager {
     }
 
     _reconnectAttempts++;
+
+    // appResumed 立即重连（首次无延迟）
+    if (reason == DisconnectReason.appResumed && _reconnectAttempts == 1) {
+      imLog('应用恢复，立即重连...', tag: 'Reconnect');
+      _onStateChange(_reconnectAttempts, _config.maxReconnectAttempts);
+      // 使用 microtask 确保状态更新后再重连
+      Future<void>.microtask(() async {
+        try {
+          await _onReconnect();
+        } catch (e) {
+          imLogError('重连失败', tag: 'Reconnect', error: e);
+          final newReason = classifyDisconnectReason(e);
+          scheduleReconnect(reason: newReason);
+        }
+      });
+      return;
+    }
 
     // 指数退避：2^n，带上限和抖动
     // RFC 6120 (XMPP Core) 推荐策略
