@@ -215,9 +215,14 @@ class RichTextEditorWidgetState extends State<RichTextEditorWidget> {
                       expands: true,
                       autoFocus: false,
                       // 添加嵌入构建器以支持图片显示
-                      embedBuilders: kIsWeb
-                          ? FlutterQuillEmbeds.editorWebBuilders()
-                          : FlutterQuillEmbeds.editorBuilders(),
+                      embedBuilders: [
+                        _ConstrainedImageEmbedBuilder(),
+                        // 保留视频等其他嵌入构建器
+                        ...((kIsWeb
+                                ? FlutterQuillEmbeds.editorWebBuilders()
+                                : FlutterQuillEmbeds.editorBuilders())
+                            .where((b) => b.key != BlockEmbed.imageType)),
+                      ],
                     ),
                   ),
                   // 上传进度提示
@@ -435,5 +440,80 @@ class RichTextEditorController {
       throw Exception('RichTextEditorController is not attached to any widget');
     }
     _state!.insertImage(imageUrl);
+  }
+}
+
+/// 自定义图片嵌入构建器 - 限制图片最大尺寸
+///
+/// 解决默认构建器图片全屏显示导致无法继续编辑的问题
+class _ConstrainedImageEmbedBuilder extends EmbedBuilder {
+  /// 图片最大宽度（相对于编辑器宽度的比例）
+  static const double maxWidthRatio = 0.8;
+
+  /// 图片最大高度
+  static const double maxHeight = 300.0;
+
+  @override
+  String get key => BlockEmbed.imageType;
+
+  @override
+  bool get expanded => false;
+
+  @override
+  Widget build(BuildContext context, EmbedContext embedContext) {
+    final imageUrl = embedContext.node.value.data;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth * maxWidthRatio;
+
+        return Container(
+          constraints: BoxConstraints(
+            maxWidth: maxWidth,
+            maxHeight: maxHeight,
+          ),
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(
+              imageUrl,
+              fit: BoxFit.contain,
+              loadingBuilder: (context, child, loadingProgress) {
+                if (loadingProgress == null) return child;
+                return Container(
+                  width: 200,
+                  height: 150,
+                  color: Colors.grey[200],
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      value: loadingProgress.expectedTotalBytes != null
+                          ? loadingProgress.cumulativeBytesLoaded /
+                              loadingProgress.expectedTotalBytes!
+                          : null,
+                      strokeWidth: 2,
+                    ),
+                  ),
+                );
+              },
+              errorBuilder: (context, error, stackTrace) {
+                return Container(
+                  width: 200,
+                  height: 100,
+                  color: Colors.grey[300],
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.broken_image, color: Colors.grey, size: 32),
+                      SizedBox(height: 4),
+                      Text('图片加载失败', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
   }
 }
