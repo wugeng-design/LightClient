@@ -193,6 +193,28 @@ class ConversationsDao extends DatabaseAccessor<AppDatabase> with _$Conversation
     );
   }
 
+  /// 批量确保会话存在（优化：只触发一次 Stream 更新）
+  ///
+  /// 用于 Bookmarks 同步等批量场景，避免逐个 ensureExists 导致 UI 闪烁。
+  /// 使用 Drift batch API，所有操作在一个事务中执行，最后只触发一次更新。
+  Future<void> ensureExistsBatch(List<String> conversationBareJids) async {
+    if (conversationBareJids.isEmpty) return;
+
+    await batch((b) {
+      for (final jid in conversationBareJids) {
+        final bareJid = JidHelper.normalizeBareJid(jid);
+        b.insert(
+          conversations,
+          ConversationsCompanion(
+            bareJid: Value(bareJid),
+            lastMessageTimestamp: const Value(0),
+          ),
+          mode: InsertMode.insertOrIgnore,
+        );
+      }
+    });
+  }
+
   // =============================================================================
   // Phase 6 补充方法 (im_v2 PersistenceQueue 依赖)
   // =============================================================================

@@ -604,8 +604,9 @@ class DataSyncCoordinator {
 
     imLog('📥 保存 ${bookmarks.length} 个 Bookmarks 到数据库...', tag: 'DataSync');
 
-    // 批量构建 GroupsCompanion
+    // 批量构建 GroupsCompanion 和会话 JID 列表
     final groupCompanions = <GroupsCompanion>[];
+    final conversationJids = <String>[];
 
     for (final bookmark in bookmarks) {
       final roomBareJid = JidHelper.normalizeBareJid(bookmark.jid);
@@ -624,9 +625,11 @@ class DataSyncCoordinator {
         syncedAt: Value(DateTime.now()),
       ));
 
-      // 同时创建会话条目（确保会话列表能显示）
-      await _conversationsDao.ensureExists(roomBareJid);
+      conversationJids.add(roomBareJid);
     }
+
+    // v2.7.3 优化：批量创建会话（只触发一次 Stream 更新，避免 UI 闪烁）
+    await _conversationsDao.ensureExistsBatch(conversationJids);
 
     // 批量保存群组
     await _groupsDao.insertGroups(groupCompanions);
