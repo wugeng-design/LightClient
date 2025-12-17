@@ -15,6 +15,7 @@ import 'package:arise_edx/shared/widgets/overlay/overlay.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/subscription_handler.dart';
 import 'package:arise_edx/features/im_v2/presentation/providers/subscription_provider.dart';
 import 'package:arise_edx/features/im_v2/presentation/theme/im_design_tokens.dart';
+import 'package:arise_edx/features/im_v2/presentation/widgets/base/im_avatar.dart';
 
 /// 待审批订阅请求页面
 class PendingSubscriptionsPage extends ConsumerWidget {
@@ -150,15 +151,10 @@ class PendingSubscriptionsPage extends ConsumerWidget {
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      leading: CircleAvatar(
-        backgroundColor: colors.primary.withOpacity(0.1),
-        child: Text(
-          userId.isNotEmpty ? userId[0].toUpperCase() : '?',
-          style: TextStyle(
-            color: colors.primary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+      leading: ImAvatar(
+        bareJid: request.userBareJid,
+        name: userId,
+        size: ImDesignTokens.avatarSizeMedium,
       ),
       title: Text(
         '用户 $userId',

@@ -118,6 +118,8 @@ class ImAvatar extends StatelessWidget {
   /// - 网络加载: 失败时显示占位符
   Widget _buildNetworkImage(double avatarSize, ImColorScheme colors) {
     return CachedNetworkImage(
+      // 使用 URL 作为 key，相同 URL 时复用 widget 避免刷新抖动
+      key: ValueKey(avatarUrl),
       imageUrl: avatarUrl!,
       cacheKey: 'avatar_$bareJid', // 使用 bareJid 作为缓存键
       width: avatarSize,
@@ -142,6 +144,8 @@ class ImAvatar extends StatelessWidget {
     final backgroundColor = _getPlaceholderColor();
 
     return Container(
+      // 使用 bareJid 作为 key，相同用户时复用 widget 避免刷新抖动
+      key: ValueKey('placeholder_$bareJid'),
       width: avatarSize,
       height: avatarSize,
       color: backgroundColor,

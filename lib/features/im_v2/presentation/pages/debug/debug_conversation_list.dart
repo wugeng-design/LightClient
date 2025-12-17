@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/presentation/providers/transient_state_provider.dart';
+import 'package:arise_edx/features/im_v2/presentation/widgets/base/im_avatar.dart';
 
 /// 会话列表组件
 class DebugConversationList extends StatelessWidget {
@@ -85,30 +86,11 @@ class DebugConversationList extends StatelessWidget {
       dense: true,
       selected: isSelected,
       selectedTileColor: Colors.blue.withValues(alpha: 0.1),
-      leading: Stack(
-        children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: Colors.grey[300],
-            child: Text(
-              (JidHelper.getJidLocalpart(conversationBareJid) ?? conversationBareJid).substring(0, 1).toUpperCase(),
-              style: const TextStyle(fontSize: 12),
-            ),
-          ),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: isOnline ? Colors.green : Colors.grey,
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 1.5),
-              ),
-            ),
-          ),
-        ],
+      leading: ImAvatar.small(
+        bareJid: conversationBareJid,
+        name: JidHelper.getJidLocalpart(conversationBareJid),
+        showOnlineStatus: true,
+        isOnline: isOnline,
       ),
       title: Text(
         JidHelper.getJidLocalpart(conversationBareJid) ?? conversationBareJid,

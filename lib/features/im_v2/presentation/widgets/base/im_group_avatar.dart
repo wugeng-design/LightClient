@@ -74,7 +74,9 @@ class ImGroupAvatar extends StatelessWidget {
     }
 
     // 多成员网格布局
+    // 使用 roomBareJid + 成员数量作为 key，避免不必要的重建抖动
     return ClipRRect(
+      key: ValueKey('group_avatar_${roomBareJid}_${members.length}'),
       borderRadius: ImDesignTokens.borderRadiusRound,
       child: Container(
         width: avatarSize,
