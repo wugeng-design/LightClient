@@ -610,13 +610,16 @@ class DataSyncCoordinator {
     for (final bookmark in bookmarks) {
       final roomBareJid = JidHelper.normalizeBareJid(bookmark.jid);
 
+      // v2.7.3 修复：xmppName 是 NOT NULL 字段，必须提供值
+      // - 优先使用 bookmark.name（XMPP 侧群名）
+      // - 如果为空，使用空字符串作为占位符（后续由 businessName 或 disco#info 更新）
+      final xmppName = (bookmark.name != null && bookmark.name!.isNotEmpty)
+          ? bookmark.name!
+          : '';
+
       groupCompanions.add(GroupsCompanion(
         roomBareJid: Value(roomBareJid),
-        // v2.7: 只有当 bookmark.name 有值时才设置 xmppName 字段
-        // 避免用 localPart 填充，让班级群等待 businessName 同步
-        xmppName: bookmark.name != null && bookmark.name!.isNotEmpty
-            ? Value(bookmark.name!)
-            : const Value.absent(),
+        xmppName: Value(xmppName),
         // autojoin 作为是否已加入的初始值（实际加入状态由 Presence 更新）
         syncedAt: Value(DateTime.now()),
       ));
