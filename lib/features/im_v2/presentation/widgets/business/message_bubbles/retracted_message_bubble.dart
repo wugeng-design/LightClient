@@ -18,6 +18,8 @@ import '../../../theme/im_design_tokens.dart';
 /// 显示为居中的系统消息样式：
 /// - 自己撤回：显示"你撤回了一条消息"+"重新编辑"
 /// - 对方撤回：显示"对方撤回了一条消息"
+///
+/// 支持所有消息类型（TextMessage、ImageMessage 等）
 class RetractedMessageBubble extends StatelessWidget {
   const RetractedMessageBubble({
     super.key,
@@ -26,8 +28,8 @@ class RetractedMessageBubble extends StatelessWidget {
     this.onReEdit,
   });
 
-  /// 消息对象
-  final chat_core.TextMessage message;
+  /// 消息对象（支持所有消息类型）
+  final chat_core.Message message;
 
   /// 是否是自己发送的消息
   final bool isSentByMe;

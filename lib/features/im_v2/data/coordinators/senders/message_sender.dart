@@ -25,6 +25,7 @@ import 'package:arise_edx/features/im_v2/data/outbound/message_serializer.dart';
 import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+import 'package:arise_edx/features/im_v2/data/upload/cancellable_upload.dart';
 
 import 'sender_types.dart';
 
@@ -234,13 +235,20 @@ class MessageSender {
     final watch = _metrics?.startOperation('outbound_retract');
 
     try {
-      // 1. 标记本地消息为已撤回
+      // 1. 取消正在进行的上传任务（如果有）
+      // 消息发送中时撤回，需要中断上传，避免浪费流量
+      final cancelled = UploadCancellationManager.instance.cancelTask(messageId);
+      if (cancelled) {
+        imLog('撤回时取消了上传任务 - $messageId', tag: 'MessageSender');
+      }
+
+      // 2. 标记本地消息为已撤回
       await _queue.enqueue([RetractMessage(messageId)]);
 
-      // 2. 序列化撤回指令
+      // 3. 序列化撤回指令
       final stanza = _serializer.serializeRetraction(messageId, to, type);
 
-      // 3. 发送
+      // 4. 发送
       await _sendWithTimeout(stanza, 'retract-$messageId');
 
       if (watch != null) {

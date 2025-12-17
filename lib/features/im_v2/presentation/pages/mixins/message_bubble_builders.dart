@@ -38,6 +38,19 @@ class MessageBubbleBuilders {
     required bool isSentByMe,
     chat_core.MessageGroupStatus? groupStatus,
   }) {
+    // 检查是否已撤回
+    final isRetracted = message.metadata?['isRetracted'] == true;
+    if (isRetracted) {
+      return KeyedSubtree(
+        key: ValueKey(buildImageMessageKey(message, null)),
+        child: RetractedMessageBubble(
+          message: message,
+          isSentByMe: isSentByMe,
+          // 图片消息不支持重新编辑
+        ),
+      );
+    }
+
     final uploadTaskId = message.metadata?['uploadTaskId'] as String?;
     imLog(
       '渲染图片消息: id=${message.id}, source=${message.source}, uploadTaskId=$uploadTaskId',
@@ -64,6 +77,18 @@ class MessageBubbleBuilders {
     required bool isSentByMe,
     chat_core.MessageGroupStatus? groupStatus,
   }) {
+    // 检查是否已撤回
+    final isRetracted = message.metadata?['isRetracted'] == true;
+    if (isRetracted) {
+      return KeyedSubtree(
+        key: ValueKey(buildMessageKey(message)),
+        child: RetractedMessageBubble(
+          message: message,
+          isSentByMe: isSentByMe,
+        ),
+      );
+    }
+
     imLog(
       '渲染视频消息: id=${message.id}, source=${message.source}',
       tag: 'ChatBuilders',
@@ -87,6 +112,18 @@ class MessageBubbleBuilders {
     required bool isSentByMe,
     chat_core.MessageGroupStatus? groupStatus,
   }) {
+    // 检查是否已撤回
+    final isRetracted = message.metadata?['isRetracted'] == true;
+    if (isRetracted) {
+      return KeyedSubtree(
+        key: ValueKey(buildMessageKey(message)),
+        child: RetractedMessageBubble(
+          message: message,
+          isSentByMe: isSentByMe,
+        ),
+      );
+    }
+
     imLog(
       '渲染音频消息: id=${message.id}, source=${message.source}',
       tag: 'ChatBuilders',
@@ -110,6 +147,18 @@ class MessageBubbleBuilders {
     required bool isSentByMe,
     chat_core.MessageGroupStatus? groupStatus,
   }) {
+    // 检查是否已撤回
+    final isRetracted = message.metadata?['isRetracted'] == true;
+    if (isRetracted) {
+      return KeyedSubtree(
+        key: ValueKey(buildMessageKey(message)),
+        child: RetractedMessageBubble(
+          message: message,
+          isSentByMe: isSentByMe,
+        ),
+      );
+    }
+
     imLog(
       '渲染文件消息: id=${message.id}, name=${message.name}',
       tag: 'ChatBuilders',

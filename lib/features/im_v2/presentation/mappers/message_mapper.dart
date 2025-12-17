@@ -95,6 +95,7 @@ class MessageMapper {
           waveform: imMessage.media?.audioWaveform,
           text: imMessage.body.isNotEmpty ? imMessage.body : null,
           status: mappedStatus,
+          metadata: _buildAudioMessageMetadata(imMessage),
         );
 
       case MessageContentType.file:
@@ -107,6 +108,7 @@ class MessageMapper {
           size: imMessage.media?.fileSize,
           mimeType: imMessage.media?.mimeType,
           status: mappedStatus,
+          metadata: _buildFileMessageMetadata(imMessage),
         );
 
       case MessageContentType.system:
@@ -136,6 +138,7 @@ class MessageMapper {
   /// 包含：
   /// - 原图 URL（用于全屏预览）
   /// - uploadTaskId（用于上传进度追踪，Phase 20 乐观更新）
+  /// - isRetracted（撤回状态）
   static Map<String, dynamic>? _buildImageMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
 
@@ -151,12 +154,17 @@ class MessageMapper {
       metadata['uploadTaskId'] = imMessage.id;
     }
 
+    // 撤回状态
+    if (imMessage.isRetracted) {
+      metadata['isRetracted'] = true;
+    }
+
     return metadata.isNotEmpty ? metadata : null;
   }
 
   /// 构建视频消息的 metadata
   ///
-  /// 包含：缩略图 URL、时长等 flutter_chat_core.VideoMessage 不支持的字段
+  /// 包含：缩略图 URL、时长、撤回状态等
   static Map<String, dynamic>? _buildVideoMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
 
@@ -168,6 +176,39 @@ class MessageMapper {
     // 视频时长（毫秒）
     if (imMessage.media?.mediaDuration != null) {
       metadata['duration'] = imMessage.media!.mediaDuration;
+    }
+
+    // 撤回状态
+    if (imMessage.isRetracted) {
+      metadata['isRetracted'] = true;
+    }
+
+    return metadata.isNotEmpty ? metadata : null;
+  }
+
+  /// 构建音频消息的 metadata
+  ///
+  /// 包含：撤回状态
+  static Map<String, dynamic>? _buildAudioMessageMetadata(ImMessage imMessage) {
+    final metadata = <String, dynamic>{};
+
+    // 撤回状态
+    if (imMessage.isRetracted) {
+      metadata['isRetracted'] = true;
+    }
+
+    return metadata.isNotEmpty ? metadata : null;
+  }
+
+  /// 构建文件消息的 metadata
+  ///
+  /// 包含：撤回状态
+  static Map<String, dynamic>? _buildFileMessageMetadata(ImMessage imMessage) {
+    final metadata = <String, dynamic>{};
+
+    // 撤回状态
+    if (imMessage.isRetracted) {
+      metadata['isRetracted'] = true;
     }
 
     return metadata.isNotEmpty ? metadata : null;
