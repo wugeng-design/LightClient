@@ -572,6 +572,8 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
   final imRosterDao = ref.watch(imRosterDaoProvider);
   final conversationsDao = ref.watch(conversationsDaoProvider);
   final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
+  // v2.8: 消息 DAO（用于失败消息自动重试）
+  final messagesDao = ref.watch(messagesDaoProvider);
   final groupsDao = ref.watch(groupsDaoProvider);
   final retractedOriginalsDao = ref.watch(retractedOriginalsDaoProvider);
   // v7: 用户缓存 DAO（替代 ImUserProfilesDao）
@@ -599,6 +601,8 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
     syncMetaDao: syncMetaDao,
     groupsDao: groupsDao,
     config: config,
+    // v2.8: 消息 DAO（用于失败消息自动重试）
+    messagesDao: messagesDao,
     // 注入 flush 回调，确保 MAM 消息写入数据库后再标记同步完成
     flushCallback: receiveCoordinator.flush,
     // 传递当前用户 JID，用于 MUC 自动加入

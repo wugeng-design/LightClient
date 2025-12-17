@@ -112,6 +112,10 @@ class Messages extends Table {
   // 是否已本地删除（软删除，防止 MAM 重新拉取后再次显示）
   BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
+  // 重试次数（用于自动重发失败消息）
+  // v2.8: 新增字段，记录消息发送失败后的重试次数
+  IntColumn get retryCount => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column> get primaryKey => {id};
 }

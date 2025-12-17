@@ -912,4 +912,87 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
 
     return query.watch();
   }
+
+  // =============================================================================
+  // v14: 消息重发队列支持
+  // =============================================================================
+
+  /// 获取可重试的失败消息
+  ///
+  /// 筛选条件：
+  /// 1. status = 'failed' （发送失败）
+  /// 2. isSentByMe = true （是自己发送的）
+  /// 3. isDeleted = false （未被删除）
+  /// 4. retryCount < maxRetryCount （未超过最大重试次数）
+  /// 5. timestamp > expireTimestamp （未过期，默认24小时内）
+  ///
+  /// 返回按时间升序排列（先发送的先重试）
+  ///
+  /// [maxRetryCount] 最大重试次数（默认3次）
+  /// [expireHours] 消息过期时间（默认24小时，超过则不再重试）
+  /// [limit] 返回数量限制
+  Future<List<Message>> getRetryableFailedMessages({
+    int maxRetryCount = 3,
+    int expireHours = 24,
+    int limit = 50,
+  }) async {
+    // 计算过期时间戳（当前时间 - expireHours 小时）
+    final expireTimestamp = DateTime.now()
+        .subtract(Duration(hours: expireHours))
+        .millisecondsSinceEpoch;
+
+    final query = select(messages)
+      ..where((m) =>
+          m.status.equals('failed') &
+          m.isSentByMe.equals(true) &
+          m.isDeleted.equals(false) &
+          // v2.8: 撤回的消息不重发
+          m.isRetracted.equals(false) &
+          m.retryCount.isSmallerThanValue(maxRetryCount) &
+          m.timestamp.isBiggerThanValue(expireTimestamp) &
+          // v2.8: 媒体消息且资源未上传成功的不重发
+          // 条件：contentType='text' OR fileUrl IS NOT NULL
+          // 即：纯文本消息 或 媒体消息已有远程 URL
+          (m.contentType.equals('text') | m.fileUrl.isNotNull()))
+      ..orderBy([(m) => OrderingTerm.asc(m.timestamp)]) // 先发送的先重试
+      ..limit(limit);
+
+    final results = await query.get();
+
+    if (results.isNotEmpty) {
+      imLogInfo(
+        '🔄 MessagesDao: 查询到 ${results.length} 条可重试的失败消息 '
+        '(maxRetry=$maxRetryCount, expireHours=$expireHours)',
+        tag: 'MessagesDao',
+      );
+    }
+
+    return results;
+  }
+
+  /// 增加消息重试次数
+  ///
+  /// 每次重试前调用，记录重试次数
+  Future<void> incrementRetryCount(String messageId) async {
+    // 先获取当前消息
+    final msg = await getById(messageId);
+    if (msg == null) {
+      imLogWarn('🔄 MessagesDao: 消息不存在，无法增加重试次数 - ID: $messageId', tag: 'MessagesDao');
+      return;
+    }
+
+    final newCount = msg.retryCount + 1;
+    await (update(messages)..where((m) => m.id.equals(messageId))).write(
+      MessagesCompanion(retryCount: Value(newCount)),
+    );
+
+    imLogInfo('🔄 MessagesDao: 消息重试次数更新 - ID: $messageId, count: $newCount', tag: 'MessagesDao');
+  }
+
+  /// 重置消息重试次数（发送成功时调用）
+  Future<void> resetRetryCount(String messageId) async {
+    await (update(messages)..where((m) => m.id.equals(messageId))).write(
+      const MessagesCompanion(retryCount: Value(0)),
+    );
+  }
 }

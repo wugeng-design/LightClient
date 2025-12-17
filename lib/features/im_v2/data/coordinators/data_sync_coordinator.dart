@@ -35,11 +35,13 @@ import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_me
 import 'package:arise_edx/features/im_v2/data/database/daos/groups_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/im_user_cache_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/retracted_originals_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:whixp/whixp.dart' show BookmarksManager, ConferenceBookmark;
 import 'package:arise_edx/shared/domain/repositories/class_repository.dart';
 import 'send_coordinator.dart';
 import 'mam_sync_manager.dart';
+import '../mappers/message_mapper.dart';
 
 /// 同步状态
 enum SyncStatus {
@@ -107,6 +109,9 @@ class DataSyncCoordinator {
 
   /// Phase 24: 撤回消息原文 DAO（用于定期清理过期记录）
   final RetractedOriginalsDao? _retractedOriginalsDao;
+
+  /// v2.8: 消息 DAO（用于查询失败消息进行自动重试）
+  final MessagesDao? _messagesDao;
 
   /// MAM 完整性同步管理器
   ///
@@ -183,6 +188,8 @@ class DataSyncCoordinator {
     Future<void> Function()? flushCallback,
     String? currentUserBareJid,
     RetractedOriginalsDao? retractedOriginalsDao,
+    // v2.8: 消息 DAO（用于自动重试失败消息）
+    MessagesDao? messagesDao,
     MamSyncManager? mamSyncManager,
     InitPerformanceCollector? perfCollector,
     // v11: classId 改为 int 类型
@@ -203,6 +210,7 @@ class DataSyncCoordinator {
         _flushCallback = flushCallback,
         _currentUserBareJid = currentUserBareJid,
         _retractedOriginalsDao = retractedOriginalsDao,
+        _messagesDao = messagesDao,
         _mamSyncManager = mamSyncManager,
         _perfCollector = perfCollector,
         _classJidsFetcher = classJidsFetcher,
@@ -409,6 +417,10 @@ class DataSyncCoordinator {
         // === 阶段 4: 后台同步班级群成员 ===
         // 不阻塞主流程，异步执行
         _syncGroupMembersBackground();
+
+        // === 阶段 5: 自动重试失败消息 ===
+        // v2.8: 连接恢复后自动重发之前发送失败的消息
+        _retryFailedMessagesBackground();
 
         // 完成
         _updateProgress(_currentProgress.copyWith(
@@ -872,6 +884,85 @@ class DataSyncCoordinator {
         imLogSuccess('👥 成员同步完成：成功 $successCount，失败 $failCount', tag: 'DataSync');
       } catch (e) {
         imLogWarn('👥 成员同步失败: $e', tag: 'DataSync');
+      }
+    });
+  }
+
+  /// v2.8: 后台重试失败消息
+  ///
+  /// 连接恢复后自动重发之前发送失败的消息
+  /// 异步执行，不阻塞主同步流程
+  ///
+  /// 条件限制：
+  /// - 消息状态为 failed
+  /// - 是自己发送的消息 (isSentByMe)
+  /// - 未被删除 (isDeleted = false)
+  /// - 重试次数未达上限 (retryCount < maxMessageRetryCount)
+  /// - 消息时间未过期 (< messageRetryExpireHours 小时)
+  void _retryFailedMessagesBackground() {
+    final messagesDao = _messagesDao;
+    if (messagesDao == null) {
+      imLog('📨 重试失败消息：未配置 messagesDao，跳过', tag: 'DataSync');
+      return;
+    }
+
+    Future(() async {
+      if (_isDisposed) return;
+
+      try {
+        imLog('📨 重试失败消息：开始检查...', tag: 'DataSync');
+
+        // 查询可重试的失败消息
+        final failedMessages = await messagesDao.getRetryableFailedMessages(
+          maxRetryCount: _config.maxMessageRetryCount,
+          expireHours: _config.messageRetryExpireHours,
+          limit: 50, // 一次最多重试 50 条
+        );
+
+        if (failedMessages.isEmpty) {
+          imLog('📨 重试失败消息：无需重试的消息', tag: 'DataSync');
+          return;
+        }
+
+        imLog('📨 重试失败消息：发现 ${failedMessages.length} 条待重试', tag: 'DataSync');
+
+        int successCount = 0;
+        int failCount = 0;
+
+        for (final message in failedMessages) {
+          if (_isDisposed) break;
+
+          try {
+            // 1. 增加重试次数（在发送前增加，避免发送失败时重复计数）
+            await messagesDao.incrementRetryCount(message.id);
+
+            // 2. 转换为 Domain 实体
+            final imMessage = MessageMapper.toDomain(message);
+
+            // 3. 调用 SendCoordinator 重发
+            await _sendCoordinator.resendMessage(imMessage);
+
+            // 4. 发送成功，重置重试次数
+            await messagesDao.resetRetryCount(message.id);
+
+            successCount++;
+            imLog('📨 重发成功: ${message.id}', tag: 'DataSync');
+          } catch (e) {
+            failCount++;
+            imLogWarn('📨 重发失败: ${message.id} - $e', tag: 'DataSync');
+            // 单条消息失败不影响其他消息
+            // 重试次数已在发送前增加，下次同步会跳过达到上限的消息
+          }
+
+          // 批次间短暂延迟，避免发送过于密集
+          await Future.delayed(const Duration(milliseconds: 200));
+        }
+
+        if (successCount > 0 || failCount > 0) {
+          imLogSuccess('📨 重试失败消息完成：成功 $successCount，失败 $failCount', tag: 'DataSync');
+        }
+      } catch (e) {
+        imLogWarn('📨 重试失败消息异常: $e', tag: 'DataSync');
       }
     });
   }

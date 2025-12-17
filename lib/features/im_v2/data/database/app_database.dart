@@ -63,10 +63,11 @@ class AppDatabase extends _$AppDatabase {
   /// - v11: Groups 表 classId 字段类型修改（TextColumn → IntColumn），与业务系统 int 类型保持一致
   /// - v12: Groups 表 name 字段重命名为 xmppName，与 businessName 清晰区分（XMPP 侧 vs 业务侧）
   /// - v13: GroupMembers 表删除 nickname 字段（防止暴露技术 ID，改用 ImUserCache.nickname）
+  /// - v14: Messages 表添加 retryCount 字段，支持自动重发失败消息
   ///
   /// ⚠️ 注意：版本号递增时，Debug 模式自动删库重建，Release 需要写迁移
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -126,6 +127,12 @@ class AppDatabase extends _$AppDatabase {
     // 按类型和时间查询
     await executor.runCustom(
       'CREATE INDEX IF NOT EXISTS idx_messages_type_timestamp ON messages(type, timestamp)',
+    );
+    // v14: 失败消息查询（用于自动重发）
+    // 索引条件：status='failed' AND is_sent_by_me=true AND is_deleted=false
+    await executor.runCustom(
+      'CREATE INDEX IF NOT EXISTS idx_messages_failed_retry '
+      'ON messages(status, is_sent_by_me, is_deleted, retry_count, timestamp)',
     );
 
     // === ⭐ Phase 1-6: stanzaId 去重索引 ===
