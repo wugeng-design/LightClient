@@ -317,8 +317,14 @@ class RichTextEditorWidgetState extends State<RichTextEditorWidget> {
 
       final file = File(result.files.first.path!);
       final imageUrl = await _uploadImage(file);
-      if (imageUrl != null) {
-        insertImage(imageUrl);
+      if (imageUrl != null && mounted) {
+        // 使用 postFrameCallback 确保 widget 树稳定后再插入图片
+        // 解决键盘动画期间 _elements.contains(element) 断言失败问题
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            insertImage(imageUrl);
+          }
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -329,19 +335,23 @@ class RichTextEditorWidgetState extends State<RichTextEditorWidget> {
 
   /// 上传图片
   Future<String?> _uploadImage(File imageFile) async {
-    setState(() {
-      _isUploading = true;
-      _uploadProgress = '准备上传...';
-    });
+    if (mounted) {
+      setState(() {
+        _isUploading = true;
+        _uploadProgress = '准备上传...';
+      });
+    }
 
     try {
       final result = await widget.uploadService.uploadImage(
         imageFile,
         bizType: widget.uploadBizType,
         onProgress: (progress) {
-          setState(() {
-            _uploadProgress = '上传中 ${(progress * 100).toStringAsFixed(0)}%';
-          });
+          if (mounted) {
+            setState(() {
+              _uploadProgress = '上传中 ${(progress * 100).toStringAsFixed(0)}%';
+            });
+          }
         },
       );
 
