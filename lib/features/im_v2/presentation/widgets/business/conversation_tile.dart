@@ -137,11 +137,12 @@ class ConversationTile extends ConsumerWidget {
 
         const SizedBox(width: ImDesignTokens.spacing8),
 
-        // 时间
-        ImTimeLabel(
-          utcTime: conversation.lastMessageTime,
-          format: TimeLabelFormat.conversation,
-        ),
+        // 时间（时间戳为0时不显示，避免显示 1970/01/01）
+        if (conversation.lastMessageTime.millisecondsSinceEpoch > 0)
+          ImTimeLabel(
+            utcTime: conversation.lastMessageTime,
+            format: TimeLabelFormat.conversation,
+          ),
       ],
     );
   }
