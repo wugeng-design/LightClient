@@ -154,13 +154,14 @@ class PresenceProcessor extends StanzaProcessor<ParsedPresence> {
           roomJid: roomJid,
           body: '您已被移出群聊',
         )));
-      } else {
-        // 他人被踢
-        actions.add(SaveMessage(_createSystemMessage(
-          roomJid: roomJid,
-          body: '$nickname 已被移出群聊',
-        )));
       }
+      // else {
+      //   // 他人被踢 - 不显示系统消息
+      //   actions.add(SaveMessage(_createSystemMessage(
+      //     roomJid: roomJid,
+      //     body: '$nickname 已被移出群聊',
+      //   )));
+      // }
     } else if (stanza.isNicknameChange) {
       // 昵称变更
       events.add(GroupEventReceived(
@@ -184,13 +185,13 @@ class PresenceProcessor extends StanzaProcessor<ParsedPresence> {
         actions.add(SetGroupMemberOffline(roomJid, stanza.mucJid!));
       }
 
-      // 系统消息：退出群聊（非自己，自己退群在其他地方处理）
-      if (!stanza.isSelfPresence) {
-        actions.add(SaveMessage(_createSystemMessage(
-          roomJid: roomJid,
-          body: '$nickname 退出了群聊',
-        )));
-      }
+      // 系统消息：退出群聊 - 不显示
+      // if (!stanza.isSelfPresence) {
+      //   actions.add(SaveMessage(_createSystemMessage(
+      //     roomJid: roomJid,
+      //     body: '$nickname 退出了群聊',
+      //   )));
+      // }
     } else {
       // 成员加入或状态更新
       events.add(GroupEventReceived(
