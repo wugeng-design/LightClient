@@ -158,6 +158,7 @@ dependencies:
 
   # 不可变数据类
   freezed_annotation: ^3.0.0     # Freezed注解
+  flutter_quill_extensions: ^11.0.0
 
 dev_dependencies:
   flutter_test:

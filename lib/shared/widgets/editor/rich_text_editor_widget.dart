@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_quill_delta_from_html/flutter_quill_delta_from_html.dart';
+import 'package:flutter_quill_extensions/flutter_quill_extensions.dart';
 import 'package:vsc_quill_delta_to_html/vsc_quill_delta_to_html.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../services/upload_service.dart';
@@ -212,6 +214,10 @@ class RichTextEditorWidgetState extends State<RichTextEditorWidget> {
                       padding: const EdgeInsets.all(16),
                       expands: true,
                       autoFocus: false,
+                      // 添加嵌入构建器以支持图片显示
+                      embedBuilders: kIsWeb
+                          ? FlutterQuillEmbeds.editorWebBuilders()
+                          : FlutterQuillEmbeds.editorBuilders(),
                     ),
                   ),
                   // 上传进度提示
