@@ -380,7 +380,8 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
     }
 
     if (_attachments.any((a) => a.isUploading)) {
-      AppToast.warning(context, '请等待附件上传完成');
+      final l10n = AppLocalizations.of(context);
+      AppToast.warning(context, l10n.waitForUpload);
       return;
     }
 
@@ -414,11 +415,14 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
 
       if (!mounted) return;
 
-      AppToast.success(context, '作业创建成功！');
+      final l10n = AppLocalizations.of(context);
+      AppToast.success(context, l10n.homeworkCreateSuccess);
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
-        AppToast.error(context, '创建作业失败：${e.toString()}');
+        final l10n = AppLocalizations.of(context);
+        final errorMsg = e.toString().replaceFirst('Exception: ', '');
+        AppToast.error(context, l10n.homeworkCreateFailed(errorMsg));
       }
     } finally {
       if (mounted) {

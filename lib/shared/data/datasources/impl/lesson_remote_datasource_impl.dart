@@ -72,7 +72,7 @@ class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
     required int teacherId,
     List<AttachmentDto>? attachments,
   }) async {
-    await _dio.post<Map<String, dynamic>>(
+    final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/lessons/works',
       data: {
         'classId': classId,
@@ -87,6 +87,21 @@ class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
           'attachments': attachments.map((e) => e.toJson()).toList(),
       },
     );
+
+    if (response.data == null) {
+      throw Exception('创建作业失败：服务器无响应');
+    }
+
+    final apiResponse = ApiResponse<void>.fromJson(
+      response.data!,
+      (_) {},
+    );
+
+    if (!apiResponse.isSuccess) {
+      throw Exception(
+        apiResponse.msg.isNotEmpty ? apiResponse.msg : '创建作业失败',
+      );
+    }
   }
 
   @override

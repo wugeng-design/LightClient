@@ -259,6 +259,14 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['submitAssignment'] ?? '交作业';
   String get goToChatToSubmit =>
       _localizedValues[locale.languageCode]?['goToChatToSubmit'] ?? '请前往班级群聊上传作业';
+  String get homeworkCreateSuccess =>
+      _localizedValues[locale.languageCode]?['homeworkCreateSuccess'] ?? '作业创建成功！';
+  String homeworkCreateFailed(String error) =>
+      (_localizedValues[locale.languageCode]?['homeworkCreateFailed'] ??
+              '创建作业失败：{error}')
+          .replaceAll('{error}', error);
+  String get waitForUpload =>
+      _localizedValues[locale.languageCode]?['waitForUpload'] ?? '请等待附件上传完成';
 
   // 消息
   String get messagesTitle =>
@@ -1177,6 +1185,9 @@ class AppLocalizations {
       'preview': '预览',
       'submitAssignment': '交作业',
       'goToChatToSubmit': '请前往班级群聊上传作业',
+      'homeworkCreateSuccess': '作业创建成功！',
+      'homeworkCreateFailed': '创建作业失败：{error}',
+      'waitForUpload': '请等待附件上传完成',
       'messagesTitle': '消息中心',
       'messagesChat': '聊天',
       'groupDetail': '群聊详情',
@@ -1574,6 +1585,9 @@ class AppLocalizations {
       'preview': 'Preview',
       'submitAssignment': 'Submit',
       'goToChatToSubmit': 'Go to class chat to submit assignment',
+      'homeworkCreateSuccess': 'Assignment created successfully!',
+      'homeworkCreateFailed': 'Failed to create assignment: {error}',
+      'waitForUpload': 'Please wait for attachments to upload',
       'messagesTitle': 'Messages',
       'messagesChat': 'Chat',
       'groupDetail': 'Group Details',
