@@ -10,20 +10,20 @@ part 'class_info_dto.g.dart';
 @JsonSerializable()
 class ClassInfoDto {
   const ClassInfoDto({
-    required this.id,
+    required this.id, // id 是必需字段
     this.classBareJid,
-    required this.name,
-    required this.startTime,
-    required this.endTime,
-    required this.status,
+    this.name,
+    this.startTime,
+    this.endTime,
+    this.status,
   });
 
-  final int id;
+  final int id; // id 是必需字段
   final String? classBareJid; // 班级的 IM 群 XMPP bareJid
-  final String name;
-  final int startTime;
-  final int endTime;
-  final int status;
+  final String? name;
+  final int? startTime;
+  final int? endTime;
+  final int? status;
 
   factory ClassInfoDto.fromJson(Map<String, dynamic> json) =>
       _$ClassInfoDtoFromJson(json);
@@ -52,10 +52,10 @@ class ClassInfoDto {
     return ClassInfo(
       id: id,
       classBareJid: classBareJid,
-      name: name,
-      startTime: startTime,
-      endTime: endTime,
-      status: ClassStatus.fromInt(status),
+      name: name ?? '',
+      startTime: startTime ?? 0,
+      endTime: endTime ?? 0,
+      status: ClassStatus.fromInt(status ?? 0),
     );
   }
 }
@@ -63,16 +63,16 @@ class ClassInfoDto {
 @JsonSerializable()
 class ClassMembersDto {
   const ClassMembersDto({
-    required this.seniorTeacher,
-    required this.teacher,
-    required this.student,
-    required this.classMonitor,
+    this.seniorTeacher,
+    this.teacher,
+    this.student,
+    this.classMonitor,
   });
 
-  final List<MemberInfoDto> seniorTeacher;
-  final List<MemberInfoDto> teacher;
-  final List<MemberInfoDto> student;
-  final List<MemberInfoDto> classMonitor;
+  final List<MemberInfoDto>? seniorTeacher;
+  final List<MemberInfoDto>? teacher;
+  final List<MemberInfoDto>? student;
+  final List<MemberInfoDto>? classMonitor;
 
   factory ClassMembersDto.fromJson(Map<String, dynamic> json) =>
       _$ClassMembersDtoFromJson(json);
@@ -80,9 +80,9 @@ class ClassMembersDto {
   Map<String, dynamic> toJson() => _$ClassMembersDtoToJson(this);
 
   ClassMembers toEntity() => ClassMembers(
-        seniorTeachers: seniorTeacher.map((e) => e.toEntity()).toList(),
-        teachers: teacher.map((e) => e.toEntity()).toList(),
-        students: student.map((e) => e.toEntity()).toList(),
-        classMonitors: classMonitor.map((e) => e.toEntity()).toList(),
+        seniorTeachers: seniorTeacher?.map((e) => e.toEntity()).toList() ?? [],
+        teachers: teacher?.map((e) => e.toEntity()).toList() ?? [],
+        students: student?.map((e) => e.toEntity()).toList() ?? [],
+        classMonitors: classMonitor?.map((e) => e.toEntity()).toList() ?? [],
       );
 }

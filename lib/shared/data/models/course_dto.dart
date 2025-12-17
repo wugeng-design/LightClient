@@ -14,27 +14,27 @@ part 'course_dto.g.dart';
 @JsonSerializable()
 class CourseDto {
   const CourseDto({
-    required this.id,
-    required this.name,
-    required this.classId,
+    required this.id, // id 是必需字段
+    this.name,
+    this.classId,
     this.className,
     this.classBareJid,
     this.description,
     this.startDate,
     this.endDate,
-    required this.status,
+    this.status,
     this.chapters,
   });
 
-  final int id;
-  final String name;
-  final int classId;
+  final int id; // id 是必需字段
+  final String? name;
+  final int? classId;
   final String? className;
   final String? classBareJid; // 班级的 IM 群 XMPP bareJid
   final String? description;
   final int? startDate;
   final int? endDate;
-  final int status;
+  final int? status;
   final List<ChapterDto>? chapters;
 
   factory CourseDto.fromJson(Map<String, dynamic> json) => _$CourseDtoFromJson(json);
@@ -51,20 +51,20 @@ class CourseDto {
     }());
     return Course(
       id: id,
-      name: name,
-      classId: classId,
+      name: name ?? '',
+      classId: classId ?? 0,
       className: className,
       classBareJid: classBareJid,
       description: description,
       startDate: startDate,
       endDate: endDate,
-      status: CourseStatus.fromInt(status),
+      status: CourseStatus.fromInt(status ?? 0),
       chapters: chapters
           ?.map((e) => e.toEntity(
-                classId: classId,
+                classId: classId ?? 0,
                 classBareJid: classBareJid,
                 courseId: id,
-                courseName: name,
+                courseName: name ?? '',
               ))
           .toList(),
     );

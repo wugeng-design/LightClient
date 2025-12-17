@@ -7,17 +7,17 @@ part 'member_info_dto.g.dart';
 @JsonSerializable()
 class MemberInfoDto {
   const MemberInfoDto({
-    required this.id,
+    required this.id, // id 是必需字段
     this.bareJid,
-    required this.nickname,
-    required this.avatar,
+    this.nickname,
+    this.avatar,
     this.gender,
   });
 
-  final int id;
+  final int id; // id 是必需字段
   final String? bareJid; // 用户的 XMPP bareJid
-  final String nickname;
-  final String avatar;
+  final String? nickname;
+  final String? avatar;
   final int? gender; // 0: 未知, 1: 男, 2: 女
 
   factory MemberInfoDto.fromJson(Map<String, dynamic> json) =>
@@ -30,8 +30,8 @@ class MemberInfoDto {
     return MemberInfo(
       id: id,
       bareJid: bareJid,
-      nickname: nickname,
-      avatar: avatar,
+      nickname: nickname ?? '',
+      avatar: avatar ?? '',
       gender: gender,
     );
   }

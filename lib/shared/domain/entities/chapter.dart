@@ -9,7 +9,7 @@ class Chapter extends Equatable {
     required this.name,
     required this.order,
     required this.lessonCount,
-    required this.lessons,
+    this.lessons = const [],
   });
 
   final int id;

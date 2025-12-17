@@ -5,13 +5,13 @@ class Attachment extends Equatable {
   const Attachment({
     required this.filename,
     required this.fullpath,
-    required this.md5,
+    this.md5,  // 可选：详情 API 不返回
     required this.size,
   });
 
   final String filename;
   final String fullpath;
-  final String md5;
+  final String? md5;  // 可选：详情 API 不返回
   final int size; // in bytes
 
   @override

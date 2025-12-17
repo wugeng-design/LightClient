@@ -104,9 +104,10 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
       if (!mounted) return;
 
       // 检查视频状态
-      if (videoInfo.status != 'Normal') {
+      final status = videoInfo.status ?? '';
+      if (status != 'Normal') {
         setState(() {
-          _error = _getStatusMessage(videoInfo.status);
+          _error = _getStatusMessage(status);
           _isLoading = false;
         });
         return;
@@ -129,8 +130,9 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
       _selectQuality(videoInfo.outputs!);
 
       // 3. 开始播放
-      if (_currentOutput != null) {
-        await _playVideo(_currentOutput!.url);
+      final playUrl = _currentOutput?.url;
+      if (_currentOutput != null && playUrl != null) {
+        await _playVideo(playUrl);
       }
     } catch (e) {
       debugPrint('🎬 LessonVideoPlayer: 初始化失败 $e');
@@ -220,6 +222,8 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
   /// 切换清晰度
   Future<void> _switchQuality(VideoOutputDto output) async {
     if (_currentOutput?.profileName == output.profileName) return;
+    final url = output.url;
+    if (url == null || url.isEmpty) return;
 
     // 记录当前播放位置
     final currentPosition = _player.state.position;
@@ -230,7 +234,7 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
     });
 
     try {
-      await _player.open(Media(output.url));
+      await _player.open(Media(url));
       await _player.seek(currentPosition);
       await _player.play();
 

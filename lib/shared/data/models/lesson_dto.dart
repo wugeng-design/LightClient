@@ -24,8 +24,8 @@ AttachmentDto? _videoFileFromJson(Map<String, dynamic>? json) {
 @JsonSerializable()
 class LessonDto {
   const LessonDto({
-    required this.id,
-    required this.name,
+    required this.id, // id 是必需字段
+    this.name,
     this.description,
     this.lessonType,
     this.discussMode,
@@ -52,8 +52,8 @@ class LessonDto {
     this.remark,
   });
 
-  final int id;
-  final String name;
+  final int id; // id 是必需字段
+  final String? name;
   final String? description;
   final int? lessonType;
   final int? discussMode;
@@ -117,7 +117,7 @@ class LessonDto {
 
     return Lesson(
       id: id,
-      name: name,
+      name: name ?? '',
       description: description,
       lessonType: LessonType.fromInt(lessonType ?? 1),
       discussMode: DiscussMode.fromInt(discussMode ?? 1),

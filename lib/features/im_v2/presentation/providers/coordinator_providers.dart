@@ -45,8 +45,10 @@ import 'package:arise_edx/features/im_v2/data/processors/message_processor.dart'
 import 'package:arise_edx/features/im_v2/data/processors/presence_processor.dart';
 import 'package:arise_edx/features/im_v2/data/processors/iq_processor.dart';
 import 'package:arise_edx/features/im_v2/data/processors/processor_registry.dart';
+import 'package:arise_edx/features/im_v2/data/mappers/message_mapper.dart';
 import 'package:arise_edx/shared/providers/shared_providers.dart' show networkInfoProvider;
 import 'package:arise_edx/shared/di/shared_dependency_injection.dart' show classRemoteDatasourceProvider, userRemoteDatasourceProvider, classRepositoryProvider;
+import 'package:arise_edx/shared/data/models/member_info_dto.dart';
 
 // 使用 hide 避免 imConfigProvider 冲突（已在 im_config.dart 定义）
 // closeDatabaseCache 函数也从此文件导入
@@ -477,15 +479,16 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
             <({String memberBareJid, int uid, String nickname, String? avatar, int? gender, String role})>[];
 
         // 遍历不同角色列表，转换为统一格式
-        void addMembers(List<dynamic> memberList, String role) {
+        void addMembers(List<MemberInfoDto>? memberList, String role) {
+          if (memberList == null) return;
           for (final member in memberList) {
             // bareJid 可能为 null，跳过没有 JID 的成员
             if (member.bareJid == null) continue;
             result.add((
               memberBareJid: member.bareJid!,
-              uid: member.id,
-              nickname: member.nickname,
-              avatar: member.avatar.isEmpty ? null : member.avatar,
+              uid: member.id, // id 是必需字段
+              nickname: member.nickname ?? '',
+              avatar: (member.avatar?.isEmpty ?? true) ? null : member.avatar,
               gender: member.gender,
               role: role,
             ));
@@ -531,10 +534,10 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
         return users
             .where((u) => u.bareJid != null && u.bareJid!.isNotEmpty)
             .map((u) => (
-                  uid: u.id,
+                  uid: u.id, // id 是必需字段
                   bareJid: u.bareJid!,
-                  nickname: u.nickname,
-                  avatar: u.avatar.isEmpty ? null : u.avatar,
+                  nickname: u.nickname ?? '',
+                  avatar: (u.avatar?.isEmpty ?? true) ? null : u.avatar,
                   gender: u.gender,
                 ))
             .toList();
@@ -624,9 +627,9 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
         return classes
             .where((c) => c.classBareJid != null) // 防御性检查
             .map((c) => (
-                  classId: c.id, // v11: 直接使用 int
+                  classId: c.id, // id 是必需字段
                   classBareJid: c.classBareJid!,
-                  name: c.name,
+                  name: c.name ?? '',
                 ))
             .toList();
       } catch (e) {
@@ -646,15 +649,16 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
             <({String memberBareJid, int uid, String nickname, String? avatar, String role})>[];
 
         // 遍历不同角色列表，转换为统一格式
-        void addMembers(List<dynamic> memberList, String role) {
+        void addMembers(List<MemberInfoDto>? memberList, String role) {
+          if (memberList == null) return;
           for (final member in memberList) {
             // bareJid 可能为 null，跳过没有 JID 的成员
             if (member.bareJid == null) continue;
             result.add((
               memberBareJid: member.bareJid!,
-              uid: member.id,
-              nickname: member.nickname,
-              avatar: member.avatar.isEmpty ? null : member.avatar,
+              uid: member.id, // id 是必需字段
+              nickname: member.nickname ?? '',
+              avatar: (member.avatar?.isEmpty ?? true) ? null : member.avatar,
               role: role,
             ));
           }

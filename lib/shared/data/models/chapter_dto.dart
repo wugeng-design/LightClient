@@ -7,10 +7,10 @@ part 'chapter_dto.g.dart';
 
 @JsonSerializable()
 class ChapterDto {
-  const ChapterDto({required this.id, required this.name, this.sort, this.lessonCount, this.lessons});
+  const ChapterDto({required this.id, this.name, this.sort, this.lessonCount, this.lessons});
 
-  final int id;
-  final String name;
+  final int id; // id 是必需字段
+  final String? name;
   final int? sort; // API 返回 sort 而不是 order
   final int? lessonCount;
   final List<LessonDto>? lessons;
@@ -28,7 +28,7 @@ class ChapterDto {
   }) =>
       Chapter(
         id: id,
-        name: name,
+        name: name ?? '',
         order: sort ?? 0,
         lessonCount: lessonCount ?? lessons?.length ?? 0,
         lessons: lessons
