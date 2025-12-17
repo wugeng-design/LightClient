@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 
 // 🏗️ Riverpod 状态管理库 - 提供现代化的状态管理解决方案
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart'; // Provides [Player], [Media], [Playlist] etc.
+import 'package:media_kit_video/media_kit_video.dart'; // Provides [VideoController] & [Video] etc.
 
 // 💾 SharedPreferences - 本地存储
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,7 +37,8 @@ class DevHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     return super.createHttpClient(context)
-      ..badCertificateCallback = (X509Certificate cert, String host, int port) => true;
+      ..badCertificateCallback =
+          (X509Certificate cert, String host, int port) => true;
   }
 }
 
@@ -49,6 +52,9 @@ class DevHttpOverrides extends HttpOverrides {
 void main() async {
   // 🔧 确保 Flutter 绑定已初始化
   WidgetsFlutterBinding.ensureInitialized();
+
+  // 🎬 初始化 MediaKit（视频播放）
+  MediaKit.ensureInitialized();
 
   // 🔓 允许自签名证书（开发环境）
   HttpOverrides.global = DevHttpOverrides();

@@ -4,6 +4,7 @@ import '../../../../core/utils/safe_json_parser.dart';
 import '../../models/api_response.dart';
 import '../../models/attachment_dto.dart';
 import '../../models/lesson_dto.dart';
+import '../../models/video_dto.dart';
 import '../lesson_remote_datasource.dart';
 
 class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
@@ -27,16 +28,16 @@ class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
     );
 
     if (!apiResponse.isSuccess) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '获取首页课程失败');
+      throw Exception(
+        apiResponse.msg.isNotEmpty ? apiResponse.msg : '获取首页课程失败',
+      );
     }
 
     return apiResponse.data ?? [];
   }
 
   @override
-  Future<LessonDto> getLessonDetail({
-    required int lessonId,
-  }) async {
+  Future<LessonDto> getLessonDetail({required int lessonId}) async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/api/v1/lessons/$lessonId',
     );
@@ -51,7 +52,9 @@ class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
     );
 
     if (!apiResponse.isSuccess || apiResponse.data == null) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '获取课程详情失败');
+      throw Exception(
+        apiResponse.msg.isNotEmpty ? apiResponse.msg : '获取课程详情失败',
+      );
     }
 
     return apiResponse.data!;
@@ -102,9 +105,35 @@ class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
     );
 
     if (!apiResponse.isSuccess) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '获取我的作业失败');
+      throw Exception(
+        apiResponse.msg.isNotEmpty ? apiResponse.msg : '获取我的作业失败',
+      );
     }
 
     return apiResponse.data ?? [];
+  }
+
+  @override
+  Future<VideoDto> getVideoUrlByMd5({required String md5}) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/api/v1/video/play-by-md5/$md5',
+    );
+
+    if (response.data == null) {
+      throw Exception('获取视频信息失败：服务器无响应');
+    }
+
+    final apiResponse = ApiResponse.fromJson(
+      response.data!,
+      (json) => SafeJsonParser.parseObject(json, VideoDto.fromJson),
+    );
+
+    if (!apiResponse.isSuccess || apiResponse.data == null) {
+      throw Exception(
+        apiResponse.msg.isNotEmpty ? apiResponse.msg : '获取视频信息失败',
+      );
+    }
+
+    return apiResponse.data!;
   }
 }

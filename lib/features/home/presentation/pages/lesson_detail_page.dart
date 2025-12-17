@@ -9,7 +9,7 @@ import '../widgets/lesson/lesson_attachments_list.dart';
 import '../widgets/lesson/lesson_detail_card.dart';
 import '../widgets/lesson/lesson_discussion_button.dart';
 import '../widgets/lesson/lesson_live_button.dart';
-import '../widgets/lesson/lesson_video_section.dart';
+import '../widgets/lesson/lesson_video_player.dart';
 import 'course_detail_page.dart';
 
 /// 小节详情页
@@ -19,13 +19,20 @@ import 'course_detail_page.dart';
 /// 2. 从只有 lessonId 的地方进入 - 使用 [lessonId] + [initialName]
 class LessonDetailPage extends ConsumerWidget {
   /// 从完整 Lesson 数据进入
-  const LessonDetailPage.fromLesson({super.key, required Lesson this.lesson, this.showAllCoursesButton = true})
-    : lessonId = null,
-      initialName = null;
+  const LessonDetailPage.fromLesson({
+    super.key,
+    required Lesson this.lesson,
+    this.showAllCoursesButton = true,
+  }) : lessonId = null,
+       initialName = null;
 
   /// 从 lessonId 进入（兼容旧代码）
-  const LessonDetailPage({super.key, required int this.lessonId, this.initialName, this.showAllCoursesButton = true})
-    : lesson = null;
+  const LessonDetailPage({
+    super.key,
+    required int this.lessonId,
+    this.initialName,
+    this.showAllCoursesButton = true,
+  }) : lesson = null;
 
   /// 完整的 Lesson 数据（从列表进入时传入）
   final Lesson? lesson;
@@ -57,7 +64,10 @@ class LessonDetailPage extends ConsumerWidget {
 
   /// 获取显示用的名称：优先 API 数据 > 传入的 Lesson > initialName > fallback
   String _getDisplayName(LessonDetailState state, AppLocalizations l10n) {
-    return state.lesson?.name ?? lesson?.name ?? initialName ?? l10n.lessonDetail;
+    return state.lesson?.name ??
+        lesson?.name ??
+        initialName ??
+        l10n.lessonDetail;
   }
 
   PreferredSizeWidget _buildAppBar(
@@ -78,9 +88,18 @@ class LessonDetailPage extends ConsumerWidget {
           ? [
               TextButton(
                 onPressed: () {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => CourseDetailPage(courseId: courseId)));
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CourseDetailPage(courseId: courseId),
+                    ),
+                  );
                 },
-                child: Text(l10n.allCourses, style: AppTypography.labelMedium.copyWith(color: theme.primary)),
+                child: Text(
+                  l10n.allCourses,
+                  style: AppTypography.labelMedium.copyWith(
+                    color: theme.primary,
+                  ),
+                ),
               ),
             ]
           : null,
@@ -114,28 +133,46 @@ class LessonDetailPage extends ConsumerWidget {
       user: user,
       l10n: l10n,
     );
-    final showBottomButton = buttonConfig.showButton && buttonConfig.buttonText != null;
+    final showBottomButton =
+        buttonConfig.showButton && buttonConfig.buttonText != null;
 
     return Column(
       children: [
         Expanded(
           child: Stack(
             children: [
-              _buildDetail(context, ref, displayDetail, theme, l10n, hasBottomButton: showBottomButton),
+              _buildDetail(
+                context,
+                ref,
+                displayDetail,
+                theme,
+                l10n,
+                hasBottomButton: showBottomButton,
+              ),
               // 如果正在加载且使用的是加速数据，显示顶部加载指示
               if (state.isLoading && detail == null)
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
-                  child: LinearProgressIndicator(backgroundColor: Colors.transparent, color: theme.primary),
+                  child: LinearProgressIndicator(
+                    backgroundColor: Colors.transparent,
+                    color: theme.primary,
+                  ),
                 ),
             ],
           ),
         ),
         // 底部固定按钮（直播课、讨论课、作业课学员）
         if (showBottomButton)
-          _buildBottomButton(context, ref, displayDetail, buttonConfig, theme, l10n),
+          _buildBottomButton(
+            context,
+            ref,
+            displayDetail,
+            buttonConfig,
+            theme,
+            l10n,
+          ),
       ],
     );
   }
@@ -182,7 +219,14 @@ class LessonDetailPage extends ConsumerWidget {
         return LessonDiscussionButton(detail: detail, theme: theme, l10n: l10n);
       default:
         // 其他类型使用通用按钮
-        return _buildGenericActionButton(context, ref, detail, config, theme, l10n);
+        return _buildGenericActionButton(
+          context,
+          ref,
+          detail,
+          config,
+          theme,
+          l10n,
+        );
     }
   }
 
@@ -260,7 +304,11 @@ class LessonDetailPage extends ConsumerWidget {
     }
   }
 
-  Widget _buildError(WidgetRef ref, AppThemeExtension theme, AppLocalizations l10n) {
+  Widget _buildError(
+    WidgetRef ref,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -269,13 +317,22 @@ class LessonDetailPage extends ConsumerWidget {
           children: [
             Icon(Icons.error_outline, size: 64, color: theme.error),
             const SizedBox(height: 16),
-            Text(l10n.networkError, style: AppTypography.titleMedium.copyWith(color: theme.textPrimary)),
+            Text(
+              l10n.networkError,
+              style: AppTypography.titleMedium.copyWith(
+                color: theme.textPrimary,
+              ),
+            ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
-              onPressed: () => ref.read(lessonDetailProvider(_lessonId).notifier).refresh(),
+              onPressed: () =>
+                  ref.read(lessonDetailProvider(_lessonId).notifier).refresh(),
               icon: const Icon(Icons.refresh),
               label: Text(l10n.retry),
-              style: ElevatedButton.styleFrom(backgroundColor: theme.primary, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: theme.primary,
+                foregroundColor: Colors.white,
+              ),
             ),
           ],
         ),
@@ -292,14 +349,17 @@ class LessonDetailPage extends ConsumerWidget {
     bool hasBottomButton = false,
   }) {
     // 无底部按钮时需要添加底部安全区域
-    final bottomPadding = hasBottomButton ? 32.0 : MediaQuery.of(context).viewPadding.bottom + 32;
+    final bottomPadding = hasBottomButton
+        ? 32.0
+        : MediaQuery.of(context).viewPadding.bottom + 32;
 
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 录播课视频区域（仅录播课显示）
-          if (detail.lessonType == LessonType.video) LessonVideoSection(detail: detail, theme: theme),
+          if (detail.lessonType == LessonType.video)
+            LessonVideoPlayer(detail: detail, theme: theme),
 
           // 课程详情卡片
           Padding(
@@ -311,7 +371,10 @@ class LessonDetailPage extends ConsumerWidget {
           if (_shouldShowAttachments(detail))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: LessonAttachmentsList(attachments: detail.attachments, theme: theme),
+              child: LessonAttachmentsList(
+                attachments: detail.attachments,
+                theme: theme,
+              ),
             ),
 
           // 作业提示区域（仅作业类型且学员显示）
@@ -352,7 +415,10 @@ class LessonDetailPage extends ConsumerWidget {
             Icon(Icons.info_outline, color: theme.primary, size: 18),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(l10n.goToChatToSubmit, style: TextStyle(color: theme.primary, fontSize: 13)),
+              child: Text(
+                l10n.goToChatToSubmit,
+                style: TextStyle(color: theme.primary, fontSize: 13),
+              ),
             ),
           ],
         ),
@@ -361,7 +427,11 @@ class LessonDetailPage extends ConsumerWidget {
   }
 
   /// 交作业操作 - 跳转到班级群聊
-  Future<void> _submitAssignment(BuildContext context, WidgetRef ref, Lesson detail) async {
+  Future<void> _submitAssignment(
+    BuildContext context,
+    WidgetRef ref,
+    Lesson detail,
+  ) async {
     await ImNavigationService.openGroupChat(
       context: context,
       ref: ref,

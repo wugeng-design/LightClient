@@ -83,10 +83,7 @@ class LessonDetailCard extends StatelessWidget {
 
           // 录播视频（仅录播课显示）
           if (detail.lessonType == LessonType.video) ...[
-            _buildInfoField(
-              label: '录播视频',
-              value: '${detail.name}.mp4',
-            ),
+            _buildInfoField(label: '录播视频', value: '${detail.name}.mp4'),
             const SizedBox(height: 16),
           ],
 
@@ -106,40 +103,42 @@ class LessonDetailCard extends StatelessWidget {
 
           // 教师信息（两列布局：大使 + 教师，不显示助教）
           // 图文课和作业课移动端不展示大使
-          Builder(builder: (context) {
-            final showSeniorTeacher = detail.lessonType != LessonType.text &&
-                detail.lessonType != LessonType.assignment;
-            final seniorTeacher = showSeniorTeacher ? detail.seniorTeacher : null;
-            final teacher = detail.teacher;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (seniorTeacher != null)
-                  Expanded(
-                    child: _buildInfoField(
-                      label: l10n.lessonRoleSeniorTeacher,
-                      value: seniorTeacher.nickname,
+          Builder(
+            builder: (context) {
+              final showSeniorTeacher =
+                  detail.lessonType != LessonType.text &&
+                  detail.lessonType != LessonType.assignment;
+              final seniorTeacher = showSeniorTeacher
+                  ? detail.seniorTeacher
+                  : null;
+              final teacher = detail.teacher;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (seniorTeacher != null)
+                    Expanded(
+                      child: _buildInfoField(
+                        label: l10n.lessonRoleSeniorTeacher,
+                        value: seniorTeacher.nickname,
+                      ),
                     ),
-                  ),
-                if (seniorTeacher != null && teacher != null)
-                  const SizedBox(width: 16),
-                if (teacher != null)
-                  Expanded(
-                    child: _buildInfoField(
-                      label: l10n.lessonRoleTeacher,
-                      value: teacher.nickname,
+                  if (seniorTeacher != null && teacher != null)
+                    const SizedBox(width: 16),
+                  if (teacher != null)
+                    Expanded(
+                      child: _buildInfoField(
+                        label: l10n.lessonRoleTeacher,
+                        value: teacher.nickname,
+                      ),
                     ),
-                  ),
-              ],
-            );
-          }),
+                ],
+              );
+            },
+          ),
           const SizedBox(height: 16),
 
           // 教学备注
-          _buildInfoField(
-            label: '教学备注',
-            value: detail.remark ?? '',
-          ),
+          _buildInfoField(label: '教学备注', value: detail.remark ?? ''),
         ],
       ),
     );
@@ -182,10 +181,12 @@ class LessonDetailCard extends StatelessWidget {
     final end = DateTime.fromMillisecondsSinceEpoch(detail.endTime * 1000);
 
     // 只有讨论课和直播课显示时间
-    final showTime = detail.lessonType == LessonType.discussion ||
+    final showTime =
+        detail.lessonType == LessonType.discussion ||
         detail.lessonType == LessonType.live;
 
-    final isSameDay = start.year == end.year &&
+    final isSameDay =
+        start.year == end.year &&
         start.month == end.month &&
         start.day == end.day;
 
@@ -193,7 +194,8 @@ class LessonDetailCard extends StatelessWidget {
       if (showTime) {
         // 讨论/直播：今天 19:00-20:00 或 9月1日 周一 19:00-20:00
         final dateStr = _formatRelativeDate(start);
-        final timeRange = '${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
+        final timeRange =
+            '${DateFormat('HH:mm').format(start)}-${DateFormat('HH:mm').format(end)}';
         return '$dateStr $timeRange';
       }
       // 其他类型：2025年9月1日
