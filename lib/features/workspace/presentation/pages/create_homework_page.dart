@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dio/dio.dart';
 
 import '../../../../core/core.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
@@ -140,7 +139,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
   void initState() {
     super.initState();
     _uploadService = UploadService(
-      dio: Dio(),
+      dio: ref.read(dioProvider),
       baseUrl: AppConfig.uploadServiceBaseUrl,
       allowSelfSignedCert: !kReleaseMode, // 非 Release 模式允许自签名证书
     );

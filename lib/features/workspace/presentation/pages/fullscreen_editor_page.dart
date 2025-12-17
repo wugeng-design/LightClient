@@ -1,15 +1,16 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../../shared/providers/shared_providers.dart';
 import '../../../../shared/services/upload_service.dart';
 import '../../../../shared/widgets/editor/rich_text_editor_widget.dart';
 
 /// 全屏富文本编辑页面
 ///
 /// 用于编辑课程内容等需要较大编辑空间的内容
-class FullscreenEditorPage extends StatefulWidget {
+class FullscreenEditorPage extends ConsumerStatefulWidget {
   const FullscreenEditorPage({
     super.key,
     required this.title,
@@ -24,11 +25,11 @@ class FullscreenEditorPage extends StatefulWidget {
   final String? hint;
 
   @override
-  State<FullscreenEditorPage> createState() => _FullscreenEditorPageState();
+  ConsumerState<FullscreenEditorPage> createState() => _FullscreenEditorPageState();
 }
 
-class _FullscreenEditorPageState extends State<FullscreenEditorPage> {
-  late final UploadService _uploadService;
+class _FullscreenEditorPageState extends ConsumerState<FullscreenEditorPage> {
+  UploadService? _uploadService;
   String _htmlContent = '';
 
   // Figma 颜色
@@ -37,15 +38,20 @@ class _FullscreenEditorPageState extends State<FullscreenEditorPage> {
   static const _background = Color(0xFFF6F7FB);
   static const _dividerColor = Color(0xFFF2F2F2);
 
+  /// 懒加载 UploadService（ref 在 initState 中不可用）
+  UploadService get uploadService {
+    _uploadService ??= UploadService(
+      dio: ref.read(dioProvider),
+      baseUrl: AppConfig.uploadServiceBaseUrl,
+      allowSelfSignedCert: !kReleaseMode,
+    );
+    return _uploadService!;
+  }
+
   @override
   void initState() {
     super.initState();
     _htmlContent = widget.initialContent ?? '';
-    _uploadService = UploadService(
-      dio: Dio(),
-      baseUrl: AppConfig.uploadServiceBaseUrl,
-      allowSelfSignedCert: !kReleaseMode,
-    );
   }
 
   @override
@@ -92,7 +98,7 @@ class _FullscreenEditorPageState extends State<FullscreenEditorPage> {
           return Container(
             color: Colors.white,
             child: RichTextEditorWidget(
-              uploadService: _uploadService,
+              uploadService: uploadService,
               uploadBizType: widget.uploadBizType,
               height: constraints.maxHeight,
               hint: widget.hint ?? '请输入内容',
