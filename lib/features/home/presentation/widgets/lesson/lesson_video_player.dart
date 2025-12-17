@@ -67,6 +67,18 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
     _initializeVideo();
   }
 
+  @override
+  void didUpdateWidget(covariant LessonVideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 当 videoFile 从 null 变为有值时，重新初始化视频
+    final oldMd5 = oldWidget.detail.videoFile?.md5;
+    final newMd5 = widget.detail.videoFile?.md5;
+    if (oldMd5 != newMd5 && newMd5 != null && newMd5.isNotEmpty) {
+      debugPrint('🎬 LessonVideoPlayer: videoFile changed, reinitializing...');
+      _initializeVideo();
+    }
+  }
+
   /// 初始化视频
   Future<void> _initializeVideo() async {
     try {

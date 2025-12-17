@@ -12,10 +12,6 @@ AttachmentDto? _videoFileFromJson(Map<String, dynamic>? json) {
   if (json == null || json.isEmpty) {
     return null;
   }
-  // 检查必需字段是否存在
-  if (json['filename'] == null || json['fullpath'] == null) {
-    return null;
-  }
   return AttachmentDto.fromJson(json);
 }
 
