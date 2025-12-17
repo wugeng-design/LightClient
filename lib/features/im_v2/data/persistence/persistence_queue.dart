@@ -450,15 +450,17 @@ class PersistenceQueue {
       case SaveGroupInfo(:final info):
         // 规范化 JID 为小写，确保与消息来源的 JID 一致
         final roomBareJid = JidHelper.normalizeBareJid(info.roomBareJid);
-        imLog('📁 保存群组信息: jid=$roomBareJid, name=${info.name}', tag: 'PersistenceQueue');
+        imLog('📁 保存群组信息: jid=$roomBareJid, name=${info.name}, classId=${info.classId}', tag: 'PersistenceQueue');
         // ⭐ 使用带 name 保护逻辑的方法
         // - INSERT 时：如果 name 为 null，使用 localpart 作为 fallback
         // - UPDATE 时：只有 name 有值才更新，避免覆盖已有群名
+        // v2.7.1: 添加 classId 支持，用于班级群
         await _groupsDao.upsertGroupWithNameFallback(
           roomBareJid,
           name: info.name,
           subject: info.subject,
           description: info.description,
+          classId: info.classId,
         );
 
       case SaveGroupMember(:final member):
@@ -476,31 +478,66 @@ class PersistenceQueue {
           break;
         }
 
-        // ⭐ Phase 27: 根据数据来源决定如何更新
-        // - Presence 来源：设置 isOnline=true，完整更新
-        // - Affiliations 来源：保持 isOnline 不变，选择性更新
-        final companion = GroupMembersCompanion(
-          roomBareJid: Value(groupBareJid),
-          memberJid: Value(memberBareJid),
-          nickname: Value(
-            member.nickname ?? JidHelper.getJidLocalpart(memberBareJid) ?? memberBareJid,
-          ),
-          role: Value(member.affiliation), // ⭐ 存 affiliation，字段名待重命名
-          isAnonymous: Value(member.isAnonymous),
-          // ⭐ Phase 27: Presence 来源设置在线，Affiliations 来源不设置
-          isOnline: member.source == GroupMemberSource.presence
-              ? const Value(true)
-              : const Value.absent(),
-        );
+        // ⭐ v2.7.1: 根据数据来源决定持久化策略
+        // - Presence: XMPP 在线状态（设置 isOnline=true，无 uid）
+        // - Affiliations: XMPP 成员列表（保持 isOnline 不变，无 uid）
+        // - BusinessApi: 业务 API（完整信息，有 uid，完整更新）
 
-        if (member.source == GroupMemberSource.affiliations) {
-          // Affiliations 查询结果：选择性更新，保留 isOnline
-          await _groupsDao.upsertMemberSelective(companion);
-          imLog('📥 保存 Affiliations 成员: $memberBareJid (affiliation=${member.affiliation})', tag: 'PersistenceQueue');
-        } else {
-          // Presence 来源：完整更新，包括 isOnline=true
-          await _groupsDao.upsertMember(companion);
-          imLog('📥 保存 Presence 成员: $memberBareJid (affiliation=${member.affiliation}, online)', tag: 'PersistenceQueue');
+        GroupMembersCompanion companion;
+
+        switch (member.source) {
+          case GroupMemberSource.businessApi:
+            // 业务 API 来源：完整更新（包括 uid, joinedAt, businessRole）
+            // v13: nickname 字段已删除，改用 ImUserCache.nickname
+            companion = GroupMembersCompanion(
+              roomBareJid: Value(groupBareJid),
+              memberJid: Value(memberBareJid),
+              uid: member.uid != null ? Value(member.uid) : const Value.absent(),
+              role: Value(member.affiliation), // IM 群角色
+              businessRole: member.businessRole != null ? Value(member.businessRole) : const Value.absent(),
+              isAnonymous: Value(member.isAnonymous),
+              joinedAt: member.joinedAt != null ? Value(member.joinedAt) : const Value.absent(),
+              leftAt: member.leftAt != null ? Value(member.leftAt) : const Value.absent(),
+              // 业务 API 不提供在线状态，保持现有状态
+              isOnline: const Value.absent(),
+            );
+            await _groupsDao.upsertMemberSelective(companion);
+            imLog('📥 保存 BusinessApi 成员: $memberBareJid (uid=${member.uid}, businessRole=${member.businessRole}, groupRole=${member.affiliation})', tag: 'PersistenceQueue');
+            break;
+
+          case GroupMemberSource.affiliations:
+            // Affiliations 查询：仅更新 IM 群角色
+            // v13: nickname 字段已删除，改用 ImUserCache.nickname
+            companion = GroupMembersCompanion(
+              roomBareJid: Value(groupBareJid),
+              memberJid: Value(memberBareJid),
+              role: Value(member.affiliation), // 更新 IM 群角色
+              isAnonymous: Value(member.isAnonymous),
+              // Affiliations 来源不设置 isOnline, uid, joinedAt, businessRole（保持现有值）
+              isOnline: const Value.absent(),
+            );
+            await _groupsDao.upsertMemberSelective(companion);
+            imLog('📥 保存 Affiliations 成员: $memberBareJid (groupRole=${member.affiliation})', tag: 'PersistenceQueue');
+            break;
+
+          case GroupMemberSource.presence:
+            // Presence 来源：更新在线状态和 IM 群角色
+            // v13: nickname 字段已删除，改用 ImUserCache.nickname
+            // ⭐ v2.7.2 修复：改用 upsertMemberSelective，避免覆盖业务 API 已保存的 uid
+            companion = GroupMembersCompanion(
+              roomBareJid: Value(groupBareJid),
+              memberJid: Value(memberBareJid),
+              role: Value(member.affiliation), // 更新 IM 群角色
+              isAnonymous: Value(member.isAnonymous),
+              isOnline: const Value(true), // Presence 表示在线
+              // Presence 来源不覆盖 uid, joinedAt, businessRole（保持现有值）
+            );
+            // ⭐ v2.7.2: 使用 upsertMemberSelective 而非 upsertMember
+            // upsertMember 使用 InsertMode.replace 会覆盖整条记录，导致 uid 丢失
+            // upsertMemberSelective 使用 DoUpdate 只更新指定字段，保留已有的 uid
+            await _groupsDao.upsertMemberSelective(companion);
+            imLog('📥 保存 Presence 成员: $memberBareJid (groupRole=${member.affiliation}, online)', tag: 'PersistenceQueue');
+            break;
         }
 
       case UpdateGroupMyRole(roomBareJid: final rawRoomBareJid, :final myRole, :final myNickname):

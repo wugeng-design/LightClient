@@ -3,8 +3,6 @@
 /// 收到群聊邀请时的信息包装
 import 'package:equatable/equatable.dart';
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
-
 /// 群聊邀请实体
 class GroupInvitation extends Equatable {
   const GroupInvitation({
@@ -39,12 +37,12 @@ class GroupInvitation extends Equatable {
   final DateTime? receivedAt;
 
   /// 获取显示的群组名称
-  String get displayRoomName =>
-      roomName ?? JidHelper.getJidLocalpart(roomBareJid) ?? roomBareJid;
+  /// v13: 无业务数据时留空，不显示 JID localpart
+  String get displayRoomName => roomName ?? '';
 
   /// 获取显示的邀请者名称
-  String get displayInviterName =>
-      inviterName ?? JidHelper.getJidLocalpart(inviterBareJid) ?? inviterBareJid;
+  /// v13: 无业务数据时留空，不显示 JID localpart
+  String get displayInviterName => inviterName ?? '';
 
   @override
   List<Object?> get props => [roomBareJid];

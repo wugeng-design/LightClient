@@ -21,7 +21,6 @@ import '../../domain/entities/conversation.dart';
 import '../../domain/repositories/contact_repository.dart';
 import '../../domain/repositories/conversation_repository.dart';
 import '../../domain/usecases/get_contact_info_usecase.dart';
-import '../../../../shared/di/shared_dependency_injection.dart';
 
 // ===========================================================================
 // Auth → IM 账号映射
@@ -42,6 +41,7 @@ import '../../../../shared/di/shared_dependency_injection.dart';
 import 'im_session_provider.dart';
 import 'connection_provider.dart' show connectedImJidProvider, pendingImJidProvider;
 import 'im_user_info_provider.dart' show imUserInfoServiceProvider;
+import '../services/im_user_info_service.dart' show ImUserInfoService;
 
 /// IM 配置 Provider
 ///
@@ -391,12 +391,15 @@ final conversationSyncMetaDaoProvider = Provider<ConversationSyncMetaDao>((ref) 
 ///
 /// 使用 Shared 的 UserRepository 获取用户信息
 /// xmppDomain 从 ImConfig 统一获取
+///
+/// v2.7.1 增强: 注入 ImUserCacheDao，优先查询缓存
 final getContactInfoUseCaseProvider = Provider<GetContactInfoUseCase>((ref) {
-  final userRepository = ref.watch(userRepositoryProvider);
   final config = ref.watch(imConfigProvider);
+  final imUserCacheDao = ref.watch(imUserCacheDaoProvider);
+
   return GetContactInfoUseCase(
-    userRepository: userRepository,
     xmppDomain: config.xmppDomain,
+    imUserCacheDao: imUserCacheDao, // v2.7.1: 优先查询缓存
   );
 });
 
@@ -504,15 +507,15 @@ final conversationProvider = StreamProvider<List<Conversation>>((ref) {
   final groupsDao = ref.watch(groupsDaoProvider);
   final currentUserUid = ref.watch(imUserIdProvider);
 
-  // v2.6: 添加 ImUserInfoService 用于班级群成员同步
-  // 懒加载，避免循环依赖
-  dynamic getImUserInfoService() {
-    try {
-      return ref.read(imUserInfoServiceProvider);
-    } catch (e) {
-      // Provider 未初始化时返回 null
-      return null;
-    }
+  // v2.7.1: ImUserInfoService 用于单聊用户信息和班级群成员同步
+  // 使用 ref.watch() 建立响应式依赖，确保 service 可用时 provider 会重建
+  // 这修复了首次安装时单聊用户信息不显示的问题
+  ImUserInfoService? imUserInfoService;
+  try {
+    imUserInfoService = ref.watch(imUserInfoServiceProvider);
+  } catch (e) {
+    // Provider 未初始化时（通常不会发生，但保留防御性代码）
+    imUserInfoService = null;
   }
 
   // v2.6.1 优化：差异检测，避免不必要的 enrichConversations 调用
@@ -546,7 +549,7 @@ final conversationProvider = StreamProvider<List<Conversation>>((ref) {
         conversations: newConversations,
         contactRepository: contactRepository,
         groupsDao: groupsDao,
-        imUserInfoService: getImUserInfoService(),
+        imUserInfoService: imUserInfoService,
         currentUserUid: currentUserUid,
       );
       previousConversations = enriched;

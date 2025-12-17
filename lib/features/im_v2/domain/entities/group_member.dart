@@ -21,10 +21,12 @@ class ImGroupMember extends Equatable {
     required this.roomBareJid,
     required this.memberXmppJid,
     required this.nickname,
+    this.uid,
     this.role = GroupRole.member,
     this.isOnline = false,
     this.isAnonymous = false,
     this.joinedAt,
+    this.leftAt,
     this.avatar,
   });
 
@@ -37,6 +39,14 @@ class ImGroupMember extends Equatable {
   /// - 正常群：bareJid（格式：user@example.com）
   /// - 半匿名群：occupant fullJid（格式：room@conference/nickname），此时 [isAnonymous] 为 true
   final String memberXmppJid;
+
+  /// 业务系统用户 ID（可选）
+  ///
+  /// 数据来源判断：
+  /// - uid != null：来自业务 API，可关联业务系统用户
+  /// - uid == null && isAnonymous == true：来自 XMPP（匿名群成员）
+  /// - uid == null && isAnonymous == false：XMPP 成员，业务 API 未返回
+  final int? uid;
 
   /// 成员在群组中的昵称
   final String nickname;
@@ -56,6 +66,15 @@ class ImGroupMember extends Equatable {
   /// 加入时间
   final DateTime? joinedAt;
 
+  /// 离开时间（可选）
+  ///
+  /// 用于软删除机制：
+  /// - leftAt != null：成员已离开群组，但保留历史记录
+  /// - leftAt == null：成员仍在群组中
+  ///
+  /// 用途：防止 XMPP 同步时恢复已离开成员，同时保留历史消息的发送者信息
+  final DateTime? leftAt;
+
   /// 头像 URL（可选，从联系人信息获取）
   final String? avatar;
 
@@ -64,10 +83,12 @@ class ImGroupMember extends Equatable {
         roomBareJid,
         memberXmppJid,
         nickname,
+        uid,
         role,
         isOnline,
         isAnonymous,
         joinedAt,
+        leftAt,
         avatar,
       ];
 
@@ -76,20 +97,24 @@ class ImGroupMember extends Equatable {
     String? roomBareJid,
     String? memberXmppJid,
     String? nickname,
+    int? uid,
     GroupRole? role,
     bool? isOnline,
     bool? isAnonymous,
     DateTime? joinedAt,
+    DateTime? leftAt,
     String? avatar,
   }) {
     return ImGroupMember(
       roomBareJid: roomBareJid ?? this.roomBareJid,
       memberXmppJid: memberXmppJid ?? this.memberXmppJid,
       nickname: nickname ?? this.nickname,
+      uid: uid ?? this.uid,
       role: role ?? this.role,
       isOnline: isOnline ?? this.isOnline,
       isAnonymous: isAnonymous ?? this.isAnonymous,
       joinedAt: joinedAt ?? this.joinedAt,
+      leftAt: leftAt ?? this.leftAt,
       avatar: avatar ?? this.avatar,
     );
   }

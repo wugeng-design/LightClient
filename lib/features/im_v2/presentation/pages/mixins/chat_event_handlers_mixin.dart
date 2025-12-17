@@ -234,9 +234,15 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
     // 规范化确保格式正确
     final bareJid = JidHelper.normalizeBareJid(mentionedBareJid);
 
-    // 创建 ContactInfo（使用 displayName 覆盖默认昵称）
-    final contact = ContactInfo.fromJid(bareJid).copyWith(
-      nickname: displayName.isNotEmpty ? displayName : null,
+    // v2.7.1: 直接构造 ContactInfo（uid 默认 0，详情页会查询）
+    final contact = ContactInfo(
+      uid: 0, // 默认值，详情页会通过 bareJid 查询真实 uid
+      userBareJid: bareJid,
+      nickname: displayName, // 为空时不显示，避免暴露技术 ID
+      avatar: null,
+      gender: Gender.unknown,
+      email: null,
+      role: UserRole.student, // 默认值，详情页会更新
     );
 
     // 跳转到联系人详情页
@@ -253,6 +259,7 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
   void handleAvatarTap(String authorId) {
     String bareJid;
     String? displayName;
+    ImGroupMember? member; // v2.7.1: 保存 member 引用以获取 uid
 
     // 检查是否是 occupant JID（群聊格式：room@conference/nickname）
     if (isGroupChat && JidHelper.isOccupantFullJid(authorId)) {
@@ -261,7 +268,7 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
 
       // 尝试通过昵称查找群成员的真实 bare JID
       final membersMapAsync = ref.read(groupMemberMapProvider(conversationId));
-      final member = membersMapAsync.whenOrNull(
+      member = membersMapAsync.whenOrNull(
         data: (membersMap) {
           for (final m in membersMap.values) {
             if (m.nickname == displayName) {
@@ -285,9 +292,15 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
       bareJid = JidHelper.normalizeBareJid(authorId);
     }
 
-    // 创建 ContactInfo 并跳转
-    final contact = ContactInfo.fromJid(bareJid).copyWith(
-      nickname: displayName,
+    // v2.7.1: 直接构造 ContactInfo（从 member 获取 uid）
+    final contact = ContactInfo(
+      uid: member?.uid ?? 0, // 群聊从 member 获取，单聊默认 0（详情页会查询）
+      userBareJid: bareJid,
+      nickname: displayName ?? '', // 为空时不显示，避免暴露技术 ID
+      avatar: member?.avatar,
+      gender: Gender.unknown,
+      email: null,
+      role: UserRole.student, // 默认值，详情页会更新
     );
 
     Navigator.of(context).push(
@@ -675,9 +688,7 @@ isGroupChat: $isGroupChat
 
           result.add(MentionableMember(
             userBareJid: memberBareJid,
-            nickname: m.nickname.isNotEmpty
-                ? m.nickname
-                : JidHelper.getJidLocalpart(memberBareJid) ?? memberBareJid,
+            nickname: m.nickname, // v13: 直接使用，为空时显示空字符串
             avatarUrl: null, // TODO: 添加成员头像
           ));
         }

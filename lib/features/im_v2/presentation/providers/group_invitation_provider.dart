@@ -19,8 +19,8 @@ import '../../core/jid_helper.dart';
 import '../../domain/entities/group_invitation.dart';
 import '../../domain/events/im_event.dart';
 import 'connection_provider.dart'; // eventBusProvider, connectedImJidProvider
-import 'conversation_provider.dart' show groupsDaoProvider; // groupsDaoProvider
 import 'coordinator_providers.dart'; // sendCoordinatorProvider, dataSyncCoordinatorProvider
+import 'repository_providers.dart' show groupRepositoryProvider;
 
 /// 是否启用自动接受群邀请
 ///
@@ -158,9 +158,9 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
         if (classId != null) {
           imLog('检测到班级群 (classId=$classId)，开始同步成员', tag: 'GroupInvitation');
           try {
-            // 5.1 保存 classId 到 Groups 表
-            final groupsDao = _ref.read(groupsDaoProvider);
-            await groupsDao.updateClassId(event.roomBareJid, classId);
+            // 5.1 保存 classId 到 Groups 表（通过 Repository，遵循 Clean Architecture）
+            final groupRepository = _ref.read(groupRepositoryProvider);
+            await groupRepository.updateClassId(event.roomBareJid, classId);
 
             // 5.2 同步班级成员（调用业务 API 获取成员信息）
             // v2.7.1: DataSyncCoordinator 现在是同步 Provider

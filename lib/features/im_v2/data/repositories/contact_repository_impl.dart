@@ -56,14 +56,8 @@ class ContactRepositoryImpl implements ContactRepository {
   }) async {
     if (jids.isEmpty) return [];
 
-    // 去重
-    final uniqueJids = jids.toSet().toList();
-
-    // 从 JID 提取 UID（格式：{uid}@{domain}）
-    final uids = uniqueJids
-        .map(_extractUidFromJid)
-        .where((uid) => uid > 0)
-        .toList();
+    // 去重并规范化
+    final uniqueJids = jids.map((jid) => JidHelper.normalizeBareJid(jid)).toSet().toList();
 
     List<String> jidsToFetch = [];
 
@@ -71,15 +65,23 @@ class ContactRepositoryImpl implements ContactRepository {
       // 强制刷新：获取所有 JID
       jidsToFetch = uniqueJids;
     } else {
-      // v7: 查询本地缓存（检查 ImUserCache 和 UserProfile 都存在）
-      final cachedUsers = await _imUserCacheDao.getByUids(uids);
-      final cachedProfiles = await _userProfilesDao.getByIds(uids);
+      // v2.7.1: 直接通过 bareJid 查询本地缓存
+      final cachedUsersMap = await _imUserCacheDao.getByJids(uniqueJids);
+
+      // 从缓存中提取 uid，查询 UserProfile
+      final cachedUids = cachedUsersMap.values
+          .where((u) => u.uid != null)
+          .map((u) => u.uid!)
+          .toSet();
+      final cachedProfiles = await _userProfilesDao.getByIds(cachedUids.toList());
       final profileUids = cachedProfiles.map((p) => p.id).toSet();
 
       // 找出缺失的 JID（UserCache 或 Profile 任一缺失都需要获取）
       jidsToFetch = uniqueJids.where((jid) {
-        final uid = _extractUidFromJid(jid);
-        return uid > 0 && (!cachedUsers.containsKey(uid) || !profileUids.contains(uid));
+        final userCache = cachedUsersMap[jid];
+        if (userCache == null) return true; // ImUserCache 缺失
+        if (userCache.uid == null) return true; // uid 缺失，需要重新获取
+        return !profileUids.contains(userCache.uid); // UserProfile 缺失
       }).toList();
     }
 
@@ -109,7 +111,7 @@ class ContactRepositoryImpl implements ContactRepository {
       }
     }
 
-    // v7: 从本地数据库查询最终结果
+    // v2.7.1: 从本地数据库查询最终结果
     final usersMap = await _imUserCacheDao.getByJids(uniqueJids);
     final profileUids = usersMap.values
         .where((u) => u.uid != null)
@@ -118,12 +120,13 @@ class ContactRepositoryImpl implements ContactRepository {
     final profiles = await _userProfilesDao.getByIds(profileUids);
     final profileMap = {for (final p in profiles) p.id: p};
 
-    // 按原始 jids 顺序返回，缺失的使用 fromJidOnly 兜底
+    // 按原始 jids 顺序返回，缺失的使用 fromJidOnly 兜底（uid = 0）
     return uniqueJids.map((jid) {
       final user = usersMap[jid];
       if (user == null) {
-        final uid = _extractUidFromJid(jid);
-        return ContactMapper.fromJidOnly(jid, uid);
+        // v2.7.1: 缓存未命中，返回 uid = 0 的兜底 ContactInfo
+        // 实际 uid 会由后续的 batch-jid 请求补充
+        return ContactMapper.fromJidOnly(jid, 0);
       }
       final profile = user.uid != null ? profileMap[user.uid!] : null;
       return ContactMapper.fromUserCache(user, profile: profile);
@@ -242,21 +245,6 @@ class ContactRepositoryImpl implements ContactRepository {
     return ContactMapper.fromUserCacheList(allMatchedUsers, profileMap: profileMap);
   }
 
-  /// 从 JID 提取 UID
-  ///
-  /// 格式：{uid}@{domain} → uid
-  /// 例如：123@xmpp.server.com → 123
-  ///
-  /// 返回: UID（失败返回 0）
-  int _extractUidFromJid(String bareJid) {
-    try {
-      final localpart = JidHelper.getJidLocalpart(bareJid);
-      if (localpart == null) return 0;
-      return int.tryParse(localpart) ?? 0;
-    } catch (e) {
-      return 0;
-    }
-  }
 
   // ===========================================================================
   // API 同步方法（Phase 22）

@@ -77,27 +77,16 @@ final groupMemberNicknameProvider =
   return membersMapAsync.when(
     data: (membersMap) {
       final member = membersMap[args.memberJid];
-      if (member != null && member.nickname.isNotEmpty) {
-        return member.nickname;
+      // v13: 只使用 ImUserCache.nickname，无 fallback（防止暴露技术 ID）
+      if (member != null) {
+        return member.nickname; // 可能为空字符串，UI 应显示空白
       }
-      // 从 JID 提取 local part 作为后备
-      return _extractLocalPart(args.memberJid);
+      return '';
     },
-    loading: () => _extractLocalPart(args.memberJid),
-    error: (e, s) => _extractLocalPart(args.memberJid),
+    loading: () => '', // v13: 加载中不显示 JID，留空
+    error: (e, s) => '', // v13: 错误时不显示 JID，留空
   );
 });
-
-/// 从 JID 提取 local part
-///
-/// 例如: 'user@domain.com' → 'user'
-String _extractLocalPart(String bareJid) {
-  final atIndex = bareJid.indexOf('@');
-  if (atIndex > 0) {
-    return bareJid.substring(0, atIndex);
-  }
-  return bareJid;
-}
 
 /// 群组信息 Provider (family, 按 groupBareJid 区分)
 ///

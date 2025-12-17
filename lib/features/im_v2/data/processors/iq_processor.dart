@@ -243,9 +243,11 @@ class IQProcessor extends StanzaProcessor<ParsedIQ> {
       ));
 
       // 2. 保存群组信息到 Groups 表
+      // classId 应由班级群同步服务设置（基于业务 API 返回的数据）
       final groupInfo = GroupInfo(
         roomBareJid: roomBareJid,
         name: conf.name,
+        classId: null, // Bookmark 不包含 classId 信息
       );
       actions.add(SaveGroupInfo(groupInfo));
 
@@ -407,4 +409,5 @@ class IQProcessor extends StanzaProcessor<ParsedIQ> {
 
     return ProcessResult.single(event: event);
   }
+
 }

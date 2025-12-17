@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
+import '../../../core/im_logger.dart';
 import '../../../core/jid_helper.dart';
 import '../../../data/database/app_database.dart' show GroupsCompanion;
 import '../../../domain/entities/contact_info.dart';
@@ -26,6 +27,7 @@ import '../../../domain/usecases/invite_member_usecase.dart';
 import '../../providers/bookmark_provider.dart';
 import '../../providers/connection_provider.dart' show connectedImJidProvider, connectionProvider;
 import '../../providers/conversation_provider.dart' show conversationByIdProvider, conversationRepositoryProvider, groupsDaoProvider;
+import '../../providers/coordinator_providers.dart' show dataSyncCoordinatorProvider;
 import '../../providers/group_members_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/group_detail/group_detail_widgets.dart';
@@ -68,6 +70,47 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
   bool? _localPinned;
   bool _isBookmarkLoading = false;
   bool _hasQueriedAffiliations = false;
+  bool _hasSyncedMembers = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // v2.7.1: 进入群详情时检查成员缓存（5分钟策略）
+    Future.microtask(() => _checkAndSyncMembersIfNeeded());
+  }
+
+  /// 检查并同步群成员（5分钟缓存策略）
+  ///
+  /// 进入群详情页时检查成员缓存是否过期：
+  /// - 缓存有效（< 5分钟）: 不同步，直接使用缓存
+  /// - 缓存过期（≥ 5分钟）: 后台同步，不阻塞 UI
+  /// - 同步失败: 继续显示缓存数据
+  Future<void> _checkAndSyncMembersIfNeeded() async {
+    if (_hasSyncedMembers) return;
+    _hasSyncedMembers = true;
+
+    try {
+      final groupsDao = ref.read(groupsDaoProvider);
+      final group = await groupsDao.getGroup(widget.groupBareJid);
+
+      // v2.7.1: 优先使用数据库中的 classId
+      final effectiveClassId = group?.classId ?? widget.classId;
+      if (effectiveClassId == null) return; // 非班级群，跳过
+
+      // 检查缓存是否过期（5分钟 = 300秒）
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final lastSync = group?.memberSyncTime ?? 0;
+      final elapsed = now - lastSync;
+
+      if (elapsed >= 300) {
+        // 缓存过期，后台同步（不阻塞 UI）
+        final coordinator = ref.read(dataSyncCoordinatorProvider);
+        await coordinator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
+      }
+    } catch (e) {
+      // 同步失败，继续显示缓存数据
+    }
+  }
 
   /// ⭐ Phase 27: Admin/Owner 进入群详情时自动查询完整成员列表
   void _queryAffiliationsIfNeeded(GroupRole myRole, bool isConnected) {
@@ -101,6 +144,10 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     final groupValue = groupAsync.valueOrNull;
     final myRole = groupValue?.myRole ?? GroupRole.member;
 
+    // v2.7.1: 优先使用数据库中的 classId（ImGroup 实体已包含）
+    // groupValue 来自 groupInfoProvider，已包含从数据库读取的 classId
+    final effectiveClassId = groupValue?.classId ?? widget.classId;
+
     // ⭐ Phase 27: Admin/Owner 自动查询 Affiliations，获取完整成员列表
     _queryAffiliationsIfNeeded(myRole, connectionState.isConnected);
 
@@ -118,6 +165,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           isBookmarked: isBookmarked,
           myRole: myRole, // ⭐ 使用已计算的 myRole
           isBusinessAdmin: isBusinessAdmin, // ⭐ 业务管理员权限
+          effectiveClassId: effectiveClassId, // v2.7.1: 传递有效的 classId
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, s) => Center(
@@ -164,8 +212,10 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     required bool isBookmarked,
     required GroupRole myRole,
     required bool isBusinessAdmin,
+    required int? effectiveClassId,
   }) {
-    return ListView(
+    // v2.7.1: 班级群支持下拉刷新（刷新群信息和群成员信息）
+    final Widget listView = ListView(
       children: [
         GroupInfoCard(
           groupBareJid: widget.groupBareJid,
@@ -203,8 +253,8 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           searchText: l10n.searchChatHistory,
           clearHistoryText: l10n.clearChatHistory,
           // 班级成员入口（仅当有 classId 时显示）
-          onClassContactsTap: widget.classId != null ? _navigateToClassContacts : null,
-          classContactsText: widget.classId != null ? l10n.viewClassMembers : null,
+          onClassContactsTap: effectiveClassId != null ? () => _navigateToClassContacts(effectiveClassId) : null,
+          classContactsText: effectiveClassId != null ? l10n.viewClassMembers : null,
         ),
         const SizedBox(height: 12),
         GroupMemberSection(
@@ -216,18 +266,18 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           adminLabel: l10n.groupAdmin,
           anonymousLabel: l10n.anonymous,
           myRole: myRole,
-          onViewAllTap: _navigateToMemberList,
+          onViewAllTap: () => _navigateToMemberList(effectiveClassId),
           onMemberTap: _onMemberTap,
           // ⭐ 群成员管理按钮：只有业务管理员才能看到，班级群禁用
-          onAddMemberTap: widget.classId == null && isBusinessAdmin && myRole.canInviteMember
+          onAddMemberTap: effectiveClassId == null && isBusinessAdmin && myRole.canInviteMember
               ? () => _onInviteMembers(l10n)
               : null,
-          onRemoveMemberTap: widget.classId == null && isBusinessAdmin && myRole.canRemoveMember
-              ? _navigateToMemberList
+          onRemoveMemberTap: effectiveClassId == null && isBusinessAdmin && myRole.canRemoveMember
+              ? () => _navigateToMemberList(effectiveClassId)
               : null,
         ),
         // ⭐ 退出/解散群按钮：只有业务管理员才能看到，班级群完全隐藏（通过后台管理）
-        if (isBusinessAdmin && widget.classId == null) ...[
+        if (isBusinessAdmin && effectiveClassId == null) ...[
           const SizedBox(height: 12),
           GroupActionSection(
             colors: colors,
@@ -240,6 +290,25 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
         ],
       ],
     );
+
+    // v2.7.1: 班级群添加下拉刷新支持
+    if (effectiveClassId != null) {
+      return RefreshIndicator(
+        onRefresh: () async {
+          imLog('下拉刷新触发 - classId=$effectiveClassId, groupBareJid=${widget.groupBareJid}', tag: 'GroupDetailPage');
+          try {
+            final coordinator = ref.read(dataSyncCoordinatorProvider);
+            final count = await coordinator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
+            imLogSuccess('刷新完成 - 同步了 $count 个成员', tag: 'GroupDetailPage');
+          } catch (e, stack) {
+            imLogError('刷新失败', tag: 'GroupDetailPage', error: e, stackTrace: stack);
+          }
+        },
+        child: listView,
+      );
+    }
+
+    return listView;
   }
 
   // ===========================================================================
@@ -321,20 +390,23 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     );
   }
 
-  void _navigateToMemberList() {
+  void _navigateToMemberList(int? effectiveClassId) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => GroupMembersPage(groupBareJid: widget.groupBareJid, groupName: widget.groupName),
+        builder: (_) => GroupMembersPage(
+          groupBareJid: widget.groupBareJid,
+          groupName: widget.groupName,
+          classId: effectiveClassId, // v2.7.1: 传递 classId 用于成员缓存同步
+        ),
       ),
     );
   }
 
-  void _navigateToClassContacts() {
-    if (widget.classId == null) return;
+  void _navigateToClassContacts(int effectiveClassId) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ClassContactsPage(
-          classId: widget.classId!,
+          classId: effectiveClassId,
           className: widget.className ?? widget.groupName,
         ),
       ),
@@ -350,12 +422,15 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     // 使用推断的 bareJid，fallback 到直接规范化
     final bareJid = resolvedBareJid ?? JidHelper.normalizeBareJid(member.memberXmppJid);
 
-    // 优先使用业务信息，fallback 到 GroupMembers 表的信息
-    final contact = ContactInfo.fromJid(bareJid).copyWith(
-      nickname: (userCache?.nickname?.isNotEmpty ?? false)
-          ? userCache!.nickname
-          : (member.nickname.isNotEmpty ? member.nickname : null),
+    // v2.7.1: 直接从 member 和 userCache 构造 ContactInfo
+    final contact = ContactInfo(
+      uid: member.uid ?? 0, // 从 GroupMembers 表获取
+      userBareJid: bareJid,
+      nickname: member.nickname, // v13: 直接使用，已从 ImUserCache 获取（无 fallback）
       avatar: userCache?.avatar ?? member.avatar,
+      gender: Gender.unknown,
+      email: null,
+      role: UserRole.student, // 默认值，详情页会更新
     );
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => ContactDetailPage(contact: contact)),
@@ -458,7 +533,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
         'displayRole=${displayedMyRole.name}');
   }
 
-  void _showDebugInfo(ImColorScheme colors) {
+  void _showDebugInfo(ImColorScheme colors) async {
     final groupAsync = ref.read(groupInfoProvider(widget.groupBareJid));
     final membersAsync = ref.read(groupMembersProvider(widget.groupBareJid));
     final conversation = ref.read(conversationByIdProvider(widget.groupBareJid));
@@ -466,6 +541,10 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
 
     final group = groupAsync.valueOrNull;
     final members = membersAsync.valueOrNull ?? [];
+
+    // ⭐ 获取原始数据库记录（用于调试）
+    final groupsDao = ref.read(groupsDaoProvider);
+    final rawDbGroup = await groupsDao.getGroup(widget.groupBareJid);
 
     // 找到自己在群成员列表中的记录
     // 使用 connectedImJidProvider（真实 XMPP JID）
@@ -476,6 +555,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
 
     // 保存页面 context，用于对话框关闭后显示 Toast
     final pageContext = context;
+    if (!mounted) return;
 
     showDialog(
       context: context,
@@ -500,6 +580,14 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
                 'myNickname: ${group?.myNickname ?? "null"}',
                 'isJoined: ${group?.isJoined ?? "null"}',
                 'memberCount: ${group?.memberCount ?? members.length}',
+                'memberSyncTime: ${group?.memberSyncTime ?? 0}',
+              ], colors),
+              const SizedBox(height: 16),
+              _debugSection('班级群识别', [
+                'widget.classId: ${widget.classId ?? "null"}',
+                'group.classId (DB): ${group?.classId ?? "null"}',
+                '→ 是否班级群: ${(group?.classId ?? widget.classId) != null ? "✅ 是" : "❌ 否"}',
+                '→ 下拉刷新可用: ${(group?.classId ?? widget.classId) != null ? "✅ 是" : "❌ 否"}',
               ], colors),
               const SizedBox(height: 16),
               _debugSection('Self in Members', [
@@ -526,6 +614,27 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
                 'myRole.isAdmin: ${group?.myRole.isAdmin ?? false}',
                 '→ Shows disband button: ${group?.myRole.isOwner ?? false}',
                 '→ Can edit announcement: ${group?.myRole.isAdmin ?? false}',
+              ], colors),
+              const SizedBox(height: 16),
+              // ⭐ 原始数据库记录
+              _debugSection('📦 Raw DB Record (Groups表)', [
+                if (rawDbGroup == null)
+                  '❌ 数据库中不存在此群记录!'
+                else ...[
+                  'roomBareJid: ${rawDbGroup.roomBareJid}',
+                  'xmppName: ${rawDbGroup.xmppName}',
+                  'businessName: ${rawDbGroup.businessName ?? "null"}',
+                  '⭐ classId: ${rawDbGroup.classId ?? "null"}',
+                  'myRole: ${rawDbGroup.myRole ?? "null"}',
+                  'myNickname: ${rawDbGroup.myNickname ?? "null"}',
+                  'isJoined: ${rawDbGroup.isJoined}',
+                  'subject: ${rawDbGroup.subject ?? "null"}',
+                  'description: ${rawDbGroup.description ?? "null"}',
+                  'memberSyncTime: ${rawDbGroup.memberSyncTime}',
+                  'createdAt: ${rawDbGroup.createdAt?.toIso8601String() ?? "null"}',
+                  'lastActiveAt: ${rawDbGroup.lastActiveAt?.toIso8601String() ?? "null"}',
+                  'syncedAt: ${rawDbGroup.syncedAt.toIso8601String()}',
+                ],
               ], colors),
               const SizedBox(height: 16),
               // Debug: 保存到通讯录（Bookmark）

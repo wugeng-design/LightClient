@@ -21,7 +21,7 @@ class GroupMapper {
   ///
   /// 字段映射:
   /// - jid → jid
-  /// - name → name
+  /// - xmppName → name (v12: 字段重命名)
   /// - description → description
   /// - subject → subject
   /// - myNickname → myNickname
@@ -30,10 +30,11 @@ class GroupMapper {
   /// - createdAt → createdAt
   /// - lastActiveAt → lastActiveAt
   /// - memberSyncTime → memberSyncTime
+  /// - classId → classId (v2.7.1: 班级群业务 API 集成)
   static ImGroup toDomain(db.Group dbGroup, {int? memberCount}) {
     return ImGroup(
       roomBareJid: dbGroup.roomBareJid,
-      name: dbGroup.name,
+      name: dbGroup.xmppName,
       description: dbGroup.description,
       subject: dbGroup.subject,
       myNickname: dbGroup.myNickname,
@@ -43,6 +44,7 @@ class GroupMapper {
       lastActiveAt: dbGroup.lastActiveAt,
       memberCount: memberCount,
       memberSyncTime: dbGroup.memberSyncTime,
+      classId: dbGroup.classId,
     );
   }
 
@@ -54,7 +56,7 @@ class GroupMapper {
   static db.GroupsCompanion toCompanion(ImGroup group) {
     return db.GroupsCompanion(
       roomBareJid: Value(group.roomBareJid),
-      name: Value(group.name),
+      xmppName: Value(group.name),
       description: Value(group.description),
       subject: Value(group.subject),
       myNickname: Value(group.myNickname),
@@ -63,6 +65,7 @@ class GroupMapper {
       createdAt: Value(group.createdAt),
       lastActiveAt: Value(group.lastActiveAt),
       memberSyncTime: Value(group.memberSyncTime),
+      classId: Value(group.classId),
     );
   }
 
@@ -82,45 +85,77 @@ class GroupMapper {
   ///
   /// 将数据库群组成员模型转换为领域实体
   ///
+  /// ⭐ v13: GroupMembers 表已删除 nickname 字段，只使用 ImUserCache
+  /// 数据来源: ImUserCache.nickname（无 fallback）
+  ///
   /// 字段映射:
   /// - roomBareJid → roomBareJid
   /// - memberJid → memberXmppJid (DB 使用 memberJid, Domain 使用 memberXmppJid)
-  /// - nickname → nickname
+  /// - nickname: ImUserCache.nickname（无 fallback，为空时返回空字符串）
+  /// - avatar: ImUserCache.avatar
+  /// - uid → uid (v7: 业务系统用户 ID)
   /// - role (string) → role (enum)
   /// - isOnline → isOnline
   /// - isAnonymous → isAnonymous
   /// - joinedAt → joinedAt
-  static ImGroupMember memberToDomain(db.GroupMember dbMember, {String? avatar}) {
+  /// - leftAt → leftAt
+  static ImGroupMember memberToDomain(
+    db.GroupMember dbMember,
+    {db.ImUserCacheData? userCache}
+  ) {
+    // ⭐ v13: 只使用 ImUserCache.nickname，无 fallback（如无业务数据则为空）
+    final displayName = userCache?.nickname ?? '';
+    final avatarUrl = userCache?.avatar;
+
     return ImGroupMember(
       roomBareJid: dbMember.roomBareJid,
       memberXmppJid: dbMember.memberJid, // DB: memberJid → Domain: memberXmppJid
-      nickname: dbMember.nickname,
+      nickname: displayName,  // ✅ 优先使用 ImUserCache.nickname
+      uid: dbMember.uid,
       role: GroupRole.fromString(dbMember.role),
       isOnline: dbMember.isOnline,
       isAnonymous: dbMember.isAnonymous,
       joinedAt: dbMember.joinedAt,
-      avatar: avatar,
+      leftAt: dbMember.leftAt,
+      avatar: avatarUrl,  // ✅ 使用 ImUserCache.avatar
     );
   }
 
   /// Domain → Drift Companion (用于插入/更新)
   ///
   /// 将领域实体转换为 Drift Companion
+  /// v13: 删除 nickname 字段（改用 ImUserCache.nickname）
   static db.GroupMembersCompanion memberToCompanion(ImGroupMember member) {
     return db.GroupMembersCompanion(
       roomBareJid: Value(member.roomBareJid),
       memberJid: Value(member.memberXmppJid), // Domain: memberXmppJid → DB: memberJid
-      nickname: Value(member.nickname),
+      // v13: nickname 字段已删除，不再写入数据库
+      uid: Value(member.uid),
       role: Value(member.role.toValue()),
       isOnline: Value(member.isOnline),
       isAnonymous: Value(member.isAnonymous),
       joinedAt: Value(member.joinedAt),
+      leftAt: Value(member.leftAt),
     );
   }
 
-  /// 批量转换 Drift → Domain
+  /// 批量转换 Drift → Domain（旧版本，不含 userCache）
+  ///
+  /// ⚠️ Deprecated: 请使用 memberToDomainListWithCache()
   static List<ImGroupMember> memberToDomainList(List<db.GroupMember> dbMemberList) {
     return dbMemberList.map((m) => memberToDomain(m)).toList();
+  }
+
+  /// v2.7.1: 批量转换 Drift → Domain（支持 ImUserCache）
+  ///
+  /// 用于从 GroupsDao.watchGroupMembers() 的 JOIN 结果转换为 Domain 实体
+  static List<ImGroupMember> memberToDomainListWithCache(
+    List<({db.GroupMember member, db.ImUserCacheData? userCache})> dataList,
+  ) {
+    return dataList.map((item) => memberToDomain(
+      item.member,
+      userCache: item.userCache,
+    )).toList();
   }
 
   /// 批量转换 Domain → Drift Companion

@@ -174,9 +174,6 @@ class ImUserInfoService {
   /// 最大并发批次数
   int get _maxConcurrentBatches => ProgressiveDisplayConfig.maxConcurrentBatches;
 
-  /// 等待执行的批次队列
-  final List<List<int>> _pendingBatches = [];
-
   /// 群组成员同步缓存（roomBareJid → 最后同步时间）
   ///
   /// 用于避免短时间内重复同步同一个群组
@@ -313,6 +310,83 @@ class ImUserInfoService {
       users: cachedMap,
       failedJids: missingJids,
     );
+  }
+
+  // ===========================================================================
+  // 单聊用户信息同步
+  // ===========================================================================
+
+  /// 同步获取用户信息（等待 API 返回）
+  ///
+  /// v2.7.1 新增：用于会话列表首次加载单聊用户信息
+  ///
+  /// 与 queueUserInfoFetchByJid 不同：
+  /// - queueUserInfoFetchByJid: 异步懒加载（防抖队列），不等待结果
+  /// - syncUserInfoByJids: 同步等待 API 返回，立即拿到结果
+  ///
+  /// 流程：
+  /// 1. 先查本地缓存
+  /// 2. 缓存未命中的 JID 调用 batch-jid API
+  /// 3. 保存到 ImUserCache
+  /// 4. 返回完整结果（缓存 + 新获取）
+  ///
+  /// [jids] bareJid 列表
+  ///
+  /// 返回 bareJid → ImUserCacheData 映射
+  Future<Map<String, ImUserCacheData>> syncUserInfoByJids(List<String> jids) async {
+    if (jids.isEmpty) return {};
+
+    final normalizedJids =
+        jids.map((j) => JidHelper.normalizeBareJid(j)).toSet().toList();
+
+    // 1. 先查本地缓存
+    final cachedMap = await _userCacheDao.getByJids(normalizedJids);
+
+    // 2. 找出缓存未命中的
+    final missingJids =
+        normalizedJids.where((j) => !cachedMap.containsKey(j)).toList();
+
+    if (missingJids.isEmpty) {
+      // 全部命中缓存
+      return cachedMap;
+    }
+
+    // 3. 调用 batch-jid API 获取缺失的用户信息
+    final fetcher = _batchUsersByJidsFetcher;
+    if (fetcher == null) {
+      imLogWarn('未配置 batchUsersByJidsFetcher，无法同步单聊用户信息',
+          tag: 'ImUserInfoService');
+      return cachedMap;
+    }
+
+    try {
+      imLog('同步获取 ${missingJids.length} 个单聊用户信息', tag: 'ImUserInfoService');
+
+      // 调用 API（带超时）
+      final users = await fetcher(missingJids).timeout(
+        ProgressiveDisplayConfig.remoteDataTimeout,
+        onTimeout: () {
+          imLogWarn(
+            '单聊用户信息同步超时 (${ProgressiveDisplayConfig.remoteDataTimeout.inSeconds}s)',
+            tag: 'ImUserInfoService',
+          );
+          return <UserBrief>[];
+        },
+      );
+
+      // 4. 保存到缓存
+      if (users.isNotEmpty) {
+        await _saveUserBriefs(users);
+        imLogSuccess('单聊用户信息同步完成: ${users.length} 人', tag: 'ImUserInfoService');
+      }
+
+      // 5. 重新读取缓存（包含新获取的数据）
+      return await _userCacheDao.getByJids(normalizedJids);
+    } catch (e) {
+      imLogWarn('单聊用户信息同步失败: $e', tag: 'ImUserInfoService');
+      // 失败时返回已有缓存
+      return cachedMap;
+    }
   }
 
   // ===========================================================================
@@ -466,10 +540,10 @@ class ImUserInfoService {
         return 0;
       }
 
-      // 提取有效的 uid
+      // 提取有效的 uid (v2.7.1: 从 member record 中获取)
       final uids = members
-          .where((m) => m.uid != null && m.uid! > 0)
-          .map((m) => m.uid!)
+          .where((m) => m.member.uid != null && m.member.uid! > 0)
+          .map((m) => m.member.uid!)
           .toSet()
           .toList();
 
@@ -798,11 +872,17 @@ class ImUserInfoService {
   /// 1. 取出待处理的 bareJids（最多 _batchSize 个）
   /// 2. 调用 batch-jid API
   /// 3. 保存到 ImUserCache
-  /// 4. 如果还有待处理的，继续下一批
+  /// 4. ⭐ v2.7.2: 为请求成功但无数据的 JID 创建空记录（防止重复请求）
+  /// 5. 如果还有待处理的，继续下一批
   ///
   /// 超时处理：
   /// - 使用 ProgressiveDisplayConfig.remoteDataTimeout
   /// - 超时返回空列表，不影响后续批次
+  ///
+  /// 空记录策略 (v2.7.2)：
+  /// - 请求成功但 API 未返回数据的 JID，说明用户可能已被移除或不存在
+  /// - 为这些 JID 创建空记录（仅 bareJid + updatedAt），防止重复请求
+  /// - UI 层根据空记录显示占位信息
   Future<void> _executeBatchFetchByJids() async {
     final fetcher = _batchUsersByJidsFetcher;
     if (fetcher == null) {
@@ -840,6 +920,22 @@ class ImUserInfoService {
         imLogSuccess('批量获取成功（bareJid）: ${users.length} 人',
             tag: 'ImUserInfoService');
       }
+
+      // ⭐ v2.7.2: 为请求成功但无数据的 JID 创建空记录（仅新 JID）
+      // 找出哪些 JID 没有返回数据
+      final returnedJids = users
+          .map((u) => JidHelper.normalizeBareJid(u.bareJid))
+          .toSet();
+      final notFoundJids = jidsToFetch
+          .map((jid) => JidHelper.normalizeBareJid(jid))
+          .where((jid) => !returnedJids.contains(jid))
+          .toList();
+
+      if (notFoundJids.isNotEmpty) {
+        // 只为缓存中不存在的 JID 创建空记录
+        // 已有数据的保持不变（可能是临时问题，保持缓存有效性）
+        await _saveEmptyRecordsForNewJids(notFoundJids);
+      }
     } catch (e) {
       imLogWarn('批量获取用户信息失败（bareJid）: $e', tag: 'ImUserInfoService');
     }
@@ -851,6 +947,48 @@ class ImUserInfoService {
         _executeBatchFetchByJids,
       );
     }
+  }
+
+  /// 为新的未找到 JID 创建空记录
+  ///
+  /// v2.7.2 新增：请求成功但 API 未返回数据的 JID
+  /// - 只为缓存中**不存在**的 JID 创建空记录
+  /// - 已有数据的 JID 保持不变（保持缓存有效性，后续定时清理）
+  /// - 空记录防止重复请求，UI 显示占位信息
+  Future<void> _saveEmptyRecordsForNewJids(List<String> jids) async {
+    if (jids.isEmpty) return;
+
+    // 1. 查询哪些 JID 已经在缓存中
+    final existingMap = await _userCacheDao.getByJids(jids);
+
+    // 2. 过滤出缓存中不存在的 JID
+    final newJids = jids.where((jid) => !existingMap.containsKey(jid)).toList();
+
+    if (newJids.isEmpty) {
+      imLog(
+        '所有未找到的 JID 已有缓存，跳过创建空记录',
+        tag: 'ImUserInfoService',
+      );
+      return;
+    }
+
+    // 3. 只为新 JID 创建空记录
+    final companions = newJids.map((jid) {
+      return ImUserCacheCompanion(
+        bareJid: Value(jid), // 已经是 normalized
+        // 不设置其他字段，使用 Value.absent()
+        // 表示"已查询过但无数据"
+        updatedAt: Value(DateTime.now()),
+      );
+    }).toList();
+
+    await _userCacheDao.batchUpsert(companions);
+
+    imLog(
+      '为 ${newJids.length} 个新 JID 创建空记录（防止重复请求），'
+      '${existingMap.length} 个已有缓存保持不变',
+      tag: 'ImUserInfoService',
+    );
   }
 
   // ===========================================================================
@@ -910,10 +1048,10 @@ class ImUserInfoService {
         return [];
       }
 
-      // 2. 提取有效的 uid
+      // 2. 提取有效的 uid (v2.7.1: 从 member record 中获取)
       final uids = members
-          .where((m) => m.uid != null && m.uid! > 0)
-          .map((m) => m.uid!)
+          .where((m) => m.member.uid != null && m.member.uid! > 0)
+          .map((m) => m.member.uid!)
           .toSet()
           .toList();
 

@@ -61,10 +61,12 @@ class AppDatabase extends _$AppDatabase {
   /// - v9: GroupMembers 表添加 leftAt 字段（软删除），用于保留已退群成员的历史信息
   /// - v10: Groups 表添加 businessName 字段（业务侧名称），与 name 字段分离，避免 XMPP 覆盖
   /// - v11: Groups 表 classId 字段类型修改（TextColumn → IntColumn），与业务系统 int 类型保持一致
+  /// - v12: Groups 表 name 字段重命名为 xmppName，与 businessName 清晰区分（XMPP 侧 vs 业务侧）
+  /// - v13: GroupMembers 表删除 nickname 字段（防止暴露技术 ID，改用 ImUserCache.nickname）
   ///
   /// ⚠️ 注意：版本号递增时，Debug 模式自动删库重建，Release 需要写迁移
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

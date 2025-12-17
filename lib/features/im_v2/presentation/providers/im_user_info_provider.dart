@@ -160,48 +160,11 @@ String _resolveGroupMemberNickname(
 
 /// 获取群成员显示名称
 ///
-/// 优先级：
-/// 1. 非匿名成员 → 从 ImUserCache 获取业务昵称
-/// 2. 成员 nickname 字段
-/// 3. memberJid 的 localpart
+/// v13: member.nickname 已从 ImUserCache 获取（DAO LEFT JOIN），直接使用
+/// 为空时返回空字符串（不 fallback 到 JID localpart）
 String _getMemberDisplayName(Ref ref, ImGroupMember member, ImConfig config) {
-  // 非匿名成员：尝试获取业务昵称
-  if (!member.isAnonymous) {
-    final resolvedBareJid = _resolveMemberBareJid(member, config);
-    if (resolvedBareJid != null) {
-      final userCache = ref.watch(cachedUserCacheProvider(resolvedBareJid));
-      final nickname = userCache?.nickname;
-      if (nickname != null && nickname.isNotEmpty) {
-        return nickname;
-      }
-    }
-  }
-
-  // 兜底：使用群成员的 nickname 字段
-  if (member.nickname.isNotEmpty) {
-    return member.nickname;
-  }
-
-  // 最后兜底：memberJid 的 localpart
-  return JidHelper.getJidLocalpart(member.memberXmppJid) ?? member.memberXmppJid;
-}
-
-/// 从群成员推断 bareJid
-String? _resolveMemberBareJid(ImGroupMember member, ImConfig config) {
-  // 如果 memberXmppJid 是 bareJid，直接返回
-  if (JidHelper.isBareJid(member.memberXmppJid)) {
-    return JidHelper.normalizeBareJid(member.memberXmppJid);
-  }
-
-  // 如果是 occupantFullJid，从 nickname 推断
-  if (JidHelper.isOccupantFullJid(member.memberXmppJid)) {
-    final nickname = JidHelper.getNickname(member.memberXmppJid);
-    if (nickname != null && nickname.isNotEmpty) {
-      return JidHelper.normalizeBareJid(config.buildJid(nickname));
-    }
-  }
-
-  return null;
+  // v13: 直接使用 member.nickname（已包含 ImUserCache 数据）
+  return member.nickname; // 为空时显示空字符串
 }
 
 /// 解析 bareJid 的昵称（查 ImUserCache）

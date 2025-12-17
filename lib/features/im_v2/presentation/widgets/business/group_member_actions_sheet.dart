@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
-import '../../../core/jid_helper.dart';
 import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/entities/group_member.dart';
 import '../../../domain/usecases/remove_member_usecase.dart';
@@ -149,7 +148,7 @@ class _GroupMemberActionsContent extends ConsumerWidget {
                 Text(
                   member.nickname.isNotEmpty
                       ? member.nickname
-                      : JidHelper.getJidLocalpart(member.memberXmppJid) ?? member.memberXmppJid,
+                      : '', // v13: 无 fallback，留空（不显示 JID）
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w500,

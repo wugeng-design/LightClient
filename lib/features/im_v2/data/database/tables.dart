@@ -230,8 +230,9 @@ class Groups extends Table {
   // 主键：群组的 roomBareJid（如 room@conference.example.com）
   TextColumn get roomBareJid => text()();
 
-  // 群组名称
-  TextColumn get name => text()();
+  // XMPP 侧群组名称（来自 Bookmarks、disco#info）
+  // v2.7.1: 重命名 name → xmppName，与 businessName 区分
+  TextColumn get xmppName => text()();
 
   // 群组描述
   TextColumn get description => text().nullable()();
@@ -328,13 +329,21 @@ class GroupMembers extends Table {
   // - null：来自 XMPP（匿名成员）或业务 API 未返回
   IntColumn get uid => integer().nullable()();
 
-  // 成员在群组中的昵称
-  // - 来源：XMPP presence 或业务 API
-  // - 用途：ImUserCache 无记录时的 fallback
-  TextColumn get nickname => text()();
+  // v2.7.1: 删除 nickname 字段
+  // - 原因：防止暴露技术 ID（如 bareJid localpart）
+  // - 替代：使用 ImUserCache.nickname（业务 API 数据）
+  // - 显示：nickname 不存在时 UI 留空，不 fallback 到 JID
 
-  // 成员角色：'owner', 'admin', 'member', 'visitor'
+  // IM 群角色（XMPP affiliation）：'owner', 'admin', 'member', 'visitor'
+  // - 来源：XMPP MUC
+  // - 用途：判断群内权限（踢人、禁言等）
   TextColumn get role => text()();
+
+  // v2.7.1: 业务角色（业务系统定义）
+  // - 来源：业务 API (/api/v1/classes/{id}/members)
+  // - 值域：student, teacher, seniorTeacher, classMonitor
+  // - 用途：显示成员身份标签（如"班主任"、"班长"）
+  TextColumn get businessRole => text().nullable()();
 
   // 是否在线（由 XMPP presence 更新）
   BoolColumn get isOnline => boolean().withDefault(const Constant(false))();
@@ -353,9 +362,14 @@ class GroupMembers extends Table {
   // 注意：退群成员不会从表中删除，便于历史消息昵称解析
   DateTimeColumn get leftAt => dateTime().nullable()();
 
-  // v7 说明：
-  // - 用户详情（avatar, gender）通过 memberJid JOIN ImUserCache 获取
-  // - 优先使用 ImUserCache，fallback 到本表的 nickname
+  // v7 重要说明：
+  // - 用户详情（nickname, avatar, gender）通过 memberJid JOIN ImUserCache 获取
+  // - 显示优先级：ImUserCache.nickname > batch-jid API > 本表 nickname（已废弃）
+  // - ⚠️ 禁止 XMPP 数据写入 nickname（防止 ID 透出，如 "user123"）
+  //
+  // v2.7.1 角色说明：
+  // - businessRole：业务身份（student/teacher），用于显示标签
+  // - role：IM 群权限（owner/admin/member），用于权限判断
 
   @override
   Set<Column> get primaryKey => {roomBareJid, memberJid};

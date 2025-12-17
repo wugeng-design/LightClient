@@ -8,10 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../shared/di/shared_dependency_injection.dart';
 import '../../../core/im_logger.dart';
-import '../../../core/im_config.dart';
 import '../../../core/jid_helper.dart';
 import '../../../domain/entities/contact_info.dart';
 import '../../providers/contact_list_provider.dart';
+import '../../providers/conversation_provider.dart'; // v2.7.1: imUserCacheDaoProvider, imConfigProvider
 import '../../providers/im_permission_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../pages/chat_detail_page.dart';
@@ -156,40 +156,32 @@ class _StartChatByIdDialogState extends State<_StartChatByIdDialog> {
       final input = _controller.text.trim();
       final config = widget.ref.read(imConfigProvider);
 
-      // 解析输入：可能是纯数字ID或完整JID
+      // v2.7.1: 解析输入并构建 bareJid
       String userBareJid;
-      int? userId;
 
       if (input.contains('@')) {
         // 完整JID格式
-        userBareJid = input;
-        // 尝试从JID提取数字ID
-        final localpart = JidHelper.getJidLocalpart(userBareJid);
-        if (localpart != null) {
-          userId = int.tryParse(localpart);
-        }
+        userBareJid = JidHelper.normalizeBareJid(input);
       } else {
-        // 纯数字或用户名
-        userId = int.tryParse(input);
-        if (userId != null) {
-          // 纯数字：构建JID
-          userBareJid = JidHelper.buildFullJid(
-            jidLocalpart: input,
-            jidDomain: config.xmppDomain,
-          );
-        } else {
-          // 用户名：构建JID
-          userBareJid = JidHelper.buildFullJid(
-            jidLocalpart: input,
-            jidDomain: config.xmppDomain,
-          );
-        }
+        // 纯数字或用户名：构建JID
+        userBareJid = JidHelper.buildFullJid(
+          jidLocalpart: input,
+          jidDomain: config.xmppDomain,
+        );
+      }
+
+      // v2.7.1: 从 ImUserCache 查询 uid（不再从 JID 推断）
+      int userId = 0;
+      final imUserCacheDao = widget.ref.read(imUserCacheDaoProvider);
+      final userCache = await imUserCacheDao.getByBareJid(userBareJid);
+      if (userCache != null && userCache.uid != null) {
+        userId = userCache.uid!;
       }
 
       // 检查权限
       final checkUseCase =
           widget.ref.read(checkCanStartConversationUseCaseProvider);
-      final (canStart, reason) = checkUseCase.check(userId ?? 0);
+      final (canStart, reason) = checkUseCase.check(userId);
 
       if (!canStart) {
         setState(() {
@@ -199,11 +191,16 @@ class _StartChatByIdDialogState extends State<_StartChatByIdDialog> {
         return;
       }
 
-      // 尝试从后端获取用户信息（如果是数字ID）
+      // v2.7.1: 优先从 ImUserCache 获取用户信息
       String nickname = input;
       String? avatarUrl;
 
-      if (userId != null) {
+      if (userCache != null) {
+        // 从缓存获取
+        nickname = userCache.nickname ?? input;
+        avatarUrl = userCache.avatar;
+      } else if (userId > 0) {
+        // 缓存未命中且有 uid，尝试从后端获取
         try {
           final userRepository = widget.ref.read(userRepositoryProvider);
           final user = await userRepository.getUserById(userId);
@@ -220,7 +217,7 @@ class _StartChatByIdDialogState extends State<_StartChatByIdDialog> {
         userBareJid: userBareJid,
         nickname: nickname,
         avatar: avatarUrl,
-        uid: userId ?? 0,
+        uid: userId,
       );
 
       // 获取或创建会话

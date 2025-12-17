@@ -78,6 +78,12 @@ class ImMessage {
   /// 对于离线消息或延迟消息特别有用。
   final DateTime createdAt;
 
+  /// 是否已本地删除（软删除标记）
+  ///
+  /// 软删除机制：删除消息时不从数据库移除，而是标记为已删除。
+  /// 用途：防止 MAM 历史同步时重新显示已删除消息。
+  final bool isDeleted;
+
   ImMessage({
     required this.id,
     required this.fromJid,
@@ -100,6 +106,7 @@ class ImMessage {
     this.stanzaId,
     this.stanzaIdBy,
     DateTime? createdAt,
+    this.isDeleted = false,
   }) : createdAt = createdAt ?? DateTime.now();
 
   /// 是否是群组消息
@@ -167,6 +174,7 @@ class ImMessage {
     String? stanzaId,
     String? stanzaIdBy,
     DateTime? createdAt,
+    bool? isDeleted,
   }) {
     return ImMessage(
       id: id ?? this.id,
@@ -190,6 +198,7 @@ class ImMessage {
       stanzaId: stanzaId ?? this.stanzaId,
       stanzaIdBy: stanzaIdBy ?? this.stanzaIdBy,
       createdAt: createdAt ?? this.createdAt,
+      isDeleted: isDeleted ?? this.isDeleted,
     );
   }
 

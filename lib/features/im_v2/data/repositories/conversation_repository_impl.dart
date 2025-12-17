@@ -90,16 +90,26 @@ class ConversationRepositoryImpl implements ConversationRepository {
         .map((conv) => conv.id)
         .toList();
 
-    // v2.6 渐进式显示：只读取本地缓存（不触发远程同步）
-    // 缺失的用户信息由 ImUserInfoService 懒加载（批量+防抖）
+    // v2.7.1 重构：单聊用户信息获取策略
+    //
+    // 问题：之前只读本地缓存，缓存未命中时触发懒加载（防抖队列）
+    // 但 ImUserCache 变化不会触发 conversationProvider 刷新，导致 UI 不更新
+    //
+    // 解决方案：使用 ImUserInfoService.syncUserInfoByJids 同步获取
+    // - 内部先查缓存，缓存未命中调用 batch-jid API
+    // - 同步等待结果，立即拿到数据用于 UI 显示
+    //
+    // 设计考量：
+    // - 单聊数量通常 < 20，同步获取不会明显阻塞
+    // - 群聊使用 ensureGroupMembersInfo（班级群成员可能很多，有缓存机制）
     Map<String, dynamic> contactsMap = {};
-    if (contactRepository != null && singleChatJids.isNotEmpty) {
+    if (imUserInfoService != null && singleChatJids.isNotEmpty) {
       try {
-        contactsMap = await contactRepository.getContactsByJids(singleChatJids);
+        // 使用 ImUserInfoService 同步获取单聊用户信息
+        // 内部会先查缓存，缓存未命中再调用 batch-jid API
+        contactsMap = await imUserInfoService.syncUserInfoByJids(singleChatJids);
       } catch (e) {
         // 数据库关闭等错误：跳过，使用空 map
-        // ignore: avoid_print
-        print('📋 [enrichConversations] ⚠️ 联系人查询失败: $e');
       }
     }
 
@@ -114,8 +124,7 @@ class ConversationRepositoryImpl implements ConversationRepository {
           }
         }
       } catch (e) {
-        // ignore: avoid_print
-        print('📋 [enrichConversations] ⚠️ 群组查询失败: $e');
+        // 群组查询失败：跳过
       }
     }
 
@@ -150,15 +159,10 @@ class ConversationRepositoryImpl implements ConversationRepository {
                 )
                 .timeout(
                   const Duration(seconds: 1),
-                  onTimeout: () {
-                    // ignore: avoid_print
-                    print('📋 [enrichConversations] ⚠️ 班级群成员同步超时: $roomBareJid');
-                    return 0;
-                  },
+                  onTimeout: () => 0, // 超时不阻塞流程
                 );
           } catch (e) {
-            // ignore: avoid_print
-            print('📋 [enrichConversations] ⚠️ 班级群成员同步失败: $roomBareJid, $e');
+            // 班级群成员同步失败：不阻塞流程
           }
         }
       }
@@ -197,8 +201,8 @@ class ConversationRepositoryImpl implements ConversationRepository {
             name = groupInfo.businessName!;
           } else {
             // businessName 未同步时的 fallback：避免显示 class39 这种 localPart
-            // 检查 groupInfo.name 是否看起来像 localPart（纯数字或 classXX 格式）
-            final xmppName = groupInfo.name;
+            // 检查 groupInfo.xmppName 是否看起来像 localPart（纯数字或 classXX 格式）
+            final xmppName = groupInfo.xmppName;
             if (xmppName.startsWith('class') || int.tryParse(xmppName) != null) {
               // 是 localPart 格式，使用友好名称
               name = '班级群 ${groupInfo.classId}';
@@ -208,8 +212,8 @@ class ConversationRepositoryImpl implements ConversationRepository {
             }
           }
         } else {
-          // 非班级群：使用 XMPP name
-          name = groupInfo.name;
+          // 非班级群：使用 XMPP xmppName
+          name = groupInfo.xmppName;
         }
       }
 

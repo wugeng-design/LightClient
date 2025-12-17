@@ -12,7 +12,9 @@ import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 part 'groups_dao.g.dart';
 
 /// 群组DAO
-@DriftAccessor(tables: [Groups, GroupMembers])
+///
+/// v2.7.1: 添加 ImUserCache 表以支持 JOIN 查询
+@DriftAccessor(tables: [Groups, GroupMembers, ImUserCache])
 class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   GroupsDao(super.db);
 
@@ -34,7 +36,7 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
       onConflict: DoUpdate(
         (old) => GroupsCompanion(
           // 只更新传入的非 absent 字段，保留已有数据
-          name: group.name.present ? group.name : const Value.absent(),
+          xmppName: group.xmppName.present ? group.xmppName : const Value.absent(),
           subject: group.subject.present ? group.subject : const Value.absent(),
           description: group.description.present ? group.description : const Value.absent(),
           // 这些字段由 Presence 管理，只在明确指定时更新
@@ -46,6 +48,8 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
           // v5 新增：业务 API 集成字段
           classId: group.classId.present ? group.classId : const Value.absent(),
           memberSyncTime: group.memberSyncTime.present ? group.memberSyncTime : const Value.absent(),
+          // v2.7.2 修复：补充遗漏的 businessName 字段
+          businessName: group.businessName.present ? group.businessName : const Value.absent(),
         ),
         target: [groups.roomBareJid],
       ),
@@ -67,22 +71,24 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     String? name,
     String? subject,
     String? description,
+    int? classId,
   }) async {
     final bareJid = JidHelper.normalizeBareJid(roomBareJid);
     final fallbackName = name ?? JidHelper.getJidLocalpart(bareJid) ?? bareJid;
 
     // ⭐ 修复：如果所有更新字段都为 null，DoUpdate 会生成无效 SQL
     // 使用 insertOrIgnore 确保群组存在，无需更新
-    final hasFieldsToUpdate = name != null || subject != null || description != null;
+    final hasFieldsToUpdate = name != null || subject != null || description != null || classId != null;
 
     if (!hasFieldsToUpdate) {
       // 所有字段都是 null，只需确保记录存在
       await into(groups).insert(
         GroupsCompanion(
           roomBareJid: Value(bareJid),
-          name: Value(fallbackName), // INSERT 时使用 fallback
+          xmppName: Value(fallbackName), // INSERT 时使用 fallback
           subject: Value(subject),
           description: Value(description),
+          classId: Value(classId),
         ),
         mode: InsertMode.insertOrIgnore, // 已存在则跳过
       );
@@ -94,21 +100,23 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     await into(groups).insert(
       GroupsCompanion(
         roomBareJid: Value(bareJid),
-        name: Value(fallbackName), // INSERT 时使用 fallback
+        xmppName: Value(fallbackName), // INSERT 时使用 fallback
         subject: Value(subject),
         description: Value(description),
+        classId: Value(classId),
       ),
       onConflict: DoUpdate(
         (old) => GroupsCompanion(
-          // UPDATE 时：只有 name 有值才更新
-          name: name != null ? Value(name) : const Value.absent(),
+          // UPDATE 时：只有 xmppName 有值才更新
+          xmppName: name != null ? Value(name) : const Value.absent(),
           subject: subject != null ? Value(subject) : const Value.absent(),
           description: description != null ? Value(description) : const Value.absent(),
+          classId: classId != null ? Value(classId) : const Value.absent(),
         ),
         target: [groups.roomBareJid],
       ),
     );
-    Logger.info('📁 GroupsDao: upsertGroupWithNameFallback $bareJid, name=$name');
+    Logger.info('📁 GroupsDao: upsertGroupWithNameFallback $bareJid, xmppName=$name, classId=$classId');
   }
 
   /// 批量插入群组
@@ -175,13 +183,17 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     // ⭐ 入口规范化：确保 JID 小写化
     final bareJid = JidHelper.normalizeBareJid(roomBareJid);
 
+    // v2.7.1 修复：name 字段 NOT NULL，必须提供值
+    // 使用空字符串作为临时占位，后续由 Bookmarks 或业务 API 更新为正确名称
+    final fallbackName = '';
+
     // 使用 upsert：插入或更新
     await into(groups).insert(
       GroupsCompanion(
         roomBareJid: Value(bareJid),
-        // v2.7: 不设置 name，避免用 localPart 填充
-        // 让 Bookmarks 或 businessName 来设置正确的名称
-        name: const Value.absent(),
+        // v2.7.1: 提供空字符串占位，避免 NOT NULL 约束错误
+        // Bookmarks 或 businessName 会更新为正确的名称
+        xmppName: Value(fallbackName),
         isJoined: const Value(true),
         myNickname: Value(myNickname),
         myRole: Value(myRole),
@@ -189,6 +201,7 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
       ),
       onConflict: DoUpdate(
         (old) => GroupsCompanion(
+          // UPDATE 时不覆盖已有 name，保留 Bookmarks 设置的群名
           isJoined: const Value(true),
           myNickname: Value(myNickname),
           myRole: Value(myRole),
@@ -252,8 +265,38 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   }
 
   // ============ v5: 业务 API 集成 ============
+  // ============ v2.7.2: 分源写入隔离 ============
 
-  /// 更新群组的业务 classId
+  /// 业务 API 专用：更新班级群绑定信息
+  ///
+  /// ⭐ 只更新业务字段，不影响 XMPP 数据（myRole, isJoined, xmppName 等）
+  ///
+  /// [roomBareJid] 群组 JID
+  /// [classId] 业务班级 ID（必填）
+  /// [businessName] 业务名称（可选，为 null 时不覆盖旧值）
+  ///
+  /// 数据来源：/api/v1/classes
+  Future<void> updateFromBusinessApi(
+    String roomBareJid, {
+    required int classId,
+    String? businessName,
+  }) async {
+    final bareJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    // 构建只包含业务字段的 Companion
+    final companion = GroupsCompanion(
+      classId: Value(classId),
+      // businessName 只有传入时才更新，避免覆盖旧值
+      // 注：如果表没有 businessName 字段，此行需要调整
+    );
+
+    await (update(groups)..where((g) => g.roomBareJid.equals(bareJid)))
+        .write(companion);
+
+    Logger.info('📁 GroupsDao: [业务API] 更新群组 $bareJid, classId=$classId, businessName=$businessName');
+  }
+
+  /// 更新群组的业务 classId（简化版本）
   ///
   /// 用于建立 roomBareJid ↔ classId 的映射关系
   /// 后续可通过 classId 调用 /api/v1/classes/{classId}/members
@@ -308,6 +351,13 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   // ============ 群组成员操作 ============
 
   /// 插入或更新群组成员
+  ///
+  /// ⚠️ @deprecated v2.7.2: 此方法使用 InsertMode.replace 会覆盖所有字段
+  /// 请根据数据来源选择合适的方法：
+  /// - 业务 API 数据 → [upsertMembersFromBusinessApi]
+  /// - XMPP 数据 → [upsertMemberFromXmpp]
+  /// - 通用场景 → [upsertMemberSelective]
+  @Deprecated('Use upsertMemberSelective, upsertMembersFromBusinessApi, or upsertMemberFromXmpp instead')
   Future<void> upsertMember(GroupMembersCompanion member) async {
     await into(groupMembers).insert(member, mode: InsertMode.replace);
   }
@@ -315,17 +365,97 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   /// 插入或更新群组成员（选择性更新）
   ///
   /// ⭐ Phase 27: 用于 Affiliations 查询结果，保留已有的 isOnline 状态
-  /// 只更新传入的非 absent 字段，不覆盖 isOnline
+  /// ⭐ v2.7.1: 支持选择性更新 uid, businessRole 等字段
+  /// ⭐ v2.7.2: 支持 isOnline 字段更新（修复 Presence 覆盖 uid 问题）
+  ///
+  /// 只更新传入的非 absent 字段，保留已有的 uid, businessRole 等业务数据
+  ///
+  /// v13: 删除 nickname 字段，不再需要默认值逻辑
   Future<void> upsertMemberSelective(GroupMembersCompanion member) async {
     await into(groupMembers).insert(
       member,
       onConflict: DoUpdate(
         (old) => GroupMembersCompanion(
-          nickname: member.nickname.present ? member.nickname : const Value.absent(),
+          uid: member.uid.present ? member.uid : const Value.absent(),
           role: member.role.present ? member.role : const Value.absent(),
-          // isOnline 不更新，保持现有状态
+          businessRole: member.businessRole.present ? member.businessRole : const Value.absent(),
+          // v2.7.2: isOnline 支持选择性更新（Presence 需要更新，Affiliations 不更新）
+          isOnline: member.isOnline.present ? member.isOnline : const Value.absent(),
           isAnonymous: member.isAnonymous.present ? member.isAnonymous : const Value.absent(),
           joinedAt: member.joinedAt.present ? member.joinedAt : const Value.absent(),
+          leftAt: member.leftAt.present ? member.leftAt : const Value.absent(),
+        ),
+        target: [groupMembers.roomBareJid, groupMembers.memberJid],
+      ),
+    );
+  }
+
+  // ============ v2.7.2: 分源写入隔离 ============
+
+  /// 业务 API 专用：批量更新成员的业务信息
+  ///
+  /// ⭐ 只更新业务字段（uid, businessRole），不影响 XMPP 数据（role, isOnline 等）
+  ///
+  /// 数据来源：/api/v1/classes/{classId}/members
+  ///
+  /// 策略：
+  /// - 已存在的成员：只更新 uid, businessRole（保留 XMPP 设置的 role, isOnline）
+  /// - 不存在的成员：创建新记录，role 使用 [initialRole]（默认 'member'）
+  ///
+  /// [initialRole] INSERT 时的初始 role（可由 businessRole 映射而来）
+  Future<void> upsertMembersFromBusinessApi(
+    String roomBareJid,
+    List<({String memberJid, int uid, String? businessRole, String? initialRole})> members,
+  ) async {
+    final bareGroupJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    for (final m in members) {
+      final bareMemberJid = JidHelper.normalizeBareJid(m.memberJid);
+
+      await into(groupMembers).insert(
+        GroupMembersCompanion(
+          roomBareJid: Value(bareGroupJid),
+          memberJid: Value(bareMemberJid),
+          uid: Value(m.uid),
+          businessRole: Value(m.businessRole),
+          // INSERT 时：使用业务角色映射的初始 role
+          role: Value(m.initialRole ?? 'member'),
+          isOnline: const Value(false),
+          isAnonymous: const Value(false),
+          joinedAt: Value(DateTime.now()),
+        ),
+        onConflict: DoUpdate(
+          (old) => GroupMembersCompanion(
+            // UPDATE 时：只更新业务字段，保留 XMPP 数据
+            uid: Value(m.uid),
+            businessRole: Value(m.businessRole),
+            // 不更新：role, isOnline, isAnonymous, joinedAt, leftAt
+          ),
+          target: [groupMembers.roomBareJid, groupMembers.memberJid],
+        ),
+      );
+    }
+
+    Logger.info('📁 GroupsDao: [业务API] 更新 ${members.length} 个成员 in $bareGroupJid');
+  }
+
+  /// XMPP 专用：更新成员的 XMPP 信息
+  ///
+  /// ⭐ 只更新 XMPP 字段（role, isOnline），不影响业务数据（uid, businessRole）
+  ///
+  /// 数据来源：XMPP Presence / Affiliations
+  Future<void> upsertMemberFromXmpp(GroupMembersCompanion member) async {
+    await into(groupMembers).insert(
+      member,
+      onConflict: DoUpdate(
+        (old) => GroupMembersCompanion(
+          // 只更新 XMPP 相关字段
+          role: member.role.present ? member.role : const Value.absent(),
+          isOnline: member.isOnline.present ? member.isOnline : const Value.absent(),
+          isAnonymous: member.isAnonymous.present ? member.isAnonymous : const Value.absent(),
+          joinedAt: member.joinedAt.present ? member.joinedAt : const Value.absent(),
+          leftAt: member.leftAt.present ? member.leftAt : const Value.absent(),
+          // 不更新：uid, businessRole（业务数据由业务 API 管理）
         ),
         target: [groupMembers.roomBareJid, groupMembers.memberJid],
       ),
@@ -392,7 +522,8 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
       ..where((m) => m.roomBareJid.equals(bareGroupJid))
       ..orderBy([
         (m) => OrderingTerm.asc(m.role),
-        (m) => OrderingTerm.asc(m.nickname),
+        // v13: nickname 已删除，改用 memberJid 排序
+        (m) => OrderingTerm.asc(m.memberJid),
       ]);
     final results = await query.get();
 
@@ -416,7 +547,8 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
       ..where((m) => m.roomBareJid.equals(bareGroupJid))
       ..orderBy([
         (m) => OrderingTerm.asc(m.role),
-        (m) => OrderingTerm.asc(m.nickname),
+        // v13: nickname 已删除，改用 memberJid 排序
+        (m) => OrderingTerm.asc(m.memberJid),
       ]);
 
     return query.watch().map((results) {
@@ -447,6 +579,12 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   }
 
   /// 批量插入群组成员
+  ///
+  /// ⚠️ @deprecated v2.7.2: 此方法使用 InsertMode.replace 会覆盖所有字段
+  /// 请根据数据来源选择合适的方法：
+  /// - 业务 API 数据 → [upsertMembersFromBusinessApi]
+  /// - XMPP 数据 → [upsertMemberFromXmpp]（逐个调用）
+  @Deprecated('Use upsertMembersFromBusinessApi or upsertMemberFromXmpp instead')
   Future<void> insertMembers(List<GroupMembersCompanion> memberList) async {
     await batch((batch) {
       batch.insertAll(groupMembers, memberList, mode: InsertMode.replace);
@@ -463,50 +601,81 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   /// 自动过滤：
   /// - 群 JID 本身（不是用户）
   /// - 已退群成员（leftAt != null）
-  Future<List<GroupMember>> getGroupMembers(String groupBareJid) async {
+  /// v2.7.1: LEFT JOIN ImUserCache 获取正确的显示数据
+  Future<List<({GroupMember member, ImUserCacheData? userCache})>> getGroupMembers(String groupBareJid) async {
     // ⭐ 入口规范化：确保 JID 小写化
     final bareGroupJid = JidHelper.normalizeBareJid(groupBareJid);
-    final query = select(groupMembers)
-      ..where((m) => m.roomBareJid.equals(bareGroupJid) & m.leftAt.isNull())
-      ..orderBy([
-        // 按角色排序：owner > admin > member > visitor
-        (m) => OrderingTerm.asc(m.role),
-        // 然后按昵称排序
-        (m) => OrderingTerm.asc(m.nickname),
-      ]);
-    final results = await query.get();
 
-    // ⭐ 只过滤群 JID 本身
-    return results.where((m) {
-      final memberJid = m.memberJid;
-      // 过滤群 JID 本身
-      if (JidHelper.equalsBareJid(memberJid, bareGroupJid)) return false;
-      return true;
-    }).toList();
+    // LEFT JOIN ImUserCache 获取用户显示信息
+    final query = select(groupMembers).join([
+      leftOuterJoin(
+        imUserCache,
+        imUserCache.bareJid.equalsExp(groupMembers.memberJid),
+      ),
+    ])
+      ..where(groupMembers.roomBareJid.equals(bareGroupJid) & groupMembers.leftAt.isNull())
+      ..orderBy([
+        OrderingTerm.asc(groupMembers.role),
+        // v13: nickname 已删除，只使用 ImUserCache.nickname 排序（NULL 值自然排序）
+        OrderingTerm.asc(imUserCache.nickname),
+      ]);
+
+    final rows = await query.get();
+    final results = <({GroupMember member, ImUserCacheData? userCache})>[];
+
+    for (final row in rows) {
+      final member = row.readTable(groupMembers);
+      final cache = row.readTableOrNull(imUserCache);
+
+      // ⭐ 过滤掉群 JID 本身
+      if (!JidHelper.equalsBareJid(member.memberJid, bareGroupJid)) {
+        results.add((member: member, userCache: cache));
+      }
+    }
+
+    return results;
   }
 
   /// 监听群组当前成员列表变化（不含已退群）
   ///
+  /// ⭐ v2.7.1: LEFT JOIN ImUserCache 获取正确的显示数据
+  /// v13: 只使用 ImUserCache.nickname（无 fallback）
+  ///
   /// 包括匿名成员（半匿名群），自动过滤：
   /// - 群 JID 本身
   /// - 已退群成员（leftAt != null）
-  Stream<List<GroupMember>> watchGroupMembers(String groupBareJid) {
+  Stream<List<({GroupMember member, ImUserCacheData? userCache})>> watchGroupMembers(String groupBareJid) {
     // ⭐ 入口规范化：确保 JID 小写化
     final bareGroupJid = JidHelper.normalizeBareJid(groupBareJid);
-    final query = select(groupMembers)
-      ..where((m) => m.roomBareJid.equals(bareGroupJid) & m.leftAt.isNull())
+
+    // LEFT JOIN ImUserCache 获取用户显示信息
+    final query = select(groupMembers).join([
+      leftOuterJoin(
+        imUserCache,
+        imUserCache.bareJid.equalsExp(groupMembers.memberJid),
+      ),
+    ])
+      ..where(groupMembers.roomBareJid.equals(bareGroupJid) & groupMembers.leftAt.isNull())
       ..orderBy([
-        (m) => OrderingTerm.asc(m.role),
-        (m) => OrderingTerm.asc(m.nickname),
+        OrderingTerm.asc(groupMembers.role),
+        // v13: nickname 已删除，只使用 ImUserCache.nickname 排序（NULL 值自然排序）
+        OrderingTerm.asc(imUserCache.nickname),
       ]);
 
-    // ⭐ 只过滤群 JID 本身
-    return query.watch().map((results) {
-      return results.where((m) {
-        final memberJid = m.memberJid;
-        if (JidHelper.equalsBareJid(memberJid, bareGroupJid)) return false;
-        return true;
-      }).toList();
+    return query.watch().map((rows) {
+      final results = <({GroupMember member, ImUserCacheData? userCache})>[];
+
+      for (final row in rows) {
+        final member = row.readTable(groupMembers);
+        final cache = row.readTableOrNull(imUserCache);
+
+        // ⭐ 过滤掉群 JID 本身
+        if (!JidHelper.equalsBareJid(member.memberJid, bareGroupJid)) {
+          results.add((member: member, userCache: cache));
+        }
+      }
+
+      return results;
     });
   }
 

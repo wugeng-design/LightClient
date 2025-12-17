@@ -1,5 +1,4 @@
 import 'package:drift/drift.dart';
-import '../../core/jid_helper.dart';
 import '../../domain/entities/contact_info.dart';
 import '../database/app_database.dart' as im_db;
 import '../../../../shared/data/database/shared_database.dart' as shared_db;
@@ -14,15 +13,14 @@ import '../../../../shared/data/database/shared_database.dart' as shared_db;
 /// - shared_db.UserProfile: id(uid), name, avatar, gender, roles, email（可选，用于获取 roles/email）
 class ContactMapper {
   /// 从 JID 创建最小 ContactInfo（无 Profile 数据时的 fallback）
-  /// TODO: 等业务通讯录 API 完成后，改为从 API 获取真实用户信息
+  ///
+  /// v13: 无业务数据时 nickname 留空，不使用 JID localpart
+  /// 后续会通过 batch-jid API 补充真实数据
   static ContactInfo fromJidOnly(String userBareJid, int uid) {
-    // 兜底名称：使用 JID localpart（如 "test1@domain" → "test1"）
-    final fallbackName = JidHelper.getJidLocalpart(userBareJid) ?? userBareJid;
-
     return ContactInfo(
       uid: uid,
       userBareJid: userBareJid,
-      nickname: fallbackName,
+      nickname: '', // v13: 留空，不显示 JID localpart
       avatar: null,
       gender: Gender.unknown,
       email: null,
@@ -107,14 +105,11 @@ class ContactMapper {
     im_db.ImUserCacheData userCache, {
     shared_db.UserProfile? profile,
   }) {
-    // 兜底名称：使用 JID localpart（如 "test1@domain" → "test1"）
-    final fallbackName =
-        JidHelper.getJidLocalpart(userCache.bareJid) ?? userCache.bareJid;
-
+    // v13: 无业务数据时留空，不使用 JID localpart
     return ContactInfo(
       uid: userCache.uid ?? 0,
       userBareJid: userCache.bareJid,
-      nickname: userCache.nickname ?? profile?.name ?? fallbackName,
+      nickname: userCache.nickname ?? profile?.name ?? '', // v13: 留空
       avatar: userCache.avatar ?? profile?.avatar,
       gender: userCache.gender != null
           ? Gender.fromInt(userCache.gender!)

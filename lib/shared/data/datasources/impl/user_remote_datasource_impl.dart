@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/utils/safe_json_parser.dart';
 import '../../models/api_response.dart';
+import '../../models/member_info_dto.dart';
 import '../../models/user_dto.dart';
 import '../user_remote_datasource.dart';
 
@@ -67,7 +68,7 @@ class UserRemoteDatasourceImpl implements UserRemoteDatasource {
   }
 
   @override
-  Future<List<UserDto>> batchGetUsersByJids(List<String> bareJids) async {
+  Future<List<MemberInfoDto>> batchGetUsersByJids(List<String> bareJids) async {
     if (bareJids.isEmpty) {
       return [];
     }
@@ -87,9 +88,11 @@ class UserRemoteDatasourceImpl implements UserRemoteDatasource {
       throw Exception('批量获取用户失败：服务器无响应');
     }
 
+    // 使用 MemberInfoDto 解析，因为 batch-jid API 返回的数据结构
+    // 只包含 id, bareJid, nickname, avatar, gender（不含 email, roles, active）
     final apiResponse = ApiResponse.fromJson(
       response.data!,
-      (json) => SafeJsonParser.parseList(json, UserDto.fromJson),
+      (json) => SafeJsonParser.parseList(json, MemberInfoDto.fromJson),
     );
 
     if (!apiResponse.isSuccess) {

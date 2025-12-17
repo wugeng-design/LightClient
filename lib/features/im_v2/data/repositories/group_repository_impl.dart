@@ -256,6 +256,11 @@ class GroupRepositoryImpl implements GroupRepository {
   }
 
   @override
+  Future<void> updateClassId(String roomBareJid, int classId) async {
+    await _dao.updateClassId(roomBareJid, classId);
+  }
+
+  @override
   Stream<ImGroup?> watchGroup(String groupBareJid) {
     return _dao.watchGroup(groupBareJid).map((dbGroup) {
       if (dbGroup == null) return null;
@@ -267,15 +272,17 @@ class GroupRepositoryImpl implements GroupRepository {
 
   @override
   Stream<List<ImGroupMember>> watchGroupMembers(String groupBareJid) {
-    return _dao.watchGroupMembers(groupBareJid).map((dbMemberList) {
-      return GroupMapper.memberToDomainList(dbMemberList);
+    // v2.7.1: 使用 JOIN ImUserCache 的查询结果
+    return _dao.watchGroupMembers(groupBareJid).map((dataList) {
+      return GroupMapper.memberToDomainListWithCache(dataList);
     });
   }
 
   @override
   Future<List<ImGroupMember>> getGroupMembers(String groupBareJid) async {
-    final dbMemberList = await _dao.getGroupMembers(groupBareJid);
-    return GroupMapper.memberToDomainList(dbMemberList);
+    // v2.7.1: 使用 JOIN ImUserCache 的查询结果
+    final dataList = await _dao.getGroupMembers(groupBareJid);
+    return GroupMapper.memberToDomainListWithCache(dataList);
   }
 
   @override
@@ -346,13 +353,17 @@ class GroupRepositoryImpl implements GroupRepository {
   @override
   Future<void> saveMember(ImGroupMember member) async {
     final companion = GroupMapper.memberToCompanion(member);
-    await _dao.upsertMember(companion);
+    // ⭐ v2.7.2: 使用选择性更新，避免覆盖其他来源已设置的字段
+    await _dao.upsertMemberSelective(companion);
   }
 
   @override
   Future<void> saveMembers(List<ImGroupMember> members) async {
-    final companions = GroupMapper.memberToCompanionList(members);
-    await _dao.insertMembers(companions);
+    // ⭐ v2.7.2: 逐个使用选择性更新，避免批量 replace 覆盖已有数据
+    for (final member in members) {
+      final companion = GroupMapper.memberToCompanion(member);
+      await _dao.upsertMemberSelective(companion);
+    }
   }
 
   @override

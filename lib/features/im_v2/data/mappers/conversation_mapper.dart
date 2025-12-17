@@ -21,6 +21,7 @@ class ConversationMapper {
   /// - lastMessageBody → lastMessage
   /// - lastMessageTimestamp (int毫秒) → lastMessageTime (DateTime UTC)
   /// - draft (空字符串 → null)
+  /// - updatedAt (DateTime) → updatedAt (DateTime)
   ///
   /// Phase 11-B: 集成 ContactInfo 获取真实的 name 和 avatarUrl
   /// Phase 17: 集成 Group 获取群聊名称
@@ -35,16 +36,17 @@ class ConversationMapper {
     dynamic groupInfo, // db.Group from GroupsDao.getGroup()
   ]) {
     // 优先使用群名（群聊）或联系人昵称（单聊）
+    // v13: 无业务数据时显示空字符串，不再 fallback 到 JID localpart
     String name;
     if (JidHelper.isGroupJid(dbConv.bareJid) && groupInfo != null) {
-      // 群聊：使用群组名称
-      name = (groupInfo as db.Group).name;
+      // 群聊：使用群组名称（v12: xmppName）
+      name = (groupInfo as db.Group).xmppName;
     } else if (contactInfo != null) {
       // 单聊：使用联系人昵称
       name = contactInfo.nickname;
     } else {
-      // 兜底：从 JID 提取
-      name = _extractNameFromJid(dbConv.bareJid);
+      // v13: 无业务数据时留空（不显示 JID）
+      name = '';
     }
 
     return domain.Conversation(
@@ -61,6 +63,7 @@ class ConversationMapper {
       isMuted: dbConv.isMuted,
       isGroup: JidHelper.isGroupJid(dbConv.bareJid),
       draft: dbConv.draft.isEmpty ? null : dbConv.draft,
+      updatedAt: dbConv.updatedAt,
     );
   }
 
@@ -83,16 +86,4 @@ class ConversationMapper {
   static List<domain.Conversation> toDomainList(List<db.Conversation> dbConvList) {
     return dbConvList.map(toDomain).toList();
   }
-
-  /// 从 JID 提取显示名称（临时方案）
-  ///
-  /// TODO: 等业务通讯录 API 完成后，改为从 ContactInfo 获取真实名称
-  ///
-  /// 规则:
-  /// - user@server.com → user
-  /// - room@conference.server.com → room
-  static String _extractNameFromJid(String bareJid) {
-    return JidHelper.getJidLocalpart(bareJid) ?? bareJid;
-  }
-
 }

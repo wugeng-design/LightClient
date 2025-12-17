@@ -193,10 +193,8 @@ class _MemberAvatar extends ConsumerWidget {
     final smartCache = ref.watch(cachedSmartUserCacheProvider(member.memberXmppJid));
     final userCache = smartCache?.userCache;
     final avatarUrl = userCache?.avatar ?? member.avatar;
-    // 优先使用 ImUserCache 中的业务昵称，fallback 到 GroupMembers 表的 nickname
-    final displayNickname = (userCache?.nickname?.isNotEmpty ?? false)
-        ? userCache!.nickname!
-        : member.nickname;
+    // v13: member.nickname 已经是从 ImUserCache 获取的最终值（无 fallback）
+    final displayNickname = member.nickname;
 
     return GestureDetector(
       onTap: onTap,
@@ -227,7 +225,7 @@ class _MemberAvatar extends ConsumerWidget {
                 else
                   ImAvatar(
                     bareJid: member.memberXmppJid,
-                    name: displayNickname.isNotEmpty ? displayNickname : member.nickname,
+                    name: displayNickname, // v13: 直接使用，无重复判断
                     avatarUrl: avatarUrl,
                     size: 48,
                   ),
@@ -288,13 +286,13 @@ class _MemberAvatar extends ConsumerWidget {
 
   /// 获取显示名称
   ///
-  /// [businessNickname] 从 ImUserCache 获取的业务昵称（已经 fallback 过 member.nickname）
+  /// v13: [businessNickname] 即 member.nickname（已从 ImUserCache 获取）
   String _getDisplayName(String businessNickname) {
     if (member.isAnonymous) {
-      // 匿名成员：优先使用 XMPP nickname，fallback 到匿名标签
+      // 匿名成员：使用 member.nickname（可能为空），fallback 到匿名标签
       return member.nickname.isNotEmpty ? member.nickname : anonymousLabel;
     }
-    // 非匿名成员：优先使用业务昵称
+    // 非匿名成员：使用业务昵称，为空时用友好占位符
     return businessNickname.isNotEmpty ? businessNickname : '成员';
   }
 

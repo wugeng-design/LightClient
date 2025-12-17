@@ -82,6 +82,12 @@ abstract class GroupRepository {
   /// 保存群组到本地（收到群组信息时调用）
   Future<void> saveGroup(ImGroup group);
 
+  /// 更新群组的业务 classId
+  ///
+  /// v2.7.2: 收口到 Repository，Presentation 层不再直接访问 DAO
+  /// 用于建立 roomBareJid ↔ classId 的映射关系
+  Future<void> updateClassId(String roomBareJid, int classId);
+
   /// 删除本地群组数据
   Future<void> deleteGroup(String groupBareJid);
 

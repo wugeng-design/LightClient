@@ -14,6 +14,7 @@ class Conversation {
     this.isMuted = false,
     this.isGroup = false,
     this.draft,
+    this.updatedAt,
   });
 
   /// 会话标识（单聊: userBareJid, 群聊: roomBareJid）
@@ -49,6 +50,13 @@ class Conversation {
   /// 草稿内容（微信风格：显示红色"[草稿]"前缀）
   final String? draft;
 
+  /// 最后更新时间（UTC）
+  ///
+  /// 数据库自动维护的时间戳，用于追踪会话记录的最后修改时间。
+  /// 注意: 与 lastMessageTime 不同，updatedAt 反映的是会话元数据的更新时间
+  /// （如置顶、免打扰、草稿等），而非最后消息时间。
+  final DateTime? updatedAt;
+
   /// 复制并修改部分字段
   Conversation copyWith({
     String? id,
@@ -61,6 +69,7 @@ class Conversation {
     bool? isMuted,
     bool? isGroup,
     String? draft,
+    DateTime? updatedAt,
   }) {
     return Conversation(
       id: id ?? this.id,
@@ -73,6 +82,7 @@ class Conversation {
       isMuted: isMuted ?? this.isMuted,
       isGroup: isGroup ?? this.isGroup,
       draft: draft ?? this.draft,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 

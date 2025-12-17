@@ -106,11 +106,41 @@ class ClassRepositoryImpl implements ClassRepository {
 
     print('📋 [ClassCache] Force refresh triggered');
 
-    // Clear memory cache
-    _memoryCache.remove(cacheKey);
+    // ⭐ 不先清除内存缓存，等 API 成功后再更新
+    // 这样 API 失败时仍有缓存可用
+    try {
+      // Call API
+      final dtos = await _remoteDatasource.getClasses(
+        status: status?.value,
+      );
+      final classes = dtos.map((e) => e.toEntity()).toList();
 
-    // Fetch from API and update persistent cache
-    return await _fetchAndCache(status, cacheKey, cacheTimeKey);
+      // API 成功后才更新缓存
+      await _saveToPersistentCache(classes, cacheKey, cacheTimeKey);
+      _memoryCache[cacheKey] = classes;
+
+      print('📋 [ClassCache] Force refresh success (${classes.length} classes)');
+      return classes;
+    } catch (e) {
+      print('📋 [ClassCache] ❌ Force refresh API failed: $e');
+
+      // API 失败，返回旧缓存（内存或持久化）
+      if (_memoryCache.containsKey(cacheKey)) {
+        print('📋 [ClassCache] ⛑️ Fallback to memory cache');
+        return _memoryCache[cacheKey]!;
+      }
+
+      final cachedJson = _prefs.getString(cacheKey);
+      if (cachedJson != null) {
+        final classes = _parseCachedJson(cachedJson);
+        print('📋 [ClassCache] ⛑️ Fallback to persistent cache (${classes.length} classes)');
+        _memoryCache[cacheKey] = classes;
+        return classes;
+      }
+
+      // 无缓存可用，抛出异常
+      rethrow;
+    }
   }
 
   @override
@@ -183,6 +213,8 @@ class ClassRepositoryImpl implements ClassRepository {
   }
 
   /// Fetch from API and cache
+  ///
+  /// ⭐ 安全模式：API 成功后才更新缓存，失败时优先使用旧缓存
   Future<List<ClassInfo>> _fetchAndCache(
     ClassStatus? status,
     String cacheKey,
@@ -195,10 +227,8 @@ class ClassRepositoryImpl implements ClassRepository {
       );
       final classes = dtos.map((e) => e.toEntity()).toList();
 
-      // Persist to SharedPreferences 💾
+      // API 成功后才更新缓存 ✅
       await _saveToPersistentCache(classes, cacheKey, cacheTimeKey);
-
-      // Update memory cache ⚡
       _memoryCache[cacheKey] = classes;
 
       print('📋 [ClassCache] Fetched and cached ${classes.length} classes');
@@ -206,16 +236,22 @@ class ClassRepositoryImpl implements ClassRepository {
     } catch (e, stackTrace) {
       print('📋 [ClassCache] ❌ API failed: $e');
 
-      // API failed, use expired cache as fallback (SWR guarantee) ⛑️
+      // API 失败，优先使用内存缓存 ⛑️
+      if (_memoryCache.containsKey(cacheKey)) {
+        print('📋 [ClassCache] ⛑️ Fallback to memory cache');
+        return _memoryCache[cacheKey]!;
+      }
+
+      // 其次使用持久化缓存 ⛑️
       final cachedJson = _prefs.getString(cacheKey);
       if (cachedJson != null) {
         final classes = _parseCachedJson(cachedJson);
-        print('📋 [ClassCache] ⛑️ Fallback to expired cache (${classes.length} classes)');
+        print('📋 [ClassCache] ⛑️ Fallback to persistent cache (${classes.length} classes)');
         _memoryCache[cacheKey] = classes;
         return classes;
       }
 
-      // No cache available, rethrow
+      // 无缓存可用，抛出异常
       print('📋 [ClassCache] ❌ No fallback cache available');
       Error.throwWithStackTrace(e, stackTrace);
     }

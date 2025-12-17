@@ -165,9 +165,16 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
   /// 点击联系人信息，跳转到联系人详情页
   void _onContactTap() {
     final bareJid = JidHelper.normalizeBareJid(widget.conversation.id);
-    final contact = ContactInfo.fromJid(bareJid).copyWith(
-      nickname: widget.conversation.name,
+
+    // v2.7.1: 直接构造 ContactInfo，使用 conversation 数据
+    final contact = ContactInfo(
+      uid: 0, // 默认值，详情页会通过 bareJid 查询真实 uid
+      userBareJid: bareJid,
+      nickname: widget.conversation.name, // 为空时不显示，避免暴露技术 ID
       avatar: widget.conversation.avatarUrl,
+      gender: Gender.unknown,
+      email: null,
+      role: UserRole.student,
     );
 
     Navigator.of(context).push(

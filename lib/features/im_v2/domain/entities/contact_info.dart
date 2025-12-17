@@ -1,6 +1,5 @@
 import 'package:equatable/equatable.dart';
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/shared/domain/enums/gender.dart';
 import 'package:arise_edx/shared/domain/enums/user_role.dart';
 
@@ -65,34 +64,6 @@ class ContactInfo extends Equatable {
   @override
   List<Object?> get props =>
       [uid, userBareJid, nickname, avatar, gender, email, role, className, updatedAt];
-
-  /// 从 JID 创建 ContactInfo（临时方案，用于缺失数据时的兜底）
-  ///
-  /// 例如：123@xmpp.server.com → ContactInfo(uid: 123, nickname: "123")
-  factory ContactInfo.fromJid(String bareJid) {
-    final uid = _extractUidFromJid(bareJid);
-    return ContactInfo(
-      uid: uid,
-      userBareJid: bareJid,
-      nickname: uid.toString(), // 使用 UID 作为临时昵称
-      avatar: null,
-      gender: Gender.unknown,
-      email: null,
-      role: UserRole.student,
-    );
-  }
-
-  /// 从 JID 提取 UID
-  ///
-  /// 格式：{uid}@{domain} → uid
-  /// 例如：123@xmpp.server.com → 123
-  static int _extractUidFromJid(String jid) {
-    final localpart = JidHelper.getJidLocalpart(jid);
-    if (localpart == null) {
-      throw ArgumentError('Invalid JID format: $jid');
-    }
-    return int.tryParse(localpart) ?? 0;
-  }
 
   ContactInfo copyWith({
     int? uid,

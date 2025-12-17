@@ -84,6 +84,8 @@ class MessageMapper {
       stanzaIdBy: Value(message.stanzaIdBy),
       // 创建时间
       createdAt: Value(message.createdAt),
+      // 软删除标记
+      isDeleted: Value(message.isDeleted),
     );
   }
 
@@ -145,6 +147,8 @@ class MessageMapper {
       stanzaIdBy: row.stanzaIdBy,
       // 创建时间
       createdAt: row.createdAt,
+      // 软删除标记
+      isDeleted: row.isDeleted,
     );
   }
 

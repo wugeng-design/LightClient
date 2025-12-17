@@ -334,6 +334,7 @@ class GroupInfo {
   final String? subject;
   final String? description;
   final int? memberCount;
+  final int? classId; // v2.7.1: 班级群的 classId
 
   const GroupInfo({
     required this.roomBareJid,
@@ -341,6 +342,7 @@ class GroupInfo {
     this.subject,
     this.description,
     this.memberCount,
+    this.classId,
   });
 
   Map<String, dynamic> toJson() {
@@ -350,40 +352,95 @@ class GroupInfo {
       if (subject != null) 'subject': subject,
       if (description != null) 'description': description,
       if (memberCount != null) 'memberCount': memberCount,
+      if (classId != null) 'classId': classId,
     };
   }
 }
 
 /// 群成员数据来源
 ///
-/// 决定如何处理 isOnline 字段：
-/// - Presence: 设置 isOnline=true（在线状态）
-/// - Affiliations: 不修改 isOnline（保持现有状态）
+/// 决定持久化策略：
+/// - Presence: XMPP 在线状态（设置 isOnline=true，无 uid）
+/// - Affiliations: XMPP 成员列表（保持 isOnline 不变，无 uid）
+/// - BusinessApi: 业务 API 成员列表（完整信息，有 uid/nickname/avatar）
+///
+/// v2.7.1: 新增 businessApi 来源，支持业务 API 数据合并
 enum GroupMemberSource {
   /// 来自 Presence 事件（在线状态）
+  /// - 提供：jid, nickname, role, affiliation
+  /// - 缺失：uid, joinedAt
+  /// - 策略：设置 isOnline=true
   presence,
 
   /// 来自 Affiliations 查询（完整成员列表）
+  /// - 提供：jid, nickname, role, affiliation
+  /// - 缺失：uid, joinedAt
+  /// - 策略：保持 isOnline 不变
   affiliations,
+
+  /// 来自业务 API（/api/v1/classes/{id}/members）
+  /// - 提供：uid, jid, nickname, role
+  /// - 缺失：affiliation（默认 member）
+  /// - 策略：完整更新（包括 uid）
+  businessApi,
 }
 
 /// 群聊成员信息
+///
+/// v2.7.1: 新增 uid, joinedAt, leftAt, businessRole 字段
+///
+/// 重要规则：
+/// - nickname: ⚠️ 已废弃，禁止 XMPP 写入（防止 ID 透出）
+/// - businessRole: 业务角色（student/teacher），仅 businessApi 来源
+/// - affiliation: IM 群角色（owner/admin/member），XMPP 来源
 class GroupMember {
   final String roomBareJid;
   final String memberBareJid;
+
+  /// 业务系统用户 ID（仅 businessApi 来源有值）
+  final int? uid;
+
+  /// ⚠️ 已废弃：禁止 XMPP 数据写入
+  /// - 仅作 fallback，优先使用 ImUserCache.nickname
+  /// - 防止 ID 透出（如 XMPP 返回 "user123"）
   final String? nickname;
+
+  /// IM 群角色（XMPP affiliation）
+  /// - 值域：'owner', 'admin', 'member', 'visitor'
+  /// - 用途：群内权限判断
+  final String affiliation;
+
+  /// 业务角色（业务系统定义，仅 businessApi 来源）
+  /// - 值域：'student', 'teacher', 'seniorTeacher', 'classMonitor'
+  /// - 用途：显示成员身份标签
+  final String? businessRole;
+
+  /// XMPP role（已弃用，保留兼容）
+  /// - 仅用于构建 GroupMembersCompanion 时映射到 role 字段
   final String role; // 'moderator', 'participant', 'visitor'
-  final String affiliation; // 'owner', 'admin', 'member', 'none'
+
   final bool isAnonymous; // 是否为匿名成员（半匿名群中无法获取真实 JID）
-  final GroupMemberSource source; // ⭐ Phase 27: 数据来源
+
+  /// 加入时间（仅 businessApi 来源可能有值）
+  final DateTime? joinedAt;
+
+  /// 退群时间（软删除标记，null 表示仍在群中）
+  /// 用于保留历史消息的发送者信息
+  final DateTime? leftAt;
+
+  final GroupMemberSource source; // 数据来源
 
   const GroupMember({
     required this.roomBareJid,
     required this.memberBareJid,
+    this.uid,
     this.nickname,
     required this.role,
     required this.affiliation,
+    this.businessRole,
     this.isAnonymous = false,
+    this.joinedAt,
+    this.leftAt,
     this.source = GroupMemberSource.presence, // 默认来自 Presence（保持兼容）
   });
 
@@ -391,10 +448,14 @@ class GroupMember {
     return {
       'roomBareJid': roomBareJid,
       'memberBareJid': memberBareJid,
+      if (uid != null) 'uid': uid,
       if (nickname != null) 'nickname': nickname,
       'role': role,
       'affiliation': affiliation,
+      if (businessRole != null) 'businessRole': businessRole,
       'isAnonymous': isAnonymous,
+      if (joinedAt != null) 'joinedAt': joinedAt!.toIso8601String(),
+      if (leftAt != null) 'leftAt': leftAt!.toIso8601String(),
     };
   }
 }

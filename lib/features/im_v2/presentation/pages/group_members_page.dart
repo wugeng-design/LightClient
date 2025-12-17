@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
+import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
 import '../../domain/entities/contact_info.dart';
 import '../../domain/entities/group.dart' show GroupRole;
 import '../../domain/entities/group_member.dart';
 import '../../domain/usecases/invite_member_usecase.dart';
 import '../providers/connection_provider.dart' show connectedImJidProvider, connectionProvider;
+import '../providers/coordinator_providers.dart' show dataSyncCoordinatorProvider;
+import '../providers/conversation_provider.dart' show groupsDaoProvider;
 import '../providers/group_members_provider.dart';
 import '../providers/usecase_providers.dart';
 import '../theme/im_design_tokens.dart';
@@ -36,11 +39,15 @@ class GroupMembersPage extends ConsumerStatefulWidget {
     super.key,
     required this.groupBareJid,
     required this.groupName,
+    this.classId,
     this.initialAction = GroupMembersPageAction.view,
   });
 
   final String groupBareJid;
   final String groupName;
+
+  /// 关联的班级 ID（可选，用于同步成员信息）
+  final int? classId;
 
   /// 进入页面后的初始操作
   final GroupMembersPageAction initialAction;
@@ -54,10 +61,14 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
   String _searchQuery = '';
   bool _hasQueriedAffiliations = false;
   bool _hasExecutedInitialAction = false;
+  bool _hasSyncedMembers = false;
 
   @override
   void initState() {
     super.initState();
+    // v2.7.1: 进入成员列表时检查缓存（1分钟策略 - 用户意图强）
+    Future.microtask(() => _checkAndSyncMembersIfNeeded());
+
     // 延迟执行初始操作，等待 UI 构建完成
     if (widget.initialAction != GroupMembersPageAction.view) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -89,6 +100,34 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
         break;
       case GroupMembersPageAction.view:
         break;
+    }
+  }
+
+  /// 检查并同步群成员（1分钟缓存策略 - 用户意图强）
+  Future<void> _checkAndSyncMembersIfNeeded() async {
+    if (_hasSyncedMembers) return;
+    _hasSyncedMembers = true;
+
+    try {
+      final groupsDao = ref.read(groupsDaoProvider);
+      final group = await groupsDao.getGroup(widget.groupBareJid);
+
+      // v2.7.1: 优先使用数据库中的 classId
+      final effectiveClassId = group?.classId ?? widget.classId;
+      if (effectiveClassId == null) return; // 非班级群，跳过
+
+      // 检查缓存是否过期（1分钟 = 60秒，用户明确想查看成员）
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final lastSync = group?.memberSyncTime ?? 0;
+      final elapsed = now - lastSync;
+
+      if (elapsed >= 60) {
+        // 缓存过期，后台同步（不阻塞 UI）
+        final coordinator = ref.read(dataSyncCoordinatorProvider);
+        await coordinator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
+      }
+    } catch (e) {
+      // 同步失败，继续显示缓存数据
     }
   }
 
@@ -231,18 +270,40 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
       );
     }
 
-    return ListView.builder(
-      itemCount: filteredMembers.length,
-      itemBuilder: (context, index) {
-        final member = filteredMembers[index];
-        return GroupMemberTile(
-          member: member,
-          showManageButton: _canManageMember(myRole, member),
-          groupBareJid: widget.groupBareJid,
-          onTap: () => _onMemberTap(member),
-          onManagePressed: () => _onManagePressed(member, myRole),
-        );
+    // v2.7.1: 添加下拉刷新支持（用户明确想查看成员）
+    return RefreshIndicator(
+      onRefresh: () async {
+        // v2.7.1: 从数据库读取 classId（优先使用数据库值）
+        final groupsDao = ref.read(groupsDaoProvider);
+        final group = await groupsDao.getGroup(widget.groupBareJid);
+        final effectiveClassId = group?.classId ?? widget.classId;
+
+        imLog('下拉刷新触发 - classId=$effectiveClassId, groupBareJid=${widget.groupBareJid}', tag: 'GroupMembersPage');
+        if (effectiveClassId != null) {
+          try {
+            final coordinator = ref.read(dataSyncCoordinatorProvider);
+            final count = await coordinator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
+            imLogSuccess('刷新完成 - 同步了 $count 个成员', tag: 'GroupMembersPage');
+          } catch (e, stack) {
+            imLogError('刷新失败', tag: 'GroupMembersPage', error: e, stackTrace: stack);
+          }
+        } else {
+          imLogWarn('classId 为 null，跳过刷新', tag: 'GroupMembersPage');
+        }
       },
+      child: ListView.builder(
+        itemCount: filteredMembers.length,
+        itemBuilder: (context, index) {
+          final member = filteredMembers[index];
+          return GroupMemberTile(
+            member: member,
+            showManageButton: _canManageMember(myRole, member),
+            groupBareJid: widget.groupBareJid,
+            onTap: () => _onMemberTap(member),
+            onManagePressed: () => _onManagePressed(member, myRole),
+          );
+        },
+      ),
     );
   }
 
@@ -257,8 +318,9 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
       }
 
       // 2. 同身份按字母排序
-      final nameA = (a.nickname.isNotEmpty ? a.nickname : _extractName(a.memberXmppJid)).toLowerCase();
-      final nameB = (b.nickname.isNotEmpty ? b.nickname : _extractName(b.memberXmppJid)).toLowerCase();
+      // v13: 不使用 JID localpart，nickname 为空时用空字符串（保持原始顺序）
+      final nameA = a.nickname.toLowerCase();
+      final nameB = b.nickname.toLowerCase();
       return nameA.compareTo(nameB);
     });
   }
@@ -295,9 +357,15 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
   void _onMemberTap(ImGroupMember member) {
     final bareJid = JidHelper.normalizeBareJid(member.memberXmppJid);
 
-    final contact = ContactInfo.fromJid(bareJid).copyWith(
-      nickname: member.nickname.isNotEmpty ? member.nickname : null,
+    // v2.7.1: 直接从 member 构造 ContactInfo（已包含 uid, nickname, avatar）
+    final contact = ContactInfo(
+      uid: member.uid ?? 0, // 从 GroupMembers 表获取
+      userBareJid: bareJid,
+      nickname: member.nickname, // 为空时不显示，避免暴露技术 ID
       avatar: member.avatar,
+      gender: Gender.unknown,
+      email: null,
+      role: UserRole.student, // 默认值，详情页会更新
     );
 
     Navigator.of(context).push(
@@ -349,7 +417,4 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
       AppToast.error(context, result.errorMessage ?? l10n.operationFailed);
     }
   }
-
-  /// 从 JID 提取显示名
-  String _extractName(String memberBareJid) => JidHelper.getJidLocalpart(memberBareJid) ?? memberBareJid;
 }

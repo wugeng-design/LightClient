@@ -28,7 +28,7 @@ import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
 import 'package:drift/drift.dart' show Value;
-import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show Conversation, Group, GroupsCompanion, GroupMembersCompanion, ImUserCacheCompanion;
+import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show Conversation, Group, GroupsCompanion, ImUserCacheCompanion;
 import 'package:arise_edx/features/im_v2/data/database/daos/im_roster_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
@@ -612,9 +612,9 @@ class DataSyncCoordinator {
 
       groupCompanions.add(GroupsCompanion(
         roomBareJid: Value(roomBareJid),
-        // v2.7: 只有当 bookmark.name 有值时才设置 name 字段
+        // v2.7: 只有当 bookmark.name 有值时才设置 xmppName 字段
         // 避免用 localPart 填充，让班级群等待 businessName 同步
-        name: bookmark.name != null && bookmark.name!.isNotEmpty
+        xmppName: bookmark.name != null && bookmark.name!.isNotEmpty
             ? Value(bookmark.name!)
             : const Value.absent(),
         // autojoin 作为是否已加入的初始值（实际加入状态由 Presence 更新）
@@ -674,13 +674,27 @@ class DataSyncCoordinator {
 
         for (final classInfo in missingClasses) {
           try {
+            final normalizedJid = JidHelper.normalizeBareJid(classInfo.classBareJid);
             final bookmark = ConferenceBookmark(
-              jid: JidHelper.normalizeBareJid(classInfo.classBareJid),
+              jid: normalizedJid,
               name: classInfo.name,
               autojoin: true,
             );
             await BookmarksManager.addBookmarkSafe(bookmark);
-            imLog('📚 已添加班级书签: ${classInfo.name}', tag: 'DataSync');
+
+            // ⭐ v2.7.1 修复：同时保存到本地数据库
+            // 原问题：只添加到 XMPP 书签，没有写入本地数据库
+            // 导致后续保存 classId 时群组不存在，被跳过
+            await _groupsDao.upsertGroup(GroupsCompanion(
+              roomBareJid: Value(normalizedJid),
+              xmppName: Value(classInfo.name),
+              classId: Value(classInfo.classId),  // 直接设置 classId
+              businessName: Value(classInfo.name),
+              syncedAt: Value(DateTime.now()),
+            ));
+            await _conversationsDao.ensureExists(normalizedJid);
+
+            imLog('📚 已添加班级书签并保存到数据库: ${classInfo.name} (classId=${classInfo.classId})', tag: 'DataSync');
           } catch (e) {
             imLogWarn('📚 添加班级书签失败 (${classInfo.name}): $e', tag: 'DataSync');
           }
@@ -827,7 +841,7 @@ class DataSyncCoordinator {
             final members = await membersFetcher(classId);
 
             if (members.isEmpty) {
-              imLog('👥 成员同步：${group.name} 成员列表为空', tag: 'DataSync');
+              imLog('👥 成员同步：${group.xmppName} 成员列表为空', tag: 'DataSync');
               continue;
             }
 
@@ -838,10 +852,10 @@ class DataSyncCoordinator {
             await _groupsDao.updateMemberSyncTime(group.roomBareJid, now);
 
             successCount++;
-            imLog('👥 成员同步：${group.name} 同步完成 (${members.length} 个成员)', tag: 'DataSync');
+            imLog('👥 成员同步：${group.xmppName} 同步完成 (${members.length} 个成员)', tag: 'DataSync');
           } catch (e) {
             failCount++;
-            imLogWarn('👥 成员同步：${group.name} 同步失败: $e', tag: 'DataSync');
+            imLogWarn('👥 成员同步：${group.xmppName} 同步失败: $e', tag: 'DataSync');
             // 单个群失败不影响其他群
           }
 
@@ -858,39 +872,39 @@ class DataSyncCoordinator {
 
   /// 保存群成员到数据库
   ///
-  /// 将业务 API 返回的成员数据转换为 GroupMembersCompanion 并批量保存
-  /// 同时保存用户信息到 ImUserProfiles 表（通讯录 + 群成员共用）
+  /// ⭐ v2.7.2: 使用分源写入，只更新业务字段，不覆盖 XMPP 数据
+  /// - INSERT：使用业务角色映射的初始 role
+  /// - UPDATE：只更新 uid, businessRole，保留 XMPP 设置的 role, isOnline
+  ///
+  /// 同时保存用户信息到 ImUserCache 表（通讯录 + 群成员共用）
   Future<void> _saveGroupMembers(
     String roomBareJid,
     List<({String memberBareJid, int uid, String nickname, String? avatar, String role})> members,
   ) async {
     final normalizedRoomJid = JidHelper.normalizeBareJid(roomBareJid);
 
-    final companions = members.map((m) {
+    // 转换为 DAO 方法需要的格式
+    final daoMembers = members.map((m) {
       final normalizedMemberJid = JidHelper.normalizeBareJid(m.memberBareJid);
 
-      // 业务角色映射到 XMPP 角色
-      // seniorTeacher/teacher → admin
-      // classMonitor → member (特殊标记)
-      // student → member
-      final xmppRole = _mapBusinessRoleToXmppRole(m.role);
+      // v2.7.1: 业务角色 → IM 群角色映射（仅用于 INSERT 时的初始值）
+      // seniorTeacher → owner, teacher → admin, 其他 → member
+      final initialRole = _mapBusinessRoleToXmppRole(m.role);
 
-      return GroupMembersCompanion.insert(
-        roomBareJid: normalizedRoomJid,
+      return (
         memberJid: normalizedMemberJid,
-        uid: Value(m.uid),
-        nickname: m.nickname,
-        role: xmppRole,
-        isOnline: const Value(false), // 默认离线，等 Presence 更新
-        isAnonymous: const Value(false),
-        joinedAt: Value(DateTime.now()),
+        uid: m.uid,
+        businessRole: m.role,  // 保存原始业务角色
+        initialRole: initialRole,  // INSERT 时的初始 XMPP 角色
       );
     }).toList();
 
-    // 批量插入（替换模式）
-    await _groupsDao.insertMembers(companions);
+    // ⭐ v2.7.2: 使用分源写入方法
+    // - 新成员：创建记录，role 使用 initialRole
+    // - 已存在：只更新 uid, businessRole，不覆盖 XMPP 的 role, isOnline
+    await _groupsDao.upsertMembersFromBusinessApi(normalizedRoomJid, daoMembers);
 
-    // v6: 同时保存用户信息到 ImUserProfiles（通讯录 + 群成员共用）
+    // v6: 同时保存用户信息到 ImUserCache（通讯录 + 群成员共用）
     await _saveUserProfiles(members);
   }
 
@@ -1115,12 +1129,12 @@ class DataSyncCoordinator {
   }) async {
     imLogInfo('🚪 准备加入 ${groups.length} 个群聊, nickname=$nickname', tag: 'DataSync');
     for (final g in groups) {
-      imLog('   📋 待加入: ${g.name} (${g.roomBareJid})', tag: 'DataSync');
+      imLog('   📋 待加入: ${g.xmppName} (${g.roomBareJid})', tag: 'DataSync');
     }
     for (var i = 0; i < groups.length; i += concurrent) {
       final batch = groups.skip(i).take(concurrent);
       await Future.wait(
-        batch.map((group) => _joinSingleRoom(group.roomBareJid, group.name, nickname)),
+        batch.map((group) => _joinSingleRoom(group.roomBareJid, group.xmppName, nickname)),
       );
       // 批次间短暂延迟，避免服务器限流
       if (i + concurrent < groups.length) {

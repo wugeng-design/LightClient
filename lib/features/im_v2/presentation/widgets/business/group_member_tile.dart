@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
-import '../../../core/jid_helper.dart';
 import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/entities/group_member.dart';
 import '../../pages/debug/group_member_debug_page.dart';
@@ -60,10 +59,8 @@ class GroupMemberTile extends ConsumerWidget {
     final smartCache = ref.watch(cachedSmartUserCacheProvider(member.memberXmppJid));
     final userCache = smartCache?.userCache;
     final avatarUrl = userCache?.avatar ?? member.avatar;
-    // 优先使用 ImUserCache 中的业务昵称，fallback 到 GroupMembers 表的 nickname
-    final displayNickname = (userCache?.nickname?.isNotEmpty ?? false)
-        ? userCache!.nickname!
-        : member.nickname;
+    // v13: member.nickname 已经是从 ImUserCache 获取的最终值（无 fallback）
+    final displayNickname = member.nickname;
 
     return ListTile(
       leading: _buildAvatar(context, colors, avatarUrl, displayNickname),
@@ -92,7 +89,7 @@ class GroupMemberTile extends ConsumerWidget {
         children: [
           ImAvatar(
             bareJid: member.memberXmppJid,
-            name: displayNickname.isNotEmpty ? displayNickname : member.nickname,
+            name: displayNickname, // v13: 直接使用，空字符串时 ImAvatar 自动处理
             avatarUrl: avatarUrl,
             size: 44,
           ),
@@ -141,9 +138,7 @@ class GroupMemberTile extends ConsumerWidget {
       children: [
         Flexible(
           child: Text(
-            displayNickname.isNotEmpty
-                ? displayNickname
-                : _extractName(member.memberXmppJid),
+            displayNickname, // v13: 直接使用，为空时显示空字符串
             style: TextStyle(
               fontSize: 16,
               color: member.isAnonymous ? colors.textSecondary : colors.textPrimary,
@@ -167,9 +162,10 @@ class GroupMemberTile extends ConsumerWidget {
   }
 
   /// 副标题
+  /// v13: 匿名成员显示"匿名成员"，非匿名成员留空（不显示 JID）
   Widget _buildSubtitle(ImColorScheme colors, AppLocalizations l10n) {
     return Text(
-      member.isAnonymous ? l10n.anonymousMember : _extractName(member.memberXmppJid),
+      member.isAnonymous ? l10n.anonymousMember : '',
       style: TextStyle(
         fontSize: 13,
         color: colors.textTertiary,
@@ -197,7 +193,4 @@ class GroupMemberTile extends ConsumerWidget {
       ),
     );
   }
-
-  /// 从 JID 提取显示名
-  String _extractName(String memberBareJid) => JidHelper.getJidLocalpart(memberBareJid) ?? memberBareJid;
 }

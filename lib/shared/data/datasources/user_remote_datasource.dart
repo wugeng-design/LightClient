@@ -1,3 +1,4 @@
+import '../models/member_info_dto.dart';
 import '../models/user_dto.dart';
 
 /// User remote datasource interface
@@ -22,8 +23,11 @@ abstract class UserRemoteDatasource {
   ///
   /// API: POST /api/v1/users/batch-jid
   /// [bareJids] bareJid 列表，最多 50 个
-  /// 返回用户 DTO 列表
-  Future<List<UserDto>> batchGetUsersByJids(List<String> bareJids);
+  /// 返回简化的用户信息列表（仅包含 id, bareJid, nickname, avatar, gender）
+  ///
+  /// 注意：此 API 返回的数据结构与 batchGetUsers 不同，
+  /// 不包含 email, roles, active 等完整用户信息
+  Future<List<MemberInfoDto>> batchGetUsersByJids(List<String> bareJids);
 
   /// 获取单个用户信息
   ///

@@ -253,21 +253,6 @@ class CheckCanStartConversationUseCase {
     return (true, null);
   }
 
-  /// 检查是否可以与指定 JID 发起会话
-  (bool, String?) checkByJid(String targetJid, int currentUid) {
-    // 从 JID 提取 UID
-    final targetUid = _extractUidFromJid(targetJid);
-    if (targetUid == null || targetUid <= 0) {
-      return (false, '无效的用户');
-    }
-
-    return check(targetUid);
-  }
-
-  int? _extractUidFromJid(String bareJid) {
-    final localpart = JidHelper.getJidLocalpart(bareJid);
-    return localpart != null ? int.tryParse(localpart) : null;
-  }
 }
 
 /// CheckCanStartConversationUseCase Provider

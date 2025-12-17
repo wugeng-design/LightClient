@@ -17,6 +17,7 @@ import '../../core/im_config.dart';
 import '../../core/jid_helper.dart';
 import '../providers/conversation_provider.dart' hide imConfigProvider;
 import '../providers/connection_provider.dart' show connectionProvider, connectedImJidProvider;
+import '../providers/coordinator_providers.dart' show dataSyncCoordinatorProvider;
 import '../providers/class_group_sync_provider.dart';
 import '../providers/im_permission_provider.dart';
 import '../providers/subscription_provider.dart';
@@ -329,18 +330,26 @@ class ConversationListPage extends ConsumerWidget {
       return ConversationListEmptyState(colors: colors);
     }
 
-    // v2.7 优化：添加下拉刷新，强制刷新班级信息缓存
+    // v2.7 优化：添加下拉刷新，强制刷新所有数据
     return RefreshIndicator(
       onRefresh: () async {
-        // 1. 强制刷新班级信息（清空缓存，重新拉取）
+        // 1. 强制刷新班级信息（绕过15天缓存，直接调用API）
         try {
           final classRepository = ref.read(classRepositoryProvider);
-          await classRepository.forceRefresh();
+          await classRepository.forceRefresh();  // ⭐ 改用 forceRefresh 强制调用 API
         } catch (e) {
           // 忽略班级刷新失败（可能未配置 classRepository）
         }
 
-        // 2. 刷新会话列表
+        // 2. 触发完整同步（Roster + Bookmarks + MAM）
+        try {
+          final dataSyncCoordinator = ref.read(dataSyncCoordinatorProvider);
+          await dataSyncCoordinator.startSync();
+        } catch (e) {
+          // 忽略同步失败（可能未连接或正在同步中）
+        }
+
+        // 3. 刷新会话列表 UI
         ref.invalidate(conversationProvider);
       },
       child: ListView.separated(

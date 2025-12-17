@@ -315,27 +315,14 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       // 尝试通过昵称查找群成员，获取其 bareJid 和头像
       final member = _findGroupMemberByNickname(xmppNickname);
       if (member != null) {
-        // 找到成员
-        String? avatarUrl;
-        String? businessNickname;
-
-        // 只有非匿名成员才能获取业务数据（匿名成员的 memberXmppJid 是 occupant JID）
-        if (!member.isAnonymous) {
-          // 非匿名成员：memberXmppJid 是 bare JID，可以查询用户缓存
-          final userCache = ref.read(cachedUserCacheProvider(member.memberXmppJid));
-          avatarUrl = userCache?.avatar;
-          businessNickname = userCache?.nickname;
-        }
-
-        // 昵称优先级：业务昵称 > XMPP 群昵称 > occupant 昵称
-        final displayName = businessNickname?.isNotEmpty == true
-            ? businessNickname!
-            : (member.nickname.isNotEmpty ? member.nickname : xmppNickname);
+        // v13: member.nickname 已从 ImUserCache 获取（DAO LEFT JOIN），无需重复查询
+        // member.avatar 同样已从 ImUserCache 获取
+        final displayName = member.nickname; // 为空时显示空字符串（不 fallback 到 JID）
 
         return chat_core.User(
           id: occupantJidOrBareJid,
           name: displayName,
-          imageSource: avatarUrl,
+          imageSource: member.avatar, // v13: 直接使用 member.avatar
         );
       }
 
