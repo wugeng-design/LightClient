@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/core.dart';
+import '../../../../shared/utils/timezone_utils.dart';
 import '../../../../shared/widgets/overlay/bottom_sheet_title.dart';
 import 'homework_form_widgets.dart';
 
@@ -158,6 +159,83 @@ class StringPickerBottomSheet extends StatelessWidget {
   }
 }
 
+/// 时区选择器底部弹窗
+class TimezonePickerBottomSheet extends StatelessWidget {
+  const TimezonePickerBottomSheet({
+    super.key,
+    required this.title,
+    required this.timezones,
+    required this.selectedId,
+    required this.onSelect,
+  });
+
+  final String title;
+  final List<TimezoneInfo> timezones;
+  final String? selectedId;
+  final void Function(TimezoneInfo) onSelect;
+
+  /// 标题栏高度
+  static const _titleBarHeight = 56.0;
+
+  /// 每行高度 (ListTile 默认高度)
+  static const _itemHeight = 56.0;
+
+  /// 最少显示行数
+  static const _minVisibleRows = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    // 最小高度：标题栏 + 4行
+    final minHeight = _titleBarHeight + (_minVisibleRows * _itemHeight);
+
+    return Container(
+      constraints: BoxConstraints(
+        minHeight: minHeight,
+        maxHeight: MediaQuery.of(context).size.height * 0.6,
+      ),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BottomSheetTitle(
+            title: title,
+            onClose: () => Navigator.pop(context),
+          ),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: timezones.length,
+              itemBuilder: (context, index) {
+                final timezone = timezones[index];
+                final isSelected = timezone.id == selectedId;
+                return ListTile(
+                  title: Text(
+                    timezone.displayName,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: HomeworkFormColors.textDark,
+                    ),
+                  ),
+                  trailing: isSelected
+                      ? const Icon(
+                          Icons.check,
+                          color: HomeworkFormColors.primaryBlue,
+                        )
+                      : null,
+                  onTap: () => onSelect(timezone),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 选择器辅助方法
 class HomeworkPickerHelper {
   /// 显示课程选择器
@@ -220,16 +298,18 @@ class HomeworkPickerHelper {
   /// 显示时区选择器
   static void showTimezonePicker({
     required BuildContext context,
-    required List<String> timezones,
-    required String? selectedTimezone,
-    required void Function(String) onSelect,
+    required String title,
+    required List<TimezoneInfo> timezones,
+    required String? selectedId,
+    required void Function(TimezoneInfo) onSelect,
   }) {
     showModalBottomSheet(
       context: context,
-      builder: (_) => StringPickerBottomSheet(
-        title: '选择时区',
-        items: timezones,
-        selectedItem: selectedTimezone,
+      isScrollControlled: true,
+      builder: (_) => TimezonePickerBottomSheet(
+        title: title,
+        timezones: timezones,
+        selectedId: selectedId,
         onSelect: onSelect,
       ),
     );

@@ -249,6 +249,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['relatedChapter'] ?? '所属章节';
   String get timezone =>
       _localizedValues[locale.languageCode]?['timezone'] ?? '时区';
+  String get selectTimezone =>
+      _localizedValues[locale.languageCode]?['selectTimezone'] ?? '选择时区';
   String get courseTime =>
       _localizedValues[locale.languageCode]?['courseTime'] ?? '课程时间';
   String get selectTeacher =>
@@ -1180,6 +1182,7 @@ class AppLocalizations {
       'assignmentName': '作业名称',
       'relatedChapter': '所属章节',
       'timezone': '时区',
+      'selectTimezone': '选择时区',
       'courseTime': '课程时间',
       'selectTeacher': '老师',
       'preview': '预览',
@@ -1580,6 +1583,7 @@ class AppLocalizations {
       'assignmentName': 'Assignment Name',
       'relatedChapter': 'Chapter',
       'timezone': 'Timezone',
+      'selectTimezone': 'Select Timezone',
       'courseTime': 'Course Time',
       'selectTeacher': 'Teacher',
       'preview': 'Preview',
