@@ -14,6 +14,7 @@ import '../../domain/entities/conversation.dart';
 import '../../domain/usecases/search_messages_usecase.dart';
 import '../providers/message_search_provider.dart';
 import '../providers/conversation_provider.dart';
+import '../providers/group_members_provider.dart' show cachedUserCacheProvider;
 import '../theme/im_design_tokens.dart';
 import '../widgets/base/im_avatar.dart';
 import '../utils/time_formatter.dart';
@@ -47,8 +48,10 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
   @override
   void initState() {
     super.initState();
-    // 自动聚焦搜索框
+    // 清除之前的搜索状态，避免页面重用时显示旧结果
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(messageSearchQueryProvider.notifier).state = '';
+      ref.read(messageSearchConversationJidProvider.notifier).state = widget.conversationBareJid;
       _focusNode.requestFocus();
     });
   }
@@ -70,16 +73,6 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
     final l10n = AppLocalizations.of(context);
-
-    // 设置会话过滤
-    // 注：使用 ref.read 而非 ref.watch，避免循环依赖
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final currentFilter = ref.read(messageSearchConversationJidProvider);
-      if (currentFilter != widget.conversationBareJid) {
-        ref.read(messageSearchConversationJidProvider.notifier).state =
-            widget.conversationBareJid;
-      }
-    });
 
     final resultsAsync = ref.watch(messageSearchResultsProvider);
     final query = ref.watch(messageSearchQueryProvider);
@@ -195,18 +188,31 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
     ImColorScheme colors,
   ) {
     final message = result.message;
+    // 从 Provider 获取会话的真实名称
+    final conversation = ref.watch(conversationByIdProvider(result.conversationBareJid));
+    // 优先使用会话名称，其次从用户缓存获取昵称（单聊），最后 fallback 到 JID localpart
+    String displayName;
+    if (conversation?.name != null && conversation!.name.isNotEmpty) {
+      displayName = conversation.name;
+    } else if (!JidHelper.isGroupJid(result.conversationBareJid)) {
+      // 单聊：尝试从用户缓存获取昵称
+      final userCache = ref.watch(cachedUserCacheProvider(result.conversationBareJid));
+      displayName = userCache?.nickname ?? JidHelper.getJidLocalpart(result.conversationBareJid) ?? result.conversationBareJid;
+    } else {
+      displayName = JidHelper.getJidLocalpart(result.conversationBareJid) ?? result.conversationBareJid;
+    }
 
     return ListTile(
       leading: ImAvatar(
         bareJid: result.conversationBareJid,
-        name: _extractName(result.conversationBareJid),
+        name: displayName,
         size: 48,
       ),
       title: Row(
         children: [
           Expanded(
             child: Text(
-              _extractName(result.conversationBareJid),
+              displayName,
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w500,
@@ -310,11 +316,25 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
     );
 
     // 如果会话不存在，创建临时会话对象
-    conversation ??= Conversation(
-      id: result.conversationBareJid,
-      name: _extractName(result.conversationBareJid),
-      lastMessageTime: DateTime.now().toUtc(),
-    );
+    if (conversation == null) {
+      // 尝试从 provider 获取名称
+      final cachedConversation = ref.read(conversationByIdProvider(result.conversationBareJid));
+      String name;
+      if (cachedConversation?.name != null && cachedConversation!.name.isNotEmpty) {
+        name = cachedConversation.name;
+      } else if (!JidHelper.isGroupJid(result.conversationBareJid)) {
+        // 单聊：尝试从用户缓存获取昵称
+        final userCache = ref.read(cachedUserCacheProvider(result.conversationBareJid));
+        name = userCache?.nickname ?? JidHelper.getJidLocalpart(result.conversationBareJid) ?? result.conversationBareJid;
+      } else {
+        name = JidHelper.getJidLocalpart(result.conversationBareJid) ?? result.conversationBareJid;
+      }
+      conversation = Conversation(
+        id: result.conversationBareJid,
+        name: name,
+        lastMessageTime: DateTime.now().toUtc(),
+      );
+    }
 
     if (!mounted) return;
 
@@ -328,16 +348,6 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
         ),
       ),
     );
-  }
-
-  /// 从 JID 提取显示名称
-  String _extractName(String conversationBareJid) {
-    final localpart = JidHelper.getJidLocalpart(conversationBareJid) ?? conversationBareJid;
-    // 群聊
-    if (JidHelper.isGroupJid(conversationBareJid)) {
-      return '群聊 $localpart';
-    }
-    return localpart;
   }
 
   Widget _buildEmptyHint(ImColorScheme colors) {

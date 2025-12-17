@@ -252,9 +252,9 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           bookmarkText: l10n.saveToContacts,
           searchText: l10n.searchChatHistory,
           clearHistoryText: l10n.clearChatHistory,
-          // 班级成员入口（仅当有 classId 时显示）
-          onClassContactsTap: effectiveClassId != null ? () => _navigateToClassContacts(effectiveClassId) : null,
-          classContactsText: effectiveClassId != null ? l10n.viewClassMembers : null,
+          // TODO: 班级成员入口暂时隐藏，后续恢复
+          // onClassContactsTap: effectiveClassId != null ? () => _navigateToClassContacts(effectiveClassId) : null,
+          // classContactsText: effectiveClassId != null ? l10n.viewClassMembers : null,
         ),
         const SizedBox(height: 12),
         GroupMemberSection(
