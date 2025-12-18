@@ -382,6 +382,13 @@ final mediaMessageSenderProvider = Provider<MediaMessageSender>((ref) {
   final imageProcessor = ref.watch(imageProcessorProvider);
   final messagesDao = ref.watch(messagesDaoProvider);
 
+  // Phase R17-fix: 注入连接可用性检查回调
+  // 上传成功后检查连接状态，决定是发送 XMPP 还是标记为 pendingSend
+  bool isConnectionAvailable() {
+    final connectionState = ref.read(connectionProvider);
+    return connectionState.isConnected;
+  }
+
   return MediaMessageSender(
     sendCoordinator: sendCoordinator,
     eventBus: eventBus,
@@ -391,5 +398,6 @@ final mediaMessageSenderProvider = Provider<MediaMessageSender>((ref) {
     queue: queue,
     imageProcessor: imageProcessor,
     messagesDao: messagesDao,
+    isConnectionAvailable: isConnectionAvailable,
   );
 });
