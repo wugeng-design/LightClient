@@ -1182,15 +1182,9 @@ class DataSyncCoordinator {
       imLogSuccess('普通群加入完成', tag: 'DataSync');
     }
 
-    // Phase R14: 等待服务器处理所有加入请求
-    // XMPP 的 joinRoom 是异步的：发送 presence 后需要等待服务器响应
-    // 增加短暂延迟确保服务器有时间处理加入请求
-    if (groups.isNotEmpty) {
-      imLog('🚪 等待服务器处理加入请求...', tag: 'DataSync');
-      await Future.delayed(const Duration(milliseconds: 500));
-    }
-
-    imLogSuccess('自动加入群聊流程完成（所有群聊已加入）', tag: 'DataSync');
+    // v2.8.1: 移除固定延迟，改用事件驱动
+    // 每个群聊加入在 _joinSingleRoom 中等待 self-presence 确认
+    imLogSuccess('自动加入群聊流程完成', tag: 'DataSync');
   }
 
   /// 获取所有置顶会话的 JID 列表
@@ -1209,16 +1203,16 @@ class DataSyncCoordinator {
     }
   }
 
-  /// 并发加入群聊（阻塞等待）
+  /// 并发加入群聊（等待服务器确认）
   ///
   /// [groups] 要加入的群组列表
   /// [nickname] 加入时使用的昵称
   /// [concurrent] 并发数（默认 5）
   ///
-  /// 特点：
+  /// v2.8.1: 使用事件驱动等待每个群聊的 self-presence 确认
   /// - 分批并发执行，控制服务器压力
-  /// - 批次间有短暂延迟
-  /// - 单个群失败不影响其他群
+  /// - 每个群聊等待 self-presence 事件确认加入成功
+  /// - 单个群超时/失败不影响其他群
   Future<void> _joinGroupsConcurrent(
     List<Group> groups,
     String nickname, {
@@ -1228,33 +1222,88 @@ class DataSyncCoordinator {
     for (final g in groups) {
       imLog('   📋 待加入: ${g.xmppName} (${g.roomBareJid})', tag: 'DataSync');
     }
+
+    var successCount = 0;
+    var failCount = 0;
+
     for (var i = 0; i < groups.length; i += concurrent) {
-      final batch = groups.skip(i).take(concurrent);
-      await Future.wait(
+      final batch = groups.skip(i).take(concurrent).toList();
+      final results = await Future.wait(
         batch.map((group) => _joinSingleRoom(group.roomBareJid, group.xmppName, nickname)),
       );
+
+      // 统计结果
+      for (final success in results) {
+        if (success) {
+          successCount++;
+        } else {
+          failCount++;
+        }
+      }
+
       // 批次间短暂延迟，避免服务器限流
       if (i + concurrent < groups.length) {
         await Future.delayed(const Duration(milliseconds: 50));
       }
     }
+
+    imLog('🚪 群聊加入统计: 成功=$successCount, 超时/失败=$failCount', tag: 'DataSync');
   }
 
-  /// 加入单个群聊房间
+  /// 加入单个群聊房间并等待服务器确认
   ///
-  /// 封装单个群聊加入逻辑，包含错误处理
-  Future<void> _joinSingleRoom(String roomBareJid, String name, String nickname) async {
+  /// v2.8.1: 使用事件驱动等待 self-presence 确认加入成功
+  /// - 发送 presence 后等待 GroupEventReceived(memberJoined, isSelfPresence=true)
+  /// - 超时时间 5 秒
+  /// - 返回是否成功加入
+  Future<bool> _joinSingleRoom(String roomBareJid, String name, String nickname) async {
     imLog('🚪 正在加入群聊: $name ($roomBareJid) as $nickname', tag: 'DataSync');
+
+    final normalizedRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+    final completer = Completer<bool>();
+    StreamSubscription<GroupEventReceived>? subscription;
+
     try {
+      // 订阅 GroupEventReceived 事件，等待 self-presence
+      subscription = _eventBus.on<GroupEventReceived>().listen((event) {
+        // 检查是否是目标房间的 memberJoined 事件且是 self-presence
+        if (event.groupEventType == GroupEventType.memberJoined &&
+            JidHelper.equalsBareJid(event.roomBareJid, normalizedRoomJid) &&
+            event.data['isSelfPresence'] == true) {
+          if (!completer.isCompleted) {
+            completer.complete(true);
+          }
+        }
+      });
+
+      // 发送加入请求
       await _sendCoordinator.joinRoom(
         roomBareJid,
         nickname,
         maxHistoryStanzas: 0, // 不请求历史，MAM 同步会单独处理
       );
-      imLogInfo('✅ 已发送加入群聊 presence: $name ($roomBareJid)', tag: 'DataSync');
+
+      // 等待确认或超时（5秒）
+      final success = await completer.future.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {
+          imLogWarn('⏱️ 加入群聊超时 ($roomBareJid)，继续执行', tag: 'DataSync');
+          return false;
+        },
+      );
+
+      if (success) {
+        imLogSuccess('✅ 已确认加入群聊: $name ($roomBareJid)', tag: 'DataSync');
+      }
+      return success;
     } catch (e) {
       imLogWarn('❌ 加入群聊失败 ($roomBareJid): $e', tag: 'DataSync');
-      // 单个群聊加入失败不阻塞其他群聊
+      if (!completer.isCompleted) {
+        completer.complete(false);
+      }
+      return false;
+    } finally {
+      await subscription?.cancel();
     }
   }
 
@@ -1311,37 +1360,59 @@ class DataSyncCoordinator {
   /// - 有 lastOnlineStanzaId → 使用 afterId 只获取新消息（0 重复）
   /// - 无 lastOnlineStanzaId → 使用 beforeId 从最新开始（首次同步）
   ///
+  /// v2.8.1: 重试机制作为安全网
+  /// - 主要修复在 _joinSingleRoom 使用事件等待加入确认
+  /// - 此处重试仅处理极端情况（如事件丢失）
+  /// - forbidden 错误表示未成功加入群聊，重试 1 次
+  ///
   /// 查询群聊房间的 archive，IQ 发送到群聊房间的 bareJid
   Future<void> _requestMucMam(String mucBareJid) async {
-    try {
-      final normalizedMucBareJid = JidHelper.normalizeBareJid(mucBareJid);
+    final normalizedMucBareJid = JidHelper.normalizeBareJid(mucBareJid);
+    const maxRetries = 1; // 主要修复已在 join 阶段，这里只做安全网
 
-      // 查询本地同步状态
-      final meta = await _syncMetaDao.get(normalizedMucBareJid);
-      final lastStanzaId = meta?.lastOnlineStanzaId;
+    for (var attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        // 查询本地同步状态
+        final meta = await _syncMetaDao.get(normalizedMucBareJid);
+        final lastStanzaId = meta?.lastOnlineStanzaId;
 
-      if (lastStanzaId != null && lastStanzaId.isNotEmpty) {
-        // 增量同步：只获取 lastStanzaId 之后的新消息
-        imLog('📥 群聊增量MAM请求: jid=$normalizedMucBareJid, afterId=$lastStanzaId, max=${_config.mamInitialSyncLimit}', tag: 'DataSync');
-        await _sendCoordinator.requestMucMamHistory(
-          mucBareJid: normalizedMucBareJid,
-          max: _config.mamInitialSyncLimit,
-          afterId: lastStanzaId,
-        );
-        imLogSuccess('📤 群聊增量MAM请求已发送: $normalizedMucBareJid', tag: 'DataSync');
-      } else {
-        // 首次同步：从最新开始反向分页
-        imLog('📥 群聊首次MAM请求: jid=$normalizedMucBareJid, beforeId=\'\', max=${_config.mamInitialSyncLimit}', tag: 'DataSync');
-        await _sendCoordinator.requestMucMamHistory(
-          mucBareJid: normalizedMucBareJid,
-          max: _config.mamInitialSyncLimit,
-          beforeId: '', // 空字符串表示从最新开始
-        );
-        imLogSuccess('📤 群聊首次MAM请求已发送: $normalizedMucBareJid', tag: 'DataSync');
+        if (lastStanzaId != null && lastStanzaId.isNotEmpty) {
+          // 增量同步：只获取 lastStanzaId 之后的新消息
+          imLog('📥 群聊增量MAM请求: jid=$normalizedMucBareJid, afterId=$lastStanzaId, max=${_config.mamInitialSyncLimit}${attempt > 0 ? ' (重试 $attempt)' : ''}', tag: 'DataSync');
+          await _sendCoordinator.requestMucMamHistory(
+            mucBareJid: normalizedMucBareJid,
+            max: _config.mamInitialSyncLimit,
+            afterId: lastStanzaId,
+          );
+          imLogSuccess('📤 群聊增量MAM请求已发送: $normalizedMucBareJid', tag: 'DataSync');
+        } else {
+          // 首次同步：从最新开始反向分页
+          imLog('📥 群聊首次MAM请求: jid=$normalizedMucBareJid, beforeId=\'\', max=${_config.mamInitialSyncLimit}${attempt > 0 ? ' (重试 $attempt)' : ''}', tag: 'DataSync');
+          await _sendCoordinator.requestMucMamHistory(
+            mucBareJid: normalizedMucBareJid,
+            max: _config.mamInitialSyncLimit,
+            beforeId: '', // 空字符串表示从最新开始
+          );
+          imLogSuccess('📤 群聊首次MAM请求已发送: $normalizedMucBareJid', tag: 'DataSync');
+        }
+        // 成功，退出重试循环
+        return;
+      } catch (e, stack) {
+        final isForbidden = e.toString().toLowerCase().contains('forbidden') ||
+            e.toString().contains('403') ||
+            e.toString().contains('not-allowed');
+
+        if (isForbidden && attempt < maxRetries) {
+          // forbidden 错误可能是因为还未加入群聊，等待后重试
+          imLogWarn('群聊 MAM 请求被拒绝 ($mucBareJid)，等待 1s 后重试...', tag: 'DataSync');
+          await Future.delayed(const Duration(seconds: 1));
+          continue;
+        }
+
+        imLogError('群聊 MAM 请求失败 ($mucBareJid)${attempt > 0 ? ' (已重试 $attempt 次)' : ''}', tag: 'DataSync', error: e, stackTrace: stack);
+        // 单个会话失败不阻塞其他会话
+        return;
       }
-    } catch (e, stack) {
-      imLogError('群聊 MAM 请求失败 ($mucBareJid)', tag: 'DataSync', error: e, stackTrace: stack);
-      // 单个会话失败不阻塞其他会话
     }
   }
 
