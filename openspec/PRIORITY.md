@@ -10,7 +10,7 @@
 | 类别 | 数量 |
 |------|------|
 | 活跃 Changes | 14 |
-| 已归档 | 19 |
+| 已归档 | 0 |
 
 ---
 
@@ -89,16 +89,10 @@
 
 ---
 
-## ✅ 已归档 (25个)
+## ✅ 已完成功能
 
-详见 `openspec/changes/archive/` 目录
-
-### 最近归档 (2025-12-22)
-- `optimize-im-init-performance` - IM 初始化性能优化 (8s→3.5s)
-- `pre-release-disable-debug-mode` - 关闭权限绕过调试开关
-
-### 历史归档
-- MAM 完整性同步、乐观媒体上传、消息搜索优化
-- 消息滚动优化、重编辑撤回消息、草稿保存修复
-- 图片显示修复、@面板修复、API v1 适配
-- 业务数据层重构、IM v2 质量问题修复 等
+历史归档已清理，设计文档保留在 `docs/knowledge/modules/im/`:
+- `MEDIA_UPLOAD_DESIGN.md` - 乐观媒体上传架构
+- `MAM_SYNC_DESIGN.md` - MAM 完整性同步系统
+- `MESSAGE_SEARCH_DESIGN.md` - 消息搜索优化
+- `INIT_PERFORMANCE_DESIGN.md` - 初始化性能优化
