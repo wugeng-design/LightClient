@@ -85,3 +85,5 @@ test_driver/screenshots/
 
 # Firebase
 firebase_app_id_file.json
+.claude
+CLAUDE.md
