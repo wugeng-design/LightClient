@@ -130,11 +130,18 @@ final environmentProvider = Provider<String>((ref) {
 // 应用信息基础设施
 // ============================================================================
 
+/// 应用包信息 Provider
+///
+/// 从平台获取完整的包信息（版本号、Build号等）
+final packageInfoProvider = FutureProvider<PackageInfo>((ref) async {
+  return await PackageInfo.fromPlatform();
+});
+
 /// 应用版本信息 Provider
 ///
 /// 从 pubspec.yaml 读取版本号，使用 package_info_plus
 /// 返回格式: "v1.0.0"
 final appVersionProvider = FutureProvider<String>((ref) async {
-  final packageInfo = await PackageInfo.fromPlatform();
+  final packageInfo = await ref.watch(packageInfoProvider.future);
   return 'v${packageInfo.version}';
 });
