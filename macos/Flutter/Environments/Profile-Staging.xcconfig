@@ -1,0 +1,8 @@
+// Profile 预发环境配置
+// Build 号规则: 4 位数字 (1000-9999)
+
+FLUTTER_BUILD_MODE = profile
+ENVIRONMENT_NAME = staging
+DART_DEFINES = RU5WPXN0YWdpbmc=
+APP_DISPLAY_NAME_SUFFIX =
+PRODUCT_BUNDLE_ID_SUFFIX = .staging

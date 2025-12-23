@@ -1,0 +1,25 @@
+# Build 号管理文件（iOS 和 macOS 独立管理）
+# 由脚本自动维护，请勿手动修改
+#
+# Build 号规则:
+# - 3 位数字 (100-999): Release/Production 环境
+# - 4 位数字 (1000-9999): Profile/Staging 环境
+# - 5 位数字 (10000-99999): Debug/Dev 环境
+
+# iOS Build 号
+ios_production=100
+ios_staging=1001
+ios_dev=10000
+
+# macOS Build 号
+macos_production=100
+macos_staging=1000
+macos_dev=10000
+
+# 最后更新时间（格式: 平台_环境=时间戳,git_commit）
+last_update_ios_production=
+last_update_ios_staging=2025-12-23 17:43:05,9ab1f15
+last_update_ios_dev=
+last_update_macos_production=
+last_update_macos_staging=
+last_update_macos_dev=
