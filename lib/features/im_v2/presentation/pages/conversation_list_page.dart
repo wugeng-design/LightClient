@@ -387,6 +387,10 @@ class ConversationListPage extends ConsumerWidget {
     dynamic conversation,
     ImColorScheme colors,
   ) {
+    // IM Debug 开关: 编译时常量，确保审核模式下代码完全不进入二进制包
+    const enableImDebug = !kReleaseMode &&
+        !bool.fromEnvironment('APPLE_REVIEW_MODE', defaultValue: false);
+
     return Slidable(
       key: ValueKey(conversation.id),
       endActionPane: ActionPane(
@@ -424,10 +428,11 @@ class ConversationListPage extends ConsumerWidget {
             ),
           );
         },
-        // Debug: 长按未读角标查看未读消息详情
-        onBadgeLongPress: !kReleaseMode && conversation.unreadCount > 0
-            ? () => _navigateToUnreadDebug(context, conversation)
-            : null,
+        // Debug: 长按未读角标查看未读消息详情（编译时常量控制）
+        onBadgeLongPress:
+            enableImDebug && conversation.unreadCount > 0
+                ? () => _navigateToUnreadDebug(context, conversation)
+                : null,
       ),
     );
   }

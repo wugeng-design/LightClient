@@ -10,6 +10,7 @@
 /// - ChatMultiSelectMixin: 多选模式 (Phase 21)
 /// - ChatMessageListMixin: 消息列表构建
 /// - ChatEventHandlersMixin: 事件处理
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart' show Chat;
@@ -286,12 +287,16 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     }
 
     // 使用 ChatBuildersFactory 构建 builders
+    // IM Debug 开关: 编译时常量，确保审核模式下代码完全不进入二进制包
+    const enableImDebug = !kReleaseMode &&
+        !bool.fromEnvironment('APPLE_REVIEW_MODE', defaultValue: false);
+
     final buildersFactory = ChatBuildersFactory(
       scrollController: chatScrollController,
       selectionProvider: this,
       isGroupChat: isGroupChat,
       onAvatarTap: isGroupChat ? handleAvatarTap : null,
-      onAvatarLongPress: isGroupChat ? handleAvatarLongPress : null,
+      onAvatarLongPress: (isGroupChat && enableImDebug) ? handleAvatarLongPress : null,
     );
 
     return Chat(
