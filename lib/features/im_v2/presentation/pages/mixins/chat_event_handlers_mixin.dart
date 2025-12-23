@@ -28,7 +28,7 @@ import '../../widgets/business/message_long_press_menu.dart';
 import '../../widgets/business/forward_message_sheet.dart';
 import '../../widgets/business/message_input_models.dart' show MentionableMember;
 import '../../providers/messages_provider.dart';
-import '../../providers/connection_provider.dart' show connectedImJidProvider;
+import '../../providers/im_session_provider.dart' show imUserBareJidProvider;
 import '../../providers/conversation_provider.dart' show conversationRepositoryProvider;
 import '../../providers/group_members_provider.dart';
 import '../../providers/upload_providers.dart';
@@ -502,18 +502,16 @@ isGroupChat: $isGroupChat
   /// Phase 20: 乐观发送 - 立即显示占位消息，后台处理上传
   ///
   /// 图片发送是后台任务，成功/失败通过消息状态和上传进度遮罩显示
+  ///
+  /// Phase R17-fix: 移除连接检查，使用 imUserBareJidProvider
+  /// - 上传完成后，MediaMessageSender 会检查连接状态
+  /// - 如果连接不可用，消息标记为 pendingSend，等待重连后自动发送
   Future<void> handleImageSelected(File imageFile) async {
     imLog('📷 图片选择，开始发送', tag: 'UI');
 
-    // Phase R17: 检查 IM 连接状态，未连接时显示友好提示
-    final currentUserBareJid = ref.read(connectedImJidProvider);
-    if (currentUserBareJid == null || currentUserBareJid.isEmpty) {
-      imLog('📷 IM 未连接，无法发送图片', tag: 'UI');
-      if (mounted) {
-        AppToast.error(context, '连接已断开，正在重连中...');
-      }
-      return;
-    }
+    // Phase R17-fix: 使用业务用户 JID（始终可用），移除连接检查
+    // 连接状态由 MediaMessageSender 在上传成功后处理
+    final currentUserBareJid = ref.read(imUserBareJidProvider);
 
     final messageType = isGroupChat ? 'groupchat' : 'chat';
 
@@ -546,20 +544,15 @@ isGroupChat: $isGroupChat
   /// 图片发送是后台任务，成功/失败通过消息状态和上传进度遮罩显示
   ///
   /// **优化**：并发处理（最多 3 张同时），避免顺序 await 导致的累积卡顿
+  ///
+  /// Phase R17-fix: 移除连接检查，使用 imUserBareJidProvider
   Future<void> handleMultipleImagesSelected(List<File> imageFiles) async {
     if (imageFiles.isEmpty) return;
 
     imLog('📷 多图选择，开始发送 ${imageFiles.length} 张图片（并发模式）', tag: 'UI');
 
-    // Phase R17: 检查 IM 连接状态，未连接时显示友好提示
-    final currentUserBareJid = ref.read(connectedImJidProvider);
-    if (currentUserBareJid == null || currentUserBareJid.isEmpty) {
-      imLog('📷 IM 未连接，无法发送图片', tag: 'UI');
-      if (mounted) {
-        AppToast.error(context, '连接已断开，正在重连中...');
-      }
-      return;
-    }
+    // Phase R17-fix: 使用业务用户 JID（始终可用），移除连接检查
+    final currentUserBareJid = ref.read(imUserBareJidProvider);
 
     final messageType = isGroupChat ? 'groupchat' : 'chat';
     final sender = ref.read(mediaMessageSenderProvider);
@@ -610,10 +603,13 @@ isGroupChat: $isGroupChat
   /// Phase 20: 乐观发送 - 立即显示占位消息，后台处理上传
   ///
   /// 视频发送是后台任务，成功/失败通过消息状态和上传进度遮罩显示
+  ///
+  /// Phase R17-fix: 使用 imUserBareJidProvider，移除连接依赖
   Future<void> handleVideoSelected(File videoFile) async {
     imLog('🎬 视频选择，开始发送', tag: 'UI');
 
-    final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
+    // Phase R17-fix: 使用业务用户 JID（始终可用）
+    final currentUserBareJid = ref.read(imUserBareJidProvider);
     final messageType = isGroupChat ? 'groupchat' : 'chat';
 
     final sender = ref.read(mediaMessageSenderProvider);
@@ -643,10 +639,13 @@ isGroupChat: $isGroupChat
   /// Phase 20: 乐观发送 - 立即显示占位消息，后台处理上传
   ///
   /// 文件发送是后台任务，成功/失败通过消息状态和上传进度遮罩显示
+  ///
+  /// Phase R17-fix: 使用 imUserBareJidProvider，移除连接依赖
   Future<void> handleFileSelected(File file) async {
     imLog('📁 文件选择，开始发送', tag: 'UI');
 
-    final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
+    // Phase R17-fix: 使用业务用户 JID（始终可用）
+    final currentUserBareJid = ref.read(imUserBareJidProvider);
     final messageType = isGroupChat ? 'groupchat' : 'chat';
 
     final sender = ref.read(mediaMessageSenderProvider);

@@ -137,6 +137,18 @@ class MessageStatusWidget extends StatelessWidget {
           errorMessage: errorMessage,
           size: size,
         );
+
+      case MessageStatusType.pendingSend:
+        // Phase R17-fix: 待发送状态 - 显示暂停图标和进度指示
+        // 表示：上传已完成，等待网络恢复后自动发送
+        return Tooltip(
+          message: '等待网络连接后自动发送',
+          child: Icon(
+            Icons.pause_circle_outline,
+            size: size,
+            color: colors.warning, // 橙色表示等待
+          ),
+        );
     }
   }
 }
@@ -151,6 +163,10 @@ enum MessageStatusType {
   delivered,
   read,
   failed,
+  /// 待发送（媒体上传完成，等待连接恢复）
+  ///
+  /// Phase R17-fix: UI 显示为"等待发送"状态
+  pendingSend,
 }
 
 /// 从 domain MessageStatus 转换
@@ -168,6 +184,8 @@ extension MessageStatusTypeExtension on MessageStatusType {
         return MessageStatusType.read;
       case 'failed':
         return MessageStatusType.failed;
+      case 'pendingSend':
+        return MessageStatusType.pendingSend;
       default:
         return MessageStatusType.sent;
     }
