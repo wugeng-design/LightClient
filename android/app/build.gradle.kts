@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.arise_edx"
+    namespace = "com.light.v1"
     compileSdk = 36  // Android 16 - 支持最新插件
     ndkVersion = flutter.ndkVersion
 
@@ -21,8 +21,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.arise_edx"
+        applicationId = "com.light.v1"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 30      // Android 11 - 现代化最低版本

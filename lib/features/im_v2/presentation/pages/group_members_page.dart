@@ -88,8 +88,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     if (_hasExecutedInitialAction) return;
     _hasExecutedInitialAction = true;
 
-    // ⭐ 班级群禁用管理操作
-    final isClassGroup = JidHelper.isClassGroupJid(widget.groupBareJid);
+    // ⭐ 班级群禁用管理操作（通过数据库 classId 判断，不使用正则）
+    final isClassGroup = widget.classId != null;
 
     final l10n = AppLocalizations.of(context);
     switch (widget.initialAction) {
@@ -152,19 +152,21 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     final connectionState = ref.watch(connectionProvider);
 
     final myRole = groupAsync.valueOrNull?.myRole ?? GroupRole.member;
+    // ⭐ 班级群判断：优先用数据库 classId，其次用传入的 widget.classId
+    final isClassGroup = (groupAsync.valueOrNull?.classId ?? widget.classId) != null;
 
     // Admin/Owner 时自动查询完整成员列表
     _queryAffiliationsIfNeeded(myRole, connectionState.isConnected);
 
     return Scaffold(
       backgroundColor: colors.background,
-      appBar: _buildAppBar(colors, l10n, myRole),
+      appBar: _buildAppBar(colors, l10n, myRole, isClassGroup),
       body: Column(
         children: [
           _buildSearchBar(colors, l10n),
           Expanded(
             child: membersAsync.when(
-              data: (members) => _buildMemberList(members, myRole, colors, l10n),
+              data: (members) => _buildMemberList(members, myRole, isClassGroup, colors, l10n),
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, s) => Center(
                 child: Text(l10n.loadFailed, style: TextStyle(color: colors.error)),
@@ -180,6 +182,7 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     ImColorScheme colors,
     AppLocalizations l10n,
     GroupRole myRole,
+    bool isClassGroup,
   ) {
     return AppBar(
       backgroundColor: colors.surface,
@@ -198,8 +201,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
       ),
       centerTitle: true,
       actions: [
-        // ⭐ 班级群禁用邀请成员功能
-        if (myRole.canInviteMember && !JidHelper.isClassGroupJid(widget.groupBareJid))
+        // ⭐ 班级群禁用邀请成员功能（通过数据库 classId 判断）
+        if (myRole.canInviteMember && !isClassGroup)
           IconButton(
             icon: Icon(Icons.person_add_outlined, color: colors.textPrimary),
             onPressed: () => _onInviteMembers(l10n),
@@ -246,6 +249,7 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
   Widget _buildMemberList(
     List<ImGroupMember> members,
     GroupRole myRole,
+    bool isClassGroup,
     ImColorScheme colors,
     AppLocalizations l10n,
   ) {
@@ -297,7 +301,7 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
           final member = filteredMembers[index];
           return GroupMemberTile(
             member: member,
-            showManageButton: _canManageMember(myRole, member),
+            showManageButton: _canManageMember(myRole, member, isClassGroup),
             groupBareJid: widget.groupBareJid,
             onTap: () => _onMemberTap(member),
             onManagePressed: () => _onManagePressed(member, myRole),
@@ -338,9 +342,9 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
   }
 
   /// 判断是否可以管理该成员
-  bool _canManageMember(GroupRole myRole, ImGroupMember member) {
-    // ⭐ 班级群禁用成员管理
-    if (JidHelper.isClassGroupJid(widget.groupBareJid)) return false;
+  bool _canManageMember(GroupRole myRole, ImGroupMember member, bool isClassGroup) {
+    // ⭐ 班级群禁用成员管理（通过数据库 classId 判断）
+    if (isClassGroup) return false;
     if (_isCurrentUser(member.memberXmppJid)) return false;
     if (myRole.isOwner) return true;
     if (myRole.isAdmin && member.role == GroupRole.member) return true;

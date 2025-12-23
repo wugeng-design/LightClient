@@ -970,6 +970,42 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
     return results;
   }
 
+  /// 获取待发送的消息（Phase R17-fix）
+  ///
+  /// 查询条件：
+  /// 1. status = 'pendingSend'（上传完成，等待连接恢复）
+  /// 2. isSentByMe = true
+  /// 3. isDeleted = false
+  /// 4. isRetracted = false
+  /// 5. fileUrl IS NOT NULL（媒体资源已上传）
+  ///
+  /// 返回按时间升序排列（先发送的先处理）
+  ///
+  /// [limit] 返回数量限制（默认50条）
+  Future<List<Message>> getPendingSendMessages({int limit = 50}) async {
+    final query = select(messages)
+      ..where((m) =>
+          m.status.equals('pendingSend') &
+          m.isSentByMe.equals(true) &
+          m.isDeleted.equals(false) &
+          m.isRetracted.equals(false) &
+          // pendingSend 状态的消息必须已有远程 URL
+          m.fileUrl.isNotNull())
+      ..orderBy([(m) => OrderingTerm.asc(m.timestamp)])
+      ..limit(limit);
+
+    final results = await query.get();
+
+    if (results.isNotEmpty) {
+      imLogInfo(
+        '📤 MessagesDao: 查询到 ${results.length} 条待发送消息',
+        tag: 'MessagesDao',
+      );
+    }
+
+    return results;
+  }
+
   /// 增加消息重试次数
   ///
   /// 每次重试前调用，记录重试次数

@@ -51,6 +51,10 @@ class MediaMessageSender {
   final ImageProcessor _imageProcessor;
   final MessagesDao _messagesDao;
 
+  /// 连接可用性检查（快速，不发网络请求）
+  /// Phase R17-fix: 用于上传成功后判断是否可以发送 XMPP
+  final IsConnectionAvailableCallback? _isConnectionAvailable;
+
   static const _uuid = Uuid();
 
   MediaMessageSender({
@@ -62,6 +66,7 @@ class MediaMessageSender {
     required PersistenceQueue queue,
     required ImageProcessor imageProcessor,
     required MessagesDao messagesDao,
+    IsConnectionAvailableCallback? isConnectionAvailable,
   })  : _sendCoordinator = sendCoordinator,
         _eventBus = eventBus,
         _uploadQueue = uploadQueue,
@@ -69,7 +74,8 @@ class MediaMessageSender {
         _uploadTasksNotifier = uploadTasksNotifier,
         _queue = queue,
         _imageProcessor = imageProcessor,
-        _messagesDao = messagesDao;
+        _messagesDao = messagesDao,
+        _isConnectionAvailable = isConnectionAvailable;
 
   // ===========================================================================
   // 校验方法
@@ -811,6 +817,10 @@ class MediaMessageSender {
   }
 
   /// 处理上传成功
+  ///
+  /// Phase R17-fix: 上传成功后检查连接状态
+  /// - 连接可用: 发送 XMPP 消息，标记为 sent
+  /// - 连接不可用: 标记为 pendingSend，等待重连后自动发送
   Future<void> _handleUploadSuccess({
     required String messageId,
     required String remoteUrl,
@@ -820,7 +830,7 @@ class MediaMessageSender {
   }) async {
     imLog('上传成功: $messageId -> $remoteUrl', tag: tag);
 
-    // 1. 更新数据库中的 fileUrl
+    // 1. 更新数据库中的 fileUrl（无论连接状态，都要保存远程 URL）
     await _queue.enqueue([
       UpdateMessageMedia(
         messageId: messageId,
@@ -829,20 +839,45 @@ class MediaMessageSender {
       ),
     ]);
 
-    // 2. 构建最终消息并发送 XMPP
-    final finalMessage = placeholderMessage.copyWith(
-      status: MessageStatus.sent,
-      media: placeholderMessage.media?.copyWith(
-        fileUrl: remoteUrl,
-        thumbnailUrl: thumbnailUrl,
-      ),
-    );
-    await _sendCoordinator.sendMessage(finalMessage);
-    imLog('XMPP 消息已发送: $messageId', tag: tag);
+    // 2. 检查连接可用性
+    final isConnected = _isConnectionAvailable?.call() ?? true;
 
-    // 3. 清理上传任务
-    await _uploadTasksNotifier.completeTask(messageId);
-    imLogSuccess('消息发送完成: $messageId', tag: tag);
+    if (isConnected) {
+      // 连接可用：发送 XMPP 消息
+      final finalMessage = placeholderMessage.copyWith(
+        status: MessageStatus.sent,
+        media: placeholderMessage.media?.copyWith(
+          fileUrl: remoteUrl,
+          thumbnailUrl: thumbnailUrl,
+        ),
+      );
+      await _sendCoordinator.sendMessage(finalMessage);
+      imLog('XMPP 消息已发送: $messageId', tag: tag);
+
+      // 清理上传任务
+      await _uploadTasksNotifier.completeTask(messageId);
+      imLogSuccess('消息发送完成: $messageId', tag: tag);
+    } else {
+      // Phase R17-fix: 连接不可用，标记为 pendingSend
+      // 上传已完成，等待连接恢复后自动发送
+      imLogWarn('连接不可用，消息标记为待发送: $messageId', tag: tag);
+
+      await _queue.enqueue([
+        UpdateMessageStatus(
+          messageId: messageId,
+          newStatus: MessageStatus.pendingSend,
+          errorMessage: '等待网络连接后自动发送',
+        ),
+      ]);
+
+      // 更新上传任务状态为等待发送（而非失败）
+      // 注意：这里不调用 failTask，因为上传本身是成功的
+      await _uploadTasksNotifier.completeTask(messageId);
+
+      // 触发状态更新事件
+      _eventBus.emit(MessageStatusUpdated(messageId, 'pendingSend'));
+      imLog('消息已标记为待发送，等待重连: $messageId', tag: tag);
+    }
   }
 
   /// 处理上传失败

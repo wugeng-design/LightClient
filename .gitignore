@@ -86,3 +86,5 @@ test_driver/screenshots/
 # Firebase
 firebase_app_id_file.json
 ios/build
+.claude
+CLAUDE.md

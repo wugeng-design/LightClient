@@ -815,11 +815,32 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
       await closeDatabaseCache();
     },
     retryFailedMessages: () async {
-      // 自动重发失败消息（连接恢复后调用）
+      // 自动重发失败消息和待发送消息（连接恢复后调用）
       try {
         final messagesDao = ref.read(messagesDaoProvider);
         final sendCoordinator = ref.read(sendCoordinatorProvider);
 
+        // Phase R17-fix: 1. 先处理 pendingSend 消息（优先级高，上传已完成）
+        final pendingMessages = await messagesDao.getPendingSendMessages(limit: 50);
+        if (pendingMessages.isNotEmpty) {
+          imLog('找到 ${pendingMessages.length} 条待发送消息，开始发送...', tag: 'ImLifecycle');
+
+          for (final message in pendingMessages) {
+            try {
+              final imMessage = MessageMapper.toDomain(message);
+              // 直接发送（不是重发，不增加 retryCount）
+              await sendCoordinator.sendMessage(imMessage);
+              imLogSuccess('待发送消息已发送: ${message.id}', tag: 'ImLifecycle');
+            } catch (e) {
+              imLogError('待发送消息发送失败: ${message.id}', tag: 'ImLifecycle', error: e);
+              // 发送失败会由 SendCoordinator 将状态更新为 failed
+            }
+            await Future.delayed(const Duration(milliseconds: 200));
+          }
+          imLogSuccess('待发送消息处理完成，共 ${pendingMessages.length} 条', tag: 'ImLifecycle');
+        }
+
+        // 2. 再处理 failed 消息（原有逻辑）
         // 获取可重试的失败消息（24小时内，最多3次重试，最多50条）
         final failedMessages = await messagesDao.getRetryableFailedMessages(
           maxRetryCount: 3,
@@ -828,7 +849,9 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
         );
 
         if (failedMessages.isEmpty) {
-          imLog('没有需要重试的消息', tag: 'ImLifecycle');
+          if (pendingMessages.isEmpty) {
+            imLog('没有需要重试的消息', tag: 'ImLifecycle');
+          }
           return;
         }
 
@@ -851,7 +874,7 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
 
         imLogSuccess('失败消息重试完成，共处理 ${failedMessages.length} 条', tag: 'ImLifecycle');
       } catch (e, stack) {
-        imLogError('获取失败消息出错', tag: 'ImLifecycle', error: e, stackTrace: stack);
+        imLogError('获取待发送/失败消息出错', tag: 'ImLifecycle', error: e, stackTrace: stack);
       }
     },
   );
