@@ -49,6 +49,12 @@ class MockPersistenceQueue implements PersistenceQueue {
   bool get isProcessing => false;
 
   @override
+  bool get isDatabaseAvailable => true;
+
+  @override
+  void resetDatabaseAvailability() {}
+
+  @override
   int get queueLength => 0;
 }
 

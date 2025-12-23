@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 // 🏗️ Riverpod 状态管理库 - 提供现代化的状态管理解决方案
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart'; // Provides [Player], [Media], [Playlist] etc.
-import 'package:media_kit_video/media_kit_video.dart'; // Provides [VideoController] & [Video] etc.
 
 // 💾 SharedPreferences - 本地存储
 import 'package:shared_preferences/shared_preferences.dart';
