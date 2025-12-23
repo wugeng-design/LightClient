@@ -7,19 +7,27 @@
 
 ---
 
-## Changes 清单 (14个)
+## Changes 清单 (15个)
 
-### IM 相关 (7个)
+### IM 架构基础 (1个) ⭐ 新增
 
 | # | Change ID | 描述 | 优先级 | 文件 |
 |---|-----------|------|--------|------|
-| 1 | `im-connectivity` | 移动端环境（保活→重连→MAM） | **P0** | ✅ |
-| 2 | `im-discovery` | 会话发现（群邀请/班级群/roster） | **P0** | ✅ |
-| 3 | `im-community` | 社区功能（群组+公告群） | **P0** | ✅ |
-| 4 | `im-enhancement` | IM增强（选择器/显示/加密/撤回） | P1 | ✅ |
-| 5 | `push-notification` | 推送系统（APNs/FCM/极光） | **P0** | ✅ |
-| 6 | `system-account` | 系统通知账号（平台消息/公众号） | P1 | ✅ |
-| 7 | `dev-tools` | 调试开发 + im-debugger Skill | P2 | ✅ |
+| 0 | `im-refactoring` | IM 模块架构重构（32个UseCase） | **P0** | ✅ |
+
+> `im-refactoring` 是架构基础，其他 IM Changes 依赖它提供的 UseCase
+
+### IM 功能 (7个)
+
+| # | Change ID | 描述 | 优先级 | 依赖 im-refactoring |
+|---|-----------|------|--------|---------------------|
+| 1 | `im-connectivity` | 移动端环境（保活→重连→MAM） | **P0** | 连接管理 UseCase |
+| 2 | `im-discovery` | 会话发现（群邀请/班级群/roster） | **P0** | 会话管理 UseCase |
+| 3 | `im-community` | 社区功能（群组+公告群） | **P0** | 群组管理 UseCase |
+| 4 | `im-enhancement` | IM增强（选择器/显示/加密/撤回） | P1 | 媒体上传 UseCase |
+| 5 | `push-notification` | 推送系统（APNs/FCM/极光） | **P0** | 通知管理 UseCase |
+| 6 | `system-account` | 系统通知账号（平台消息/公众号） | P1 | - |
+| 7 | `dev-tools` | 调试开发 + im-debugger Skill | P2 | - |
 
 ### 非 IM 相关 (7个)
 
@@ -39,7 +47,7 @@
 
 | 优先级 | Changes | 数量 |
 |--------|---------|------|
-| **P0** | im-connectivity, im-discovery, im-community, push-notification, resource-center, admin-features, splash-screen, release-testing | **8** |
+| **P0** | im-refactoring, im-connectivity, im-discovery, im-community, push-notification, resource-center, admin-features, splash-screen, release-testing | **9** |
 | **P1** | im-enhancement, system-account, analytics, course-calendar, app-lifecycle | **5** |
 | **P2** | dev-tools | **1** |
 
@@ -49,6 +57,7 @@
 
 ```
 openspec/changes/
+├── im-refactoring/        # ⭐ IM 架构重构（基础）
 ├── im-connectivity/       # IM 移动端环境
 ├── im-discovery/          # IM 会话发现
 ├── im-community/          # IM 社区功能
@@ -63,6 +72,31 @@ openspec/changes/
 ├── splash-screen/         # 宣传视频/开屏
 ├── release-testing/       # 发布测试
 └── app-lifecycle/         # App 生命周期
+```
+
+---
+
+## im-refactoring 与其他 Changes 关系
+
+```
+                    ┌─────────────────┐
+                    │  im-refactoring │ ← 架构基础（32个UseCase）
+                    │  P0 优先级最高   │
+                    └────────┬────────┘
+                             │
+         ┌───────────────────┼───────────────────┐
+         │                   │                   │
+         ▼                   ▼                   ▼
+┌─────────────────┐ ┌─────────────────┐ ┌─────────────────┐
+│ im-connectivity │ │  im-discovery   │ │  im-community   │
+│ 连接管理UseCase  │ │ 会话管理UseCase  │ │ 群组管理UseCase  │
+└─────────────────┘ └─────────────────┘ └─────────────────┘
+         │                   │                   │
+         ▼                   ▼                   ▼
+┌─────────────────┐ ┌─────────────────┐ ┌─────────────────┐
+│ im-enhancement  │ │push-notification│ │   其他 Changes   │
+│ 媒体上传UseCase  │ │ 通知管理UseCase  │ │                 │
+└─────────────────┘ └─────────────────┘ └─────────────────┘
 ```
 
 ---
