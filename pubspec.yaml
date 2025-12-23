@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.8.0-149.0.dev
+  sdk: '>=3.5.0 <4.0.0'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -39,12 +39,12 @@ dependencies:
  
   # IM聊天功能 - 使用本地fork版本
   flutter_chat_ui:
-    path: ../../flutter_chat_ui/packages/flutter_chat_ui
+    path: ../flutter_chat_ui/packages/flutter_chat_ui
   flutter_chat_core:
-    path: ../../flutter_chat_ui/packages/flutter_chat_core
+    path: ../flutter_chat_ui/packages/flutter_chat_core
   # flutter_chat_types 已合并到 flutter_chat_core (v2.x)
   whixp:
-    path: ../../whixp  # XMPP库 - 移至工作区独立目录 (commit: c10043c6)
+    path: ../whixp  # XMPP库 - 移至工作区独立目录 (commit: c10043c6)
   # js 包已废弃，使用 dart:js_interop 替代（如需Web支持）
 
   # 日历组件
@@ -201,7 +201,7 @@ dev_dependencies:
 # 强制使用本地fork版本（解决传递依赖冲突）
 dependency_overrides:
   flutter_chat_core:
-    path: ../../flutter_chat_ui/packages/flutter_chat_core
+    path: ../flutter_chat_ui/packages/flutter_chat_core
   # 升级 sensors_plus 以兼容 AGP 8.7+ (需要 namespace)
   sensors_plus: ^6.1.1
 

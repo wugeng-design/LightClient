@@ -224,4 +224,20 @@ class AuthRepositoryImpl implements AuthRepository {
       rethrow;
     }
   }
+
+  @override
+  Future<void> deleteAccount() async {
+    try {
+      Logger.info('AuthRepository: Starting account deletion');
+      await _remoteDatasource.deleteAccount();
+      Logger.info('AuthRepository: Account deleted successfully, clearing local data');
+    } catch (e) {
+      Logger.error('AuthRepository: Delete account failed', error: e);
+      rethrow;
+    } finally {
+      // 清除本地数据（无论删除成功与否）
+      await clearSession();
+      Logger.info('AuthRepository: Account deletion completed');
+    }
+  }
 }

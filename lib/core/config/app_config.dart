@@ -14,19 +14,20 @@ class AppConfig {
   static const String appName = 'Light';
 
   /// [APP_INFO] 应用短标语（用于空间较窄的地方，如侧边栏）
-  static const String appTagline = '教育平台'; // TODO: 替换为正式文案
+  static const String appTagline = '教育平台';
 
   /// [APP_INFO] 应用简介/Slogan（完整版）
-  static const String appSlogan = '专业的在线教育平台'; // TODO: 替换为正式文案
+  static const String appSlogan = '集"教学、管理、互动"于一体的闭环式教学平台';
 
   /// [APP_INFO] 应用描述（较长文案）
-  static const String appDescription = '真实文案待提供'; // TODO: 替换为正式文案
+  static const String appDescription =
+      '本系统构建一个集"教学、管理、互动"于一体的闭环式教学App，以支撑教学的全流程数字化管理，提升教学效果与运营效率。';
 
   /// [APP_INFO] 支持邮箱
-  static const String supportEmail = 'support@light.com'; // TODO: 替换为真实邮箱
+  static const String supportEmail = 'walkinlight.ai@gmail.com';
 
-  /// [APP_INFO] 官网地址
-  static const String websiteUrl = 'www.light.com'; // TODO: 替换为真实官网
+  /// [APP_INFO] 官网地址（可选，暂未上线时设为 null）
+  static const String? websiteUrl = null;
 
   /// [APP_INFO] 客服电话（可选）
   static const String? supportPhone = null; // TODO: 如需要，填写客服电话

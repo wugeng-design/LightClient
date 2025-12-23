@@ -17,6 +17,7 @@ import '../domain/usecases/refresh_token_usecase.dart';
 import '../domain/usecases/initialize_auth_usecase.dart';
 import '../domain/usecases/send_verification_code_usecase.dart';
 import '../domain/usecases/reset_password_usecase.dart';
+import '../domain/usecases/delete_account_usecase.dart';
 
 // Data layer
 import '../data/repositories/auth_repository_impl.dart';
@@ -58,6 +59,7 @@ class AuthUseCases {
   InitializeAuthUseCase? _initializeAuthUseCase;
   SendVerificationCodeUseCase? _sendVerificationCodeUseCase;
   ResetPasswordUseCase? _resetPasswordUseCase;
+  DeleteAccountUseCase? _deleteAccountUseCase;
 
   InitializeAuthUseCase get initializeAuthUseCase {
     _initializeAuthUseCase ??= InitializeAuthUseCase(authRepository: _authRepository);
@@ -97,5 +99,10 @@ class AuthUseCases {
   ResetPasswordUseCase get resetPasswordUseCase {
     _resetPasswordUseCase ??= ResetPasswordUseCase(authRepository: _authRepository);
     return _resetPasswordUseCase!;
+  }
+
+  DeleteAccountUseCase get deleteAccountUseCase {
+    _deleteAccountUseCase ??= DeleteAccountUseCase(authRepository: _authRepository);
+    return _deleteAccountUseCase!;
   }
 }

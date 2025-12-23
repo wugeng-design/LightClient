@@ -62,6 +62,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           title: l10n.changePassword,
                           onTap: () => context.push('/change-password'),
                         ),
+                        ProfileSettingItem(
+                          icon: Icons.delete_forever_outlined,
+                          title: l10n.deleteAccount,
+                          iconColor: Colors.red,
+                          onTap: () => ProfileDialogs.showDeleteAccountDialog(
+                            context,
+                            ref,
+                            l10n,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -107,6 +117,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                       theme: theme,
                       title: l10n.more,
                       items: [
+                        ProfileSettingItem(
+                          icon: Icons.privacy_tip_outlined,
+                          title: l10n.privacyPolicy,
+                          onTap: () => context.push('/privacy-policy'),
+                        ),
+                        ProfileSettingItem(
+                          icon: Icons.description_outlined,
+                          title: l10n.userAgreement,
+                          onTap: () => context.push('/user-agreement'),
+                        ),
                         ProfileSettingItem(
                           icon: Icons.help_outline,
                           title: l10n.feedbackTitle,

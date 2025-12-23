@@ -36,4 +36,7 @@ abstract class AuthRemoteDatasource {
 
   /// Get IM login token
   Future<ImTokenResultDto> getImToken();
+
+  /// Delete account
+  Future<void> deleteAccount();
 }

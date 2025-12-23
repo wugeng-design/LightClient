@@ -403,6 +403,65 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     }
   }
 
+  /// Delete account
+  ///
+  /// 永久删除用户账号及所有关联数据
+  /// 此操作不可撤销，完成后将清除所有本地数据并退出登录
+  Future<void> deleteAccount() async {
+    if (!state.isAuthenticated) {
+      state = state.copyWith(error: 'Not logged in');
+      return;
+    }
+
+    Logger.info('AuthNotifier: Starting account deletion...');
+
+    try {
+      state = state.copyWith(isOperationLoading: true, error: null);
+
+      // 1. 🔌 先断开 IM 连接（必须等待完成）
+      try {
+        final connectionState = _ref.read(connectionProvider);
+        if (connectionState.isConnected ||
+            connectionState.isConnecting ||
+            connectionState.isReconnecting) {
+          Logger.info('AuthNotifier: Step 1 - Disconnecting IM...');
+          await _ref.read(connectionProvider.notifier).disconnect();
+          Logger.info('AuthNotifier: IM disconnected successfully');
+        }
+      } catch (e) {
+        Logger.warning('AuthNotifier: Failed to disconnect IM', error: e);
+      }
+
+      // 2. 🧹 清理 IM 会话状态
+      Logger.info('AuthNotifier: Step 2 - Cleanup IM session');
+      _ref.read(imSessionProvider.notifier).cleanup();
+
+      // 3. 🧹 清理用户业务缓存
+      Logger.info('AuthNotifier: Step 3 - Cleanup user business cache');
+      try {
+        await _ref.read(userCacheManagerProvider).clearAllUserCache();
+        Logger.info('AuthNotifier: User cache cleared successfully');
+      } catch (e) {
+        Logger.warning('AuthNotifier: Failed to clear user cache', error: e);
+      }
+
+      // 4. 🗑️ 调用删除账号 API
+      Logger.info('AuthNotifier: Step 4 - Calling delete account API');
+      final authUseCases = _ref.read(authUseCasesProvider);
+      await authUseCases.deleteAccountUseCase.execute();
+
+      // 5. 🚪 设置状态为 unauthenticated
+      Logger.info('AuthNotifier: Step 5 - Set auth state to unauthenticated');
+      state = const AuthState(status: AuthStatus.unauthenticated);
+
+      Logger.info('AuthNotifier: Account deletion completed successfully');
+    } catch (e) {
+      Logger.error('AuthNotifier: Account deletion failed', error: e);
+      state = state.copyWith(isOperationLoading: false, error: e.toString());
+      rethrow;
+    }
+  }
+
   Future<String?> getCurrentToken() async {
     if (state.isAuthenticated && state.accessToken != null) {
       return state.accessToken;

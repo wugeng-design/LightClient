@@ -523,12 +523,41 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['accountSecurity'] ?? '账号安全';
   String get changePassword =>
       _localizedValues[locale.languageCode]?['changePassword'] ?? '修改密码';
+  String get deleteAccount =>
+      _localizedValues[locale.languageCode]?['deleteAccount'] ?? '删除账号';
+  String get deleteAccountTitle =>
+      _localizedValues[locale.languageCode]?['deleteAccountTitle'] ?? '删除账号';
+  String get deleteAccountWarning =>
+      _localizedValues[locale.languageCode]?['deleteAccountWarning'] ??
+      '删除账号将永久清除您的所有数据，包括：\n\n• 个人信息\n• 学习记录\n• 聊天消息\n• 收藏内容\n\n此操作不可撤销！';
+  String get deleteAccountConfirm =>
+      _localizedValues[locale.languageCode]?['deleteAccountConfirm'] ?? '确认删除';
+  String get deleteAccountInputHint =>
+      _localizedValues[locale.languageCode]?['deleteAccountInputHint'] ?? '请输入"删除"确认';
+  String get deleteAccountSuccess =>
+      _localizedValues[locale.languageCode]?['deleteAccountSuccess'] ?? '账号已删除';
+  String get deleteAccountFailed =>
+      _localizedValues[locale.languageCode]?['deleteAccountFailed'] ?? '删除账号失败';
+  String get deleteAccountInputMismatch =>
+      _localizedValues[locale.languageCode]?['deleteAccountInputMismatch'] ?? '输入不匹配';
   String get more =>
       _localizedValues[locale.languageCode]?['more'] ?? '更多';
   String get helpFeedback =>
       _localizedValues[locale.languageCode]?['helpFeedback'] ?? '帮助与反馈';
   String get aboutUs =>
       _localizedValues[locale.languageCode]?['aboutUs'] ?? '关于我们';
+  String get privacyPolicy =>
+      _localizedValues[locale.languageCode]?['privacyPolicy'] ?? '隐私政策';
+  String get userAgreement =>
+      _localizedValues[locale.languageCode]?['userAgreement'] ?? '用户协议';
+  String get agreementLoading =>
+      _localizedValues[locale.languageCode]?['agreementLoading'] ?? '加载中...';
+  String get agreementLoadFailed =>
+      _localizedValues[locale.languageCode]?['agreementLoadFailed'] ?? '加载失败';
+  String get agreementRetry =>
+      _localizedValues[locale.languageCode]?['agreementRetry'] ?? '重试';
+  String get openInBrowser =>
+      _localizedValues[locale.languageCode]?['openInBrowser'] ?? '在浏览器中打开';
   String get featureInDevelopment =>
       _localizedValues[locale.languageCode]?['featureInDevelopment'] ?? '功能开发中';
 
@@ -585,6 +614,7 @@ class AppLocalizations {
   String get email => _localizedValues[locale.languageCode]?['email'] ?? '邮箱';
   String get website =>
       _localizedValues[locale.languageCode]?['website'] ?? '官网';
+  String get phone => _localizedValues[locale.languageCode]?['phone'] ?? '电话';
   String get contactUs =>
       _localizedValues[locale.languageCode]?['contactUs'] ?? '联系我们';
   String get emailHint =>
@@ -1295,9 +1325,23 @@ class AppLocalizations {
       'allDataCleared': '所有数据已清除，请重启应用',
       'accountSecurity': '账号安全',
       'changePassword': '修改密码',
+      'deleteAccount': '删除账号',
+      'deleteAccountTitle': '删除账号',
+      'deleteAccountWarning': '删除账号将永久清除您的所有数据，包括：\n\n• 个人信息\n• 学习记录\n• 聊天消息\n• 收藏内容\n\n此操作不可撤销！',
+      'deleteAccountConfirm': '确认删除',
+      'deleteAccountInputHint': '请输入"删除"确认',
+      'deleteAccountSuccess': '账号已删除',
+      'deleteAccountFailed': '删除账号失败',
+      'deleteAccountInputMismatch': '输入不匹配',
       'more': '更多',
       'helpFeedback': '帮助与反馈',
       'aboutUs': '关于我们',
+      'privacyPolicy': '隐私政策',
+      'userAgreement': '用户协议',
+      'agreementLoading': '加载中...',
+      'agreementLoadFailed': '加载失败',
+      'agreementRetry': '重试',
+      'openInBrowser': '在浏览器中打开',
       'featureInDevelopment': '功能开发中',
       'editProfileTitle': '个人中心',
       'avatar': '头像',
@@ -1323,6 +1367,7 @@ class AppLocalizations {
       'testAccounts': '测试账号',
       'email': '邮箱',
       'website': '官网',
+      'phone': '电话',
       'contactUs': '联系我们',
       'emailHint': '请输入',
       'emailRequired': '请输入邮箱地址',
@@ -1696,9 +1741,23 @@ class AppLocalizations {
       'allDataCleared': 'All data cleared, please restart the app',
       'accountSecurity': 'Account Security',
       'changePassword': 'Change Password',
+      'deleteAccount': 'Delete Account',
+      'deleteAccountTitle': 'Delete Account',
+      'deleteAccountWarning': 'Deleting your account will permanently erase all your data, including:\n\n• Personal information\n• Learning records\n• Chat messages\n• Saved content\n\nThis action cannot be undone!',
+      'deleteAccountConfirm': 'Confirm Delete',
+      'deleteAccountInputHint': 'Type "delete" to confirm',
+      'deleteAccountSuccess': 'Account deleted',
+      'deleteAccountFailed': 'Failed to delete account',
+      'deleteAccountInputMismatch': 'Input mismatch',
       'more': 'More',
       'helpFeedback': 'Help & Feedback',
       'aboutUs': 'About Us',
+      'privacyPolicy': 'Privacy Policy',
+      'userAgreement': 'User Agreement',
+      'agreementLoading': 'Loading...',
+      'agreementLoadFailed': 'Failed to load',
+      'agreementRetry': 'Retry',
+      'openInBrowser': 'Open in Browser',
       'featureInDevelopment': 'Feature in Development',
       'editProfileTitle': 'Profile Center',
       'avatar': 'Avatar',
@@ -1724,6 +1783,7 @@ class AppLocalizations {
       'testAccounts': 'Test Accounts',
       'email': 'Email',
       'website': 'Website',
+      'phone': 'Phone',
       'contactUs': 'Contact Us',
       'emailHint': 'Enter',
       'emailRequired': 'Please enter email',

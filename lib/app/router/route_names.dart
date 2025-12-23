@@ -34,4 +34,6 @@ class RouteNames {
   static const String editProfile = '/edit-profile';
   static const String feedback = '/feedback';
   static const String about = '/about';
+  static const String privacyPolicy = '/privacy-policy';
+  static const String userAgreement = '/user-agreement';
 }

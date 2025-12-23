@@ -107,9 +107,7 @@ mixin _$AppThemeExtensionTailorMixin on ThemeExtension<AppThemeExtension> {
 
   @override
   AppThemeExtension lerp(
-    covariant ThemeExtension<AppThemeExtension>? other,
-    double t,
-  ) {
+      covariant ThemeExtension<AppThemeExtension>? other, double t) {
     if (other is! AppThemeExtension) return this as AppThemeExtension;
     return AppThemeExtension(
       primary: Color.lerp(primary, other.primary, t)!,
@@ -138,16 +136,10 @@ mixin _$AppThemeExtensionTailorMixin on ThemeExtension<AppThemeExtension> {
       courseLive: Color.lerp(courseLive, other.courseLive, t)!,
       courseRecorded: Color.lerp(courseRecorded, other.courseRecorded, t)!,
       courseArticle: Color.lerp(courseArticle, other.courseArticle, t)!,
-      courseDiscussion: Color.lerp(
-        courseDiscussion,
-        other.courseDiscussion,
-        t,
-      )!,
-      courseAssignment: Color.lerp(
-        courseAssignment,
-        other.courseAssignment,
-        t,
-      )!,
+      courseDiscussion:
+          Color.lerp(courseDiscussion, other.courseDiscussion, t)!,
+      courseAssignment:
+          Color.lerp(courseAssignment, other.courseAssignment, t)!,
       accentRed: Color.lerp(accentRed, other.accentRed, t)!,
     );
   }
@@ -158,87 +150,51 @@ mixin _$AppThemeExtensionTailorMixin on ThemeExtension<AppThemeExtension> {
         (other.runtimeType == runtimeType &&
             other is AppThemeExtension &&
             const DeepCollectionEquality().equals(primary, other.primary) &&
-            const DeepCollectionEquality().equals(
-              primaryLight,
-              other.primaryLight,
-            ) &&
-            const DeepCollectionEquality().equals(
-              primaryDark,
-              other.primaryDark,
-            ) &&
+            const DeepCollectionEquality()
+                .equals(primaryLight, other.primaryLight) &&
+            const DeepCollectionEquality()
+                .equals(primaryDark, other.primaryDark) &&
             const DeepCollectionEquality().equals(secondary, other.secondary) &&
-            const DeepCollectionEquality().equals(
-              secondaryLight,
-              other.secondaryLight,
-            ) &&
-            const DeepCollectionEquality().equals(
-              secondaryDark,
-              other.secondaryDark,
-            ) &&
-            const DeepCollectionEquality().equals(
-              background,
-              other.background,
-            ) &&
+            const DeepCollectionEquality()
+                .equals(secondaryLight, other.secondaryLight) &&
+            const DeepCollectionEquality()
+                .equals(secondaryDark, other.secondaryDark) &&
+            const DeepCollectionEquality()
+                .equals(background, other.background) &&
             const DeepCollectionEquality().equals(surface, other.surface) &&
-            const DeepCollectionEquality().equals(
-              surfaceVariant,
-              other.surfaceVariant,
-            ) &&
-            const DeepCollectionEquality().equals(
-              textPrimary,
-              other.textPrimary,
-            ) &&
-            const DeepCollectionEquality().equals(
-              textSecondary,
-              other.textSecondary,
-            ) &&
-            const DeepCollectionEquality().equals(
-              textTertiary,
-              other.textTertiary,
-            ) &&
-            const DeepCollectionEquality().equals(
-              textDisabled,
-              other.textDisabled,
-            ) &&
+            const DeepCollectionEquality()
+                .equals(surfaceVariant, other.surfaceVariant) &&
+            const DeepCollectionEquality()
+                .equals(textPrimary, other.textPrimary) &&
+            const DeepCollectionEquality()
+                .equals(textSecondary, other.textSecondary) &&
+            const DeepCollectionEquality()
+                .equals(textTertiary, other.textTertiary) &&
+            const DeepCollectionEquality()
+                .equals(textDisabled, other.textDisabled) &&
             const DeepCollectionEquality().equals(success, other.success) &&
             const DeepCollectionEquality().equals(info, other.info) &&
             const DeepCollectionEquality().equals(warning, other.warning) &&
             const DeepCollectionEquality().equals(error, other.error) &&
-            const DeepCollectionEquality().equals(
-              primaryLighter,
-              other.primaryLighter,
-            ) &&
-            const DeepCollectionEquality().equals(
-              primaryLightest,
-              other.primaryLightest,
-            ) &&
+            const DeepCollectionEquality()
+                .equals(primaryLighter, other.primaryLighter) &&
+            const DeepCollectionEquality()
+                .equals(primaryLightest, other.primaryLightest) &&
             const DeepCollectionEquality().equals(shadow, other.shadow) &&
             const DeepCollectionEquality().equals(divider, other.divider) &&
-            const DeepCollectionEquality().equals(
-              textOnPrimary,
-              other.textOnPrimary,
-            ) &&
+            const DeepCollectionEquality()
+                .equals(textOnPrimary, other.textOnPrimary) &&
             const DeepCollectionEquality().equals(border, other.border) &&
-            const DeepCollectionEquality().equals(
-              courseLive,
-              other.courseLive,
-            ) &&
-            const DeepCollectionEquality().equals(
-              courseRecorded,
-              other.courseRecorded,
-            ) &&
-            const DeepCollectionEquality().equals(
-              courseArticle,
-              other.courseArticle,
-            ) &&
-            const DeepCollectionEquality().equals(
-              courseDiscussion,
-              other.courseDiscussion,
-            ) &&
-            const DeepCollectionEquality().equals(
-              courseAssignment,
-              other.courseAssignment,
-            ) &&
+            const DeepCollectionEquality()
+                .equals(courseLive, other.courseLive) &&
+            const DeepCollectionEquality()
+                .equals(courseRecorded, other.courseRecorded) &&
+            const DeepCollectionEquality()
+                .equals(courseArticle, other.courseArticle) &&
+            const DeepCollectionEquality()
+                .equals(courseDiscussion, other.courseDiscussion) &&
+            const DeepCollectionEquality()
+                .equals(courseAssignment, other.courseAssignment) &&
             const DeepCollectionEquality().equals(accentRed, other.accentRed));
   }
 

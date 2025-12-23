@@ -93,7 +93,7 @@ class _FeedbackImageThumbnail extends StatelessWidget {
                 ? DecorationImage(
                     image: NetworkImage(imageUrl),
                     fit: BoxFit.cover,
-                    onError: (_, _) {},
+                    onError: (_, __) {},
                   )
                 : null,
           ),

@@ -62,7 +62,7 @@ class HomeHeader extends ConsumerWidget {
                   ? DecorationImage(
                       image: NetworkImage(avatarUrl!),
                       fit: BoxFit.cover,
-                      onError: (_, _) {},
+                      onError: (_, __) {},
                     )
                   : null,
             ),

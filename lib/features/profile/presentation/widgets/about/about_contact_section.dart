@@ -40,13 +40,26 @@ class AboutContactSection extends StatelessWidget {
             label: l10n.email,
             value: AppConfig.supportEmail,
           ),
-          const SizedBox(height: 8),
-          _AboutContactItem(
-            theme: theme,
-            icon: Icons.language_outlined,
-            label: l10n.website,
-            value: AppConfig.websiteUrl,
-          ),
+          // 只在有官网时显示
+          if (AppConfig.websiteUrl != null) ...[
+            const SizedBox(height: 8),
+            _AboutContactItem(
+              theme: theme,
+              icon: Icons.language_outlined,
+              label: l10n.website,
+              value: AppConfig.websiteUrl!,
+            ),
+          ],
+          // 只在有客服电话时显示
+          if (AppConfig.supportPhone != null) ...[
+            const SizedBox(height: 8),
+            _AboutContactItem(
+              theme: theme,
+              icon: Icons.phone_outlined,
+              label: l10n.phone,
+              value: AppConfig.supportPhone!,
+            ),
+          ],
         ],
       ),
     );

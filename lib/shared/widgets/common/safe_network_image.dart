@@ -162,7 +162,7 @@ class SafeNetworkAvatar extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _buildDefaultAvatar(bgColor, txtColor),
+          errorBuilder: (_, __, ___) => _buildDefaultAvatar(bgColor, txtColor),
         ),
       ),
     );

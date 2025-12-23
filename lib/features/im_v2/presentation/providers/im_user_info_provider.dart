@@ -154,7 +154,7 @@ String _resolveGroupMemberNickname(
       return _resolveBareJidNickname(ref, inferredBareJid, config);
     },
     loading: () => xmppNickname,
-    error: (_, _) => xmppNickname,
+    error: (_, __) => xmppNickname,
   );
 }
 

@@ -181,6 +181,19 @@ class ProfileDialogs {
       builder: (context) => _ClearAllDataDialog(ref: ref, l10n: l10n),
     );
   }
+
+  /// 显示删除账号确认对话框
+  static void showDeleteAccountDialog(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+  ) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _DeleteAccountDialog(ref: ref, l10n: l10n),
+    );
+  }
 }
 
 /// 缓存清理对话框
@@ -422,6 +435,124 @@ class _ClearAllDataDialogState extends State<_ClearAllDataDialog> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : Text(widget.l10n.confirm),
+        ),
+      ],
+    );
+  }
+}
+
+/// 删除账号确认对话框
+class _DeleteAccountDialog extends StatefulWidget {
+  final WidgetRef ref;
+  final AppLocalizations l10n;
+
+  const _DeleteAccountDialog({required this.ref, required this.l10n});
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _controller = TextEditingController();
+  bool _isDeleting = false;
+  bool _isValid = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_validateInput);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _validateInput() {
+    setState(() {
+      _isValid = _controller.text.trim() == '删除';
+    });
+  }
+
+  Future<void> _deleteAccount() async {
+    if (!_isValid) return;
+
+    setState(() {
+      _isDeleting = true;
+    });
+
+    try {
+      await widget.ref.read(authProvider.notifier).deleteAccount();
+
+      if (mounted) {
+        Navigator.of(context).pop();
+        // 跳转到登录页由 auth_provider 的状态变化自动触发
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isDeleting = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${widget.l10n.deleteAccountFailed}: $e'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Row(
+        children: [
+          const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 28),
+          const SizedBox(width: 8),
+          Text(widget.l10n.deleteAccountTitle),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.l10n.deleteAccountWarning,
+            style: const TextStyle(height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            enabled: !_isDeleting,
+            decoration: InputDecoration(
+              hintText: widget.l10n.deleteAccountInputHint,
+              border: const OutlineInputBorder(),
+              errorText: _controller.text.isNotEmpty && !_isValid
+                  ? widget.l10n.deleteAccountInputMismatch
+                  : null,
+            ),
+            autofocus: true,
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isDeleting ? null : () => Navigator.of(context).pop(),
+          child: Text(widget.l10n.cancel),
+        ),
+        TextButton(
+          onPressed: _isDeleting || !_isValid ? null : _deleteAccount,
+          style: TextButton.styleFrom(foregroundColor: Colors.red),
+          child: _isDeleting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(widget.l10n.deleteAccountConfirm),
         ),
       ],
     );

@@ -40,7 +40,7 @@ class TeacherInfo extends ConsumerWidget {
                 ? DecorationImage(
                     image: NetworkImage(data.avatarUrl!),
                     fit: BoxFit.cover,
-                    onError: (_, _) {},
+                    onError: (_, __) {},
                   )
                 : null,
           ),

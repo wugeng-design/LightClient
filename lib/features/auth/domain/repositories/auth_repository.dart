@@ -73,4 +73,10 @@ abstract class AuthRepository {
   /// [verificationCode] 邮箱验证码
   /// [newPassword] 新密码
   Future<void> resetPassword(String email, String verificationCode, String newPassword);
+
+  /// 删除账号
+  ///
+  /// 永久删除用户账号及所有关联数据
+  /// 此操作不可撤销
+  Future<void> deleteAccount();
 }
