@@ -60,10 +60,6 @@ class ImConfig {
   /// 持久化队列最大大小
   final int persistenceQueueMaxSize;
 
-  /// 背压延迟（毫秒）[已废弃，使用 Completer 事件驱动]
-  @Deprecated('使用 Completer 事件驱动，不再需要轮询延迟')
-  final int backpressureDelayMs;
-
   /// enqueue 超时时间（秒）
   /// 防止队列满时无限期等待
   final int enqueueTimeoutSec;
@@ -270,7 +266,6 @@ class ImConfig {
     this.pingTimeoutSec = 15,
     // 持久化
     this.persistenceQueueMaxSize = 100,
-    this.backpressureDelayMs = 50, // 已废弃
     this.enqueueTimeoutSec = 30,
     this.flushPollIntervalMs = 10,
     // 消息
@@ -428,7 +423,6 @@ class ImConfig {
     int? pingIntervalSec,
     int? pingTimeoutSec,
     int? persistenceQueueMaxSize,
-    int? backpressureDelayMs,
     int? enqueueTimeoutSec,
     int? flushPollIntervalMs,
     int? messagePreviewMaxLength,
@@ -479,8 +473,6 @@ class ImConfig {
       pingTimeoutSec: pingTimeoutSec ?? this.pingTimeoutSec,
       persistenceQueueMaxSize:
           persistenceQueueMaxSize ?? this.persistenceQueueMaxSize,
-      // ignore: deprecated_member_use_from_same_package
-      backpressureDelayMs: backpressureDelayMs ?? this.backpressureDelayMs,
       enqueueTimeoutSec: enqueueTimeoutSec ?? this.enqueueTimeoutSec,
       flushPollIntervalMs: flushPollIntervalMs ?? this.flushPollIntervalMs,
       messagePreviewMaxLength:

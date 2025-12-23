@@ -1,19 +1,28 @@
-# IM v2 模块架构图谱
+# IM 模块架构图谱
 
-> 生成时间: 2025-12-13 (v7 更新)
+> 更新时间: 2025-12-23
 > 用途: 确保代码放置正确，避免架构混乱
+
+## 版本说明
+
+| 版本类型 | 当前值 | 说明 |
+|---------|--------|------|
+| 模块目录 | `im_v2/` | Clean Architecture 重构版本 |
+| 数据库 Schema | v14 | Drift 迁移版本（见 app_database.dart） |
 
 ## 相关规范文档
 
-- [JID 命名与处理规范](./JID_CONVENTION.md) ⭐ JID 必须小写化存储，禁止使用模糊命名
+- [JID 命名与处理规范](./JID_CONVENTION.md) - JID 必须小写化存储，禁止使用模糊命名
+- [IM 架构详解](./IM_ARCHITECTURE.md) - 完整架构说明
+- [已归档设计文档](./ARCHIVED_DESIGNS.md) - MAM/媒体上传/搜索等设计
 
-## v7 重要变更
+## 数据表重构记录
 
-**数据表重构**：解决字段重复和职责不清问题
-- `ImUserCache` (新) - 用户详情缓存（nickname, avatar, gender）
-- `ImRoster` (新) - XMPP 好友关系（subscription, rosterGroups）
-- `Contacts` (废弃) - 合并到上述两表
-- `ImUserProfiles` (废弃) - 合并到 ImUserCache
+**用户信息表重构**（Schema v7 引入，当前 v14）：
+- `ImUserCache` - 用户详情缓存（nickname, avatar, gender）
+- `ImRoster` - XMPP 好友关系（subscription, rosterGroups）
+- `Contacts` (废弃) - 已合并到上述两表
+- `ImUserProfiles` (废弃) - 已合并到 ImUserCache
 
 **迁移策略**：渐进式迁移，新旧表并存，双写兼容
 
@@ -143,20 +152,20 @@
 
 | 类名 | 职责 | 位置 | 状态 |
 |------|------|------|------|
-| `AppDatabase` | 数据库主类（单例，v7） | `data/database/app_database.dart` | ✅ |
+| `AppDatabase` | 数据库主类（单例，Schema v14） | `data/database/app_database.dart` | ✅ |
 | `Messages` | 消息表定义 | `data/database/tables.dart` | ✅ |
 | `Conversations` | 会话表定义 | `data/database/tables.dart` | ✅ |
 | `Groups` | 群组表定义 | `data/database/tables.dart` | ✅ |
 | `GroupMembers` | 群成员表定义 | `data/database/tables.dart` | ✅ |
-| `ImUserCache` | **v7 新增** 用户详情缓存（nickname, avatar, gender） | `data/database/tables.dart` | ✅ |
-| `ImRoster` | **v7 新增** XMPP 好友关系（subscription, rosterGroups） | `data/database/tables.dart` | ✅ |
+| `ImUserCache` | 用户详情缓存（nickname, avatar, gender） | `data/database/tables.dart` | ✅ |
+| `ImRoster` | XMPP 好友关系（subscription, rosterGroups） | `data/database/tables.dart` | ✅ |
 | `Contacts` | JID-UID 映射 | `data/database/tables.dart` | ⚠️ @Deprecated |
 | `ImUserProfiles` | 用户详情（旧） | `data/database/tables.dart` | ⚠️ @Deprecated |
 
-#### v7 表结构重构说明
+#### 用户表重构说明
 
 ```
-旧架构 (v6):
+旧架构:
 ┌─────────────┐    ┌─────────────────┐
 │  Contacts   │    │  ImUserProfiles │
 │ - bareJid   │    │ - bareJid       │
@@ -167,7 +176,7 @@
                    │ - groups        │
                    └─────────────────┘
 
-新架构 (v7):
+当前架构:
 ┌─────────────┐    ┌─────────────┐
 │ ImUserCache │    │  ImRoster   │
 │ - bareJid   │    │ - bareJid   │
@@ -186,8 +195,8 @@
 | `MessagesDao` | 消息 CRUD | insert, update, delete, watchByConversation | ✅ |
 | `ConversationsDao` | 会话 CRUD | upsert, watchAll, updateLastMessage | ✅ |
 | `GroupsDao` | 群组 CRUD | insert, getMembers | ✅ |
-| `ImUserCacheDao` | **v7** 用户详情缓存 | upsert, batchUpsert, getByBareJid, getByUid | ✅ |
-| `ImRosterDao` | **v7** XMPP 好友关系 | getBothSubscribed, getPendingRequests, getByGroup | ✅ |
+| `ImUserCacheDao` | 用户详情缓存 | upsert, batchUpsert, getByBareJid, getByUid | ✅ 推荐 |
+| `ImRosterDao` | XMPP 好友关系 | getBothSubscribed, getPendingRequests, getByGroup | ✅ 推荐 |
 | `ContactsDao` | JID-UID 映射（旧） | batchUpsert, getByJid | ⚠️ @Deprecated |
 | `ImUserProfilesDao` | 用户详情（旧） | batchUpsert, getByBareJid | ⚠️ @Deprecated |
 
@@ -259,17 +268,17 @@
 | `conversationsDaoProvider` | Provider<ConversationsDao> | 会话 DAO | ✅ |
 | `contactsDaoProvider` | Provider<ContactsDao> | 联系人 DAO | ⚠️ @deprecated |
 | `imUserProfilesDaoProvider` | Provider<ImUserProfilesDao> | 用户信息 DAO | ⚠️ @deprecated |
-| `imUserCacheDaoProvider` | Provider<ImUserCacheDao> | 用户缓存 DAO (v7) | ✅ 推荐 |
-| `imRosterDaoProvider` | Provider<ImRosterDao> | 好友关系 DAO (v7) | ✅ 推荐 |
+| `imUserCacheDaoProvider` | Provider<ImUserCacheDao> | 用户缓存 DAO | ✅ 推荐 |
+| `imRosterDaoProvider` | Provider<ImRosterDao> | 好友关系 DAO | ✅ 推荐 |
 | `currentUserJidProvider` | Provider<String> | 当前用户 JID | ✅ |
 | `getContactInfoUseCaseProvider` | Provider<GetContactInfoUseCase> | 联系人获取 | ✅ |
 | `contactRepositoryProvider` | Provider<ContactRepository> | 联系人仓库 | ✅ |
 | `conversationRepositoryProvider` | Provider<ConversationRepository> | 会话仓库 | ✅ |
 
-**v7 迁移说明**:
+**推荐使用**:
 - `imUserCacheDaoProvider`: 替代 `imUserProfilesDaoProvider`，仅存储用户详情
 - `imRosterDaoProvider`: 替代 `contactsDaoProvider` 的关系部分，管理 XMPP 好友关系
-- 旧 Provider 保留兼容，新代码应使用 v7 Provider
+- 旧 Provider 保留兼容，新代码应使用推荐的 Provider
 
 #### 状态 Provider
 
@@ -286,28 +295,28 @@
 | `sendMessageUseCaseProvider` | Provider | 发送消息用例 |
 | `messageActionsProvider` | Provider | 消息操作封装 |
 
-#### v7 用户信息 Provider (group_members_provider.dart)
+#### 用户信息 Provider (group_members_provider.dart)
 
 | Provider | 类型 | 职责 | 状态 |
 |----------|------|------|------|
 | `userProfileByJidProvider` | FutureProvider.family | 用户信息（旧表） | ⚠️ @deprecated |
 | `cachedUserProfileProvider` | Provider.family | 用户信息同步版（旧表） | ⚠️ @deprecated |
-| `userCacheByJidProvider` | FutureProvider.family | 用户缓存（v7 新表） | ✅ 推荐 |
-| `cachedUserCacheProvider` | Provider.family | 用户缓存同步版（v7 新表） | ✅ 推荐 |
+| `userCacheByJidProvider` | FutureProvider.family | 用户缓存（新表） | ✅ 推荐 |
+| `cachedUserCacheProvider` | Provider.family | 用户缓存同步版（新表） | ✅ 推荐 |
 
-**v7 迁移说明**:
+**推荐使用**:
 - 新代码使用 `userCacheByJidProvider` / `cachedUserCacheProvider`
 - 返回 `ImUserCacheData`（仅含 nickname, avatar, gender）
 
-#### v7 订阅状态 Provider (subscription_provider.dart)
+#### 订阅状态 Provider (subscription_provider.dart)
 
 | Provider | 类型 | 职责 | 状态 |
 |----------|------|------|------|
 | `contactSubscriptionProvider` | FutureProvider.family | 订阅状态（旧表） | ⚠️ @deprecated |
-| `rosterSubscriptionProvider` | FutureProvider.family | 订阅状态（v7 新表） | ✅ 推荐 |
-| `rosterSubscriptionStreamProvider` | StreamProvider.family | 订阅状态流（v7 新表） | ✅ 推荐 |
+| `rosterSubscriptionProvider` | FutureProvider.family | 订阅状态（新表） | ✅ 推荐 |
+| `rosterSubscriptionStreamProvider` | StreamProvider.family | 订阅状态流（新表） | ✅ 推荐 |
 
-**v7 迁移说明**:
+**推荐使用**:
 - 新代码使用 `rosterSubscriptionProvider` / `rosterSubscriptionStreamProvider`
 - 从 `ImRoster` 表获取 XMPP 订阅关系
 
