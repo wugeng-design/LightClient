@@ -1,8 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/app_review_config.dart';
 import '../../../../core/core.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../widgets/profile/profile_dialogs.dart';
@@ -140,8 +140,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                       ],
                     ),
 
-                    // 调试选项（非 Release 模式显示）
-                    if (!kReleaseMode) ...[
+                    // 调试选项（非 Release 且非审核模式显示）
+                    if (AppReviewConfig.shouldShowDebugFeatures) ...[
                       const SizedBox(height: 16),
                       ProfileSettingsSection(
                         theme: theme,

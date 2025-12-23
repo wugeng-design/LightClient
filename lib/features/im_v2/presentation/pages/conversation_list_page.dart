@@ -6,8 +6,9 @@
 /// - 显示所有会话（置顶在前）
 /// - 点击进入聊天详情
 /// - 左滑操作：置顶/取消置顶、删除
-import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
+
+import '../../../../core/config/app_review_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
@@ -146,8 +147,8 @@ class ConversationListPage extends ConsumerWidget {
             tooltip: '通讯录',
             onPressed: () => _navigateToContacts(context),
           ),
-        // Debug 工具入口（仅非 Release 模式显示）
-        if (!kReleaseMode)
+        // Debug 工具入口（仅非审核非 Release 模式显示）
+        if (AppReviewConfig.shouldShowDebugFeatures)
           IconButton(
             icon: Icon(Icons.build_outlined, color: colors.textPrimary),
             tooltip: 'Debug 工具',
@@ -387,9 +388,8 @@ class ConversationListPage extends ConsumerWidget {
     dynamic conversation,
     ImColorScheme colors,
   ) {
-    // IM Debug 开关: 编译时常量，确保审核模式下代码完全不进入二进制包
-    const enableImDebug = !kReleaseMode &&
-        !bool.fromEnvironment('APPLE_REVIEW_MODE', defaultValue: false);
+    // IM Debug 开关: 使用统一的审核模式配置
+    const enableImDebug = AppReviewConfig.shouldShowDebugFeatures;
 
     return Slidable(
       key: ValueKey(conversation.id),

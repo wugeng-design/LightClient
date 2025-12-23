@@ -22,6 +22,24 @@ class SmartAuthInterceptor extends Interceptor {
 
   SmartAuthInterceptor(this._ref, this._dio);
 
+  /// 🔥 清除所有待处理的请求（登录/登出时调用）
+  ///
+  /// 解决竞态条件：当用户重新登录时，旧 session 的待处理请求
+  /// 不应该继续处理，否则可能触发错误的登出
+  void clearPendingRequests() {
+    if (_pendingRequests.isNotEmpty) {
+      Logger.info('🧹 SmartAuthInterceptor: 清除 ${_pendingRequests.length} 个待处理请求',
+          tag: 'AuthInterceptor');
+      for (final request in _pendingRequests) {
+        if (!request.completer.isCompleted) {
+          request.completer.completeError('Session changed, request cancelled');
+        }
+      }
+      _pendingRequests.clear();
+    }
+    _isRefreshing = false;
+  }
+
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
     // 跳过不需要认证的请求（登录、刷新token等）
@@ -48,6 +66,15 @@ class SmartAuthInterceptor extends Interceptor {
     // 登出请求不需要处理错误码，直接返回（无论服务器返回什么，客户端都要清除本地数据）
     if (_isLogoutRequest(response.requestOptions)) {
       Logger.debug('🔓 SmartAuthInterceptor: 登出请求，跳过错误码处理', tag: 'AuthInterceptor');
+      handler.next(response);
+      return;
+    }
+
+    // 🔥 关键修复：检查请求的 token 是否与当前 auth state 一致
+    // 如果不一致，说明是旧请求（登录前发出的），直接忽略，不触发登出/刷新
+    if (_isStaleTokenRequest(response.requestOptions)) {
+      Logger.debug('🔓 SmartAuthInterceptor: 检测到旧 token 请求，忽略错误码 $businessCode',
+          tag: 'AuthInterceptor');
       handler.next(response);
       return;
     }
@@ -85,6 +112,14 @@ class SmartAuthInterceptor extends Interceptor {
   void onError(DioException err, ErrorInterceptorHandler handler) {
     // 只处理401错误
     if (err.response?.statusCode == 401) {
+      // 🔥 关键修复：检查是否为旧 token 请求
+      if (_isStaleTokenRequest(err.requestOptions)) {
+        Logger.debug('🔓 SmartAuthInterceptor: 检测到旧 token 的 401 请求，忽略',
+            tag: 'AuthInterceptor');
+        handler.next(err);
+        return;
+      }
+
       if (_isRefreshTokenRequest(err.requestOptions)) {
         // refreshToken请求遇到401，直接登出
         _handleRefreshToken401Error(err, handler);
@@ -313,6 +348,58 @@ class SmartAuthInterceptor extends Interceptor {
         path.contains('/auth/refresh-token') ||
         path.contains('/auth/reset-password') ||
         path.contains('/auth/send-reset-code');
+  }
+
+  /// 判断请求是否使用了过期的旧 token
+  ///
+  /// 🔥 关键修复：解决登录竞态条件
+  ///
+  /// 场景：
+  /// 1. App 启动，加载旧会话 (ID:70 token)
+  /// 2. 某处触发 API 请求（如 refreshUserInfo）
+  /// 3. 用户同时点击登录
+  /// 4. 旧请求返回 600004
+  /// 5. 登录成功，更新为新 token (ID:7)
+  /// 6. 旧请求的 600004 不应触发登出！
+  ///
+  /// 解决方案：比较请求的 token 和当前 auth state 的 token
+  /// 如果不一致，说明是旧请求，应忽略其错误
+  bool _isStaleTokenRequest(RequestOptions options) {
+    final requestToken = _extractTokenFromRequest(options);
+    if (requestToken == null) {
+      // 请求没有 token，不是旧 token 问题
+      return false;
+    }
+
+    final authState = _ref.read(authProvider);
+    final currentToken = authState.accessToken;
+
+    // 如果当前状态没有 token（未登录），也不是旧 token 问题
+    if (currentToken == null) {
+      return false;
+    }
+
+    // 如果请求的 token 和当前 token 不同，说明是旧请求
+    if (requestToken != currentToken) {
+      Logger.debug(
+        '🔓 SmartAuthInterceptor: 检测到旧 token 请求 '
+        '(request token 前 20 位: ${requestToken.substring(0, 20.clamp(0, requestToken.length))}..., '
+        'current token 前 20 位: ${currentToken.substring(0, 20.clamp(0, currentToken.length))}...)',
+        tag: 'AuthInterceptor',
+      );
+      return true;
+    }
+
+    return false;
+  }
+
+  /// 从请求中提取 Bearer token
+  String? _extractTokenFromRequest(RequestOptions options) {
+    final authHeader = options.headers['Authorization'];
+    if (authHeader is String && authHeader.startsWith('Bearer ')) {
+      return authHeader.substring(7); // 移除 "Bearer " 前缀
+    }
+    return null;
   }
 
   /// 处理refreshToken请求的401错误（直接登出）

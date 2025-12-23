@@ -29,6 +29,7 @@ import 'features/im_v2/core/im_debug_settings.dart';
 import 'shared/providers/shared_providers.dart' show sharedPreferencesProvider;
 
 // ⚙️ 环境配置
+import 'core/config/app_review_config.dart';
 import 'core/config/environment_config.dart';
 
 /// 允许自签名证书的 HttpOverrides
@@ -54,6 +55,22 @@ class DevHttpOverrides extends HttpOverrides {
 void main() async {
   // 🔧 确保 Flutter 绑定已初始化
   WidgetsFlutterBinding.ensureInitialized();
+
+  // 🔍 调试：验证审核模式配置
+  // ignore: avoid_print
+  print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  // ignore: avoid_print
+  print('🔍 AppReviewConfig 调试信息');
+  // ignore: avoid_print
+  print('   APPLE_REVIEW_MODE raw: "${const String.fromEnvironment('APPLE_REVIEW_MODE', defaultValue: 'NOT_SET')}"');
+  // ignore: avoid_print
+  print('   isAppleReviewMode: ${AppReviewConfig.isAppleReviewMode}');
+  // ignore: avoid_print
+  print('   shouldShowDebugFeatures: ${AppReviewConfig.shouldShowDebugFeatures}');
+  // ignore: avoid_print
+  print('   shouldHideDebugFeatures: ${AppReviewConfig.shouldHideDebugFeatures}');
+  // ignore: avoid_print
+  print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
   // 🎬 初始化 MediaKit（视频播放）
   MediaKit.ensureInitialized();

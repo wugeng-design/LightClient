@@ -10,10 +10,10 @@
 /// - 退出/解散群按钮
 /// - 群主/管理员特殊操作
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../core/config/app_review_config.dart';
 import '../../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
@@ -193,11 +193,12 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
       ),
       centerTitle: true,
       actions: [
-        IconButton(
-          icon: Icon(Icons.bug_report, color: colors.textSecondary),
-          onPressed: () => _showDebugInfo(colors),
-          tooltip: 'Debug Info',
-        ),
+        if (AppReviewConfig.shouldShowDebugFeatures)
+          IconButton(
+            icon: Icon(Icons.bug_report, color: colors.textSecondary),
+            onPressed: () => _showDebugInfo(colors),
+            tooltip: 'Debug Info',
+          ),
       ],
     );
   }
@@ -512,9 +513,9 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
   // 调试信息
   // ===========================================================================
 
-  /// 点击群标题时打印群信息到控制台（仅非 Release 模式）
+  /// 点击群标题时打印群信息到控制台（仅非审核非 Release 模式）
   void _printGroupDebugInfo(List<ImGroupMember> members, GroupRole displayedMyRole) {
-    if (kReleaseMode) return;
+    if (AppReviewConfig.shouldHideDebugFeatures) return;
 
     final groupAsync = ref.read(groupInfoProvider(widget.groupBareJid));
     final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';

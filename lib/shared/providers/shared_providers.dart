@@ -36,18 +36,32 @@ String get _apiBaseUrl => _useMockServer ? AppConfig.mockServerUrl : AppConfig.a
 // 网络相关基础设施
 // ============================================================================
 
-/// Dio实例Provider (单例模式)
-/// 使用HttpClientFactory创建配置好的Dio实例，并添加认证拦截器
-final dioProvider = Provider<Dio>((ref) {
-  final dio = HttpClientFactory.createDio(
+/// 内部 Dio 实例（无拦截器），用于创建拦截器
+final _baseDioProvider = Provider<Dio>((ref) {
+  return HttpClientFactory.createDio(
     baseUrl: _apiBaseUrl,
     enableAuth: true,
     enableLogging: true,
     enableRetry: true,
   );
+});
 
-  // 添加认证拦截器（传入 Dio 实例用于重试请求）
-  final authInterceptor = ref.watch(smartAuthInterceptorProvider(dio));
+/// 🔥 全局认证拦截器 Provider
+///
+/// 用于在 AuthNotifier 中调用 clearPendingRequests()
+/// 解决登录竞态条件：新用户登录时清除旧 session 的待处理请求
+final globalAuthInterceptorProvider = Provider<SmartAuthInterceptor>((ref) {
+  final dio = ref.watch(_baseDioProvider);
+  return SmartAuthInterceptor(ref, dio);
+});
+
+/// Dio实例Provider (单例模式)
+/// 使用HttpClientFactory创建配置好的Dio实例，并添加认证拦截器
+final dioProvider = Provider<Dio>((ref) {
+  final dio = ref.watch(_baseDioProvider);
+
+  // 添加认证拦截器
+  final authInterceptor = ref.watch(globalAuthInterceptorProvider);
   dio.interceptors.add(authInterceptor);
 
   // 🔥 添加 Talker 网络日志拦截器

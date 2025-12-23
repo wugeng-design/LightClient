@@ -11,7 +11,6 @@ class LoginResultDto {
     required this.accessToken,
     required this.refreshToken,
     required this.expiresIn,
-    this.bareJid,
     required this.user,
     required this.isFirstLogin,
   });
@@ -19,7 +18,6 @@ class LoginResultDto {
   final String accessToken;
   final String refreshToken;
   final int expiresIn;
-  final String? bareJid; // 当前登录用户的 XMPP bareJid
   final UserDto user;
   final bool isFirstLogin;
 
@@ -29,18 +27,11 @@ class LoginResultDto {
   Map<String, dynamic> toJson() => _$LoginResultDtoToJson(this);
 
   LoginResult toEntity() {
-    // TODO: 后端应下发 bareJid，待后端实现后移除此检查
-    assert(() {
-      if (bareJid == null || bareJid!.isEmpty) {
-        print('[LoginResultDto] ⚠️ bareJid is null/empty for user.id=${user.id}');
-      }
-      return true;
-    }());
     return LoginResult(
       accessToken: accessToken,
       refreshToken: refreshToken,
       expiresIn: expiresIn,
-      bareJid: bareJid,
+      bareJid: user.bareJid,
       user: user.toEntity(),
       isFirstLogin: isFirstLogin,
     );

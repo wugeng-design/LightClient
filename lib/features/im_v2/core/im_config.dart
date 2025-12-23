@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:arise_edx/core/config/app_review_config.dart';
 import 'package:arise_edx/core/config/environment_config.dart';
 
 /// IM 模块配置
@@ -232,16 +233,11 @@ class ImConfig {
 
   // === Debug 相关 ===
 
-  /// 启用 IM Debug UI 功能（仅供参考）
+  /// 启用 IM Debug UI 功能
   ///
-  /// ⚠️ 注意: 此字段仅用于文档和参考，实际控制通过编译时常量实现
-  /// 真正的开关在各个使用点直接使用:
-  /// ```dart
-  /// const enableImDebug = !kReleaseMode &&
-  ///     !bool.fromEnvironment('APPLE_REVIEW_MODE');
-  /// ```
+  /// 使用统一的 AppReviewConfig.shouldShowDebugFeatures 编译时常量
   ///
-  /// 为什么不用运行时配置?
+  /// 为什么使用编译时常量?
   /// - 苹果审核: 如果 debug 代码在二进制包中（即使被禁用），可能被拒
   /// - 编译时常量: Dart 编译器会完全移除不可达代码（死代码消除）
   /// - 审核模式下: debug 相关代码完全不存在于最终 ipa 包中
@@ -253,10 +249,10 @@ class ImConfig {
   ///
   /// ⚠️ 不包括: 关于页点5次导出日志（该功能始终启用，用于收集测试反馈）
   ///
-  /// 控制逻辑: !kReleaseMode && !APPLE_REVIEW_MODE
+  /// 控制逻辑: AppReviewConfig.shouldShowDebugFeatures
   /// - Debug 开发: 启用
   /// - Profile 内测: 启用
-  /// - Profile 审核: 禁用（APPLE_REVIEW=1 构建）
+  /// - Profile 审核: 禁用（APPLE_REVIEW_MODE=true 构建）
   /// - Release 正式: 强制禁用
   final bool enableImDebugFeatures;
 
@@ -335,10 +331,8 @@ class ImConfig {
     this.imageCompressionQuality = 85,
     this.thumbnailMaxSize = 200,
     this.allowSelfSignedCert = true, // TODO: 正式证书后改为 false
-    // Debug
-    // 逻辑: !Release && !AppleReview = 只有在非Release且非审核模式时启用
-    this.enableImDebugFeatures = !kReleaseMode &&
-        !const bool.fromEnvironment('APPLE_REVIEW_MODE', defaultValue: false),
+    // Debug - 使用统一的 AppReviewConfig
+    this.enableImDebugFeatures = AppReviewConfig.shouldShowDebugFeatures,
     this.debugCredentials = const {},
     // 统计
     this.warnTotalLatencyMs = 500,

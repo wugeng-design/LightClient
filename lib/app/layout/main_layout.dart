@@ -67,6 +67,16 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
     // 监听认证状态，检测「重新登录」事件
     final authStatus = ref.watch(authStateProvider.select((s) => s.status));
 
+    // 🔥 Loading 状态时显示加载界面，防止业务组件提前加载
+    // 这避免了 ProfilePage.initState() 等在初始化完成前触发 API 请求
+    if (authStatus == AuthStatus.loading) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
     // 检测需要重置到首页的情况：
     // 1. 认证状态从 unauthenticated 变为 authenticated（正常重新登录）
     // 2. Widget 刚创建（_previousAuthStatus == null）但当前已认证且不在首页

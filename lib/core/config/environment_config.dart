@@ -3,6 +3,11 @@
 /// 统一管理所有环境（开发、预发、正式）的服务器地址和端口配置
 /// 通过 --dart-define=ENV=dev/staging/production 切换环境
 ///
+/// 优先级:
+/// 1. APPLE_REVIEW_MODE - 审核模式（UI 表现等同 Release）
+/// 2. Build Configuration - Debug/Profile/Release
+/// 3. ENV - 服务器环境（本配置）
+///
 /// 使用方式:
 /// ```bash
 /// # 开发环境（默认，日常开发调试）
@@ -13,10 +18,15 @@
 ///
 /// # 正式环境（线上发布）
 /// flutter build apk --dart-define=ENV=production
+///
+/// # 苹果审核（Profile + 审核模式）
+/// flutter build ios --profile --dart-define=ENV=production --dart-define=APPLE_REVIEW_MODE=true
 /// ```
 library;
 
 import 'package:flutter/foundation.dart';
+
+import 'app_review_config.dart';
 
 /// 当前环境类型
 enum Environment {
@@ -224,23 +234,30 @@ class EnvironmentConfig {
 
   /// 是否显示环境标签
   ///
-  /// 开发和预发环境始终显示，正式环境仅在 Debug 模式显示
+  /// 审核模式下不显示（优先级最高）
+  /// 开发和预发环境始终显示，正式环境仅在非审核 Debug 模式显示
   static bool get showEnvTag {
+    // 审核模式下不显示任何环境标签
+    if (AppReviewConfig.isAppleReviewMode) return false;
+
     switch (current) {
       case Environment.development:
       case Environment.staging:
-        return true;
+        return !AppReviewConfig.shouldHideDebugFeatures;
       case Environment.production:
-        return kDebugMode;
+        return AppReviewConfig.shouldShowDebugFeatures;
     }
   }
 
   /// 打印当前环境配置（用于调试）
   ///
   /// 打印条件：
+  /// - 非审核模式
   /// - Debug 模式（任何环境）
   /// - 预发环境（即使是 Release 模式）
   static void printConfig() {
+    // 审核模式下不打印
+    if (AppReviewConfig.isAppleReviewMode) return;
     // 仅在 Debug 模式或预发环境打印，正式环境 Release 模式不打印
     if (!kDebugMode && isProduction) return;
 

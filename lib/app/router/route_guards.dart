@@ -42,10 +42,12 @@ class RouteGuards {
       Logger.debug('RouteGuards: 是否已认证: ${authState.isAuthenticated}');
       Logger.debug('RouteGuards: 是否在登录页: $isLoginRoute');
 
-      // 如果正在加载认证状态，重定向到登录页等待
+      // 如果正在加载认证状态，保持当前位置等待
+      // 🔥 修复：不再重定向到登录页，避免用户在 loading 时看到登录页
+      // 然后又被重定向走（如果旧 session 有效）
       if (authState.status == AuthStatus.loading) {
-        Logger.debug('RouteGuards: 认证状态加载中，重定向到登录页');
-        return RouteNames.login;
+        Logger.debug('RouteGuards: 认证状态加载中，保持当前位置等待');
+        return null; // 不重定向，等待初始化完成
       }
 
       // 如果未认证且不在登录页、修改密码页或重置密码页，重定向到登录页

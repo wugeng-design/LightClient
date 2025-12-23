@@ -7,6 +7,7 @@ import '../../../../core/logging/logger.dart';
 import '../../../../core/storage/secure_storage_service.dart';
 import '../../../../shared/domain/entities/auth_result.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../shared/providers/shared_providers.dart' show globalAuthInterceptorProvider;
 import '../../../im_v2/core/im_debug_settings.dart';
 import '../../../im_v2/presentation/providers/connection_provider.dart';
 import '../../data/repositories/auth_repository_impl.dart';
@@ -263,6 +264,11 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
   ///
   /// 如果 isFirstLogin 为 true，调用者应该跳转到修改密码页面
   Future<void> login(String email, String password) async {
+    // 🔥 登录前清除旧 session 的待处理请求
+    // 解决竞态条件：旧请求的 600004 错误不应该触发登出
+    _ref.read(globalAuthInterceptorProvider).clearPendingRequests();
+    Logger.info('AuthNotifier: Starting login, cleared pending requests');
+
     final authUseCases = _ref.watch(authUseCasesProvider);
 
     // 不 catch，让异常传播给调用者处理

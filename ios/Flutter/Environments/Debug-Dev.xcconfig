@@ -1,8 +1,8 @@
 // Debug 开发环境配置
 // Build 号规则: 5 位数字 (10000-99999)
+// 注意: DART_DEFINES 由命令行 --dart-define 传入，不在此处覆盖
 
 FLUTTER_BUILD_MODE = debug
 ENVIRONMENT_NAME = dev
-DART_DEFINES = RU5WPWRldg==
 APP_DISPLAY_NAME_SUFFIX =
 PRODUCT_BUNDLE_ID_SUFFIX = .dev

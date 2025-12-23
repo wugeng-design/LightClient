@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../core/config/app_review_config.dart';
 import '../../../../../core/storage/secure_storage_service.dart';
 import '../../../../../features/auth/data/repositories/auth_repository_impl.dart';
 // MVP 临时方案：注释掉 authRemoteDatasourceProvider 导入
@@ -239,8 +240,8 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
       }
     }
 
-    // 回退：Debug/Profile 模式默认填充 XMPP 测试账号
-    if (!kReleaseMode) {
+    // 回退：非审核非 Release 模式默认填充 XMPP 测试账号
+    if (AppReviewConfig.shouldShowDebugFeatures) {
       _userIdController.text = 'test1';
       imLog('回退到测试账号: test1', tag: 'ConnectionBanner');
     }
@@ -271,9 +272,9 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
     // 当状态变为 error 时，延迟显示；变为其他状态时，立即取消
     _handleErrorDebounce(connectionState);
 
-    // 已连接时：Debug/Profile 模式显示同步按钮，否则不显示
+    // 已连接时：非审核非 Release 模式显示同步按钮，否则不显示
     if (connectionState.isConnected) {
-      if (!kReleaseMode) {
+      if (AppReviewConfig.shouldShowDebugFeatures) {
         return _buildDebugSyncBanner(colors);
       }
       return const SizedBox.shrink();
@@ -651,8 +652,8 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
             ],
           ),
         ],
-        // Debug 提示（仅 Debug/Profile 模式）
-        if (!kReleaseMode) ...[
+        // Debug 提示（仅非审核非 Release 模式）
+        if (AppReviewConfig.shouldShowDebugFeatures) ...[
           const SizedBox(height: 4),
           Text(
             '预设账号: ${config.debugCredentials.keys.join(', ')}',
