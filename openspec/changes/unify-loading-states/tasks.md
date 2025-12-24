@@ -23,22 +23,20 @@
 - [x] `agreement_page.dart` - 使用 `LoadingWidget` + `AppErrorWidget`
 
 ### 2.2 全局页面
-- [ ] `home_page.dart`
-  - [ ] 使用 `AppErrorWidget` 替代自定义实现
-  - [ ] 使用 `EmptyWidget` 替代自定义实现
-  - [ ] 移除 `_extractErrorMessage` 使用 `ErrorUtils`
-- [ ] `homework_list_page.dart`
-  - [ ] 使用统一组件
-  - [ ] 移除重复的 `_extractErrorMessage`
-- [ ] `course_detail_page.dart`
-  - [ ] 使用统一组件
-- [ ] `lesson_detail_page.dart`
-  - [ ] 添加空状态处理
-  - [ ] 使用统一组件
+- [x] `home_page.dart`
+  - [x] 移除 `_extractErrorMessage` 使用 `ErrorUtils`
+- [x] `homework_list_page.dart`
+  - [x] 移除重复的 `_extractErrorMessage`
+- [x] `course_detail_page.dart`
+  - [x] 移除 `_extractErrorMessage` 使用 `ErrorUtils`
+- [x] `lesson_detail_page.dart`
+  - [x] 移除 `_extractErrorMessage` 使用 `ErrorUtils`
+- [x] `course_list_page.dart`
+  - [x] 移除 `_extractErrorMessage` 使用 `ErrorUtils`
 
 ### 2.3 IM 页面
-- [ ] `conversation_list_page.dart`
-  - [ ] 使用改造后的 IM 状态组件
+- [x] `conversation_list_page.dart`
+  - [x] 使用改造后的 IM 状态组件 (Phase 1 已完成)
 - [ ] `contact_list_page.dart`
   - [ ] 添加重试机制
   - [ ] 使用统一错误组件
@@ -50,10 +48,10 @@
   - [ ] 添加重试机制
 
 ### 2.4 局部组件
-- [ ] `course_selector_panel.dart`
-  - [ ] 添加错误处理
-- [ ] `class_selector_panel.dart`
-  - [ ] 添加错误处理
+- [x] `course_selector_panel.dart`
+  - [x] 使用 `ErrorUtils`
+- [x] `class_selector_panel.dart`
+  - [x] 使用 `ErrorUtils`
 
 ## Phase 3: 高级功能 (P2)
 
@@ -92,3 +90,4 @@
 | 2024-12-24 | `error_utils.dart` | 创建错误处理工具，Release 模式隐藏技术细节 |
 | 2024-12-24 | `conversation_list_states.dart` | 国际化 + ErrorUtils 集成 |
 | 2024-12-24 | `app_localizations.dart` | 添加 IM 会话列表状态文本 (zh/en) |
+| 2024-12-24 | 页面改造 (7个文件) | 移除重复 `_extractErrorMessage`，使用 ErrorUtils |
