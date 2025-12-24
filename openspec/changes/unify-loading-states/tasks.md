@@ -5,17 +5,17 @@
 ### 1.1 错误处理工具
 - [x] 重命名 `ErrorWidget` 为 `AppErrorWidget` 避免与 Flutter 内置冲突
 - [x] `AppErrorWidget` 支持国际化重试按钮
-- [ ] 创建 `lib/core/utils/error_utils.dart`
-  - [ ] `ErrorUtils.extractMessage()` - 提取用户友好错误消息
-  - [ ] Release 模式隐藏技术细节
-  - [ ] 支持常见错误类型映射（DioException, StateError 等）
+- [x] 创建 `lib/core/utils/error_utils.dart`
+  - [x] `ErrorUtils.extractMessage()` - 提取用户友好错误消息
+  - [x] Release 模式隐藏技术细节
+  - [x] 支持常见错误类型映射（DioException, StateError 等）
 
 ### 1.2 IM 模块状态组件改造
-- [ ] `conversation_list_states.dart` 国际化
-  - [ ] `ConversationListEmptyState` 使用 `l10n`
-  - [ ] `ConversationListErrorState` 隐藏 `error.toString()`
-  - [ ] `ConversationListNotConnectedState` 使用 `l10n`
-- [ ] 添加缺失的国际化文本到 `app_localizations.dart`
+- [x] `conversation_list_states.dart` 国际化
+  - [x] `ConversationListEmptyState` 使用 `l10n`
+  - [x] `ConversationListErrorState` 隐藏 `error.toString()`，使用 `ErrorUtils`
+  - [x] `ConversationListNotConnectedState` 使用 `l10n`
+- [x] 添加缺失的国际化文本到 `app_localizations.dart`
 
 ## Phase 2: 页面改造 (P1)
 
@@ -89,3 +89,6 @@
 | 2024-12-24 | `AppErrorWidget` 改造 | 重命名、支持 l10n |
 | 2024-12-24 | `agreement_page.dart` | 使用统一组件 |
 | 2024-12-24 | 分析报告 | 完成页面状态处理分析 |
+| 2024-12-24 | `error_utils.dart` | 创建错误处理工具，Release 模式隐藏技术细节 |
+| 2024-12-24 | `conversation_list_states.dart` | 国际化 + ErrorUtils 集成 |
+| 2024-12-24 | `app_localizations.dart` | 添加 IM 会话列表状态文本 (zh/en) |

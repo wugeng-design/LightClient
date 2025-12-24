@@ -3,6 +3,8 @@
 /// Phase 11: 会话列表空状态、错误状态、未连接状态
 import 'package:flutter/material.dart';
 
+import '../../../../../core/i18n/app_localizations.dart';
+import '../../../../../core/utils/error_utils.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 会话列表空状态视图
@@ -16,6 +18,8 @@ class ConversationListEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -27,7 +31,7 @@ class ConversationListEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '暂无会话',
+            l10n.imNoConversations,
             style: TextStyle(
               fontSize: 18,
               color: colors.textPrimary,
@@ -35,7 +39,7 @@ class ConversationListEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '发起新对话开始聊天',
+            l10n.imStartNewChat,
             style: TextStyle(
               fontSize: 14,
               color: colors.textSecondary,
@@ -62,10 +66,19 @@ class ConversationListErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     // 数据库未初始化（IM 未连接）时显示未连接状态
     if (error is StateError && error.toString().contains('数据库未初始化')) {
       return ConversationListNotConnectedState(colors: colors);
     }
+
+    // 使用 ErrorUtils 提取用户友好的错误消息
+    // Release 模式会隐藏技术细节
+    final errorMessage = ErrorUtils.extractMessage(
+      error,
+      fallback: l10n.imLoadFailed,
+    );
 
     return Center(
       child: Column(
@@ -78,27 +91,30 @@ class ConversationListErrorState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '加载失败',
+            l10n.imLoadFailed,
             style: TextStyle(
               fontSize: 18,
               color: colors.textPrimary,
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            error.toString(),
-            style: TextStyle(
-              fontSize: 14,
-              color: colors.textSecondary,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(
+              errorMessage,
+              style: TextStyle(
+                fontSize: 14,
+                color: colors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
             ),
-            textAlign: TextAlign.center,
           ),
           if (onRetry != null) ...[
             const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh),
-              label: const Text('重新加载'),
+              label: Text(l10n.imReload),
               style: ElevatedButton.styleFrom(
                 backgroundColor: colors.primary,
                 foregroundColor: Colors.white,
@@ -122,6 +138,8 @@ class ConversationListNotConnectedState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -133,7 +151,7 @@ class ConversationListNotConnectedState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '请先连接 IM',
+            l10n.imPleaseConnectFirst,
             style: TextStyle(
               fontSize: 16,
               color: colors.textSecondary,

@@ -276,6 +276,20 @@ class AppLocalizations {
   String get messagesChat =>
       _localizedValues[locale.languageCode]?['messagesChat'] ?? '聊天';
 
+  // IM 会话列表状态
+  String get imNoConversations =>
+      _localizedValues[locale.languageCode]?['imNoConversations'] ?? '暂无会话';
+  String get imStartNewChat =>
+      _localizedValues[locale.languageCode]?['imStartNewChat'] ?? '发起新对话开始聊天';
+  String get imLoadFailed =>
+      _localizedValues[locale.languageCode]?['imLoadFailed'] ?? '加载失败';
+  String get imConnecting =>
+      _localizedValues[locale.languageCode]?['imConnecting'] ?? '正在连接...';
+  String get imPleaseConnectFirst =>
+      _localizedValues[locale.languageCode]?['imPleaseConnectFirst'] ?? '请先连接 IM';
+  String get imReload =>
+      _localizedValues[locale.languageCode]?['imReload'] ?? '重新加载';
+
   // IM 群组
   String get groupDetail =>
       _localizedValues[locale.languageCode]?['groupDetail'] ?? '群聊详情';
@@ -1534,6 +1548,13 @@ class AppLocalizations {
       'weekdayFriday': '周五',
       'weekdaySaturday': '周六',
       'weekdaySunday': '周日',
+      // IM 会话列表状态
+      'imNoConversations': '暂无会话',
+      'imStartNewChat': '发起新对话开始聊天',
+      'imLoadFailed': '加载失败',
+      'imConnecting': '正在连接...',
+      'imPleaseConnectFirst': '请先连接 IM',
+      'imReload': '重新加载',
     },
     'en': {
       'appName': 'Light',
@@ -1954,6 +1975,13 @@ class AppLocalizations {
       'weekdayFriday': 'Fri',
       'weekdaySaturday': 'Sat',
       'weekdaySunday': 'Sun',
+      // IM 会话列表状态
+      'imNoConversations': 'No conversations',
+      'imStartNewChat': 'Start a new chat',
+      'imLoadFailed': 'Load failed',
+      'imConnecting': 'Connecting...',
+      'imPleaseConnectFirst': 'Please connect IM first',
+      'imReload': 'Reload',
     },
   };
 }
