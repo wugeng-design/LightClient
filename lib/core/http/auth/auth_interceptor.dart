@@ -383,8 +383,7 @@ class SmartAuthInterceptor extends Interceptor {
     if (requestToken != currentToken) {
       Logger.debug(
         '🔓 SmartAuthInterceptor: 检测到旧 token 请求 '
-        '(request token 前 20 位: ${requestToken.substring(0, 20.clamp(0, requestToken.length))}..., '
-        'current token 前 20 位: ${currentToken.substring(0, 20.clamp(0, currentToken.length))}...)',
+        '(request: ${_maskToken(requestToken)}, current: ${_maskToken(currentToken)})',
         tag: 'AuthInterceptor',
       );
       return true;
@@ -441,6 +440,14 @@ class SmartAuthInterceptor extends Interceptor {
   Future<void> _attemptTokenRefresh() async {
     final authNotifier = _ref.read(authProvider.notifier);
     await authNotifier.handle401RefreshToken();
+  }
+
+  /// 脱敏 Token，只显示前后各5位
+  String _maskToken(String token) {
+    if (token.length <= 10) {
+      return '***';
+    }
+    return '${token.substring(0, 5)}...${token.substring(token.length - 5)}';
   }
 }
 
