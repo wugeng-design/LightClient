@@ -249,6 +249,7 @@ class MessageMapper {
   static chat_core.MessageStatus? _mapToChatCoreStatus(MessageStatus status) {
     switch (status) {
       case MessageStatus.sending:
+      case MessageStatus.pendingSend:
         return chat_core.MessageStatus.sending;
       case MessageStatus.sent:
         return chat_core.MessageStatus.sent;
