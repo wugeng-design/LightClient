@@ -126,14 +126,21 @@ GET /api/v1/app/version?platform=ios&current_version=1.0.0
 
 ### 5.1 正式环境地址
 
-| 配置项 | 当前值 | 正式环境值 | 负责方 | 状态 |
-|--------|--------|------------|--------|------|
-| API Base URL | https://114.55.60.47:7799 | ⏳ 待配置 | 运维 | ⏳ |
-| CDN Base URL | (同 API) | ⏳ 待配置 | 运维 | ⏳ |
-| Upload Service URL | (同 API) | ⏳ 待配置 | 运维 | ⏳ |
-| XMPP Domain | 114.55.60.47 | ⏳ 待配置 | 运维 | ⏳ |
-| XMPP TCP Port | 5222 | ⏳ 待确认 | 运维 | ⏳ |
-| XMPP WebSocket Port | 5280/5443 | ⏳ 待确认 | 运维 | ⏳ |
+> 📌 **当前值**: `light1.walkinlight.ai`（待甲方确认是否需要更换）
+
+| 配置项 | 当前值 | 说明 |
+|--------|--------|------|
+| API Base URL | `https://light1.walkinlight.ai` (443) | ⏳ 待甲方确认 |
+| CDN Base URL | (同 API) | ⏳ 待甲方确认 |
+| Upload Service URL | (同 API) | ⏳ 待甲方确认 |
+| XMPP Domain | `light1.walkinlight.ai` | ⏳ 待甲方确认 |
+| XMPP TCP Port | 6222 | ⏳ 待甲方确认 |
+| XMPP WSS Port | 6443 | ⏳ 待甲方确认 |
+| 自签名证书 | 禁用 (使用正规证书) | ✅ |
+
+**甲方需确认**：
+- [ ] 是否使用 `light1.walkinlight.ai` 作为正式域名
+- [ ] 或提供甲方自己的域名和端口配置
 
 ### 5.2 配置文件位置
 
@@ -291,7 +298,7 @@ GET /api/v1/app/version?platform=ios&current_version=1.0.0
 | 隐私政策正式内容 | 甲方提供 + 服务端 | 2h |
 | `POST /agreement/consent` API | 服务端 | 4h |
 | 正式 HTTPS 证书 | 运维 | 2h |
-| 正式服务器地址配置 | 运维 | 1h |
+| 正式服务器地址确认 | 甲方确认 + 移动端 | 1h |
 | 品牌图片资源替换 | 甲方提供 + 移动端 | 2h |
 | 品牌文本配置 | 甲方确认 + 移动端 | 1h |
 | Bundle ID 确认 | 甲方确认 + 移动端 | 1h |
