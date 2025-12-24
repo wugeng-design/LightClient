@@ -179,7 +179,7 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
     });
 
     debugPrint(
-      '🎬 LessonVideoPlayer: 选择清晰度 ${selected?.profileName} (${selected?.resolution})',
+      '🎬 LessonVideoPlayer: 选择清晰度 ${selected.profileName} (${selected.resolution})',
     );
   }
 

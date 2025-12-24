@@ -89,17 +89,29 @@ class ProgressiveDisplayConfig {
   static void printConfig() {
     if (!enableMetrics) return;
 
+    // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    // ignore: avoid_print
     print('📊 IM v2.6 渐进式显示配置');
+    // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    // ignore: avoid_print
     print('⏱️  本地数据阈值: ${localDataThreshold.inMilliseconds}ms');
+    // ignore: avoid_print
     print('⏱️  远程数据超时: ${remoteDataTimeout.inSeconds}s');
+    // ignore: avoid_print
     print('🔄 防抖延迟: ${batchDebounceDelay.inMilliseconds}ms');
+    // ignore: avoid_print
     print('📦 批量大小: $batchSize');
+    // ignore: avoid_print
     print('🔀 最大并发: $maxConcurrentBatches');
+    // ignore: avoid_print
     print('💾 缓存有效期: ${cacheValidDuration.inMinutes}min');
+    // ignore: avoid_print
     print('🏷️  占位符策略: ${enablePlaceholder ? "启用" : "禁用"}');
+    // ignore: avoid_print
     print('📈 性能监控: ${enableMetrics ? "启用" : "禁用"}');
+    // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   }
 }

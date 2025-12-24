@@ -176,6 +176,7 @@ class LogConfig {
   /// 打印当前配置 (调试用，审核模式下不打印)
   static void printConfig() {
     if (AppReviewConfig.shouldShowDebugFeatures) {
+      // ignore: avoid_print
       print('''
 ========================================
 Log Config

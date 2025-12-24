@@ -1110,14 +1110,23 @@ class ImUserInfoService {
   void printStatus() {
     if (!ProgressiveDisplayConfig.enableMetrics) return;
 
+    // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    // ignore: avoid_print
     print('📊 ImUserInfoService 状态');
+    // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    // ignore: avoid_print
     print('⏳ 待处理 UID: ${_pendingUids.length}');
+    // ignore: avoid_print
     print('🔄 执行中批次: $_activeBatches/$_maxConcurrentBatches');
+    // ignore: avoid_print
     print('⏸️  等待完成: ${_pendingCompleters.length}');
+    // ignore: avoid_print
     print('🏷️  期望验证: ${_expectedBareJidMap.length}');
+    // ignore: avoid_print
     print('💾 群组同步缓存: ${_groupSyncCache.length}');
+    // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   }
 }

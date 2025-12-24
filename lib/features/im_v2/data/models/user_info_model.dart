@@ -92,6 +92,7 @@ class UserInfoModel {
     } else {
       // TODO: 后端应下发 bareJid，待后端实现后移除此回退逻辑
       assert(() {
+        // ignore: avoid_print
         print('[UserInfoModel] ⚠️ bareJid is null/empty for uid=$uid, falling back to manual construction');
         return true;
       }());

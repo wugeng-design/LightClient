@@ -45,6 +45,7 @@ class ClassInfoDto {
     // TODO: 后端应下发 classBareJid，待后端实现后移除此检查
     assert(() {
       if (classBareJid == null || classBareJid!.isEmpty) {
+        // ignore: avoid_print
         print('[ClassInfoDto] ⚠️ classBareJid is null/empty for class id=$id');
       }
       return true;

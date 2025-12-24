@@ -105,6 +105,7 @@ class LessonDto {
     // TODO: 后端应下发 classBareJid，待后端实现后移除此检查
     assert(() {
       if (effectiveClassBareJid == null || effectiveClassBareJid.isEmpty) {
+        // ignore: avoid_print
         print('[LessonDto] ⚠️ classBareJid is null/empty for lesson id=$id, classId=$effectiveClassId');
       }
       return true;

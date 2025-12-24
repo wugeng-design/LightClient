@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/logging/logger.dart';
 import '../../domain/entities/class_info.dart';
 import '../../domain/entities/class_members.dart';
 import '../../domain/entities/course.dart';
@@ -61,7 +62,7 @@ class ClassRepositoryImpl implements ClassRepository {
     // 1. Check memory cache (fastest) ⚡
     if (_memoryCache.containsKey(cacheKey)) {
       final cached = _memoryCache[cacheKey]!;
-      print('📋 [ClassCache] Memory cache hit (${cached.length} classes)');
+      Logger.debug('[ClassCache] Memory cache hit (${cached.length} classes)');
       return cached;
     }
 
@@ -78,11 +79,11 @@ class ClassRepositoryImpl implements ClassRepository {
 
       if (!isExpired) {
         // ✅ Valid cache
-        print('📋 [ClassCache] Persistent cache hit (${classes.length} classes, age: ${(cacheAge / 3600000).toStringAsFixed(1)}h)');
+        Logger.debug('[ClassCache] Persistent cache hit (${classes.length} classes, age: ${(cacheAge / 3600000).toStringAsFixed(1)}h)');
         return classes;
       } else {
         // ⚠️ Cache expired, but return it first (SWR pattern)
-        print('📋 [ClassCache] Cache expired (age: ${(cacheAge / 86400000).toStringAsFixed(1)} days), using stale data + background refresh');
+        Logger.debug('[ClassCache] Cache expired (age: ${(cacheAge / 86400000).toStringAsFixed(1)} days), using stale data + background refresh');
 
         // Background refresh (Fire-and-forget) 🔄
         _backgroundRefresh(status, cacheKey, cacheTimeKey);
@@ -93,7 +94,7 @@ class ClassRepositoryImpl implements ClassRepository {
     }
 
     // 3. No cache, fetch from API (cold start)
-    print('📋 [ClassCache] Cold start, fetching from API...');
+    Logger.debug('[ClassCache] Cold start, fetching from API...');
     return await _fetchAndCache(status, cacheKey, cacheTimeKey);
   }
 
@@ -104,7 +105,7 @@ class ClassRepositoryImpl implements ClassRepository {
     final cacheKey = _getCacheKey(status);
     final cacheTimeKey = _getCacheTimeKey(status);
 
-    print('📋 [ClassCache] Force refresh triggered');
+    Logger.debug('[ClassCache] Force refresh triggered');
 
     // ⭐ 不先清除内存缓存，等 API 成功后再更新
     // 这样 API 失败时仍有缓存可用
@@ -119,21 +120,21 @@ class ClassRepositoryImpl implements ClassRepository {
       await _saveToPersistentCache(classes, cacheKey, cacheTimeKey);
       _memoryCache[cacheKey] = classes;
 
-      print('📋 [ClassCache] Force refresh success (${classes.length} classes)');
+      Logger.debug('[ClassCache] Force refresh success (${classes.length} classes)');
       return classes;
     } catch (e) {
-      print('📋 [ClassCache] ❌ Force refresh API failed: $e');
+      Logger.warning('[ClassCache] Force refresh API failed: $e');
 
       // API 失败，返回旧缓存（内存或持久化）
       if (_memoryCache.containsKey(cacheKey)) {
-        print('📋 [ClassCache] ⛑️ Fallback to memory cache');
+        Logger.debug('[ClassCache] Fallback to memory cache');
         return _memoryCache[cacheKey]!;
       }
 
       final cachedJson = _prefs.getString(cacheKey);
       if (cachedJson != null) {
         final classes = _parseCachedJson(cachedJson);
-        print('📋 [ClassCache] ⛑️ Fallback to persistent cache (${classes.length} classes)');
+        Logger.debug('[ClassCache] Fallback to persistent cache (${classes.length} classes)');
         _memoryCache[cacheKey] = classes;
         return classes;
       }
@@ -200,7 +201,7 @@ class ClassRepositoryImpl implements ClassRepository {
 
   @override
   Future<void> clearCache() async {
-    print('📋 [ClassCache] Clearing all cache (logout)...');
+    Logger.info('[ClassCache] Clearing all cache (logout)...');
 
     // 1. Clear memory cache
     _memoryCache.clear();
@@ -220,7 +221,7 @@ class ClassRepositoryImpl implements ClassRepository {
       await _prefs.remove(cacheTimeKey);
     }
 
-    print('📋 [ClassCache] ✅ All cache cleared');
+    Logger.debug('[ClassCache] All cache cleared');
   }
 
   // ============================================================================
@@ -256,14 +257,14 @@ class ClassRepositoryImpl implements ClassRepository {
       await _saveToPersistentCache(classes, cacheKey, cacheTimeKey);
       _memoryCache[cacheKey] = classes;
 
-      print('📋 [ClassCache] Fetched and cached ${classes.length} classes');
+      Logger.debug('[ClassCache] Fetched and cached ${classes.length} classes');
       return classes;
     } catch (e, stackTrace) {
-      print('📋 [ClassCache] ❌ API failed: $e');
+      Logger.warning('[ClassCache] API failed: $e');
 
       // API 失败，优先使用内存缓存 ⛑️
       if (_memoryCache.containsKey(cacheKey)) {
-        print('📋 [ClassCache] ⛑️ Fallback to memory cache');
+        Logger.debug('[ClassCache] Fallback to memory cache');
         return _memoryCache[cacheKey]!;
       }
 
@@ -271,13 +272,13 @@ class ClassRepositoryImpl implements ClassRepository {
       final cachedJson = _prefs.getString(cacheKey);
       if (cachedJson != null) {
         final classes = _parseCachedJson(cachedJson);
-        print('📋 [ClassCache] ⛑️ Fallback to persistent cache (${classes.length} classes)');
+        Logger.debug('[ClassCache] Fallback to persistent cache (${classes.length} classes)');
         _memoryCache[cacheKey] = classes;
         return classes;
       }
 
       // 无缓存可用，抛出异常
-      print('📋 [ClassCache] ❌ No fallback cache available');
+      Logger.warning('[ClassCache] No fallback cache available');
       Error.throwWithStackTrace(e, stackTrace);
     }
   }
@@ -291,9 +292,9 @@ class ClassRepositoryImpl implements ClassRepository {
     Future(() async {
       try {
         await _fetchAndCache(status, cacheKey, cacheTimeKey);
-        print('📋 [ClassCache] ✅ Background refresh completed');
+        Logger.debug('[ClassCache] Background refresh completed');
       } catch (e) {
-        print('📋 [ClassCache] ⚠️ Background refresh failed: $e (keeping stale cache)');
+        Logger.warning('[ClassCache] Background refresh failed: $e (keeping stale cache)');
       }
     });
   }
@@ -320,7 +321,7 @@ class ClassRepositoryImpl implements ClassRepository {
       final dtos = jsonList.map((json) => ClassInfoDto.fromJson(json as Map<String, dynamic>)).toList();
       return dtos.map((dto) => dto.toEntity()).toList();
     } catch (e) {
-      print('📋 [ClassCache] ⚠️ Failed to parse cached JSON: $e');
+      Logger.warning('[ClassCache] Failed to parse cached JSON: $e');
       return [];
     }
   }

@@ -65,6 +65,7 @@ class TalkerLoggerAdapter {
   static Future<Talker> init() async {
     if (_isInitialized && _instance != null) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('⚠️ TalkerLoggerAdapter already initialized');
       }
       return _instance!;
@@ -131,11 +132,13 @@ class TalkerLoggerAdapter {
         // 异步清理，不阻塞初始化
         cleanExpiredLogs().then((count) {
           if (kDebugMode && count > 0) {
+            // ignore: avoid_print
             print('🗑️  Auto-cleaned $count expired log file(s)');
           }
         });
         cleanOldExports().then((count) {
           if (kDebugMode && count > 0) {
+            // ignore: avoid_print
             print('🗑️  Auto-cleaned $count old export file(s)');
           }
         });
@@ -143,6 +146,7 @@ class TalkerLoggerAdapter {
 
       // 打印配置信息 (仅 Debug)
       if (kDebugMode) {
+        // ignore: avoid_print
         print('''
 ========================================
 Talker Logger Adapter v2.0 (Full)
@@ -162,7 +166,9 @@ Retention Days: ${LogConfig.retentionDays}
       return _instance!;
     } catch (e, stackTrace) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('❌ TalkerLoggerAdapter init failed: $e');
+        // ignore: avoid_print
         print(stackTrace);
       }
       rethrow;
@@ -184,6 +190,7 @@ Retention Days: ${LogConfig.retentionDays}
   static void addDioInterceptor(Dio dio) {
     if (!_isInitialized || _instance == null) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('⚠️ TalkerLoggerAdapter not initialized, skipping Dio interceptor');
       }
       return;
@@ -215,10 +222,12 @@ Retention Days: ${LogConfig.retentionDays}
       );
 
       if (kDebugMode) {
+        // ignore: avoid_print
         print('✅ Talker Dio interceptor added');
       }
     } catch (e) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('❌ Failed to add Talker Dio interceptor: $e');
       }
     }
@@ -233,6 +242,7 @@ Retention Days: ${LogConfig.retentionDays}
     _isInitialized = false;
 
     if (kDebugMode) {
+      // ignore: avoid_print
       print('🔄 TalkerLoggerAdapter reset');
     }
   }
@@ -249,10 +259,12 @@ Retention Days: ${LogConfig.retentionDays}
       _instance!.cleanHistory();
 
       if (kDebugMode) {
+        // ignore: avoid_print
         print('🗑️  All logs cleared');
       }
     } catch (e) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('⚠️ Failed to clear logs: $e');
       }
     }
@@ -288,6 +300,7 @@ Retention Days: ${LogConfig.retentionDays}
   static Future<String?> exportLogs() async {
     if (!_isInitialized || _instance == null) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('⚠️ TalkerLoggerAdapter not initialized, cannot export logs');
       }
       return null;
@@ -295,6 +308,7 @@ Retention Days: ${LogConfig.retentionDays}
 
     if (!LogConfig.enableFilePersistence) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('⚠️ File persistence disabled, cannot export logs');
       }
       return null;
@@ -308,6 +322,7 @@ Retention Days: ${LogConfig.retentionDays}
       // 检查日志目录是否存在
       if (!await logsDir.exists()) {
         if (kDebugMode) {
+          // ignore: avoid_print
           print('⚠️ Logs directory not found');
         }
         return null;
@@ -324,6 +339,7 @@ Retention Days: ${LogConfig.retentionDays}
 
       if (logFiles.isEmpty) {
         if (kDebugMode) {
+          // ignore: avoid_print
           print('⚠️ No log files found');
         }
         return null;
@@ -342,6 +358,7 @@ Retention Days: ${LogConfig.retentionDays}
 
       if (zipBytes.isEmpty) {
         if (kDebugMode) {
+          // ignore: avoid_print
           print('❌ Failed to compress logs');
         }
         return null;
@@ -354,13 +371,16 @@ Retention Days: ${LogConfig.retentionDays}
       await zipFile.writeAsBytes(zipBytes);
 
       if (kDebugMode) {
+        // ignore: avoid_print
         print('✅ Logs exported to: $zipPath (${(zipBytes.length / 1024).toStringAsFixed(2)} KB)');
       }
 
       return zipPath;
     } catch (e, stackTrace) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('❌ Failed to export logs: $e');
+        // ignore: avoid_print
         print(stackTrace);
       }
       return null;
@@ -380,6 +400,7 @@ Retention Days: ${LogConfig.retentionDays}
       return '${appDir.path}/logs';
     } catch (e) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('❌ Failed to get logs path: $e');
       }
       return null;
@@ -422,23 +443,27 @@ Retention Days: ${LogConfig.retentionDays}
             deletedCount++;
 
             if (kDebugMode) {
+              // ignore: avoid_print
               print('🗑️  Deleted expired log: ${file.path}');
             }
           }
         } catch (e) {
           if (kDebugMode) {
+            // ignore: avoid_print
             print('⚠️ Failed to delete file ${file.path}: $e');
           }
         }
       }
 
       if (kDebugMode && deletedCount > 0) {
+        // ignore: avoid_print
         print('✅ Cleaned $deletedCount expired log file(s)');
       }
 
       return deletedCount;
     } catch (e) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('❌ Failed to clean expired logs: $e');
       }
       return 0;
@@ -475,23 +500,27 @@ Retention Days: ${LogConfig.retentionDays}
             deletedCount++;
 
             if (kDebugMode) {
+              // ignore: avoid_print
               print('🗑️  Deleted old export: ${file.path}');
             }
           }
         } catch (e) {
           if (kDebugMode) {
+            // ignore: avoid_print
             print('⚠️ Failed to delete export ${file.path}: $e');
           }
         }
       }
 
       if (kDebugMode && deletedCount > 0) {
+        // ignore: avoid_print
         print('✅ Cleaned $deletedCount old export file(s)');
       }
 
       return deletedCount;
     } catch (e) {
       if (kDebugMode) {
+        // ignore: avoid_print
         print('❌ Failed to clean old exports: $e');
       }
       return 0;

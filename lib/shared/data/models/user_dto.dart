@@ -36,6 +36,7 @@ class UserDto {
     // TODO: 后端应下发 bareJid，待后端实现后移除此检查
     assert(() {
       if (bareJid == null || bareJid!.isEmpty) {
+        // ignore: avoid_print
         print('[UserDto] ⚠️ bareJid is null/empty for user id=$id');
       }
       return true;

@@ -18,6 +18,8 @@
 /// ```
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../logging/logger.dart';
+
 import '../../features/im_v2/presentation/services/class_group_sync_service.dart';
 import '../../shared/di/shared_dependency_injection.dart';
 import '../../shared/utils/role_utils.dart';
@@ -32,43 +34,43 @@ class UserCacheManager {
   ///
   /// 在用户登出时调用，防止用户数据泄漏
   Future<void> clearAllUserCache() async {
-    print('🧹 [UserCacheManager] Clearing all user cache...');
+    Logger.info('[UserCacheManager] Clearing all user cache...');
 
     // 1. 清理班级列表缓存（内存 + SharedPreferences）
     try {
       final classRepository = _ref.read(classRepositoryProvider);
       await classRepository.clearCache();
-      print('🧹 [UserCacheManager] ✅ ClassRepository cache cleared');
+      Logger.debug('[UserCacheManager] ClassRepository cache cleared');
     } catch (e) {
-      print('🧹 [UserCacheManager] ⚠️ Failed to clear ClassRepository cache: $e');
+      Logger.warning('[UserCacheManager] Failed to clear ClassRepository cache: $e');
     }
 
     // 2. 清理作业草稿
     try {
       final homeworkDraftService = _ref.read(homeworkDraftServiceProvider);
       await homeworkDraftService.clearHomeworkDraft();
-      print('🧹 [UserCacheManager] ✅ HomeworkDraft cleared');
+      Logger.debug('[UserCacheManager] HomeworkDraft cleared');
     } catch (e) {
-      print('🧹 [UserCacheManager] ⚠️ Failed to clear HomeworkDraft: $e');
+      Logger.warning('[UserCacheManager] Failed to clear HomeworkDraft: $e');
     }
 
     // 3. 清理 IM 班级群同步时间
     try {
       await ClassGroupSyncService.clearLastSyncTime();
-      print('🧹 [UserCacheManager] ✅ ClassGroupSyncService sync time cleared');
+      Logger.debug('[UserCacheManager] ClassGroupSyncService sync time cleared');
     } catch (e) {
-      print('🧹 [UserCacheManager] ⚠️ Failed to clear ClassGroupSyncService: $e');
+      Logger.warning('[UserCacheManager] Failed to clear ClassGroupSyncService: $e');
     }
 
     // 4. 重置 IM 未读消息数
     try {
       _ref.read(unreadMessageCountProvider.notifier).state = 0;
-      print('🧹 [UserCacheManager] ✅ Unread message count reset');
+      Logger.debug('[UserCacheManager] Unread message count reset');
     } catch (e) {
-      print('🧹 [UserCacheManager] ⚠️ Failed to reset unread count: $e');
+      Logger.warning('[UserCacheManager] Failed to reset unread count: $e');
     }
 
-    print('🧹 [UserCacheManager] ✅ All user cache cleared');
+    Logger.info('[UserCacheManager] All user cache cleared');
   }
 }
 
