@@ -98,7 +98,7 @@ class EnvironmentConfig {
       case Environment.staging:
         return 'https://114.55.60.47:9933';
       case Environment.production:
-        return 'https://light1.walkinlight.ai'; // 正式环境 (443)
+        return 'https://light.walkinlight.ai'; // 正式环境 (443)
     }
   }
 
@@ -122,7 +122,7 @@ class EnvironmentConfig {
       case Environment.staging:
         return '114.55.60.47';
       case Environment.production:
-        return 'light1.walkinlight.ai'; // 正式环境
+        return 'light.walkinlight.ai'; // 正式环境
     }
   }
 

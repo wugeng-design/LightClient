@@ -18,7 +18,7 @@
 	<true/>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)ai.walkinlight.light1</string>
+		<string>$(AppIdentifierPrefix)ai.walkinlight.light</string>
 	</array>
 </dict>
 </plist>

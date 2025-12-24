@@ -114,20 +114,20 @@ GET /api/v1/app/version?platform=ios&current_version=1.0.0
 
 ### 5.1 正式环境地址
 
-> 📌 **当前值**: `light1.walkinlight.ai`（待甲方确认是否需要更换）
+> 📌 **当前值**: `light.walkinlight.ai`（待甲方确认是否需要更换）
 
 | 配置项 | 当前值 | 说明 |
 |--------|--------|------|
-| API Base URL | `https://light1.walkinlight.ai` (443) | ⏳ 待甲方确认 |
+| API Base URL | `https://light.walkinlight.ai` (443) | ⏳ 待甲方确认 |
 | CDN Base URL | (同 API) | ⏳ 待甲方确认 |
 | Upload Service URL | (同 API) | ⏳ 待甲方确认 |
-| XMPP Domain | `light1.walkinlight.ai` | ⏳ 待甲方确认 |
+| XMPP Domain | `light.walkinlight.ai` | ⏳ 待甲方确认 |
 | XMPP TCP Port | 6222 | ⏳ 待甲方确认 |
 | XMPP WSS Port | 6443 | ⏳ 待甲方确认 |
 | 自签名证书 | 禁用 (使用正规证书) | ✅ |
 
 **甲方需确认**：
-- [ ] 是否使用 `light1.walkinlight.ai` 作为正式域名
+- [ ] 是否使用 `light.walkinlight.ai` 作为正式域名
 - [ ] 或提供甲方自己的域名和端口配置
 
 ### 5.2 配置文件位置
@@ -188,18 +188,18 @@ GET /api/v1/app/version?platform=ios&current_version=1.0.0
 
 ### 7.1 Bundle ID / Package Name
 
-> 📌 **当前值**: `ai.walkinlight.light1`（已统一，待甲方确认是否需要更换）
+> 📌 **当前值**: `ai.walkinlight.light`（已统一，待甲方确认是否需要更换）
 
 | 平台 | 当前值 | 说明 |
 |------|--------|------|
-| iOS | `ai.walkinlight.light1` | ⏳ 待甲方确认 |
-| Android | `ai.walkinlight.light1` | ⏳ 待甲方确认 |
-| macOS | `ai.walkinlight.light1` | ⏳ 待甲方确认 |
-| macOS Entitlements | `ai.walkinlight.light1` | 需与 Bundle ID 一致 |
-| patrol.yaml | `ai.walkinlight.light1` | 需与 Bundle ID 一致 |
+| iOS | `ai.walkinlight.light` | ⏳ 待甲方确认 |
+| Android | `ai.walkinlight.light` | ⏳ 待甲方确认 |
+| macOS | `ai.walkinlight.light` | ⏳ 待甲方确认 |
+| macOS Entitlements | `ai.walkinlight.light` | 需与 Bundle ID 一致 |
+| patrol.yaml | `ai.walkinlight.light` | 需与 Bundle ID 一致 |
 
 **甲方需确认**：
-- [ ] 是否使用 `ai.walkinlight.light1` 作为正式 Bundle ID
+- [ ] 是否使用 `ai.walkinlight.light` 作为正式 Bundle ID
 - [ ] 或提供甲方自己的域名反写格式（如 `com.company.appname`）
 
 > ⚠️ **注意**: Bundle ID 一旦上架 App Store 后无法更改！
