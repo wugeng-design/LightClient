@@ -1,0 +1,91 @@
+# Tasks: 统一数据加载状态处理
+
+## Phase 1: 基础设施 (P0)
+
+### 1.1 错误处理工具
+- [x] 重命名 `ErrorWidget` 为 `AppErrorWidget` 避免与 Flutter 内置冲突
+- [x] `AppErrorWidget` 支持国际化重试按钮
+- [ ] 创建 `lib/core/utils/error_utils.dart`
+  - [ ] `ErrorUtils.extractMessage()` - 提取用户友好错误消息
+  - [ ] Release 模式隐藏技术细节
+  - [ ] 支持常见错误类型映射（DioException, StateError 等）
+
+### 1.2 IM 模块状态组件改造
+- [ ] `conversation_list_states.dart` 国际化
+  - [ ] `ConversationListEmptyState` 使用 `l10n`
+  - [ ] `ConversationListErrorState` 隐藏 `error.toString()`
+  - [ ] `ConversationListNotConnectedState` 使用 `l10n`
+- [ ] 添加缺失的国际化文本到 `app_localizations.dart`
+
+## Phase 2: 页面改造 (P1)
+
+### 2.1 已完成
+- [x] `agreement_page.dart` - 使用 `LoadingWidget` + `AppErrorWidget`
+
+### 2.2 全局页面
+- [ ] `home_page.dart`
+  - [ ] 使用 `AppErrorWidget` 替代自定义实现
+  - [ ] 使用 `EmptyWidget` 替代自定义实现
+  - [ ] 移除 `_extractErrorMessage` 使用 `ErrorUtils`
+- [ ] `homework_list_page.dart`
+  - [ ] 使用统一组件
+  - [ ] 移除重复的 `_extractErrorMessage`
+- [ ] `course_detail_page.dart`
+  - [ ] 使用统一组件
+- [ ] `lesson_detail_page.dart`
+  - [ ] 添加空状态处理
+  - [ ] 使用统一组件
+
+### 2.3 IM 页面
+- [ ] `conversation_list_page.dart`
+  - [ ] 使用改造后的 IM 状态组件
+- [ ] `contact_list_page.dart`
+  - [ ] 添加重试机制
+  - [ ] 使用统一错误组件
+- [ ] `group_members_page.dart`
+  - [ ] 完善错误处理
+  - [ ] 添加重试机制
+- [ ] `media_list_page.dart`
+  - [ ] 完善错误处理
+  - [ ] 添加重试机制
+
+### 2.4 局部组件
+- [ ] `course_selector_panel.dart`
+  - [ ] 添加错误处理
+- [ ] `class_selector_panel.dart`
+  - [ ] 添加错误处理
+
+## Phase 3: 高级功能 (P2)
+
+### 3.1 AsyncValueBuilder
+- [ ] 创建 `lib/shared/widgets/common/async_value_builder.dart`
+  ```dart
+  class AsyncValueBuilder<T> extends StatelessWidget {
+    final AsyncValue<T> value;
+    final Widget Function(T data) builder;
+    final Widget? loading;
+    final Widget Function(Object error)? errorBuilder;
+    final VoidCallback? onRetry;
+  }
+  ```
+- [ ] 在新页面中使用 AsyncValueBuilder
+
+### 3.2 文档
+- [ ] 更新组件使用文档
+- [ ] 添加状态处理最佳实践指南
+
+## 验收标准
+
+1. Release 模式不显示技术错误信息
+2. 所有数据加载页面有 loading/error/empty 处理
+3. 所有错误页面有重试机制
+4. IM 模块所有状态文本支持国际化
+5. 无重复的 `_extractErrorMessage` 实现
+
+## 已完成的工作
+
+| 日期 | 任务 | 说明 |
+|------|------|------|
+| 2024-12-24 | `AppErrorWidget` 改造 | 重命名、支持 l10n |
+| 2024-12-24 | `agreement_page.dart` | 使用统一组件 |
+| 2024-12-24 | 分析报告 | 完成页面状态处理分析 |
