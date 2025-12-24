@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
+import '../../../../core/utils/error_utils.dart';
 import '../providers/course_detail_provider.dart';
 import '../widgets/course/course_lesson_item.dart';
 import '../widgets/course_selector_panel.dart';
@@ -187,8 +188,8 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
     AppThemeExtension theme,
     AppLocalizations l10n,
   ) {
-    // 优先显示业务错误信息，否则显示网络错误
-    final errorMessage = _extractErrorMessage(state.error) ?? l10n.networkError;
+    // 使用 ErrorUtils 提取用户友好的错误消息
+    final errorMessage = ErrorUtils.extractMessage(state.error, fallback: l10n.networkError);
 
     return Center(
       child: Column(
@@ -216,16 +217,6 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
         ],
       ),
     );
-  }
-
-  /// 从异常信息中提取可显示的错误消息
-  String? _extractErrorMessage(String? error) {
-    if (error == null || error.isEmpty) return null;
-    // 移除 "Exception: " 前缀
-    if (error.startsWith('Exception: ')) {
-      return error.substring('Exception: '.length);
-    }
-    return error;
   }
 
   Widget _buildDetail(

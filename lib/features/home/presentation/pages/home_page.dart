@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/core.dart';
+import '../../../../core/utils/error_utils.dart';
 import '../../../workspace/presentation/pages/course_list_page.dart';
 import '../widgets/lesson/lesson_card.dart';
 import '../widgets/lesson/teacher_info.dart';
@@ -109,8 +110,9 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   }
 
   Widget _buildError(WidgetRef ref, AppThemeExtension theme, AppLocalizations l10n, String? error) {
-    // 优先显示业务错误信息，否则显示网络错误
-    final errorMessage = _extractErrorMessage(error) ?? l10n.networkError;
+    // 使用 ErrorUtils 提取用户友好的错误消息
+    // Release 模式会隐藏技术细节
+    final errorMessage = ErrorUtils.extractMessage(error, fallback: l10n.networkError);
 
     return Center(
       child: Padding(
@@ -136,16 +138,6 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         ),
       ),
     );
-  }
-
-  /// 从异常信息中提取可显示的错误消息
-  String? _extractErrorMessage(String? error) {
-    if (error == null || error.isEmpty) return null;
-    // 移除 "Exception: " 前缀
-    if (error.startsWith('Exception: ')) {
-      return error.substring('Exception: '.length);
-    }
-    return error;
   }
 
   Widget _buildEmpty(BuildContext context, AppThemeExtension theme, AppLocalizations l10n) {

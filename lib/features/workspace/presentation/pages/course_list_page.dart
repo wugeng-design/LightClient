@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
+import '../../../../core/utils/error_utils.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../../home/presentation/pages/course_detail_page.dart';
 import '../widgets/class_selector_panel.dart';
@@ -277,8 +278,8 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
     }
 
     if (state.status == CourseListStatus.error) {
-      // 优先显示业务错误信息，否则显示网络错误
-      final errorMessage = _extractErrorMessage(state.error) ?? l10n.networkError;
+      // 使用 ErrorUtils 提取用户友好的错误消息
+      final errorMessage = ErrorUtils.extractMessage(state.error, fallback: l10n.networkError);
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -327,16 +328,6 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
         },
       ),
     );
-  }
-
-  /// 从异常信息中提取可显示的错误消息
-  String? _extractErrorMessage(String? error) {
-    if (error == null || error.isEmpty) return null;
-    // 移除 "Exception: " 前缀
-    if (error.startsWith('Exception: ')) {
-      return error.substring('Exception: '.length);
-    }
-    return error;
   }
 
   /// 课程列表项 - Figma 1295:13494
