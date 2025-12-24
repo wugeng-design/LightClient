@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 // 条件导入：非 Web 平台才导入 dart:io 和 dio/io.dart
 import 'http_client_adapter_stub.dart'
     if (dart.library.io) 'http_client_adapter_io.dart' as adapter;
+import 'secure_log_interceptor.dart';
 
 /// HTTP客户端工厂
 class HttpClientFactory {
@@ -61,10 +62,15 @@ class HttpClientFactory {
     // 重试逻辑由AuthInterceptor和HttpStatusMapping处理
     // 这里不添加额外的重试拦截器
 
-    // 日志拦截器
+    // 日志拦截器（使用安全拦截器，对敏感 API 进行脱敏）
     if (enableLogging) {
       interceptors.add(
-        LogInterceptor(requestBody: true, responseBody: true, requestHeader: true, responseHeader: true),
+        SecureLogInterceptor(
+          requestBody: true,
+          responseBody: true,
+          requestHeader: true,
+          responseHeader: true,
+        ),
       );
     }
 
