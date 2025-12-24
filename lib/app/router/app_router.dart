@@ -9,6 +9,7 @@ import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/profile/presentation/pages/edit_profile_page.dart';
 import '../../features/profile/presentation/pages/feedback_page.dart';
 import '../../features/profile/presentation/pages/about_page.dart';
+import '../../features/profile/presentation/pages/more_page.dart';
 import '../../features/profile/presentation/pages/agreement_page.dart';
 import '../layout/main_layout.dart';
 import 'route_names.dart';
@@ -108,6 +109,11 @@ class AppRouter {
           path: RouteNames.about,
           name: RouteNames.about,
           builder: (context, state) => const AboutPage(),
+        ),
+        GoRoute(
+          path: RouteNames.more,
+          name: RouteNames.more,
+          builder: (context, state) => const MorePage(),
         ),
         GoRoute(
           path: RouteNames.privacyPolicy,

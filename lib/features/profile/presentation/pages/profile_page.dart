@@ -62,16 +62,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           title: l10n.changePassword,
                           onTap: () => context.push('/change-password'),
                         ),
-                        ProfileSettingItem(
-                          icon: Icons.delete_forever_outlined,
-                          title: l10n.deleteAccount,
-                          iconColor: Colors.red,
-                          onTap: () => ProfileDialogs.showDeleteAccountDialog(
-                            context,
-                            ref,
-                            l10n,
-                          ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -112,30 +102,20 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     ),
                     const SizedBox(height: 16),
 
-                    // 更多功能
+                    // 其他
                     ProfileSettingsSection(
                       theme: theme,
-                      title: l10n.more,
+                      title: l10n.other,
                       items: [
-                        ProfileSettingItem(
-                          icon: Icons.privacy_tip_outlined,
-                          title: l10n.privacyPolicy,
-                          onTap: () => context.push('/privacy-policy'),
-                        ),
-                        ProfileSettingItem(
-                          icon: Icons.description_outlined,
-                          title: l10n.userAgreement,
-                          onTap: () => context.push('/user-agreement'),
-                        ),
                         ProfileSettingItem(
                           icon: Icons.help_outline,
                           title: l10n.feedbackTitle,
                           onTap: () => context.push('/feedback'),
                         ),
                         ProfileSettingItem(
-                          icon: Icons.info_outline,
-                          title: l10n.aboutUs,
-                          onTap: () => context.push('/about'),
+                          icon: Icons.more_horiz,
+                          title: l10n.more,
+                          onTap: () => context.push('/more'),
                         ),
                       ],
                     ),

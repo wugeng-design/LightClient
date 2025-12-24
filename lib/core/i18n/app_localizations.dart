@@ -540,8 +540,16 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['deleteAccountFailed'] ?? '删除账号失败';
   String get deleteAccountInputMismatch =>
       _localizedValues[locale.languageCode]?['deleteAccountInputMismatch'] ?? '输入不匹配';
+  String get deleteAccountConfirmWord =>
+      _localizedValues[locale.languageCode]?['deleteAccountConfirmWord'] ?? '删除';
   String get more =>
       _localizedValues[locale.languageCode]?['more'] ?? '更多';
+  String get other =>
+      _localizedValues[locale.languageCode]?['other'] ?? '其他';
+  String get information =>
+      _localizedValues[locale.languageCode]?['information'] ?? '信息';
+  String get account =>
+      _localizedValues[locale.languageCode]?['account'] ?? '账号';
   String get helpFeedback =>
       _localizedValues[locale.languageCode]?['helpFeedback'] ?? '帮助与反馈';
   String get aboutUs =>
@@ -1333,6 +1341,7 @@ class AppLocalizations {
       'deleteAccountSuccess': '账号已删除',
       'deleteAccountFailed': '删除账号失败',
       'deleteAccountInputMismatch': '输入不匹配',
+      'deleteAccountConfirmWord': '删除',
       'more': '更多',
       'helpFeedback': '帮助与反馈',
       'aboutUs': '关于我们',
@@ -1749,7 +1758,11 @@ class AppLocalizations {
       'deleteAccountSuccess': 'Account deleted',
       'deleteAccountFailed': 'Failed to delete account',
       'deleteAccountInputMismatch': 'Input mismatch',
+      'deleteAccountConfirmWord': 'delete',
       'more': 'More',
+      'other': 'Other',
+      'information': 'Information',
+      'account': 'Account',
       'helpFeedback': 'Help & Feedback',
       'aboutUs': 'About Us',
       'privacyPolicy': 'Privacy Policy',
