@@ -196,28 +196,20 @@ class AboutPage extends ConsumerWidget {
 
   /// 版本信息底部（隐藏 Debug 触发区）
   Widget _buildVersionFooter(WidgetRef ref, AppThemeExtension theme, AppLocalizations l10n) {
-    // 获取构建信息
-    const gitCommit = String.fromEnvironment('GIT_COMMIT', defaultValue: 'unknown');
-    const gitBranch = String.fromEnvironment('GIT_BRANCH', defaultValue: 'unknown');
-    const environment = String.fromEnvironment('ENV', defaultValue: 'production');
+    // 获取构建信息（统一从 dart-define 读取，由 arise 脚本注入）
+    const buildNumber = String.fromEnvironment('BUILD_NUMBER', defaultValue: '0');
+    const gitCommit = String.fromEnvironment('GIT_COMMIT', defaultValue: '');
+    const gitBranch = String.fromEnvironment('GIT_BRANCH', defaultValue: '');
 
-    // 获取 Build 号
-    final packageInfo = ref.watch(packageInfoProvider);
-    final buildNumber = packageInfo.when(
-      data: (info) => info.buildNumber,
-      loading: () => '...',
-      error: (_, __) => '?',
-    );
+    // 根据 Build 号位数判断环境（3位=Production, 4位=Staging, 5位=Dev）
+    final isProduction = buildNumber.length == 3;
+    final isStaging = buildNumber.length == 4;
+    final isDev = buildNumber.length == 5;
 
-    // 根据 Build 号位数判断环境
-    String environmentName = environment;
-    if (buildNumber.length == 3) {
-      environmentName = 'Production';
-    } else if (buildNumber.length == 4) {
-      environmentName = 'Staging';
-    } else if (buildNumber.length == 5) {
-      environmentName = 'Dev';
-    }
+    // 版本号文本：Release 模式显示 commit，其他模式不显示
+    final versionText = isProduction && gitCommit.isNotEmpty
+        ? 'Version ${l10n.appVersion} ($buildNumber-$gitCommit)'
+        : 'Version ${l10n.appVersion} ($buildNumber)';
 
     return Container(
       width: double.infinity,
@@ -234,49 +226,51 @@ class AboutPage extends ConsumerWidget {
           DebugTriggerArea(
             child: Column(
               children: [
-                // 版本号
+                // 版本号（Release 模式包含 commit）
                 Text(
-                  'Version ${l10n.appVersion} ($buildNumber)',
+                  versionText,
                   style: TextStyle(
                     fontSize: 14,
                     color: theme.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 8),
 
-                // 环境信息
-                if (environmentName != 'Production') ...[
+                // 非 Release 模式显示额外信息
+                if (!isProduction) ...[
+                  const SizedBox(height: 8),
+
+                  // 环境信息
                   Text(
-                    'Environment: $environmentName',
+                    isStaging ? 'Staging' : (isDev ? 'Dev' : ''),
                     style: TextStyle(
                       fontSize: 12,
                       color: theme.textTertiary,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                ],
 
-                // Git 信息
-                if (gitCommit != 'unknown') ...[
-                  Text(
-                    'Commit: $gitCommit',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.textTertiary,
-                      fontFamily: 'monospace',
+                  // Git 信息
+                  if (gitCommit.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      gitCommit,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.textTertiary,
+                        fontFamily: 'monospace',
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                ],
+                  ],
 
-                if (gitBranch != 'unknown') ...[
-                  Text(
-                    'Branch: $gitBranch',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.textTertiary,
+                  if (gitBranch.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      gitBranch,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.textTertiary,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ],
             ),
