@@ -148,16 +148,26 @@ main() {
       echo -e "  模式:     ${GREEN}$BUILD_MODE${NC}"
       echo -e "  Build:    ${GREEN}$BUILD_NUMBER${NC}"
       echo -e "  Commit:   ${GREEN}$GIT_COMMIT${NC}"
-      echo -e "  Branch:   ${GREEN}$GIT_BRANCH${NC}"
+      if [ "$BUILD_MODE" != "release" ]; then
+        echo -e "  Branch:   ${GREEN}$GIT_BRANCH${NC}"
+      fi
       echo ""
       echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
       echo ""
 
-      # 构建 flutter 命令
-      flutter build "$@" \
-        --build-number="$BUILD_NUMBER" \
-        --dart-define=GIT_COMMIT="$GIT_COMMIT" \
-        --dart-define=GIT_BRANCH="$GIT_BRANCH"
+      # 构建 flutter 命令（release 模式不传 branch，敏感信息）
+      if [ "$BUILD_MODE" = "release" ]; then
+        flutter build "$@" \
+          --build-number="$BUILD_NUMBER" \
+          --dart-define=BUILD_NUMBER="$BUILD_NUMBER" \
+          --dart-define=GIT_COMMIT="$GIT_COMMIT"
+      else
+        flutter build "$@" \
+          --build-number="$BUILD_NUMBER" \
+          --dart-define=BUILD_NUMBER="$BUILD_NUMBER" \
+          --dart-define=GIT_COMMIT="$GIT_COMMIT" \
+          --dart-define=GIT_BRANCH="$GIT_BRANCH"
+      fi
 
       echo ""
       echo -e "${GREEN}✅ 构建完成${NC}"
@@ -167,8 +177,59 @@ main() {
       # 无法解析平台/模式，直接透传
       flutter build "$@"
     fi
+
+  # 检查是否是 run 命令 - 注入 Git 信息和 Build 号
+  elif [ "$1" = "run" ]; then
+    shift  # 移除 "run"
+    get_git_info
+
+    # 解析平台和模式，读取对应的 build 号
+    RUN_PLATFORM="ios"
+    RUN_ENV="dev"
+    BUILD_NUMBER=""
+
+    # 解析 -d 参数获取平台
+    NEXT_IS_DEVICE=false
+    for arg in "$@"; do
+      if [ "$NEXT_IS_DEVICE" = true ]; then
+        case "$arg" in
+          macos|macOS) RUN_PLATFORM="macos" ;;
+        esac
+        NEXT_IS_DEVICE=false
+      fi
+      [ "$arg" = "-d" ] && NEXT_IS_DEVICE=true
+      [ "$arg" = "--profile" ] && RUN_ENV="staging"
+      [ "$arg" = "--release" ] && RUN_ENV="production"
+    done
+
+    # 读取 build 号
+    if [ -f "$BUILD_FILE" ]; then
+      BUILD_NUMBER=$(grep "^${RUN_PLATFORM}_${RUN_ENV}=" "$BUILD_FILE" | cut -d'=' -f2)
+    fi
+
+    # 日志文件
+    LOG_FILE=".flutter_run.log"
+
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${BLUE}arise run${NC} - 注入构建信息"
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "  Platform: ${GREEN}${RUN_PLATFORM}/${RUN_ENV}${NC}"
+    [ -n "$BUILD_NUMBER" ] && echo -e "  Build:    ${GREEN}$BUILD_NUMBER${NC}"
+    echo -e "  Commit:   ${GREEN}$GIT_COMMIT${NC}"
+    echo -e "  Branch:   ${GREEN}$GIT_BRANCH${NC}"
+    echo -e "  Log:      ${GREEN}$LOG_FILE${NC}"
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo ""
+
+    # 运行并同时输出到终端和日志文件
+    flutter run "$@" \
+      --dart-define=BUILD_NUMBER="$BUILD_NUMBER" \
+      --dart-define=GIT_COMMIT="$GIT_COMMIT" \
+      --dart-define=GIT_BRANCH="$GIT_BRANCH" \
+      2>&1 | tee "$LOG_FILE"
+
   else
-    # 非 build 命令，直接透传给 flutter
+    # 非 build/run 命令，直接透传给 flutter
     flutter "$@"
   fi
 }

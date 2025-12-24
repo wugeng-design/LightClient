@@ -88,3 +88,4 @@ firebase_app_id_file.json
 ios/build
 .claude
 CLAUDE.md
+.flutter_run.log
