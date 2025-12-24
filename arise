@@ -188,8 +188,9 @@ main() {
     RUN_ENV="dev"
     BUILD_NUMBER=""
 
-    # 解析 -d 参数获取平台
+    # 解析参数
     NEXT_IS_DEVICE=false
+    REVIEW_MODE="unset"
     for arg in "$@"; do
       if [ "$NEXT_IS_DEVICE" = true ]; then
         case "$arg" in
@@ -200,6 +201,11 @@ main() {
       [ "$arg" = "-d" ] && NEXT_IS_DEVICE=true
       [ "$arg" = "--profile" ] && RUN_ENV="staging"
       [ "$arg" = "--release" ] && RUN_ENV="production"
+      # 解析 APPLE_REVIEW_MODE
+      case "$arg" in
+        --dart-define=APPLE_REVIEW_MODE=true) REVIEW_MODE="true" ;;
+        --dart-define=APPLE_REVIEW_MODE=false) REVIEW_MODE="false" ;;
+      esac
     done
 
     # 读取 build 号
@@ -213,11 +219,12 @@ main() {
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo -e "${BLUE}arise run${NC} - 注入构建信息"
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-    echo -e "  Platform: ${GREEN}${RUN_PLATFORM}/${RUN_ENV}${NC}"
-    [ -n "$BUILD_NUMBER" ] && echo -e "  Build:    ${GREEN}$BUILD_NUMBER${NC}"
-    echo -e "  Commit:   ${GREEN}$GIT_COMMIT${NC}"
-    echo -e "  Branch:   ${GREEN}$GIT_BRANCH${NC}"
-    echo -e "  Log:      ${GREEN}$LOG_FILE${NC}"
+    echo -e "  Platform:    ${GREEN}${RUN_PLATFORM}/${RUN_ENV}${NC}"
+    [ -n "$BUILD_NUMBER" ] && echo -e "  Build:       ${GREEN}$BUILD_NUMBER${NC}"
+    echo -e "  Commit:      ${GREEN}$GIT_COMMIT${NC}"
+    echo -e "  Branch:      ${GREEN}$GIT_BRANCH${NC}"
+    echo -e "  ReviewMode:  ${GREEN}$REVIEW_MODE${NC}"
+    echo -e "  Log:         ${GREEN}$LOG_FILE${NC}"
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo ""
 
