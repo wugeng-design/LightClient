@@ -56,21 +56,23 @@ void main() async {
   // 🔧 确保 Flutter 绑定已初始化
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 🔍 调试：验证审核模式配置
-  // ignore: avoid_print
-  print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  // ignore: avoid_print
-  print('🔍 AppReviewConfig 调试信息');
-  // ignore: avoid_print
-  print('   APPLE_REVIEW_MODE raw: "${const String.fromEnvironment('APPLE_REVIEW_MODE', defaultValue: 'NOT_SET')}"');
-  // ignore: avoid_print
-  print('   isAppleReviewMode: ${AppReviewConfig.isAppleReviewMode}');
-  // ignore: avoid_print
-  print('   shouldShowDebugFeatures: ${AppReviewConfig.shouldShowDebugFeatures}');
-  // ignore: avoid_print
-  print('   shouldHideDebugFeatures: ${AppReviewConfig.shouldHideDebugFeatures}');
-  // ignore: avoid_print
-  print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  // 🔍 调试：验证审核模式配置（仅非审核模式）
+  if (AppReviewConfig.shouldShowDebugFeatures) {
+    // ignore: avoid_print
+    print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    // ignore: avoid_print
+    print('🔍 AppReviewConfig 调试信息');
+    // ignore: avoid_print
+    print('   APPLE_REVIEW_MODE raw: "${const String.fromEnvironment('APPLE_REVIEW_MODE', defaultValue: 'NOT_SET')}"');
+    // ignore: avoid_print
+    print('   isAppleReviewMode: ${AppReviewConfig.isAppleReviewMode}');
+    // ignore: avoid_print
+    print('   shouldShowDebugFeatures: ${AppReviewConfig.shouldShowDebugFeatures}');
+    // ignore: avoid_print
+    print('   shouldHideDebugFeatures: ${AppReviewConfig.shouldHideDebugFeatures}');
+    // ignore: avoid_print
+    print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  }
 
   // 🎬 初始化 MediaKit（视频播放）
   MediaKit.ensureInitialized();

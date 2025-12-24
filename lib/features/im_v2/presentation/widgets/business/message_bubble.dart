@@ -130,6 +130,16 @@ class MessageBubble extends StatelessWidget {
         icon = Icons.error_outline;
         color = colors.error;
         break;
+      case MessageStatus.pendingSend:
+        // 待发送状态：显示等待图标
+        return SizedBox(
+          width: 12,
+          height: 12,
+          child: CircularProgressIndicator(
+            strokeWidth: 1.5,
+            color: Colors.orange,
+          ),
+        );
     }
 
     return Icon(icon, size: 14, color: color);

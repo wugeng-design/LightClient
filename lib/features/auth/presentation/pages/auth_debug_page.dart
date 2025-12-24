@@ -206,7 +206,7 @@ class _AuthDebugPageState extends ConsumerState<AuthDebugPage> {
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: theme.shadow.withOpacity(0.1),
+            color: theme.shadow.withValues(alpha: 0.1),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),

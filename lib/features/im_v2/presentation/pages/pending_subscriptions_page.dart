@@ -91,7 +91,7 @@ class PendingSubscriptionsPage extends ConsumerWidget {
           Icon(
             Icons.person_add_disabled,
             size: 64,
-            color: colors.textSecondary.withOpacity(0.5),
+            color: colors.textSecondary.withValues(alpha: 0.5),
           ),
           const SizedBox(height: 16),
           Text(
@@ -106,7 +106,7 @@ class PendingSubscriptionsPage extends ConsumerWidget {
             'DEBUG 模式：订阅请求会显示在这里',
             style: TextStyle(
               fontSize: 12,
-              color: colors.textSecondary.withOpacity(0.7),
+              color: colors.textSecondary.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -177,7 +177,7 @@ class PendingSubscriptionsPage extends ConsumerWidget {
             '请求订阅你的在线状态 · $timeAgo',
             style: TextStyle(
               fontSize: 12,
-              color: colors.textSecondary.withOpacity(0.7),
+              color: colors.textSecondary.withValues(alpha: 0.7),
             ),
           ),
         ],

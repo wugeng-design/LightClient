@@ -47,43 +47,45 @@ class ProfileDialogs {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              title: Text(l10n.languageChinese),
-              leading: Radio<String>(
-                value: 'zh',
-                groupValue: currentLocale.languageCode,
-                onChanged: (value) {
+            RadioGroup<String>(
+              groupValue: currentLocale.languageCode,
+              onChanged: (String? value) {
+                if (value == 'zh') {
                   ref
                       .read(localeProvider.notifier)
                       .changeLocale(const Locale('zh', 'CN'));
-                  Navigator.of(context).pop();
-                },
-              ),
-              onTap: () {
-                ref
-                    .read(localeProvider.notifier)
-                    .changeLocale(const Locale('zh', 'CN'));
-                Navigator.of(context).pop();
-              },
-            ),
-            ListTile(
-              title: Text(l10n.languageEnglish),
-              leading: Radio<String>(
-                value: 'en',
-                groupValue: currentLocale.languageCode,
-                onChanged: (value) {
+                } else if (value == 'en') {
                   ref
                       .read(localeProvider.notifier)
                       .changeLocale(const Locale('en', 'US'));
-                  Navigator.of(context).pop();
-                },
-              ),
-              onTap: () {
-                ref
-                    .read(localeProvider.notifier)
-                    .changeLocale(const Locale('en', 'US'));
+                }
                 Navigator.of(context).pop();
               },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    title: Text(l10n.languageChinese),
+                    leading: Radio<String>(value: 'zh'),
+                    onTap: () {
+                      ref
+                          .read(localeProvider.notifier)
+                          .changeLocale(const Locale('zh', 'CN'));
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                  ListTile(
+                    title: Text(l10n.languageEnglish),
+                    leading: Radio<String>(value: 'en'),
+                    onTap: () {
+                      ref
+                          .read(localeProvider.notifier)
+                          .changeLocale(const Locale('en', 'US'));
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -104,55 +106,49 @@ class ProfileDialogs {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n.selectTheme),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(l10n.themeLight),
-              leading: Radio<ThemeMode>(
-                value: ThemeMode.light,
-                groupValue: currentThemeMode,
-                onChanged: (value) {
+        content: RadioGroup<ThemeMode>(
+          groupValue: currentThemeMode,
+          onChanged: (ThemeMode? value) {
+            if (value == null) return;
+            switch (value) {
+              case ThemeMode.light:
+                ref.read(themeProvider.notifier).setLightTheme();
+              case ThemeMode.dark:
+                ref.read(themeProvider.notifier).setDarkTheme();
+              case ThemeMode.system:
+                ref.read(themeProvider.notifier).setSystemTheme();
+            }
+            Navigator.of(context).pop();
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(l10n.themeLight),
+                leading: Radio<ThemeMode>(value: ThemeMode.light),
+                onTap: () {
                   ref.read(themeProvider.notifier).setLightTheme();
                   Navigator.of(context).pop();
                 },
               ),
-              onTap: () {
-                ref.read(themeProvider.notifier).setLightTheme();
-                Navigator.of(context).pop();
-              },
-            ),
-            ListTile(
-              title: Text(l10n.themeDark),
-              leading: Radio<ThemeMode>(
-                value: ThemeMode.dark,
-                groupValue: currentThemeMode,
-                onChanged: (value) {
+              ListTile(
+                title: Text(l10n.themeDark),
+                leading: Radio<ThemeMode>(value: ThemeMode.dark),
+                onTap: () {
                   ref.read(themeProvider.notifier).setDarkTheme();
                   Navigator.of(context).pop();
                 },
               ),
-              onTap: () {
-                ref.read(themeProvider.notifier).setDarkTheme();
-                Navigator.of(context).pop();
-              },
-            ),
-            ListTile(
-              title: Text(l10n.themeSystem),
-              leading: Radio<ThemeMode>(
-                value: ThemeMode.system,
-                groupValue: currentThemeMode,
-                onChanged: (value) {
+              ListTile(
+                title: Text(l10n.themeSystem),
+                leading: Radio<ThemeMode>(value: ThemeMode.system),
+                onTap: () {
                   ref.read(themeProvider.notifier).setSystemTheme();
                   Navigator.of(context).pop();
                 },
               ),
-              onTap: () {
-                ref.read(themeProvider.notifier).setSystemTheme();
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

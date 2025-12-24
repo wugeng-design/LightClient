@@ -303,7 +303,7 @@ class _AttachmentUploadWidgetState extends State<AttachmentUploadWidget> {
                       Text(
                         _formatFileSize(attachment.size),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
+                          color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.6),
                         ),
                       ),
                     ],
@@ -348,7 +348,7 @@ class _AttachmentUploadWidgetState extends State<AttachmentUploadWidget> {
               const SizedBox(height: 8),
               LinearProgressIndicator(
                 value: attachment.uploadProgress,
-                backgroundColor: theme.colorScheme.surfaceVariant,
+                backgroundColor: theme.colorScheme.surfaceContainerHighest,
               ),
               const SizedBox(height: 4),
               Text(

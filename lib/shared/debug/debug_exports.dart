@@ -13,22 +13,9 @@
 /// - Dart 的 tree shaking 会移除未使用的代码路径
 library;
 
-// Dart 不支持基于 kReleaseMode 的条件导入
-// 但我们可以利用 dart.library.developer 进行平台区分
-// 由于这不适用，我们使用一个折中方案：
-//
-// 方案：在 Release 构建时使用 --dart-define=DEBUG_MODE=false
-// 然后用 String.fromEnvironment 检查
-
-import 'package:flutter/foundation.dart' show kReleaseMode;
-
-// 编译期常量
-const bool _isDebugBuild = !kReleaseMode;
-
 // 条件重导出
-// 注意：由于 Dart 限制，我们使用运行时检查 + tree shaking
-// 在 Release 模式下，_isDebugBuild 为 false，debug_impl 的代码路径不可达
-// Dart AOT 编译器会进行死代码消除
-
+// 注意：利用 dart.library.developer 进行条件导出
+// developer library 仅在 debug 模式下可用
+// 在 Release 模式下，使用 stub 实现
 export 'debug_stub.dart'
-    if (dart.library.developer) 'debug_impl.dart'; // developer library only in debug
+    if (dart.library.developer) 'debug_impl.dart';

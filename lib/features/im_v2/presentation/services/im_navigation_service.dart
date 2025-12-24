@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_review_config.dart';
 import '../../core/jid_helper.dart';
 import '../../domain/entities/conversation.dart';
 import '../pages/chat_detail_page.dart';
@@ -52,25 +53,31 @@ class ImNavigationService {
     String? groupName,
     String? avatarUrl,
   }) async {
-    // TODO: 后端实现 classBareJid 后移除此调试逻辑
+    // 群组 JID 为空时的处理
     if (groupBareJid == null || groupBareJid.isEmpty) {
-      // 调试模式：跳转到固定测试群组
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('⚠️ 调试模式：classBareJid 为空，跳转到测试群组'),
-          backgroundColor: Colors.orange,
-          duration: Duration(seconds: 2),
-        ),
-      );
+      // 仅在调试模式下跳转到测试群组
+      if (AppReviewConfig.shouldShowDebugFeatures) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('⚠️ 调试模式：classBareJid 为空，跳转到测试群组'),
+            backgroundColor: Colors.orange,
+            duration: Duration(seconds: 2),
+          ),
+        );
 
-      return _navigateToChat(
-        context: context,
-        ref: ref,
-        bareJid: _debugTestGroupBareJid,
-        name: _debugTestGroupName,
-        avatarUrl: avatarUrl,
-        isGroup: true,
-      );
+        return _navigateToChat(
+          context: context,
+          ref: ref,
+          bareJid: _debugTestGroupBareJid,
+          name: _debugTestGroupName,
+          avatarUrl: avatarUrl,
+          isGroup: true,
+        );
+      }
+
+      // 审核/Release 模式：显示错误提示
+      _showError(context, '无法打开群聊：群组信息不完整');
+      return false;
     }
 
     return _navigateToChat(

@@ -8,7 +8,7 @@
 
 # iOS Build 号
 ios_production=100
-ios_staging=1001
+ios_staging=1002
 ios_dev=10000
 
 # macOS Build 号
@@ -18,7 +18,7 @@ macos_dev=10000
 
 # 最后更新时间（格式: 平台_环境=时间戳,git_commit）
 last_update_ios_production=
-last_update_ios_staging=2025-12-23 17:43:05,9ab1f15
+last_update_ios_staging=2025-12-24 15:54:38,23360ad
 last_update_ios_dev=
 last_update_macos_production=
 last_update_macos_staging=
