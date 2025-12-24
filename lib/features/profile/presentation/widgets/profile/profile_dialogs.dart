@@ -471,7 +471,8 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
 
   void _validateInput() {
     setState(() {
-      _isValid = _controller.text.trim() == '删除';
+      _isValid = _controller.text.trim().toLowerCase() ==
+          widget.l10n.deleteAccountConfirmWord.toLowerCase();
     });
   }
 
