@@ -27,6 +27,7 @@ import 'dart:async';
 import 'package:path_provider/path_provider.dart';
 import 'package:whixp/whixp.dart' hide Log;
 
+import 'package:arise_edx/core/config/app_review_config.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 // ignore: implementation_imports
 import 'package:whixp/src/log/log.dart' show Log;
@@ -305,12 +306,14 @@ class XmppConnection {
         port: params.port,
         useTLS: params.useTLS,
         internalDatabasePath: dbPath,
+        // 日志配置：Release 或审核模式下禁用敏感日志
+        // Whixp 日志包含 JID、IP、消息内容等敏感信息
         logger: Log(
-          enableDebug: true,      // SEND/RECEIVED 原始 XML
-          enableInfo: true,       // Ping, Reconnecting, Stream features
-          enableWarning: true,    // Stream resumption, Connection lost
-          enableError: true,      // 错误信息
-          includeTimestamp: true, // 时间戳
+          enableDebug: AppReviewConfig.shouldShowDebugFeatures,    // SEND/RECEIVED 原始 XML
+          enableInfo: AppReviewConfig.shouldShowDebugFeatures,     // Ping, Reconnecting
+          enableWarning: AppReviewConfig.shouldShowDebugFeatures,  // Stream resumption
+          enableError: AppReviewConfig.shouldShowDebugFeatures,    // 错误信息
+          includeTimestamp: AppReviewConfig.shouldShowDebugFeatures,
         ),
         // 证书验证策略：
         // - Debug/Profile 模式或配置了 allowSelfSignedCert 时接受自签名证书
