@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.light.v1"
+    namespace = "ai.walkinlight.light1"
     compileSdk = 36  // Android 16 - 支持最新插件
     ndkVersion = flutter.ndkVersion
 
@@ -21,7 +21,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.light.v1"
+        applicationId = "ai.walkinlight.light1"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 30      // Android 11 - 现代化最低版本
