@@ -46,18 +46,21 @@ class _CourseListNotifier extends StateNotifier<_CourseListState> {
   Future<void> loadCourses({required int classId}) async {
     debugPrint('📱 [CourseListPage] LOADING courses classId=$classId...');
     try {
+      if (!mounted) return;
       state = const _CourseListState(status: CourseListStatus.loading);
       // 使用 ClassRepository.getClassCourses() 调用正确的 API:
       // GET /api/v1/classes/{classId}/courses
       final classRepository = _ref.read(classRepositoryProvider);
       final courses = await classRepository.getClassCourses(classId: classId);
       debugPrint('📱 [CourseListPage] LOADED courses count=${courses.length}');
+      if (!mounted) return;
       state = _CourseListState(
         status: CourseListStatus.loaded,
         courses: courses,
       );
     } catch (e) {
       debugPrint('📱 [CourseListPage] ERROR loading courses: $e');
+      if (!mounted) return;
       state = _CourseListState(
         status: CourseListStatus.error,
         error: e.toString(),

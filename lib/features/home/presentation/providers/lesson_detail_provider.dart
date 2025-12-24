@@ -49,12 +49,14 @@ class LessonDetailNotifier extends StateNotifier<LessonDetailState> {
   /// Load lesson detail
   Future<void> loadDetail() async {
     try {
+      if (!mounted) return;
       state = state.copyWith(status: LessonDetailStatus.loading);
       Logger.info('LessonDetailNotifier: Loading lesson detail $_lessonId...');
 
       final lessonRepository = _ref.read(lessonRepositoryProvider);
       final detail = await lessonRepository.getLessonDetail(lessonId: _lessonId);
 
+      if (!mounted) return;
       state = LessonDetailState(
         status: LessonDetailStatus.loaded,
         lesson: detail,
@@ -65,6 +67,7 @@ class LessonDetailNotifier extends StateNotifier<LessonDetailState> {
       Logger.info('LessonDetailNotifier: content length=${detail.content?.length ?? 0}');
     } catch (e) {
       Logger.error('LessonDetailNotifier: Failed to load detail', error: e);
+      if (!mounted) return;
       state = LessonDetailState(
         status: LessonDetailStatus.error,
         error: e.toString(),

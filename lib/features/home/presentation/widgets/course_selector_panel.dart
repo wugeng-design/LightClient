@@ -45,14 +45,17 @@ class CourseListNotifier extends StateNotifier<CourseListState> {
 
   Future<void> loadCourses() async {
     try {
+      if (!mounted) return;
       state = const CourseListState(status: CourseListStatus.loading);
       final courseRepository = _ref.read(courseRepositoryProvider);
       final courses = await courseRepository.getCourses();
+      if (!mounted) return;
       state = CourseListState(
         status: CourseListStatus.loaded,
         courses: courses,
       );
     } catch (e) {
+      if (!mounted) return;
       state = CourseListState(
         status: CourseListStatus.error,
         error: e.toString(),

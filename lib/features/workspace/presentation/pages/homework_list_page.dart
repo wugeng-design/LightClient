@@ -40,14 +40,17 @@ class _HomeworkListNotifier extends StateNotifier<_HomeworkListState> {
 
   Future<void> loadAssignments() async {
     try {
+      if (!mounted) return;
       state = const _HomeworkListState(status: HomeworkListStatus.loading);
       final lessonRepository = _ref.read(lessonRepositoryProvider);
       final assignments = await lessonRepository.getMyAssignments();
+      if (!mounted) return;
       state = _HomeworkListState(
         status: HomeworkListStatus.loaded,
         assignments: assignments,
       );
     } catch (e) {
+      if (!mounted) return;
       state = _HomeworkListState(
         status: HomeworkListStatus.error,
         error: e.toString(),

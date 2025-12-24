@@ -42,14 +42,17 @@ class ClassSelectorNotifier extends StateNotifier<ClassListState> {
 
   Future<void> loadClasses() async {
     try {
+      if (!mounted) return;
       state = const ClassListState(status: ClassListStatus.loading);
       final classRepository = _ref.read(classRepositoryProvider);
       final classes = await classRepository.getClasses();
+      if (!mounted) return;
       state = ClassListState(
         status: ClassListStatus.loaded,
         classes: classes,
       );
     } catch (e) {
+      if (!mounted) return;
       state = ClassListState(
         status: ClassListStatus.error,
         error: e.toString(),

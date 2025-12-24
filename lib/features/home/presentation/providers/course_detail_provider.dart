@@ -49,6 +49,7 @@ class CourseDetailNotifier extends StateNotifier<CourseDetailState> {
   /// Load course detail
   Future<void> loadDetail({bool silent = false}) async {
     try {
+      if (!mounted) return;
       // 静默加载时不改变 loading 状态，避免页面抖动
       if (!silent) {
         state = state.copyWith(status: CourseDetailStatus.loading);
@@ -58,6 +59,7 @@ class CourseDetailNotifier extends StateNotifier<CourseDetailState> {
       final courseRepository = _ref.read(courseRepositoryProvider);
       final detail = await courseRepository.getCourseDetail(courseId: _courseId);
 
+      if (!mounted) return;
       state = CourseDetailState(
         status: CourseDetailStatus.loaded,
         course: detail,
@@ -67,6 +69,7 @@ class CourseDetailNotifier extends StateNotifier<CourseDetailState> {
           'CourseDetailNotifier: Loaded course: ${detail.name} with ${detail.chapters?.length ?? 0} chapters');
     } catch (e) {
       Logger.error('CourseDetailNotifier: Failed to load detail', error: e);
+      if (!mounted) return;
       state = CourseDetailState(
         status: CourseDetailStatus.error,
         error: e.toString(),

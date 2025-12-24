@@ -116,12 +116,14 @@ class HomeNotifier extends StateNotifier<HomeState> {
   /// Load homepage lessons
   Future<void> loadLessons() async {
     try {
+      if (!mounted) return;
       state = state.copyWith(status: HomeStatus.loading);
       Logger.info('HomeNotifier: Loading homepage lessons...');
 
       final lessonRepository = _ref.read(lessonRepositoryProvider);
       final lessons = await lessonRepository.getHomepageLessons();
 
+      if (!mounted) return;
       state = HomeState(
         status: HomeStatus.loaded,
         lessons: lessons,
@@ -131,6 +133,7 @@ class HomeNotifier extends StateNotifier<HomeState> {
       Logger.info('HomeNotifier: Loaded ${lessons.length} lessons');
     } catch (e) {
       Logger.error('HomeNotifier: Failed to load lessons', error: e);
+      if (!mounted) return;
       state = HomeState(
         status: HomeStatus.error,
         error: e.toString(),

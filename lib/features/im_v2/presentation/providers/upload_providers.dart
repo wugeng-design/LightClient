@@ -121,6 +121,7 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
   /// 启动时加载未完成的任务
   Future<void> _loadPendingTasks() async {
     final tasks = await _dao.getPendingTasks();
+    if (!mounted) return;
     state = {for (final task in tasks) task.messageId: task};
   }
 

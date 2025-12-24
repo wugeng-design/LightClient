@@ -46,10 +46,12 @@ class BookmarkedGroupsNotifier extends StateNotifier<AsyncValue<Set<String>>> {
 
   /// 从服务器加载收藏列表
   Future<void> _loadBookmarks() async {
+    if (!mounted) return;
     state = const AsyncValue.loading();
 
     final result = await BookmarksManager.getBookmarksSafe();
 
+    if (!mounted) return;
     if (result.success && result.data != null) {
       final jids = result.data!
           .map((b) => JidHelper.normalizeBareJid(b.jid))
