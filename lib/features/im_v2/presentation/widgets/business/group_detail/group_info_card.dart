@@ -14,7 +14,6 @@ class GroupInfoCard extends StatelessWidget {
     required this.groupBareJid,
     required this.groupName,
     this.groupAvatarUrl,
-    @Deprecated('不再使用，群头像从缓存获取') this.members = const [],
     required this.colors,
     required this.memberCountText,
     this.onTap,
@@ -25,9 +24,6 @@ class GroupInfoCard extends StatelessWidget {
 
   /// 群专属头像 URL（优先显示，没有则用九宫格兜底）
   final String? groupAvatarUrl;
-
-  /// @deprecated 不再使用，群头像从缓存获取
-  final List<dynamic> members;
   final ImColorScheme colors;
   final String memberCountText;
 

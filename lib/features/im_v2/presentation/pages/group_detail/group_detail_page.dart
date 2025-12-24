@@ -221,7 +221,6 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
         GroupInfoCard(
           groupBareJid: widget.groupBareJid,
           groupName: widget.groupName,
-          members: members,
           colors: colors,
           memberCountText: l10n.groupMembersCount(members.length),
           onTap: () => _printGroupDebugInfo(members, myRole),
