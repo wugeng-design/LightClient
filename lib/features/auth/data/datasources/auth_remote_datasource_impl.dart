@@ -143,6 +143,6 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
 
   @override
   Future<void> deleteAccount() async {
-    await _dio.post<Map<String, dynamic>>('/v1/users/deactivate');
+    await _dio.post<Map<String, dynamic>>('/api/v1/users/deactivate');
   }
 }

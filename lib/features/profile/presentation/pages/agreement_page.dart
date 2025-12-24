@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_html/flutter_html.dart';
@@ -8,10 +9,10 @@ import '../../../../core/core.dart';
 /// 协议类型
 enum AgreementType {
   /// 用户协议
-  user('/v1/agreement/user'),
+  user('/api/v1/agreement/user'),
 
   /// 隐私政策
-  privacy('/v1/agreement/privacy');
+  privacy('/api/v1/agreement/privacy');
 
   const AgreementType(this.endpoint);
 
@@ -56,18 +57,13 @@ class _AgreementPageState extends ConsumerState<AgreementPage> {
 
     try {
       final dio = ref.read(dioProvider);
-      final response = await dio.get<Map<String, dynamic>>(
+      // 协议接口直接返回 HTML 内容，不是 JSON
+      final response = await dio.get<String>(
         widget.type.endpoint,
+        options: Options(responseType: ResponseType.plain),
       );
 
-      if (response.data == null) {
-        throw Exception('No data received');
-      }
-
-      // 假设 API 返回格式: { "code": 0, "msg": "success", "data": { "content": "..." } }
-      final data = response.data!;
-      final content = data['data']?['content'] as String?;
-
+      final content = response.data;
       if (content == null || content.isEmpty) {
         throw Exception('Empty content');
       }
@@ -97,14 +93,19 @@ class _AgreementPageState extends ConsumerState<AgreementPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = AppTheme.of(ref);
     final l10n = AppLocalizations.of(context);
     final title = widget.type == AgreementType.privacy
         ? l10n.privacyPolicy
         : l10n.userAgreement;
 
     return Scaffold(
+      backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(title),
+        backgroundColor: theme.surface,
+        foregroundColor: theme.textPrimary,
+        elevation: 0,
         actions: [
           IconButton(
             icon: const Icon(Icons.open_in_browser),
@@ -113,59 +114,27 @@ class _AgreementPageState extends ConsumerState<AgreementPage> {
           ),
         ],
       ),
-      body: _buildBody(l10n),
+      body: _buildBody(theme, l10n),
     );
   }
 
-  Widget _buildBody(AppLocalizations l10n) {
+  Widget _buildBody(AppThemeExtension theme, AppLocalizations l10n) {
     if (_isLoading) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 16),
-            Text(l10n.agreementLoading),
-          ],
-        ),
-      );
+      return LoadingWidget(message: l10n.agreementLoading, color: theme.primary);
     }
 
     if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Colors.red,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              l10n.agreementLoadFailed,
-              style: const TextStyle(fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _loadAgreement,
-              icon: const Icon(Icons.refresh),
-              label: Text(l10n.agreementRetry),
-            ),
-          ],
-        ),
+      return AppErrorWidget(
+        message: l10n.agreementLoadFailed,
+        icon: Icons.wifi_off_rounded,
+        onRetry: _loadAgreement,
       );
     }
 
     if (_content == null) {
-      return Center(
-        child: Text(l10n.agreementLoadFailed),
+      return AppErrorWidget(
+        message: l10n.agreementLoadFailed,
+        icon: Icons.description_outlined,
       );
     }
 
@@ -177,29 +146,36 @@ class _AgreementPageState extends ConsumerState<AgreementPage> {
           'body': Style(
             fontSize: FontSize(15),
             lineHeight: const LineHeight(1.6),
+            color: theme.textPrimary,
           ),
           'h1': Style(
             fontSize: FontSize(24),
             fontWeight: FontWeight.bold,
+            color: theme.textPrimary,
             margin: Margins.only(bottom: 16),
           ),
           'h2': Style(
             fontSize: FontSize(20),
             fontWeight: FontWeight.bold,
+            color: theme.textPrimary,
             margin: Margins.only(top: 16, bottom: 12),
           ),
           'h3': Style(
             fontSize: FontSize(18),
             fontWeight: FontWeight.w600,
+            color: theme.textPrimary,
             margin: Margins.only(top: 12, bottom: 8),
           ),
           'p': Style(
+            color: theme.textPrimary,
             margin: Margins.only(bottom: 12),
           ),
           'ul': Style(
+            color: theme.textPrimary,
             margin: Margins.only(left: 16, bottom: 12),
           ),
           'ol': Style(
+            color: theme.textPrimary,
             margin: Margins.only(left: 16, bottom: 12),
           ),
         },
