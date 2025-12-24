@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/core.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../shared/widgets/overlay/app_toast.dart';
 import '../../../home/presentation/pages/lesson_detail_page.dart';
 
 /// 作业列表状态
@@ -56,6 +57,32 @@ class _HomeworkListNotifier extends StateNotifier<_HomeworkListState> {
         status: HomeworkListStatus.error,
         error: e.toString(),
       );
+    }
+  }
+
+  /// 下拉刷新（保留旧数据，失败时返回错误信息）
+  Future<String?> refresh() async {
+    try {
+      final lessonRepository = _ref.read(lessonRepositoryProvider);
+      final assignments = await lessonRepository.getMyAssignments();
+      if (!mounted) return null;
+      state = _HomeworkListState(
+        status: HomeworkListStatus.loaded,
+        assignments: assignments,
+      );
+      return null;
+    } catch (e) {
+      // 如果有旧数据，保留旧数据并返回错误
+      if (state.assignments.isNotEmpty) {
+        return e.toString();
+      }
+      // 没有旧数据，设置 error 状态
+      if (!mounted) return null;
+      state = _HomeworkListState(
+        status: HomeworkListStatus.error,
+        error: e.toString(),
+      );
+      return null;
     }
   }
 }
@@ -133,8 +160,13 @@ class HomeworkListPage extends ConsumerWidget {
 
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
     return RefreshIndicator(
-      onRefresh: () =>
-          ref.read(_homeworkListProvider.notifier).loadAssignments(),
+      onRefresh: () async {
+        final error = await ref.read(_homeworkListProvider.notifier).refresh();
+        if (error != null && context.mounted) {
+          final message = ErrorUtils.extractMessage(error, fallback: l10n.networkError);
+          AppToast.error(context, message);
+        }
+      },
       color: theme.primary,
       child: ListView.separated(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomPadding),

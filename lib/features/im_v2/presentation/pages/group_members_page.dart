@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/utils/error_utils.dart';
+import '../../../../shared/widgets/overlay/app_toast.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
@@ -275,6 +277,7 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     }
 
     // v2.7.1: 添加下拉刷新支持（用户明确想查看成员）
+    // v2.8: 刷新失败时显示 Toast 提示
     return RefreshIndicator(
       onRefresh: () async {
         // v2.7.1: 从数据库读取 classId（优先使用数据库值）
@@ -290,6 +293,11 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
             imLogSuccess('刷新完成 - 同步了 $count 个成员', tag: 'GroupMembersPage');
           } catch (e, stack) {
             imLogError('刷新失败', tag: 'GroupMembersPage', error: e, stackTrace: stack);
+            // 如果有旧数据，显示 toast 提示
+            if (filteredMembers.isNotEmpty && mounted) {
+              final message = ErrorUtils.extractMessage(e, fallback: l10n.networkError);
+              AppToast.error(context, message);
+            }
           }
         } else {
           imLogWarn('classId 为 null，跳过刷新', tag: 'GroupMembersPage');

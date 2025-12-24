@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/core.dart';
 import '../../../../core/utils/error_utils.dart';
+import '../../../../shared/widgets/overlay/app_toast.dart';
 import '../../../workspace/presentation/pages/course_list_page.dart';
 import '../widgets/lesson/lesson_card.dart';
 import '../widgets/lesson/teacher_info.dart';
@@ -157,7 +158,14 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     final l10n = AppLocalizations.of(context);
 
     return RefreshIndicator(
-      onRefresh: () => ref.read(homeProvider.notifier).refresh(),
+      onRefresh: () async {
+        final error = await ref.read(homeProvider.notifier).refresh();
+        // 如果有错误且有旧数据，显示 Toast 提示（旧数据已保留）
+        if (error != null && context.mounted) {
+          final message = ErrorUtils.extractMessage(error, fallback: l10n.networkError);
+          AppToast.error(context, message);
+        }
+      },
       color: theme.primary,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(vertical: 8),

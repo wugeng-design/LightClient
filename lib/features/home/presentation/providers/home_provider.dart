@@ -143,8 +143,45 @@ class HomeNotifier extends StateNotifier<HomeState> {
   }
 
   /// Refresh lessons (pull to refresh)
-  Future<void> refresh() async {
-    await loadLessons();
+  ///
+  /// 与 loadLessons 的区别：
+  /// - loadLessons: 首次加载，会设置 loading/error 状态
+  /// - refresh: 下拉刷新，失败时保留旧数据，返回错误信息让 UI 显示 SnackBar
+  ///
+  /// 返回值：
+  /// - null: 刷新成功
+  /// - String: 刷新失败的错误信息
+  Future<String?> refresh() async {
+    try {
+      final lessonRepository = _ref.read(lessonRepositoryProvider);
+      final lessons = await lessonRepository.getHomepageLessons();
+
+      if (!mounted) return null;
+
+      // 刷新成功，更新数据
+      state = HomeState(
+        status: HomeStatus.loaded,
+        lessons: lessons,
+        currentDate: _getDateOnly(DateTime.now()),
+      );
+      return null; // 成功
+    } catch (e) {
+      Logger.error('HomeNotifier: Failed to refresh lessons', error: e);
+
+      // 如果有旧数据，保留旧数据，返回错误让 UI 显示 SnackBar
+      if (state.lessons.isNotEmpty) {
+        return e.toString();
+      }
+
+      // 如果没有旧数据，设置 error 状态显示全屏错误页
+      if (!mounted) return null;
+      state = HomeState(
+        status: HomeStatus.error,
+        error: e.toString(),
+        currentDate: state.currentDate,
+      );
+      return null; // 已经显示了 error state，不需要额外 toast
+    }
   }
 
   @override

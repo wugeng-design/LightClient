@@ -25,8 +25,10 @@
 ### 2.2 全局页面
 - [x] `home_page.dart`
   - [x] 移除 `_extractErrorMessage` 使用 `ErrorUtils`
+  - [x] 下拉刷新失败显示 Toast（保留旧数据）
 - [x] `homework_list_page.dart`
   - [x] 移除重复的 `_extractErrorMessage`
+  - [x] 下拉刷新失败显示 Toast（保留旧数据）
 - [x] `course_detail_page.dart`
   - [x] 移除 `_extractErrorMessage` 使用 `ErrorUtils`
 - [x] `lesson_detail_page.dart`
@@ -37,12 +39,14 @@
 ### 2.3 IM 页面
 - [x] `conversation_list_page.dart`
   - [x] 使用改造后的 IM 状态组件 (Phase 1 已完成)
+  - [x] 下拉刷新失败显示 Toast（保留旧数据）
+- [x] `group_members_page.dart`
+  - [x] 下拉刷新失败显示 Toast（保留旧数据）
+- [x] `group_detail_page.dart`
+  - [x] 下拉刷新失败显示 Toast
 - [ ] `contact_list_page.dart`
   - [ ] 添加重试机制
   - [ ] 使用统一错误组件
-- [ ] `group_members_page.dart`
-  - [ ] 完善错误处理
-  - [ ] 添加重试机制
 - [ ] `media_list_page.dart`
   - [ ] 完善错误处理
   - [ ] 添加重试机制
@@ -91,3 +95,23 @@
 | 2024-12-24 | `conversation_list_states.dart` | 国际化 + ErrorUtils 集成 |
 | 2024-12-24 | `app_localizations.dart` | 添加 IM 会话列表状态文本 (zh/en) |
 | 2024-12-24 | 页面改造 (7个文件) | 移除重复 `_extractErrorMessage`，使用 ErrorUtils |
+| 2024-12-24 | 下拉刷新优化 (6个文件) | 刷新失败时保留旧数据 + Toast 提示 |
+
+## 下拉刷新最佳实践
+
+基于业内标准实现的刷新行为：
+
+| 场景 | 处理方式 |
+|------|----------|
+| 首次加载失败 | 全屏 Error State + 重试按钮 |
+| 下拉刷新失败 + 有旧数据 | 保留旧数据 + Toast 提示 |
+| 下拉刷新失败 + 无旧数据 | Error State |
+| Loading（首次） | 居中小转轮 |
+| Loading（刷新） | RefreshIndicator 自带动画 |
+
+实现文件：
+- `home_provider.dart` - `refresh()` 方法返回错误信息
+- `homework_list_page.dart` - `refresh()` 方法
+- `conversation_list_page.dart` - 同步失败时 Toast
+- `group_members_page.dart` - 刷新失败时 Toast
+- `group_detail_page.dart` - 刷新失败时 Toast

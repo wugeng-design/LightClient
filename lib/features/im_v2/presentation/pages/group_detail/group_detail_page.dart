@@ -16,6 +16,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../core/config/app_review_config.dart';
 import '../../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../../core/i18n/app_localizations.dart';
+import '../../../../../core/utils/error_utils.dart';
+import '../../../../../shared/widgets/overlay/app_toast.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../core/im_logger.dart';
 import '../../../core/jid_helper.dart';
@@ -292,6 +294,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     );
 
     // v2.7.1: 班级群添加下拉刷新支持
+    // v2.8: 刷新失败时显示 Toast 提示
     if (effectiveClassId != null) {
       return RefreshIndicator(
         onRefresh: () async {
@@ -302,6 +305,11 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
             imLogSuccess('刷新完成 - 同步了 $count 个成员', tag: 'GroupDetailPage');
           } catch (e, stack) {
             imLogError('刷新失败', tag: 'GroupDetailPage', error: e, stackTrace: stack);
+            // 显示 toast 提示刷新失败
+            if (mounted) {
+              final message = ErrorUtils.extractMessage(e, fallback: l10n.networkError);
+              AppToast.error(context, message);
+            }
           }
         },
         child: listView,
