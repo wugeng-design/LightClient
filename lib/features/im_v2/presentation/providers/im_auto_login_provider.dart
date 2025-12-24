@@ -18,11 +18,7 @@ import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/core/logging/logger.dart';
-import 'package:arise_edx/core/storage/secure_storage_service.dart';
-import 'package:arise_edx/features/auth/data/repositories/auth_repository_impl.dart';
-// MVP 临时方案：注释掉 authRemoteDatasourceProvider 导入
-// TODO: 服务器 IM Token 支持修复后恢复
-// import 'package:arise_edx/features/auth/di/auth_dependency_injection.dart';
+import 'package:arise_edx/features/auth/di/auth_dependency_injection.dart';
 import 'package:arise_edx/features/im_v2/core/im_debug_settings.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart'
@@ -249,40 +245,16 @@ class ImAutoLoginNotifier extends StateNotifier<ImAutoLoginState> {
     );
 
     try {
-      // =======================================================================
-      // MVP 临时方案：使用用户登录密码替代 IM Token
-      // TODO: 服务器 IM Token 支持修复后，恢复使用 getImToken()
-      // =======================================================================
-      imLog('正在获取 IM 登录凭证...', tag: 'ImAutoLogin');
+      imLog('正在获取 IM Token...', tag: 'ImAutoLogin');
 
-      // MVP: 从 SecureStorage 读取存储的用户密码
-      final secureStorage = _ref.read(secureStorageServiceProvider);
-      final storedPassword = await secureStorage.read(
-        AuthRepositoryImpl.imAuthPasswordKey,
-      );
+      final authDatasource = _ref.read(authRemoteDatasourceProvider);
+      final tokenResult = await authDatasource.getImToken();
+      final token = tokenResult.token;
 
-      if (storedPassword == null || storedPassword.isEmpty) {
-        imLogError('未找到存储的登录密码，无法连接 IM', tag: 'ImAutoLogin');
-        state = state.copyWith(
-          status: ImAutoLoginStatus.failed,
-          errorMessage: '未找到登录凭证，请重新登录',
-        );
-        return;
-      }
-
-      // 使用密码作为 XMPP 凭证
-      final password = storedPassword;
-      // 缓存用于手动重试（兼容现有逻辑）
-      _ref.read(lastUsedImTokenProvider.notifier).state = password;
-      imLog('IM 登录凭证获取成功（使用用户密码，MVP临时方案）', tag: 'ImAutoLogin');
+      // 缓存用于手动重试
+      _ref.read(lastUsedImTokenProvider.notifier).state = token;
+      imLog('IM Token 获取成功', tag: 'ImAutoLogin');
       imLog('  账号: $bareJid', tag: 'ImAutoLogin');
-      imLog('  密码长度: ${password.length}', tag: 'ImAutoLogin');
-
-      // 原代码（IM Token 方案）- 服务器支持后恢复
-      // final authDatasource = _ref.read(authRemoteDatasourceProvider);
-      // final tokenResult = await authDatasource.getImToken();
-      // final token = tokenResult.token;
-      // _ref.read(lastUsedImTokenProvider.notifier).state = token;
 
       // 2. 连接 XMPP
       state = state.copyWith(status: ImAutoLoginStatus.connecting);
@@ -291,7 +263,7 @@ class ImAutoLoginNotifier extends StateNotifier<ImAutoLoginState> {
       final connectionNotifier = _ref.read(connectionProvider.notifier);
       final result = await connectionNotifier.connect(
         userBareJid: bareJid,
-        password: password,
+        password: token,
       );
 
       if (result.success) {
