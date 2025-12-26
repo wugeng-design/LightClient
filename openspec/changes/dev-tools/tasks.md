@@ -14,11 +14,21 @@
 | **数据诞生** | `MessageJourney` | Coordinator | 类型、来源、处理过程 |
 | **数据使用** | `ActionLog` | Actions 类 | Action、发起者、结果 |
 
+### 三个调试维度
+
+| 维度 | 工具 | 触发方式 | 关注点 |
+|------|------|----------|--------|
+| **数据诞生** | `MessageJourney` | 自动 | 处理流程、异常追踪 |
+| **数据使用** | `ActionLog` | 自动 | Action 操作记录 |
+| **数据检查** | `DebugInspector` | 长按 | 运行时对象状态 |
+
 ### 核心理念
 
 - **接收链路**：未知信息 → 解析 → 处理 → 变成数据（Journey 追踪）
 - **使用链路**：数据只是被操作的对象，Action 才是主角（ActionLog 追踪）
+- **检查链路**：长按 UI 元素 → 显示对象完整状态（Inspector 检查）
 - **正常时静默**：只在异常或需要时输出日志
+- **Debug 隔离**：调试信息不污染正常 UI 数据流
 
 ---
 
@@ -123,22 +133,57 @@
 
 ---
 
-## Phase 6: Claude Skill (P2)
+## Phase 6: Debug Inspector - 数据检查器 (P2)
+
+> 长按 UI 元素显示对象完整状态，不污染正常 UI 数据流
+
+### 6.1 Debuggable 协议
+- [ ] 创建 `lib/shared/debug/debuggable.dart`
+  - `Debuggable` mixin: `debugInfo`, `debugTitle`
+  - `DebugConfig.inspectorEnabled` 全局开关
+  - 条件编译：Release 模式不包含调试代码
+
+### 6.2 DebugInspectable 包装器
+- [ ] 创建 `lib/shared/debug/debug_inspectable.dart`
+  - 检测长按手势
+  - `data`: 当前对象（实现 Debuggable）
+  - `parent`: 上级对象回调（懒加载）
+  - Debug 模式才生效，Release 模式直接返回 child
+
+### 6.3 DebugInfoSheet 展示组件
+- [ ] 创建 `lib/shared/debug/debug_info_sheet.dart`
+  - 层级展示（当前对象 → 上级对象）
+  - 可展开/折叠
+  - 复制全部到剪贴板
+  - 跳转到相关日志（如果有 messageId）
+
+### 6.4 IM 模块集成
+- [ ] `Conversation` 实现 `Debuggable`
+- [ ] `Message` 实现 `Debuggable`
+- [ ] `ConversationTile` 包装 `DebugInspectable`
+- [ ] `MessageBubble` 包装 `DebugInspectable`
+- [ ] `ContactTile` 包装 `DebugInspectable`
+
+---
+
+## Phase 7: Claude Skill (P2)
 
 - [ ] 创建 `../.claude/skills/im-debugger/SKILL.md`
   - IM 日志分析流程
   - 连接问题诊断清单
   - 消息丢失定位步骤
   - MAM 同步状态检查
+  - Debug Inspector 使用指南
 
 ---
 
-## Phase 7: 文档
+## Phase 8: 文档
 
-- [ ] 创建 `docs/knowledge/guides/IM_LOGGING_GUIDE.md`
+- [ ] 创建 `docs/knowledge/guides/IM_DEBUG_GUIDE.md`
   - Tag 使用规范
   - Journey 使用示例
   - ActionLog 使用示例
+  - Debug Inspector 使用示例
   - 过滤工具使用
   - 常见问题诊断流程
 
@@ -161,6 +206,10 @@
   - 日志格式验证
 - [ ] `test/features/im_v2/core/im_log_filter_test.dart`
   - 各种过滤条件
+- [ ] `test/shared/debug/debug_inspectable_test.dart`
+  - 长按触发
+  - Debug 模式开关
+  - 层级数据收集
 
 ### 集成测试
 - [ ] Journey 集成到 ReceiveCoordinator 后的完整流程
@@ -170,6 +219,7 @@
 - [ ] 正常消息收发 - 验证静默（无日志输出）
 - [ ] 制造异常 - 验证 Journey 完整输出
 - [ ] TalkerScreen IM Tab - 过滤功能可用
+- [ ] Debug Inspector - 长按会话/消息显示详情
 
 ---
 
