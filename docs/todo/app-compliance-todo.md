@@ -114,20 +114,24 @@ GET /api/v1/app/version?platform=ios&current_version=1.0.0
 
 ### 5.1 正式环境地址
 
-> 📌 **当前值**: `light.walkinlight.ai`（待甲方确认是否需要更换）
+> 📌 业务 API 和 IM 服务已分开部署
 
 | 配置项 | 当前值 | 说明 |
 |--------|--------|------|
+| **业务 API** | | |
 | API Base URL | `https://light.walkinlight.ai` (443) | ⏳ 待甲方确认 |
 | CDN Base URL | (同 API) | ⏳ 待甲方确认 |
 | Upload Service URL | (同 API) | ⏳ 待甲方确认 |
-| XMPP Domain | `light.walkinlight.ai` | ⏳ 待甲方确认 |
+| **IM 服务 (独立部署)** | | |
+| XMPP Domain | `lightim.walkinlight.ai` | ⏳ 待甲方确认 |
 | XMPP TCP Port | 6222 | ⏳ 待甲方确认 |
 | XMPP WSS Port | 6443 | ⏳ 待甲方确认 |
+| **安全** | | |
 | 自签名证书 | 禁用 (使用正规证书) | ✅ |
 
 **甲方需确认**：
-- [ ] 是否使用 `light.walkinlight.ai` 作为正式域名
+- [ ] 业务 API 域名: `light.walkinlight.ai`
+- [ ] IM 服务域名: `lightim.walkinlight.ai`
 - [ ] 或提供甲方自己的域名和端口配置
 
 ### 5.2 配置文件位置

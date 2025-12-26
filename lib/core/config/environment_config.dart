@@ -122,7 +122,7 @@ class EnvironmentConfig {
       case Environment.staging:
         return '114.55.60.47';
       case Environment.production:
-        return 'light.walkinlight.ai'; // 正式环境
+        return 'lightim.walkinlight.ai'; // 正式环境 (IM 独立部署)
     }
   }
 
