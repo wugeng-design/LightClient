@@ -32,7 +32,8 @@ void main() {
 
         expect(result.hasResults, isTrue);
         expect(result.events, hasLength(2)); // MessageReceived, ConversationUpdated
-        expect(result.actions, hasLength(3)); // Save, UpdateMetadata, IncrementUnread
+        // 优化后合并为 SaveMessageWithUnread + UpdateConversationMetadata
+        expect(result.actions, hasLength(2));
 
         // 检查事件
         final event = result.events[0] as MessageReceived;
@@ -40,9 +41,8 @@ void main() {
         expect(event.message.isSentByMe, isFalse);
 
         // 检查操作
-        expect(result.actions[0], isA<SaveMessage>());
+        expect(result.actions[0], isA<SaveMessageWithUnread>());
         expect(result.actions[1], isA<UpdateConversationMetadata>());
-        expect(result.actions[2], isA<IncrementUnreadCount>());
       });
 
       test('should process groupchat message', () {
@@ -351,7 +351,7 @@ void main() {
 
         final event = result.events[0] as GroupEventReceived;
         expect(event.groupEventType, equals(GroupEventType.roomCreated));
-        expect(event.roomJid, equals('room@conference.example.com'));
+        expect(event.roomBareJid, equals('room@conference.example.com'));
       });
 
       test('should process MUC presence - member joined', () {
@@ -419,7 +419,8 @@ void main() {
         final event = result.events[0] as GroupEventReceived;
         expect(event.groupEventType, equals(GroupEventType.memberLeft));
 
-        expect(result.actions.whereType<DeleteGroupMember>(), isNotEmpty);
+        // Phase 27: 成员离开改为 SetGroupMemberOffline（根据 affiliation 决定是否删除）
+        expect(result.actions.whereType<SetGroupMemberOffline>(), isNotEmpty);
       });
     });
 
@@ -463,10 +464,12 @@ void main() {
 
         final result = processor.process(stanza);
 
-        expect(result.events, hasLength(2));
+        // 2 个 RosterUpdated + 1 个 RosterSyncCompleted
+        expect(result.events, hasLength(3));
         expect(result.actions, hasLength(2));
 
         expect(result.events[0], isA<RosterUpdated>());
+        expect(result.events[2], isA<RosterSyncCompleted>());
         expect(result.actions[0], isA<SaveRosterItem>());
 
         final event = result.events[0] as RosterUpdated;
@@ -489,7 +492,8 @@ void main() {
 
         final result = processor.process(stanza);
 
-        expect(result.events, hasLength(1));
+        // 1 个 RosterUpdated + 1 个 RosterSyncCompleted
+        expect(result.events, hasLength(2));
         final event = result.events[0] as RosterUpdated;
         expect(event.updateType, equals(RosterUpdateType.contactRemoved));
 
@@ -570,19 +574,23 @@ void main() {
 
         final result = processor.process(stanza);
 
-        // 应该为每个会议室生成一个事件
-        expect(result.events, hasLength(2));
+        // 2 个 BookmarksUpdated + 1 个 BookmarksSyncCompleted
+        expect(result.events, hasLength(3));
         expect(result.events[0], isA<BookmarksUpdated>());
         expect(result.events[1], isA<BookmarksUpdated>());
+        expect(result.events[2], isA<BookmarksSyncCompleted>());
 
         final event1 = result.events[0] as BookmarksUpdated;
         expect(event1.updateType, equals(BookmarkUpdateType.added));
         expect(event1.roomJid, equals('room1@conference.example.com'));
         expect(event1.autoJoin, isTrue);
 
-        // 应该为每个会议室保存群组信息
-        expect(result.actions, hasLength(2));
+        // 每个书签生成 SaveGroupInfo + UpsertConversation，共 4 个 action
+        expect(result.actions, hasLength(4));
         expect(result.actions[0], isA<SaveGroupInfo>());
+        expect(result.actions[1], isA<UpsertConversation>());
+        expect(result.actions[2], isA<SaveGroupInfo>());
+        expect(result.actions[3], isA<UpsertConversation>());
       });
 
       test('should process ping IQ', () {
