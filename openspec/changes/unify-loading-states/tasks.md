@@ -51,12 +51,12 @@
   - [x] 下拉刷新失败显示 Toast（保留旧数据）
 - [x] `group_detail_page.dart`
   - [x] 下拉刷新失败显示 Toast
-- [ ] `contact_list_page.dart`
-  - [ ] 添加重试机制
-  - [ ] 使用统一错误组件
-- [ ] `media_list_page.dart`
-  - [ ] 完善错误处理
-  - [ ] 添加重试机制
+- [x] `contact_list_page.dart`
+  - [x] 使用 `ErrorUtils.extractMessage()` 隐藏技术错误
+  - [x] 添加重试按钮
+- [x] `media_list_page.dart`
+  - [x] 完善错误处理（使用 `ErrorUtils.extractMessage()`）
+  - [x] 添加重试机制（`ref.invalidate(mediaMessagesProvider)`）
 
 ### 2.4 局部组件
 - [x] `course_selector_panel.dart`
@@ -107,6 +107,8 @@
 | 2024-12-24 | `conversation_list_page.dart` | 改用 Banner 展示同步状态（事件驱动场景） |
 | 2024-12-24 | `im_connection_banner.dart` | 添加 `_buildUserFriendlyConnectionBanner()` 微信风格连接异常横幅 |
 | 2024-12-24 | `LOADING_STATE_GUIDE.md` | 更新文档，添加事件驱动同步和连接异常横幅模式 |
+| 2024-12-26 | `contact_list_page.dart` | 使用 ErrorUtils + 添加重试按钮 |
+| 2024-12-26 | `media_list_page.dart` | 使用 ErrorUtils + 添加重试按钮 |
 
 ## 下拉刷新最佳实践
 
