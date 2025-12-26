@@ -82,8 +82,8 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                               if (value == null || value.isEmpty) {
                                 return l10n.enterNewPassword;
                               }
-                              if (value.length < 8) {
-                                return l10n.passwordMinLength;
+                              if (value.length < 8 || value.length > 20) {
+                                return l10n.passwordLengthRequirement;
                               }
                               if (!RegExp(r'[0-9]').hasMatch(value)) {
                                 return l10n.passwordNeedNumber;
@@ -175,11 +175,11 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                           ),
                           const SizedBox(height: 12),
 
-                          // 跳过按钮（调试用）
+                          // 跳过按钮
                           TextButton(
                             onPressed: _isLoading ? null : _handleSkip,
                             child: Text(
-                              '跳过 (调试用)',
+                              l10n.skip,
                               style: AppTypography.bodySmall.copyWith(
                                 color: theme.textSecondary,
                               ),

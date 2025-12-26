@@ -12,18 +12,18 @@ platforms:
 # Android配置
 android:
   # 应用包名（从AndroidManifest.xml获取）
-  package_name: com.example.arise_edx
+  package_name: ai.walkinlight.light
 
   # 测试运行器包名
-  test_package_name: com.example.arise_edx.test
+  test_package_name: ai.walkinlight.light.test
 
 # iOS配置
 ios:
   # Bundle ID（从Info.plist获取）
-  bundle_id: com.example.ariseEdx
+  bundle_id: ai.walkinlight.light
 
   # 测试Bundle ID
-  test_bundle_id: com.example.ariseEdx.RunnerTests
+  test_bundle_id: ai.walkinlight.light.RunnerTests
 
 # 测试运行配置
 test:

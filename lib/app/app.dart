@@ -6,6 +6,8 @@ import '../core/core.dart';
 import '../features/auth/presentation/pages/login_page.dart';
 import '../features/auth/presentation/pages/reset_password_page.dart';
 import '../features/auth/presentation/providers/auth_provider.dart';
+import '../shared/providers/agreement_provider.dart';
+import '../shared/widgets/common/agreement_dialog.dart';
 import '../shared/widgets/debug/debug_floating_button.dart';
 import '../shared/widgets/debug/shake_debug_wrapper.dart';
 import 'router/app_router.dart';
@@ -19,17 +21,49 @@ import 'splash_screen.dart';
 /// - 支持自动刷新和精确重建
 /// - 现代化的应用架构
 /// - 集成 Debug 工具 (摇一摇 + 浮动按钮)
+/// - 首次启动协议弹窗
 ///
 /// 架构层次：
 /// - ProviderScope (Riverpod状态管理容器)
 ///   └── AriseEdxApp (应用主组件)
 ///       └── MaterialApp.router (Flutter应用容器)
 ///           └── 各种页面和组件 (使用新主题系统)
-class AriseEdxApp extends ConsumerWidget {
+class AriseEdxApp extends ConsumerStatefulWidget {
   const AriseEdxApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AriseEdxApp> createState() => _AriseEdxAppState();
+}
+
+class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
+  bool _agreementChecked = false;
+  bool _agreementAccepted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkAgreement();
+  }
+
+  Future<void> _checkAgreement() async {
+    final accepted = await ref.read(agreementAcceptedProvider.future);
+    if (mounted) {
+      setState(() {
+        _agreementChecked = true;
+        _agreementAccepted = accepted;
+      });
+    }
+  }
+
+  void _onAgreementAccepted() {
+    setState(() {
+      _agreementAccepted = true;
+    });
+    refreshAgreementStatus(ref);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
     final currentLocale = ref.watch(localeProvider); // 监听语言状态变化
 
@@ -68,7 +102,7 @@ class AriseEdxApp extends ConsumerWidget {
         locale: currentLocale, // 使用Provider管理的语言状态
         // 根据认证状态决定路由配置
         routerConfig: _getRouterConfig(ref, authState),
-        // Debug 浮动按钮叠加层
+        // Debug 浮动按钮叠加层 + 协议弹窗
         builder: (context, child) {
           // 使用 Stack 叠加 Debug 按钮，不阻挡其他区域点击
           return Stack(
@@ -77,6 +111,18 @@ class AriseEdxApp extends ConsumerWidget {
               if (child != null) Positioned.fill(child: child),
               // Debug 按钮只占右下角小区域（40x40），不阻挡其他区域
               const DebugFloatingButton(),
+              // 📋 首次启动协议弹窗
+              if (_agreementChecked && !_agreementAccepted)
+                Positioned.fill(
+                  child: Material(
+                    color: Colors.black54,
+                    child: Center(
+                      child: AgreementDialog(
+                        onAgreed: _onAgreementAccepted,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           );
         },
