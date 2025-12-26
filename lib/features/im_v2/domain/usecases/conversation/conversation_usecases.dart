@@ -5,9 +5,11 @@
 /// - 免打扰设置
 /// - 新消息处理
 /// - 标记已读
+/// - 删除会话
 library;
 
 export 'pin_conversation_use_case.dart';
 export 'toggle_mute_conversation_use_case.dart';
 export 'handle_new_message_use_case.dart';
 export 'mark_conversation_read_use_case.dart';
+export 'delete_conversation_use_case.dart';

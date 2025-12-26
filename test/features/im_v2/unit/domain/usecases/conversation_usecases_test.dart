@@ -6,6 +6,7 @@ import 'package:arise_edx/features/im_v2/domain/usecases/conversation/pin_conver
 import 'package:arise_edx/features/im_v2/domain/usecases/conversation/toggle_mute_conversation_use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/conversation/handle_new_message_use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/conversation/mark_conversation_read_use_case.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/conversation/delete_conversation_use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/core/use_case.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,6 +22,7 @@ class MockConversationRepository implements ConversationRepository {
   final List<UpdateLastMessageCall> updateLastMessageCalls = [];
   final List<String> incrementUnreadCountCalls = [];
   final List<String> resetUnreadCountCalls = [];
+  final List<String> deleteConversationCalls = [];
 
   void addConversation(Conversation conversation) {
     _conversations[conversation.id] = conversation;
@@ -33,6 +35,7 @@ class MockConversationRepository implements ConversationRepository {
     updateLastMessageCalls.clear();
     incrementUnreadCountCalls.clear();
     resetUnreadCountCalls.clear();
+    deleteConversationCalls.clear();
   }
 
   @override
@@ -76,7 +79,13 @@ class MockConversationRepository implements ConversationRepository {
       _conversations.values.toList();
 
   @override
-  Future<void> deleteConversation(String conversationBareJid) async {}
+  Future<void> deleteConversation(String conversationBareJid) async {
+    if (shouldThrow) {
+      throw Exception(throwError ?? 'Mock error');
+    }
+    deleteConversationCalls.add(conversationBareJid);
+    _conversations.remove(conversationBareJid);
+  }
 
   @override
   Future<void> updateLastMessage({
@@ -984,6 +993,106 @@ void main() {
 
       expect(result.isFailure, isTrue);
       expect(result.failureOrNull?.message, contains('Database error'));
+    });
+  });
+
+  // ===========================================================================
+  // DeleteConversationUseCase Tests
+  // ===========================================================================
+
+  group('DeleteConversationUseCase', () {
+    late DeleteConversationUseCase useCase;
+
+    setUp(() {
+      useCase = DeleteConversationUseCase(repository);
+    });
+
+    test('deletes existing conversation', () async {
+      repository.addConversation(createTestConversation());
+
+      final result = await useCase.execute('room@conference.example.com');
+
+      expect(result.isSuccess, isTrue);
+      expect(repository.deleteConversationCalls, hasLength(1));
+      expect(
+        repository.deleteConversationCalls.first,
+        equals('room@conference.example.com'),
+      );
+      final deleted = await repository.getConversationByJid(
+        'room@conference.example.com',
+      );
+      expect(deleted, isNull);
+    });
+
+    test('is idempotent - deleting non-existent conversation succeeds', () async {
+      // No conversation added - deleting should still succeed
+      final result = await useCase.execute('nonexistent@example.com');
+
+      expect(result.isSuccess, isTrue);
+      expect(repository.deleteConversationCalls, hasLength(1));
+    });
+
+    test('fails with empty conversationBareJid', () async {
+      final result = await useCase.execute('');
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull?.message, contains('cannot be empty'));
+    });
+
+    test('returns failure on repository error', () async {
+      repository.addConversation(createTestConversation());
+      repository.shouldThrow = true;
+      repository.throwError = 'Database error';
+
+      final result = await useCase.execute('room@conference.example.com');
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull?.message, contains('Database error'));
+    });
+  });
+
+  group('DeleteConversationParams', () {
+    test('validates empty conversationBareJid', () {
+      final params = DeleteConversationParams(conversationBareJid: '');
+      final result = params.validate();
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull?.message, contains('cannot be empty'));
+    });
+
+    test('validates valid params', () {
+      final params = DeleteConversationParams(
+        conversationBareJid: 'room@example.com',
+      );
+      final result = params.validate();
+
+      expect(result.isSuccess, isTrue);
+    });
+
+    test('equality works', () {
+      final params1 = DeleteConversationParams(
+        conversationBareJid: 'room@example.com',
+        alsoDeleteMessages: false,
+      );
+      final params2 = DeleteConversationParams(
+        conversationBareJid: 'room@example.com',
+        alsoDeleteMessages: false,
+      );
+      final params3 = DeleteConversationParams(
+        conversationBareJid: 'room@example.com',
+        alsoDeleteMessages: true,
+      );
+
+      expect(params1, equals(params2));
+      expect(params1, isNot(equals(params3)));
+    });
+
+    test('default alsoDeleteMessages is false', () {
+      final params = DeleteConversationParams(
+        conversationBareJid: 'room@example.com',
+      );
+
+      expect(params.alsoDeleteMessages, isFalse);
     });
   });
 }
