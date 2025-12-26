@@ -7,32 +7,71 @@
 
 ## 设计概要
 
-### 两个追踪维度
+### 调试工具分层
 
-| 维度 | 追踪器 | 位置 | 关注点 |
-|------|--------|------|--------|
-| **数据诞生** | `MessageJourney` | Coordinator | 类型、来源、处理过程 |
-| **数据使用** | `ActionLog` | Actions 类 | Action、发起者、结果 |
+```
+┌─────────────────────────────────────────────────────────┐
+│                    通用调试工具                          │
+│  lib/shared/debug/                                      │
+│  ├── ActionRecorder     操作记录器（全局通用）           │
+│  ├── Debuggable         数据检查协议                    │
+│  ├── DebugInspectable   长按检查包装器                  │
+│  └── DebugInfoSheet     信息展示组件                    │
+└─────────────────────────────────────────────────────────┘
+                            ↓ 使用
+┌─────────────────────────────────────────────────────────┐
+│                    IM 专用调试工具                       │
+│  lib/features/im_v2/core/                               │
+│  ├── MessageJourney     消息处理链路追踪                 │
+│  ├── ImActionLog        IM 操作记录（基于 ActionRecorder）│
+│  ├── ImLogTags          日志 Tag 常量                   │
+│  └── ImLogFilter        日志过滤                        │
+└─────────────────────────────────────────────────────────┘
+```
 
 ### 三个调试维度
 
-| 维度 | 工具 | 触发方式 | 关注点 |
-|------|------|----------|--------|
-| **数据诞生** | `MessageJourney` | 自动 | 处理流程、异常追踪 |
-| **数据使用** | `ActionLog` | 自动 | Action 操作记录 |
-| **数据检查** | `DebugInspector` | 长按 | 运行时对象状态 |
+| 维度 | 工具 | 范围 | 触发方式 | 关注点 |
+|------|------|------|----------|--------|
+| **流程追踪** | `MessageJourney` | IM | 自动 | 消息处理链路、异常 |
+| **操作记录** | `ActionRecorder` | 全局 | 自动 | 页面/组件的操作历史 |
+| **数据检查** | `DebugInspector` | 全局 | 长按 | 运行时对象状态 |
 
 ### 核心理念
 
-- **接收链路**：未知信息 → 解析 → 处理 → 变成数据（Journey 追踪）
-- **使用链路**：数据只是被操作的对象，Action 才是主角（ActionLog 追踪）
-- **检查链路**：长按 UI 元素 → 显示对象完整状态（Inspector 检查）
+- **通用 + 专用**：通用工具在 shared/，IM 专用在 im_v2/
+- **操作记录**：记录 load/refresh/submit/error，排查数据问题
+- **数据检查**：长按查看对象状态 + 操作历史
 - **正常时静默**：只在异常或需要时输出日志
-- **Debug 隔离**：调试信息不污染正常 UI 数据流
+- **Debug 隔离**：Release 模式不编译调试代码
+
+### 实施顺序
+
+```
+第一批（无依赖，可并行）：
+├── Phase 6.1-6.4: 通用 Debug 工具 (shared/debug/)  ← 优先，其他依赖它
+├── Phase 1: IM 日志基础设施
+└── Phase 2.1: MessageJourney（创建，不集成）
+
+第二批（依赖第一批）：
+├── Phase 3: ImActionLog（依赖 Phase 6 的 ActionRecorder）
+├── Phase 4: ImLogFilter
+└── Phase 5: IM 日志查看界面
+
+第三批（集成，等 im-refactoring）：
+├── Phase 2.2: Journey 集成到 Coordinator
+├── Phase 3.2: ImActionLog 集成到 Actions
+├── Phase 6.5: IM 模块 Debuggable 实现
+└── Phase 6.6: 业务模块集成示例
+
+第四批：
+├── Phase 7: Claude Skill
+└── Phase 8: 文档
+```
 
 ---
 
-## Phase 1: 日志基础设施 (P2)
+## Phase 1: IM 日志基础设施 (P2)
 
 ### 1.1 ImLogTags 常量类
 - [ ] 创建 `lib/features/im_v2/core/im_log_tags.dart`
@@ -69,16 +108,18 @@
 
 ---
 
-## Phase 3: ActionLog - 数据使用链路 (P2)
+## Phase 3: ActionLog - IM 操作记录 (P2)
 
-### 3.1 ActionLog 实现
-- [ ] 创建 `lib/features/im_v2/core/action_log.dart`
-  - `ActionType` 枚举: show, load, search, send, update, delete, retry, retract
-  - `ActionLog.start(action, target, {source})` - 开始操作
-  - `ActionLog.end(action, target, {result, error})` - 结束操作
-  - 格式: `[Action] source → action(target) → result`
+> 依赖 Phase 6 的 ActionRecorder，提供 IM 专用的便捷封装
 
-### 3.2 集成到 Actions 类
+### 3.1 ImActionLog 封装
+- [ ] 创建 `lib/features/im_v2/core/im_action_log.dart`
+  - 基于 `ActionRecorder`，固定 scope 前缀为 `im:`
+  - IM 专用 ActionType: send, delete, resend, retract, markAsRead, search
+  - `ImActionLog.message(action, messageId, {result, error})`
+  - `ImActionLog.conversation(action, conversationId, {result, error})`
+
+### 3.2 集成到 Actions 类（等 im-refactoring）
 - [ ] `MessageActions`: send, delete, resend, retract, markAsRead, search
 - [ ] `BookmarkActions`: add, remove, update
 - [ ] `SubscriptionActions`: subscribe, unsubscribe, approve
@@ -133,36 +174,56 @@
 
 ---
 
-## Phase 6: Debug Inspector - 数据检查器 (P2)
+## Phase 6: Debug Inspector - 通用数据检查器 (P2)
 
-> 长按 UI 元素显示对象完整状态，不污染正常 UI 数据流
+> 长按 UI 元素显示对象状态 + 操作记录，适用于所有业务模块
 
-### 6.1 Debuggable 协议
+### 6.1 核心协议
 - [ ] 创建 `lib/shared/debug/debuggable.dart`
   - `Debuggable` mixin: `debugInfo`, `debugTitle`
-  - `DebugConfig.inspectorEnabled` 全局开关
   - 条件编译：Release 模式不包含调试代码
 
-### 6.2 DebugInspectable 包装器
+- [ ] 创建 `lib/shared/debug/debug_config.dart`
+  - `DebugConfig.inspectorEnabled` 全局开关
+  - `DebugConfig.actionRecorderEnabled` 操作记录开关
+
+### 6.2 ActionRecorder 操作记录器
+- [ ] 创建 `lib/shared/debug/action_recorder.dart`
+  - 记录页面/组件的操作历史
+  - `ActionType`: load, refresh, submit, navigate, error
+  - `ActionRecorder.record(scope, action, {data, result, error})`
+  - 按 scope 分组（页面/组件标识）
+  - 环形缓冲区，保留最近 N 条
+  - `ActionRecorder.getRecords(scope)` 获取某个 scope 的记录
+
+### 6.3 DebugInspectable 包装器
 - [ ] 创建 `lib/shared/debug/debug_inspectable.dart`
   - 检测长按手势
   - `data`: 当前对象（实现 Debuggable）
+  - `scope`: 操作记录的 scope（用于关联 ActionRecorder）
   - `parent`: 上级对象回调（懒加载）
   - Debug 模式才生效，Release 模式直接返回 child
 
-### 6.3 DebugInfoSheet 展示组件
+### 6.4 DebugInfoSheet 展示组件
 - [ ] 创建 `lib/shared/debug/debug_info_sheet.dart`
-  - 层级展示（当前对象 → 上级对象）
-  - 可展开/折叠
+  - **数据状态**：当前对象 debugInfo
+  - **操作记录**：从 ActionRecorder 获取相关记录
+  - **上级对象**：可展开查看 parent
   - 复制全部到剪贴板
-  - 跳转到相关日志（如果有 messageId）
+  - 时间戳 + 数据年龄显示
 
-### 6.4 IM 模块集成
+### 6.5 IM 模块集成
 - [ ] `Conversation` 实现 `Debuggable`
 - [ ] `Message` 实现 `Debuggable`
 - [ ] `ConversationTile` 包装 `DebugInspectable`
 - [ ] `MessageBubble` 包装 `DebugInspectable`
-- [ ] `ContactTile` 包装 `DebugInspectable`
+- [ ] Provider 中调用 `ActionRecorder.record()` 记录操作
+
+### 6.6 业务模块集成示例
+- [ ] 课程详情页集成示例
+  - `Course` 实现 `Debuggable`
+  - Provider 记录 load/refresh/error
+  - 页面包装 `DebugInspectable`
 
 ---
 
