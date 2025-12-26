@@ -1,8 +1,32 @@
 # IM 模块架构重构 - 任务清单
 
-> 更新: 2025-12-23
+> 更新: 2025-12-26
 > 范围: 纯前端
 > Deadline: 2025-01-15 (21 天)
+
+---
+
+## 重构目标
+
+**一期 (本次)**: 技术重构 - 拆分 Coordinator，创建 UseCase 层
+**二期 (待讨论)**: 业务 API 集成 - 会话/群成员/群管理 由业务层提供
+
+```
+一期完成后的架构:
+┌─────────────────────────────────────────────────────────┐
+│  Provider 层                                             │
+│     ↓                                                    │
+│  UseCase 层 (新增)                                        │
+│     ↓                                                    │
+│  ┌─────────────────────────────────────────────────┐    │
+│  │ DataSource 接口 (新增)                            │    │
+│  │   ├─ XmppDataSource (当前实现)                   │    │
+│  │   └─ BusinessDataSource (二期实现)  ← 预留接口    │    │
+│  └─────────────────────────────────────────────────┘    │
+│     ↓                                                    │
+│  Repository → XMPP/Database                              │
+└─────────────────────────────────────────────────────────┘
+```
 
 ---
 
@@ -258,3 +282,90 @@
 - [ ] ✅ 无 @skip 或 @ignore 的测试（除非有合理说明）
 
 **注意**: 测试不达标则不能归档，必须继续补充测试直到达标。
+
+---
+
+## Phase 8: 业务 API 集成 (二期)
+
+> **状态**: ✅ 方案已确认
+> **方案**: ejabberd Admin API 透传
+> **依赖**: 一期完成 + 服务器团队配置 ejabberd Admin API 权限
+> **预计时间**: 2-3 周
+
+### 8.1 确定的技术方案
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│                  ejabberd Admin API 透传方案                   │
+├──────────────────────────────────────────────────────────────┤
+│                                                               │
+│  Flutter App          业务服务器              ejabberd        │
+│  ┌─────────┐         ┌─────────┐            ┌─────────┐      │
+│  │ UseCase │  HTTP   │ 业务校验 │    HTTP    │ Admin   │      │
+│  │ 参数    │────────→│ 审计日志 │───────────→│ API     │      │
+│  │ 透传    │         │ 参数透传 │            │         │      │
+│  └─────────┘         └─────────┘            └─────────┘      │
+│                                                               │
+└──────────────────────────────────────────────────────────────┘
+```
+
+**核心优势**:
+- 参数格式与 ejabberd API 一致，几乎透传
+- 业务服务器无需 XMPP 连接，只做 HTTP 代理
+- 无需创建 XMPP Admin 账号
+
+### 8.2 功能支持情况
+
+| 功能 | ejabberd API | 支持程度 |
+|------|-------------|---------|
+| 群创建/销毁 | `create_room` / `destroy_room` | ✅ 直接透传 |
+| 群成员列表 | `get_room_affiliations` | ✅ 直接透传 |
+| 用户的群列表 | `get_user_rooms` | ✅ 直接透传 |
+| 设置管理员 | `set_room_affiliation` | ✅ 直接透传 |
+| 踢人/拉人/封禁 | `set_room_affiliation` | ✅ 直接透传 |
+| 禁言 | `send_stanza` + role 变更 | ⚠️ 需构造 XML |
+| 管理员撤回消息 | `send_stanza` + XEP-0424 | ⚠️ 需构造 XML |
+
+### 8.3 二期任务清单
+
+#### 8.3.1 客户端 - DataSource 抽象
+- [ ] 定义 `GroupAdminDataSource` 接口
+- [ ] 定义 `ConversationDataSource` 接口
+- [ ] 实现 `XmppGroupAdminDataSource`（一期兼容）
+- [ ] 实现 `BusinessGroupAdminDataSource`（二期）
+- [ ] 实现 `BusinessConversationDataSource`（二期）
+
+#### 8.3.2 客户端 - UseCase 改造
+- [ ] `SetAffiliationUseCase` 支持数据源切换
+- [ ] `GetGroupMembersUseCase` 支持数据源切换
+- [ ] `SyncConversationsUseCase` 支持数据源切换
+- [ ] 添加 `MucJidHelper.split()` 工具函数
+
+#### 8.3.3 服务器 - 需要配合（非我方任务）
+- [ ] 配置 ejabberd Admin API 访问权限
+- [ ] 实现业务 API 端点（透传到 ejabberd）
+- [ ] 添加业务权限校验逻辑
+- [ ] 禁言功能封装（如需要）
+- [ ] 消息撤回功能封装（如需要）
+
+#### 8.3.4 数据模型扩展
+- [ ] `GroupMember` 增加 `businessRole` 字段
+- [ ] `Conversation` 增加 `businessMeta` 字段
+- [ ] 数据库迁移脚本
+
+### 8.4 待与服务器团队确认
+
+- [ ] ejabberd Admin API 访问权限配置
+- [ ] API 路径规范（/api/im/...）
+- [ ] 认证方式（Bearer Token）
+- [ ] 错误码定义
+- [ ] 禁言功能是否需要
+- [ ] 消息撤回功能是否需要
+
+### 8.5 参考文档
+
+| 文档 | 用途 |
+|------|------|
+| `analysis-08-hybrid-architecture.md` | 混合架构设计 |
+| `analysis-09-phase2-api-design.md` | **二期 API 数据格式设计（已确认）** |
+| [ejabberd Admin API](https://docs.ejabberd.im/developer/ejabberd-api/admin-api/) | 官方文档 |
