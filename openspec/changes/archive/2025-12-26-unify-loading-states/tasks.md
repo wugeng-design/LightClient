@@ -73,7 +73,19 @@
   - [x] 支持 `skipLoadingOnRefresh` 刷新时保留旧数据
   - [x] 自动使用 `ErrorUtils.extractMessage()` 处理错误
   - [x] 可选重试按钮（传入 `onRetry` 即显示）
-- [ ] 在新页面中使用 AsyncValueBuilder（渐进式迁移）
+  - [x] Debug 模式显示可折叠的原始错误详情区域
+- [x] 页面迁移到 AsyncValueBuilder（8 个页面）
+  - [x] `group_detail_page.dart`
+  - [x] `group_members_page.dart`
+  - [x] `pending_subscriptions_page.dart`
+  - [x] `message_search_page.dart`
+  - [x] `device_management_page.dart`
+  - [x] `forward_message_sheet.dart`
+  - [x] `contact_picker_page.dart`
+  - [x] `group_invitations_page.dart`
+- [x] 跳过的页面（有特殊逻辑）
+  - `course_list_page.dart` - data 回调有 setState 副作用
+  - `chat_settings_page.dart` - Debug 页面，多处 .when()
 
 ### 3.2 文档
 - [x] 更新 `LOADING_STATE_GUIDE.md` 添加 AsyncValueBuilder 使用示例
@@ -107,6 +119,8 @@
 | 2024-12-26 | `media_list_page.dart` | 使用 ErrorUtils + 添加重试按钮 |
 | 2024-12-26 | `async_value_builder.dart` | 创建通用 AsyncValue 构建器 + Sliver 版本 |
 | 2024-12-26 | `LOADING_STATE_GUIDE.md` | 添加 AsyncValueBuilder 使用文档 |
+| 2024-12-26 | 8 个页面迁移 | 使用 AsyncValueBuilder 替换 .when() 模式 |
+| 2024-12-26 | `AppErrorWidget` | Debug 模式显示可折叠原始错误详情区域 |
 
 ## 下拉刷新最佳实践
 

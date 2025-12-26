@@ -84,6 +84,7 @@ class AsyncValueBuilder<T> extends StatelessWidget {
     return AppErrorWidget(
       message: errorTitle != null ? '$errorTitle\n$message' : message,
       onRetry: onRetry,
+      rawError: error, // Debug 模式显示原始错误
     );
   }
 }
@@ -149,6 +150,7 @@ class SliverAsyncValueBuilder<T> extends StatelessWidget {
     return AppErrorWidget(
       message: errorTitle != null ? '$errorTitle\n$message' : message,
       onRetry: onRetry,
+      rawError: error, // Debug 模式显示原始错误
     );
   }
 }

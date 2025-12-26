@@ -16,6 +16,7 @@ import 'package:arise_edx/features/im_v2/data/coordinators/subscription_handler.
 import 'package:arise_edx/features/im_v2/presentation/providers/subscription_provider.dart';
 import 'package:arise_edx/features/im_v2/presentation/theme/im_design_tokens.dart';
 import 'package:arise_edx/features/im_v2/presentation/widgets/base/im_avatar.dart';
+import 'package:arise_edx/shared/widgets/common/async_value_builder.dart';
 
 /// 待审批订阅请求页面
 class PendingSubscriptionsPage extends ConsumerWidget {
@@ -48,10 +49,10 @@ class PendingSubscriptionsPage extends ConsumerWidget {
           ) ?? const SizedBox.shrink(),
         ],
       ),
-      body: pendingAsync.when(
-        data: (list) => _buildContent(context, ref, list, colors),
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => _buildError(context, error, colors),
+      body: AsyncValueBuilder<List<PendingSubscription>>(
+        value: pendingAsync,
+        onRetry: () => ref.invalidate(pendingSubscriptionsProvider),
+        builder: (list) => _buildContent(context, ref, list, colors),
       ),
     );
   }
@@ -107,31 +108,6 @@ class PendingSubscriptionsPage extends ConsumerWidget {
             style: TextStyle(
               fontSize: 12,
               color: colors.textSecondary.withValues(alpha: 0.7),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 构建错误状态
-  Widget _buildError(BuildContext context, Object error, ImColorScheme colors) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.error_outline, size: 48, color: colors.error),
-          const SizedBox(height: 16),
-          Text(
-            '加载失败',
-            style: TextStyle(color: colors.error),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            error.toString(),
-            style: TextStyle(
-              fontSize: 12,
-              color: colors.textSecondary,
             ),
           ),
         ],

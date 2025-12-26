@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/utils/error_utils.dart';
+import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../shared/widgets/overlay/app_toast.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../core/im_logger.dart';
@@ -167,12 +168,10 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
         children: [
           _buildSearchBar(colors, l10n),
           Expanded(
-            child: membersAsync.when(
-              data: (members) => _buildMemberList(members, myRole, isClassGroup, colors, l10n),
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, s) => Center(
-                child: Text(l10n.loadFailed, style: TextStyle(color: colors.error)),
-              ),
+            child: AsyncValueBuilder<List<ImGroupMember>>(
+              value: membersAsync,
+              onRetry: () => ref.invalidate(groupMembersProvider(widget.groupBareJid)),
+              builder: (members) => _buildMemberList(members, myRole, isClassGroup, colors, l10n),
             ),
           ),
         ],

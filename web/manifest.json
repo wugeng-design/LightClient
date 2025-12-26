@@ -1,11 +1,11 @@
 {
-    "name": "arise_edx",
-    "short_name": "arise_edx",
+    "name": "Light",
+    "short_name": "Light",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Light - 集教学、管理、互动于一体的闭环式教学平台",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

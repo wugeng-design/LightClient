@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
+import '../../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../../shared/widgets/overlay/bottom_sheet_title.dart';
 import '../../../domain/entities/conversation.dart';
 import '../../providers/conversation_provider.dart';
@@ -132,8 +133,10 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
           Divider(height: 1, color: colors.divider),
           // 会话列表
           Expanded(
-            child: conversationsAsync.when(
-              data: (conversations) {
+            child: AsyncValueBuilder<List<Conversation>>(
+              value: conversationsAsync,
+              onRetry: () => ref.invalidate(conversationProvider),
+              builder: (conversations) {
                 final filtered = _filterConversations(conversations);
                 if (filtered.isEmpty) {
                   return Center(
@@ -153,13 +156,6 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, s) => Center(
-                child: Text(
-                  AppLocalizations.of(context).loadFailed,
-                  style: TextStyle(color: colors.error),
-                ),
-              ),
             ),
           ),
         ],
