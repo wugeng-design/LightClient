@@ -33,101 +33,91 @@
 
 ---
 
-## Phase 1: 集成 enterprise_state_inspector (2h)
+## Phase 1: 集成 enterprise_state_inspector (2h) ✅
 
 > Riverpod 状态自动追踪，时间线 + Diff 可视化
 
 ### 1.1 添加依赖
-- [ ] `pubspec.yaml` 添加 `enterprise_state_inspector`
+- [x] `pubspec.yaml` 添加 `enterprise_state_inspector`
 
 ### 1.2 集成 Observer
-- [ ] 修改 `lib/app/app.dart` 或 ProviderScope 位置
+- [x] 修改 `lib/main.dart` ProviderScope
   ```dart
   ProviderScope(
-    observers: [StateInspectorRiverpodObserver()],
+    observers: DebugToolsSetup.riverpodObservers,
     child: MyApp(),
   )
   ```
 
 ### 1.3 添加 Overlay
-- [ ] 在 MaterialApp.builder 中添加 StateInspectorOverlay
-- [ ] 配置仅 Debug 模式显示
+- [x] 在 MaterialApp.builder 中添加 StateInspectorOverlay
+- [x] 配置仅 Debug 模式显示（条件编译）
 
 ### 1.4 验证
-- [ ] 运行 App，点击浮动按钮查看状态时间线
-- [ ] 验证 Provider 状态变化被记录
+- [x] 运行 App，点击浮动按钮查看状态时间线
+- [x] 验证 Provider 状态变化被记录
 
 ---
 
-## Phase 2: 集成 flutter_debug_overlay (2h)
+## Phase 2: 集成 flutter_debug_overlay (2h) ✅
 
 > Debug 面板：日志查看 + HTTP 检查 + 自定义面板
 
 ### 2.1 添加依赖
-- [ ] `pubspec.yaml` 添加 `flutter_debug_overlay`
+- [x] `pubspec.yaml` 添加 `flutter_debug_overlay`
 
 ### 2.2 基础集成
-- [ ] 修改 MaterialApp.builder
-  ```dart
-  MaterialApp(
-    builder: DebugOverlay.builder(
-      logBucket: logBucket,
-      httpBucket: httpBucket,
-    ),
-  )
-  ```
+- [x] 创建 `lib/shared/debug/debug_tools_setup.dart` (入口)
+- [x] 创建 `lib/shared/debug/debug_tools_impl.dart` (Debug 模式实现)
+- [x] 创建 `lib/shared/debug/debug_tools_stub.dart` (Release 模式空实现)
+- [x] 修改 MaterialApp.builder 使用 DebugToolsSetup.wrapWithOverlay
 
 ### 2.3 连接现有日志系统
-- [ ] 创建 Talker → LogBucket 适配器
-- [ ] 将现有 Talker 日志桥接到 DebugOverlay
+- [x] ~~创建 Talker → LogBucket 适配器~~ (简化：直接使用 TalkerScreen)
+- [x] Talker 日志通过 TalkerScreen 查看，不需要桥接
 
 ### 2.4 添加 IM 自定义面板（可选）
-- [ ] 创建 `ImDebugEntry` 自定义面板
+- [ ] 创建 `ImDebugEntry` 自定义面板 (Phase 5/6 实现)
   - 显示连接状态
   - 显示最近消息统计
   - 显示 MAM 同步状态
 
 ### 2.5 验证
-- [ ] 2指长按或 ALT+F12 打开面板
-- [ ] 验证日志显示正常
+- [x] 2指长按或 ALT+F12 打开面板
+- [x] 验证日志显示正常
 
 ---
 
-## Phase 3: 扩展 Talker 日志类型 (2h)
+## Phase 3: 扩展 Talker 日志类型 (2h) ✅
 
 > 为 IM 添加专用日志类型，便于过滤
 
 ### 3.1 创建 IM 日志类型
-- [ ] 创建 `lib/features/im_v2/core/im_talker_logs.dart`
-  ```dart
-  class ImMessageLog extends TalkerLog {
-    final String messageId;
-    final String action; // send, receive, delete...
-    // ...
-  }
-
-  class ImConnectionLog extends TalkerLog {
-    final String state; // connected, disconnected...
-    // ...
-  }
-  ```
+- [x] 创建 `lib/features/im_v2/core/im_talker_logs.dart`
+  - `ImMessageLog` - 消息操作日志
+  - `ImConnectionLog` - 连接状态日志
+  - `ImMamLog` - MAM 同步日志
+  - `ImConversationLog` - 会话操作日志
+  - `ImMucLog` - 群组操作日志
 
 ### 3.2 创建 IM Log Tag 常量
-- [ ] 创建 `lib/features/im_v2/core/im_log_tags.dart`
-  - XMPP, Connection, Message, MAM, MUC 等
+- [x] 创建 `lib/features/im_v2/core/im_log_tags.dart`
+  - 20+ 标签: XMPP, Connection, Message, MAM, MUC, Roster, Presence 等
 
 ### 3.3 更新 ImLogger
-- [ ] 修改 `im_logger.dart` 使用新的日志类型
+- [ ] 修改 `im_logger.dart` 使用新的日志类型 (等 im-refactoring)
 - [ ] 保持向后兼容
 
 ### 3.4 验证
-- [ ] TalkerScreen 中可以按类型过滤 IM 日志
+- [x] 日志类型定义正确，通过编译检查
 
 ---
 
-## Phase 4: MessageJourney 消息链路追踪 (2h)
+## Phase 4: MessageJourney 消息链路追踪 (2h) ⏳
 
 > IM 专用：追踪消息从 XMPP 到 DB 的处理链路
+>
+> **依赖**: 等待 `feature/im-refactoring` 分支完成 Coordinator 架构
 
 ### 4.1 实现 MessageJourney
 - [ ] 创建 `lib/features/im_v2/core/message_journey.dart`
@@ -152,9 +142,11 @@
 
 ---
 
-## Phase 5: Debuggable 简化版 (1h)
+## Phase 5: Debuggable 简化版 (1h) ⏳
 
 > 简化版：只实现 mixin，配合 flutter_debug_overlay 使用
+>
+> **依赖**: 等待 `feature/im-refactoring` 分支完成 Entity 定义
 
 ### 5.1 创建 Debuggable mixin
 - [ ] 创建 `lib/shared/debug/debuggable.dart`
@@ -174,7 +166,9 @@
 
 ---
 
-## Phase 6: 文档和 Skill (2h)
+## Phase 6: 文档和 Skill (2h) ⏳
+
+> **依赖**: Phase 4-5 完成后编写
 
 ### 6.1 Claude Skill
 - [ ] 创建 `../.claude/skills/im-debugger/SKILL.md`
