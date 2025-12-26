@@ -7,7 +7,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:whixp/whixp.dart';
 import '../_shared/test_utils.dart';
-import '../_shared/subprocess_test.dart';
+import '../_shared/_subprocess_helper.dart';
 
 Future<void> main(List<String> args) async {
   final config = TestConfig.fromArgs(args);

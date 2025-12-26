@@ -9,7 +9,7 @@
 
 import 'dart:io';
 import '../../_shared/test_utils.dart';
-import '../../_shared/subprocess_test.dart';
+import '../../_shared/_subprocess_helper.dart';
 
 Future<void> main(List<String> args) async {
   if (args.contains('--help')) {

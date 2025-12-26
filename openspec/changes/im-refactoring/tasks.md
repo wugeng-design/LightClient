@@ -211,7 +211,7 @@ class GetConnectionStatusUseCase extends UseCase<NoParams, ConnectionStatus> {
 
 ---
 
-## Phase 4: Provider 重构 (Day 10-16) ✅
+## Phase 4: Provider 重构 (Day 10-16) ✅ 已完成
 
 ### 4.1 Adapters 桥接层 ✅
 - [x] 创建 `lib/features/im_v2/data/adapters/` 目录
@@ -234,10 +234,20 @@ class GetConnectionStatusUseCase extends UseCase<NoParams, ConnectionStatus> {
   - Processor 行为变更 (5 tests)
 - [x] 所有 682 个测试通过
 
-### 4.4 Provider 瘦身 (待进行)
-- [ ] 会话 Provider 瘦身 - 使用 UseCase 替代直接业务逻辑
-- [ ] 上传 Provider 瘦身 - 使用 UseCase 替代直接业务逻辑
-- [ ] 集成测试
+### 4.4 Provider 瘦身 ✅
+- [x] 创建 `conversation_usecase_providers.dart` - UseCase 依赖注入
+- [x] 重构 `ConversationOperations` - 使用 UseCase 替代直接 Repository 调用
+  - togglePin → TogglePinConversationUseCase (需 PinConversationParams)
+  - delete → DeleteConversationUseCase (接受 String)
+  - setMuted → MuteConversationUseCase / UnmuteConversationUseCase (接受 String)
+  - resetUnreadCount → MarkConversationAsReadUseCase (接受 String)
+  - saveDraft/clearDraft → 保留直接调用 Repository（草稿非核心业务）
+- [x] 分析 `upload_providers.dart` - 确认架构已合理
+  - UploadTasksNotifier: 状态管理（适合 StateNotifier）
+  - 业务逻辑已下沉到 Data 层 Service:
+    - MediaValidator, MediaUploader, MediaUploadQueue, MediaMessageSender
+  - 文件上传属于基础设施层，Service 模式比 UseCase 更合适
+- [ ] 集成测试（待 Phase 7）
 
 ---
 
@@ -398,18 +408,26 @@ class GetConnectionStatusUseCase extends UseCase<NoParams, ConnectionStatus> {
   - Review: 覆盖率报告中的红色区域
   - Action: 补充缺失的测试或标记为不可测试 (注释说明原因)
 
-### 7.6 性能测试 - 确保重构未降低性能
+### 7.6 Golden 测试 - 视觉回归测试
 
-- [ ] 7.6.1 测试消息列表滚动性能
+- [ ] 7.6.1 生成 Golden 基准图片
+  - File: `test/ui/goldens/message_bubble_golden_test.dart`
+  - Run: `flutter test --update-goldens test/ui/goldens/`
+  - Note: 当前已 @Skip，需生成基准图片后移除 Skip 注解
+  - Reason: 缺少 .png 基准图片，2025-12-26 临时跳过
+
+### 7.7 性能测试 - 确保重构未降低性能
+
+- [ ] 7.7.1 测试消息列表滚动性能
   - Scenario: 10,000条消息快速滚动
   - Measure: 帧率 (应 > 55 FPS)
   - Tool: Flutter DevTools Timeline
 
-- [ ] 7.6.2 测试会话列表加载性能
+- [ ] 7.7.2 测试会话列表加载性能
   - Scenario: 1,000个会话列表加载
   - Measure: 加载时间 (应 < 500ms)
 
-- [ ] 7.6.3 测试内存占用
+- [ ] 7.7.3 测试内存占用
   - Scenario: 长时间运行 (1小时)
   - Measure: 内存占用 (应 < 100MB)
   - Tool: Flutter DevTools Memory
