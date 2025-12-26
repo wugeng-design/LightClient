@@ -98,8 +98,7 @@ class EnvironmentConfig {
       case Environment.staging:
         return 'https://114.55.60.47:9933';
       case Environment.production:
-        // TODO: 填写正式环境地址
-        return 'https://114.55.60.47:7799'; // 临时使用开发环境地址
+        return 'https://light.walkinlight.ai'; // 正式环境 (443)
     }
   }
 
@@ -123,8 +122,7 @@ class EnvironmentConfig {
       case Environment.staging:
         return '114.55.60.47';
       case Environment.production:
-        // TODO: 填写正式环境 XMPP 域名
-        return '114.55.60.47'; // 临时使用开发环境地址
+        return 'lightim.walkinlight.ai'; // 正式环境 (IM 独立部署)
     }
   }
 
@@ -134,7 +132,10 @@ class EnvironmentConfig {
   static String get mucDomain => 'conference.$xmppDomain';
 
   /// HTTP 文件上传服务域名 (XEP-0363)
-  static String get httpUploadDomain => 'upload.$xmppDomain';
+  ///
+  /// 所有环境 mod_http_upload 都配置在主域名下
+  /// 上传 URL 格式: https://{xmppDomain}:6443/upload
+  static String get httpUploadDomain => xmppDomain;
 
   // ===========================================================================
   // XMPP 端口配置
@@ -150,8 +151,7 @@ class EnvironmentConfig {
       case Environment.staging:
         return 6222;
       case Environment.production:
-        // TODO: 填写正式环境端口
-        return 5222; // 临时使用开发环境端口
+        return 6222; // 正式环境
     }
   }
 
@@ -165,8 +165,7 @@ class EnvironmentConfig {
       case Environment.staging:
         return 6280;
       case Environment.production:
-        // TODO: 填写正式环境端口
-        return 5280; // 临时使用开发环境端口
+        return 6280; // 正式环境 (如需要)
     }
   }
 
@@ -180,8 +179,7 @@ class EnvironmentConfig {
       case Environment.staging:
         return 6443;
       case Environment.production:
-        // TODO: 填写正式环境端口
-        return 5443; // 临时使用开发环境端口
+        return 6443; // 正式环境
     }
   }
 
@@ -192,7 +190,7 @@ class EnvironmentConfig {
   /// 是否允许自签名证书
   ///
   /// 开发和预发环境使用自签名证书
-  /// 正式环境应使用正规证书
+  /// 正式环境使用正规证书
   static bool get allowSelfSignedCert {
     switch (current) {
       case Environment.development:
@@ -200,7 +198,7 @@ class EnvironmentConfig {
       case Environment.staging:
         return true;
       case Environment.production:
-        return true; // TODO: 正式证书后改为 false
+        return false; // 正式环境使用正规证书
     }
   }
 

@@ -446,6 +446,7 @@ class AppLocalizations {
   String get confirm =>
       _localizedValues[locale.languageCode]?['confirm'] ?? '确认';
   String get cancel => _localizedValues[locale.languageCode]?['cancel'] ?? '取消';
+  String get skip => _localizedValues[locale.languageCode]?['skip'] ?? '跳过';
   String get save => _localizedValues[locale.languageCode]?['save'] ?? '保存';
   String get submit => _localizedValues[locale.languageCode]?['submit'] ?? '提交';
   String get edit => _localizedValues[locale.languageCode]?['edit'] ?? '编辑';
@@ -569,6 +570,23 @@ class AppLocalizations {
   String get featureInDevelopment =>
       _localizedValues[locale.languageCode]?['featureInDevelopment'] ?? '功能开发中';
 
+  // 协议弹窗
+  String get agreementDialogTitle =>
+      _localizedValues[locale.languageCode]?['agreementDialogTitle'] ?? '服务协议和隐私政策';
+  String get agreementDialogContent =>
+      _localizedValues[locale.languageCode]?['agreementDialogContent'] ??
+      '请您仔细阅读并同意《用户协议》和《隐私政策》后，方可使用本应用。';
+  String get agreementDialogAgree =>
+      _localizedValues[locale.languageCode]?['agreementDialogAgree'] ?? '同意并继续';
+  String get agreementDialogDisagree =>
+      _localizedValues[locale.languageCode]?['agreementDialogDisagree'] ?? '不同意';
+  String get agreementDialogExit =>
+      _localizedValues[locale.languageCode]?['agreementDialogExit'] ?? '退出应用';
+  String get agreementDialogMustAgree =>
+      _localizedValues[locale.languageCode]?['agreementDialogMustAgree'] ?? '您需要同意协议才能使用本应用';
+  String get agreementDialogAnd =>
+      _localizedValues[locale.languageCode]?['agreementDialogAnd'] ?? '和';
+
   // 个人中心编辑页面
   String get editProfileTitle =>
       _localizedValues[locale.languageCode]?['editProfileTitle'] ?? '个人中心';
@@ -649,6 +667,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['enterNewPassword'] ?? '请输入新密码';
   String get passwordMinLength =>
       _localizedValues[locale.languageCode]?['passwordMinLength'] ?? '密码长度不能少于8位';
+  String get passwordLengthRequirement =>
+      _localizedValues[locale.languageCode]?['passwordLengthRequirement'] ?? '密码长度必须在8-20个字符之间';
   String get passwordNeedNumber =>
       _localizedValues[locale.languageCode]?['passwordNeedNumber'] ?? '密码必须包含至少一个数字';
   String get passwordNeedLetter =>
@@ -1299,6 +1319,7 @@ class AppLocalizations {
       'retry': '重试',
       'confirm': '确认',
       'cancel': '取消',
+      'skip': '跳过',
       'save': '保存',
       'submit': '提交',
       'edit': '编辑',
@@ -1352,6 +1373,14 @@ class AppLocalizations {
       'agreementRetry': '重试',
       'openInBrowser': '在浏览器中打开',
       'featureInDevelopment': '功能开发中',
+      // 协议弹窗
+      'agreementDialogTitle': '服务协议和隐私政策',
+      'agreementDialogContent': '请您仔细阅读并同意《用户协议》和《隐私政策》后，方可使用本应用。',
+      'agreementDialogAgree': '同意并继续',
+      'agreementDialogDisagree': '不同意',
+      'agreementDialogExit': '退出应用',
+      'agreementDialogMustAgree': '您需要同意协议才能使用本应用',
+      'agreementDialogAnd': '和',
       'editProfileTitle': '个人中心',
       'avatar': '头像',
       'feedbackPlaceholder': '请描述问题发生的场景，并提供产品截图，以便我们更好的排查问题。',
@@ -1393,6 +1422,7 @@ class AppLocalizations {
       'newPassword': '新密码',
       'enterNewPassword': '请输入新密码',
       'passwordMinLength': '密码长度不能少于8位',
+      'passwordLengthRequirement': '密码长度必须在8-20个字符之间',
       'passwordNeedNumber': '密码必须包含至少一个数字',
       'passwordNeedLetter': '密码必须包含至少一个字母',
       'passwordNeedSpecial': '密码必须包含至少一个特殊字符',
@@ -1400,7 +1430,7 @@ class AppLocalizations {
       'pleaseConfirmPassword': '请确认新密码',
       'passwordMismatch': '两次输入的密码不一致',
       'passwordRequirements': '密码要求',
-      'passwordRequirementsList': '• 至少8位字符\n• 包含字母和数字\n• 包含特殊字符',
+      'passwordRequirementsList': '• 8-20个字符\n• 包含字母和数字\n• 包含特殊字符',
       'passwordChangeSuccess': '密码修改成功',
       'passwordChangeFailed': '修改密码失败: {error}',
       'resetPassword': '找回密码',
@@ -1716,6 +1746,7 @@ class AppLocalizations {
       'retry': 'Retry',
       'confirm': 'Confirm',
       'cancel': 'Cancel',
+      'skip': 'Skip',
       'save': 'Save',
       'submit': 'Submit',
       'edit': 'Edit',
@@ -1772,6 +1803,14 @@ class AppLocalizations {
       'agreementRetry': 'Retry',
       'openInBrowser': 'Open in Browser',
       'featureInDevelopment': 'Feature in Development',
+      // Agreement Dialog
+      'agreementDialogTitle': 'Terms and Privacy Policy',
+      'agreementDialogContent': 'Please read and agree to the User Agreement and Privacy Policy before using this app.',
+      'agreementDialogAgree': 'Agree and Continue',
+      'agreementDialogDisagree': 'Disagree',
+      'agreementDialogExit': 'Exit App',
+      'agreementDialogMustAgree': 'You must agree to the terms to use this app',
+      'agreementDialogAnd': 'and',
       'editProfileTitle': 'Profile Center',
       'avatar': 'Avatar',
       'feedbackPlaceholder': 'Please describe the scenario and provide screenshots to help us investigate the issue.',
@@ -1813,6 +1852,7 @@ class AppLocalizations {
       'newPassword': 'New Password',
       'enterNewPassword': 'Please enter new password',
       'passwordMinLength': 'Password must be at least 8 characters',
+      'passwordLengthRequirement': 'Password must be 8-20 characters',
       'passwordNeedNumber': 'Password must contain at least one number',
       'passwordNeedLetter': 'Password must contain at least one letter',
       'passwordNeedSpecial': 'Password must contain at least one special character',
@@ -1820,7 +1860,7 @@ class AppLocalizations {
       'pleaseConfirmPassword': 'Please confirm your password',
       'passwordMismatch': 'Passwords do not match',
       'passwordRequirements': 'Password Requirements',
-      'passwordRequirementsList': '• At least 8 characters\n• Contains letters and numbers\n• Contains special characters',
+      'passwordRequirementsList': '• 8-20 characters\n• Contains letters and numbers\n• Contains special characters',
       'passwordChangeSuccess': 'Password changed successfully',
       'passwordChangeFailed': 'Password change failed: {error}',
       'resetPassword': 'Reset Password',

@@ -105,6 +105,22 @@ class AppConfigStorage {
   }
 
   // ============================================================================
+  // 协议同意状态
+  // ============================================================================
+
+  /// 保存用户协议同意状态
+  static Future<void> saveAgreementAccepted(bool accepted) async {
+    final prefs = await _prefsInstance;
+    await prefs.setBool('app_agreement_accepted', accepted);
+  }
+
+  /// 获取用户协议同意状态
+  static Future<bool> getAgreementAccepted() async {
+    final prefs = await _prefsInstance;
+    return prefs.getBool('app_agreement_accepted') ?? false;
+  }
+
+  // ============================================================================
   // 其他应用设置
   // ============================================================================
 
