@@ -24,5 +24,8 @@ export 'group_usecase_providers.dart';
 // Media UseCases (Phase 4: 适配器和 UseCase 集成)
 export 'media_usecase_providers.dart';
 
+// Conversation UseCases (Phase 4.4: Provider 瘦身)
+export 'conversation_usecase_providers.dart';
+
 // Presence 订阅
 export 'presence_providers.dart';
