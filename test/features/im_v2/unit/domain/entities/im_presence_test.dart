@@ -5,33 +5,46 @@ import 'package:arise_edx/features/im_v2/domain/entities/im_presence.dart';
 void main() {
   group('ImPresence', () {
     group('isOnline', () {
-      test('show 为 available 应返回 true', () {
+      // XMPP 规范: type=null 或缺省 → 在线, type='unavailable' → 离线
+      // show 字段只是详细状态 (away/dnd/xa)，不影响在线判断
+
+      test('type 为 null (默认) 应返回 true', () {
+        final presence = ImPresence(from: 'alice@server');
+        expect(presence.isOnline, true);
+      });
+
+      test('show 为 available, type 为 null 应返回 true', () {
         final presence = ImPresence(from: 'alice@server', show: 'available');
         expect(presence.isOnline, true);
       });
 
-      test('show 为 away 应返回 true', () {
+      test('show 为 away, type 为 null 应返回 true', () {
         final presence = ImPresence(from: 'alice@server', show: 'away');
         expect(presence.isOnline, true);
       });
 
-      test('show 为 dnd 应返回 true', () {
+      test('show 为 dnd, type 为 null 应返回 true', () {
         final presence = ImPresence(from: 'alice@server', show: 'dnd');
         expect(presence.isOnline, true);
       });
 
-      test('show 为 xa 应返回 true', () {
+      test('show 为 xa, type 为 null 应返回 true', () {
         final presence = ImPresence(from: 'alice@server', show: 'xa');
         expect(presence.isOnline, true);
       });
 
-      test('show 为 null 应返回 false', () {
-        final presence = ImPresence(from: 'alice@server', show: null);
+      test('type 为 unavailable 应返回 false', () {
+        final presence = ImPresence(from: 'alice@server', type: 'unavailable');
         expect(presence.isOnline, false);
       });
 
-      test('show 为 unavailable 应返回 false', () {
-        final presence = ImPresence(from: 'alice@server', show: 'unavailable');
+      test('show 和 type 都存在时，应根据 type 判断', () {
+        // type=unavailable 时，即使 show=available 也是离线
+        final presence = ImPresence(
+          from: 'alice@server',
+          show: 'available',
+          type: 'unavailable',
+        );
         expect(presence.isOnline, false);
       });
     });
