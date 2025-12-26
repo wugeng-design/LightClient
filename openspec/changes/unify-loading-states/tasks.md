@@ -67,21 +67,17 @@
 ## Phase 3: 高级功能 (P2)
 
 ### 3.1 AsyncValueBuilder
-- [ ] 创建 `lib/shared/widgets/common/async_value_builder.dart`
-  ```dart
-  class AsyncValueBuilder<T> extends StatelessWidget {
-    final AsyncValue<T> value;
-    final Widget Function(T data) builder;
-    final Widget? loading;
-    final Widget Function(Object error)? errorBuilder;
-    final VoidCallback? onRetry;
-  }
-  ```
-- [ ] 在新页面中使用 AsyncValueBuilder
+- [x] 创建 `lib/shared/widgets/common/async_value_builder.dart`
+  - [x] `AsyncValueBuilder<T>` - 标准版本
+  - [x] `SliverAsyncValueBuilder<T>` - Sliver 版本
+  - [x] 支持 `skipLoadingOnRefresh` 刷新时保留旧数据
+  - [x] 自动使用 `ErrorUtils.extractMessage()` 处理错误
+  - [x] 可选重试按钮（传入 `onRetry` 即显示）
+- [ ] 在新页面中使用 AsyncValueBuilder（渐进式迁移）
 
 ### 3.2 文档
-- [ ] 更新组件使用文档
-- [ ] 添加状态处理最佳实践指南
+- [x] 更新 `LOADING_STATE_GUIDE.md` 添加 AsyncValueBuilder 使用示例
+- [x] 添加参数说明表格
 
 ## 验收标准
 
@@ -109,6 +105,8 @@
 | 2024-12-24 | `LOADING_STATE_GUIDE.md` | 更新文档，添加事件驱动同步和连接异常横幅模式 |
 | 2024-12-26 | `contact_list_page.dart` | 使用 ErrorUtils + 添加重试按钮 |
 | 2024-12-26 | `media_list_page.dart` | 使用 ErrorUtils + 添加重试按钮 |
+| 2024-12-26 | `async_value_builder.dart` | 创建通用 AsyncValue 构建器 + Sliver 版本 |
+| 2024-12-26 | `LOADING_STATE_GUIDE.md` | 添加 AsyncValueBuilder 使用文档 |
 
 ## 下拉刷新最佳实践
 

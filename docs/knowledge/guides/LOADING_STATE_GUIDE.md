@@ -258,6 +258,71 @@ AppToast.globalError(message);
 
 ---
 
+## AsyncValueBuilder 组件
+
+### 基本用法
+
+```dart
+import 'package:arise_edx/shared/widgets/common/async_value_builder.dart';
+
+// 最简用法
+AsyncValueBuilder<List<Message>>(
+  value: ref.watch(messagesProvider),
+  builder: (messages) => MessageList(messages: messages),
+)
+
+// 带重试按钮
+AsyncValueBuilder<UserProfile>(
+  value: ref.watch(userProfileProvider),
+  onRetry: () => ref.invalidate(userProfileProvider),
+  builder: (profile) => ProfileCard(profile: profile),
+)
+
+// 自定义加载提示
+AsyncValueBuilder<List<Course>>(
+  value: ref.watch(coursesProvider),
+  loadingMessage: '正在加载课程...',
+  onRetry: () => ref.invalidate(coursesProvider),
+  builder: (courses) => CourseGrid(courses: courses),
+)
+```
+
+### 参数说明
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `value` | `AsyncValue<T>` | 必填，数据源 |
+| `builder` | `Widget Function(T)` | 必填，成功时的 UI |
+| `onRetry` | `VoidCallback?` | 传入则显示重试按钮 |
+| `loading` | `Widget?` | 自定义加载组件 |
+| `errorBuilder` | `Widget Function(Object, StackTrace?)?` | 自定义错误 UI |
+| `loadingMessage` | `String?` | 加载中提示文字 |
+| `errorTitle` | `String?` | 错误标题 |
+| `skipLoadingOnRefresh` | `bool` | 刷新时保留旧数据（默认 true） |
+
+### Sliver 版本
+
+在 `CustomScrollView` 中使用：
+
+```dart
+CustomScrollView(
+  slivers: [
+    SliverAsyncValueBuilder<List<Item>>(
+      value: ref.watch(itemsProvider),
+      onRetry: () => ref.invalidate(itemsProvider),
+      builder: (items) => SliverList(
+        delegate: SliverChildBuilderDelegate(
+          (context, index) => ItemTile(item: items[index]),
+          childCount: items.length,
+        ),
+      ),
+    ),
+  ],
+)
+```
+
+---
+
 ## 检查清单
 
 创建新页面时，确保：
@@ -276,11 +341,11 @@ AppToast.globalError(message);
 
 - `lib/core/utils/error_utils.dart` - 错误消息提取工具
 - `lib/shared/widgets/overlay/app_toast.dart` - Toast 组件
-- `lib/shared/widgets/common/loading_widget.dart` - 加载组件
-- `lib/shared/widgets/common/app_error_widget.dart` - 错误组件
+- `lib/shared/widgets/common/loading_widget.dart` - 加载/错误/空状态组件
+- `lib/shared/widgets/common/async_value_builder.dart` - AsyncValue 统一构建器
 - `lib/features/im_v2/presentation/widgets/business/im_connection_banner.dart` - IM 连接状态横幅
 
 ---
 
 **创建日期**: 2024-12-24
-**最后更新**: 2024-12-24 (添加连接异常横幅和事件驱动同步模式)
+**最后更新**: 2024-12-26 (添加 AsyncValueBuilder 组件)

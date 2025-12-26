@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
-import '../../../../core/utils/error_utils.dart';
+import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../data/mappers/message_mapper.dart';
 import '../../domain/entities/im_message.dart';
@@ -48,10 +48,10 @@ class MediaListPage extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: colors.background,
         appBar: _buildAppBar(colors, l10n),
-        body: mediaAsync.when(
-          data: (messages) => _buildTabContent(messages, colors, l10n),
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => _buildErrorView(e, colors, l10n),
+        body: AsyncValueBuilder<List<ImMessage>>(
+          value: mediaAsync,
+          onRetry: () => ref.invalidate(mediaMessagesProvider(conversationBareJid)),
+          builder: (messages) => _buildTabContent(messages, colors, l10n),
         ),
       ),
     );
@@ -193,45 +193,5 @@ class MediaListPage extends ConsumerWidget {
   void _onFileTap(BuildContext context, ImMessage message) {
     // TODO: 实现文件下载/打开
     AppToast.info(context, '打开: ${message.media?.fileName ?? "文件"}');
-  }
-
-  Widget _buildErrorView(
-    Object error,
-    ImColorScheme colors,
-    AppLocalizations l10n,
-  ) {
-    final message = ErrorUtils.extractMessage(error, fallback: l10n.networkError);
-
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.error_outline, size: 64, color: colors.error),
-          const SizedBox(height: 16),
-          Text(
-            l10n.loadFailed,
-            style: TextStyle(fontSize: 18, color: colors.textPrimary),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Text(
-              message,
-              style: TextStyle(fontSize: 14, color: colors.textSecondary),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Consumer(
-            builder: (context, ref, _) => TextButton.icon(
-              onPressed: () =>
-                  ref.invalidate(mediaMessagesProvider(conversationBareJid)),
-              icon: Icon(Icons.refresh, color: colors.primary),
-              label: Text(l10n.retry, style: TextStyle(color: colors.primary)),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

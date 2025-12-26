@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
-import '../../../../core/utils/error_utils.dart';
+import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../domain/entities/contact_info.dart';
 import '../providers/contact_list_provider.dart';
@@ -126,15 +126,15 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
   Widget _buildLetterGroupedList(ImColorScheme colors) {
     final groupedAsync = ref.watch(groupedContactsProvider);
     final availableLetters = ref.watch(availableLettersProvider);
-    return groupedAsync.when(
-      data: (grouped) => _buildGroupedContacts(
+    return AsyncValueBuilder<Map<String, List<ContactInfo>>>(
+      value: groupedAsync,
+      onRetry: () => ref.invalidate(groupedContactsProvider),
+      builder: (grouped) => _buildGroupedContacts(
         grouped,
         colors,
         showIndex: true,
         letters: availableLetters,
       ),
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => _buildErrorView(error, colors),
     );
   }
 
@@ -330,37 +330,4 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
     );
   }
 
-  Widget _buildErrorView(Object error, ImColorScheme colors) {
-    final l10n = AppLocalizations.of(context);
-    final message = ErrorUtils.extractMessage(error, fallback: l10n.networkError);
-
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.error_outline, size: 64, color: colors.error),
-          const SizedBox(height: 16),
-          Text(
-            l10n.loadFailed,
-            style: TextStyle(fontSize: 18, color: colors.textPrimary),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Text(
-              message,
-              style: TextStyle(fontSize: 14, color: colors.textSecondary),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextButton.icon(
-            onPressed: () => ref.invalidate(groupedContactsProvider),
-            icon: Icon(Icons.refresh, color: colors.primary),
-            label: Text(l10n.retry, style: TextStyle(color: colors.primary)),
-          ),
-        ],
-      ),
-    );
-  }
 }
