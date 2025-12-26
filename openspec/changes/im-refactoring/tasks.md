@@ -42,37 +42,167 @@
 
 ## Phase 1: 基础设施 (Day 1-2)
 
-### 开发者 A
-- [ ] 设计 Result<T> 接口
-- [ ] 编写 Result<T> 单元测试
-- [ ] 创建 UseCase 模板
+### 1.1 设计 Result<T> 接口
+- [ ] 创建 `lib/features/im_v2/domain/core/result.dart`
+- [ ] 实现 `Result<T>` sealed class (Success/Failure)
+- [ ] 实现常用扩展方法: `map`, `mapError`, `fold`, `getOrElse`
 
-### 开发者 B
-- [ ] 配置 CI/CD (GitHub Actions)
+**验收标准**:
+```dart
+// 支持以下用法:
+final result = await useCase.execute(params);
+result.fold(
+  onSuccess: (data) => print(data),
+  onFailure: (error) => print(error),
+);
+final value = result.getOrElse(defaultValue);
+final mapped = result.map((data) => data.toString());
+```
+
+### 1.2 编写 Result<T> 单元测试
+- [ ] 创建 `test/features/im_v2/unit/domain/core/result_test.dart`
+- [ ] 测试 Success 状态
+- [ ] 测试 Failure 状态
+- [ ] 测试 map/fold/getOrElse 方法
+- [ ] 覆盖率 100%
+
+**验收标准**: `flutter test test/features/im_v2/unit/domain/core/result_test.dart` 全部通过
+
+### 1.3 创建 UseCase 基类模板
+- [ ] 创建 `lib/features/im_v2/domain/core/use_case.dart`
+- [ ] 定义 `UseCase<Params, T>` 抽象类
+- [ ] 定义 `NoParams` 类（无参数场景）
+
+**验收标准**:
+```dart
+// UseCase 基类定义
+abstract class UseCase<Params, T> {
+  Future<Result<T>> execute(Params params);
+}
+
+// 无参数 UseCase 示例
+class GetConnectionStatusUseCase extends UseCase<NoParams, ConnectionStatus> {
+  @override
+  Future<Result<ConnectionStatus>> execute(NoParams params) async { ... }
+}
+```
+
+### 1.4 CI/CD 配置 (可选，非阻塞)
+- [ ] 配置 GitHub Actions
 - [ ] 集成覆盖率门禁 (>90%)
-- [ ] 编写架构文档
 
 ---
 
 ## Phase 2: 会话管理 UseCase (Day 3-9)
 
-- [ ] PinConversationUseCase
-- [ ] UnpinConversationUseCase
-- [ ] ToggleMuteConversationUseCase
-- [ ] HandleNewMessageInConversationUseCase ⭐
-- [ ] MarkConversationAsReadUseCase
-- [ ] DeleteConversationUseCase
+### 2.1 PinConversationUseCase (简单, 0.5天)
+- [ ] 创建 `lib/features/im_v2/domain/usecases/conversation/pin_conversation_use_case.dart`
+- [ ] 从 `ConversationNotifier.pinConversation()` 提取逻辑
+- [ ] 编写单元测试
+
+**输入**: `PinConversationParams(roomBareJid: String)`
+**输出**: `Result<void>`
+**验收**: 置顶后会话列表排序正确
+
+### 2.2 UnpinConversationUseCase (简单, 0.5天)
+- [ ] 创建对应文件
+- [ ] 与 Pin 共用测试文件
+
+### 2.3 ToggleMuteConversationUseCase (简单, 0.5天)
+- [ ] 创建 `toggle_mute_conversation_use_case.dart`
+- [ ] 编写单元测试
+
+**输入**: `ToggleMuteParams(roomBareJid: String, muted: bool)`
+**输出**: `Result<void>`
+**验收**: 免打扰状态正确切换
+
+### 2.4 HandleNewMessageInConversationUseCase ⭐ (复杂, 2天)
+- [ ] 创建 `handle_new_message_use_case.dart`
+- [ ] 提取 `ReceiveCoordinator` 中的会话更新逻辑:
+  - 更新 lastMessage
+  - 更新 unreadCount
+  - 触发会话列表重排序
+- [ ] 编写单元测试（多场景）
+
+**输入**: `NewMessageParams(message: ImMessage, conversation: Conversation)`
+**输出**: `Result<Conversation>` (更新后的会话)
+**验收**: 新消息到达后会话列表正确更新
+
+### 2.5 MarkConversationAsReadUseCase (中等, 0.5天)
+- [ ] 创建对应文件
+- [ ] 处理 XMPP 已读回执发送
+- [ ] 编写单元测试
+
+### 2.6 DeleteConversationUseCase (简单, 0.5天)
+- [ ] 创建对应文件
+- [ ] 编写单元测试
+
+**验收**: 删除后会话从列表消失，消息可选保留
 
 ---
 
 ## Phase 3: 媒体上传 UseCase (Day 3-16)
 
-- [ ] ValidateMediaFileUseCase
-- [ ] CompressImageUseCase
-- [ ] GenerateThumbnailUseCase
-- [ ] UploadMediaWithRetryUseCase ⭐
-- [ ] RetryFailedUploadUseCase
-- [ ] CancelUploadUseCase
+### 3.1 ValidateMediaFileUseCase (简单, 0.5天)
+- [ ] 创建 `lib/features/im_v2/domain/usecases/media/validate_media_file_use_case.dart`
+- [ ] 从 `MediaMessageSender.validateImage()` 提取逻辑
+- [ ] 支持图片/视频/文件类型校验
+- [ ] 编写单元测试
+
+**输入**: `ValidateMediaParams(file: File, mediaType: MediaType)`
+**输出**: `Result<ValidatedMedia>` 包含文件信息
+**验收**: 超大文件/不支持格式返回 Failure
+
+### 3.2 CompressImageUseCase (中等, 1天)
+- [ ] 创建 `compress_image_use_case.dart`
+- [ ] 从 `ImageProcessor.compress()` 提取逻辑
+- [ ] 支持压缩质量配置
+- [ ] 编写单元测试
+
+**输入**: `CompressImageParams(file: File, quality: int, maxWidth: int)`
+**输出**: `Result<File>` 压缩后的文件
+**验收**: 压缩后文件大小减小，质量可接受
+
+### 3.3 GenerateThumbnailUseCase (中等, 0.5天)
+- [ ] 创建 `generate_thumbnail_use_case.dart`
+- [ ] 支持图片和视频缩略图
+- [ ] 编写单元测试
+
+**输入**: `ThumbnailParams(file: File, size: Size)`
+**输出**: `Result<File>` 缩略图文件
+**验收**: 缩略图尺寸正确
+
+### 3.4 UploadMediaWithRetryUseCase ⭐ (复杂, 2天)
+- [ ] 创建 `upload_media_use_case.dart`
+- [ ] 从 `MediaUploadQueue` 提取上传逻辑
+- [ ] 实现重试机制 (指数退避)
+- [ ] 支持进度回调
+- [ ] 编写单元测试
+
+**输入**: `UploadMediaParams(file: File, onProgress: Function)`
+**输出**: `Result<UploadResult>` 包含 URL
+**验收**:
+- 上传成功返回 URL
+- 网络失败自动重试 (最多3次)
+- 进度回调正确触发
+
+### 3.5 RetryFailedUploadUseCase (中等, 1天)
+- [ ] 创建 `retry_failed_upload_use_case.dart`
+- [ ] 从队列中获取失败任务重试
+- [ ] 编写单元测试
+
+**输入**: `RetryUploadParams(taskId: String)`
+**输出**: `Result<UploadResult>`
+**验收**: 失败任务可以手动重试
+
+### 3.6 CancelUploadUseCase (简单, 0.5天)
+- [ ] 创建 `cancel_upload_use_case.dart`
+- [ ] 取消进行中的上传任务
+- [ ] 编写单元测试
+
+**输入**: `CancelUploadParams(taskId: String)`
+**输出**: `Result<void>`
+**验收**: 取消后任务停止，资源释放
 
 ---
 
