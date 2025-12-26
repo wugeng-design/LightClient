@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../core/jid_helper.dart';
 import '../../domain/entities/conversation.dart';
 import '../../domain/usecases/search_messages_usecase.dart';
@@ -84,10 +85,10 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
         children: [
           _buildSearchBar(colors, l10n),
           Expanded(
-            child: resultsAsync.when(
-              data: (results) => _buildResults(results, query, colors),
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => _buildErrorView(error, colors),
+            child: AsyncValueBuilder<List<MessageSearchResult>>(
+              value: resultsAsync,
+              onRetry: () => ref.invalidate(messageSearchResultsProvider),
+              builder: (results) => _buildResults(results, query, colors),
             ),
           ),
         ],
@@ -382,28 +383,6 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
           Text(
             l10n.tryOtherKeywords,
             style: TextStyle(fontSize: 14, color: colors.textSecondary),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildErrorView(Object error, ImColorScheme colors) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.error_outline, size: 64, color: colors.textTertiary),
-          const SizedBox(height: 16),
-          Text(
-            AppLocalizations.of(context).searchFailed,
-            style: TextStyle(fontSize: 18, color: colors.textPrimary),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            error.toString(),
-            style: TextStyle(fontSize: 14, color: colors.textSecondary),
-            textAlign: TextAlign.center,
           ),
         ],
       ),

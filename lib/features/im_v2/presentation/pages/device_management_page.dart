@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../domain/entities/device_info.dart';
 import '../providers/device_management_provider.dart';
@@ -55,10 +56,10 @@ class _DeviceManagementPageState extends ConsumerState<DeviceManagementPage> {
           ),
         ],
       ),
-      body: devicesAsync.when(
-        data: (devices) => _buildDeviceList(context, devices, colors),
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => _buildErrorState(context, error, colors),
+      body: AsyncValueBuilder<List<DeviceInfo>>(
+        value: devicesAsync,
+        onRetry: () => ref.invalidate(devicesProvider),
+        builder: (devices) => _buildDeviceList(context, devices, colors),
       ),
     );
   }
@@ -190,49 +191,6 @@ class _DeviceManagementPageState extends ConsumerState<DeviceManagementPage> {
               fontSize: 16,
               color: colors.textSecondary,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 构建错误状态
-  Widget _buildErrorState(
-    BuildContext context,
-    Object error,
-    ImColorScheme colors,
-  ) {
-    final l10n = AppLocalizations.of(context);
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.error_outline,
-            size: 64,
-            color: colors.textTertiary,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.loadFailed,
-            style: TextStyle(
-              fontSize: 16,
-              color: colors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            error.toString(),
-            style: TextStyle(
-              fontSize: 14,
-              color: colors.textTertiary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: () => ref.invalidate(devicesProvider),
-            child: Text(l10n.retry),
           ),
         ],
       ),

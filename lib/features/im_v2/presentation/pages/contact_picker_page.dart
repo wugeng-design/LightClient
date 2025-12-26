@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../core/jid_helper.dart';
 import '../../domain/entities/contact_info.dart';
@@ -132,8 +133,10 @@ class _ContactPickerPageState extends ConsumerState<ContactPickerPage> {
             ),
           // 联系人列表
           Expanded(
-            child: contactsAsync.when(
-              data: (contacts) {
+            child: AsyncValueBuilder<List<ContactInfo>>(
+              value: contactsAsync,
+              onRetry: () => ref.invalidate(allContactsProvider),
+              builder: (contacts) {
                 // 过滤掉已排除的联系人（使用 JidHelper 进行规范化比较）
                 final availableContacts = contacts.where((c) {
                   final contactJid = JidHelper.normalizeBareJid(c.userBareJid);
@@ -174,29 +177,6 @@ class _ContactPickerPageState extends ConsumerState<ContactPickerPage> {
                   },
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: 48,
-                      color: theme.colorScheme.error,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      l10n.loadFailed,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => ref.invalidate(allContactsProvider),
-                      child: Text(l10n.retry),
-                    ),
-                  ],
-                ),
-              ),
             ),
           ),
         ],

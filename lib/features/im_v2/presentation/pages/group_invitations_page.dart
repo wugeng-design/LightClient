@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../core/jid_helper.dart';
 import '../../domain/entities/group_invitation.dart';
@@ -41,20 +42,15 @@ class GroupInvitationsPage extends ConsumerWidget {
         ),
         centerTitle: true,
       ),
-      body: invitationsAsync.when(
-        data: (invitations) {
+      body: AsyncValueBuilder<List<GroupInvitation>>(
+        value: invitationsAsync,
+        onRetry: () => ref.invalidate(groupInvitationsProvider),
+        builder: (invitations) {
           if (invitations.isEmpty) {
             return _buildEmptyState(context, colors);
           }
           return _buildInvitationList(context, ref, invitations, colors);
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => Center(
-          child: Text(
-            '${l10n.loadFailed}: $error',
-            style: TextStyle(color: colors.error),
-          ),
-        ),
       ),
     );
   }

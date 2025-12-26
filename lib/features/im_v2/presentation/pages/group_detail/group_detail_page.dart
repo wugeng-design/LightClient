@@ -17,6 +17,7 @@ import '../../../../../core/config/app_review_config.dart';
 import '../../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../core/utils/error_utils.dart';
+import '../../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../../shared/widgets/overlay/app_toast.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../core/im_logger.dart';
@@ -156,8 +157,10 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     return Scaffold(
       backgroundColor: colors.background,
       appBar: _buildAppBar(colors, l10n),
-      body: membersAsync.when(
-        data: (members) => _buildContent(
+      body: AsyncValueBuilder<List<ImGroupMember>>(
+        value: membersAsync,
+        onRetry: () => ref.invalidate(groupMembersProvider(widget.groupBareJid)),
+        builder: (members) => _buildContent(
           members,
           groupAsync.valueOrNull?.subject,
           colors,
@@ -168,10 +171,6 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           myRole: myRole, // ⭐ 使用已计算的 myRole
           isBusinessAdmin: isBusinessAdmin, // ⭐ 业务管理员权限
           effectiveClassId: effectiveClassId, // v2.7.1: 传递有效的 classId
-        ),
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, s) => Center(
-          child: Text(l10n.loadFailed, style: TextStyle(color: colors.error)),
         ),
       ),
     );
