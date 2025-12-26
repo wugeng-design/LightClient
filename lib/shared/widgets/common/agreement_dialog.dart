@@ -66,10 +66,14 @@ class _AgreementDialogState extends ConsumerState<AgreementDialog> {
     final theme = AppTheme.of(ref);
     final l10n = AppLocalizations.of(context);
 
-    final dialogContent = Container(
-      margin: const EdgeInsets.symmetric(horizontal: 32),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
+    // 使用 ConstrainedBox 限制最大宽度，避免大屏幕上弹窗过宽
+    // Material Design 3 Dialog 推荐最大宽度: 560dp
+    final dialogContent = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 400),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 32),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
         color: theme.surface,
         borderRadius: BorderRadius.circular(16),
         boxShadow: const [
@@ -175,6 +179,7 @@ class _AgreementDialogState extends ConsumerState<AgreementDialog> {
             ),
           ),
         ],
+      ),
       ),
     );
 
