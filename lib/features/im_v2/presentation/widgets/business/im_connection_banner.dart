@@ -16,11 +16,10 @@ import '../../providers/im_session_provider.dart';
 import '../../../core/im_config.dart';
 import '../../../core/im_logger.dart';
 import '../../../core/jid_helper.dart';
-import '../../../domain/events/im_event.dart' show ConnectionState, AppResumedEvent, NetworkRestoredEvent;
+import '../../../domain/events/im_event.dart' show AppResumedEvent, NetworkRestoredEvent;
 import '../../providers/connection_provider.dart';
 import '../../providers/repository_providers.dart' show xmppConnectionProvider;
 import '../../../data/datasources/xmpp_reconnect_manager.dart' show DisconnectReason;
-import '../../../data/coordinators/data_sync_coordinator.dart' show SyncProgress;
 import '../../providers/coordinator_providers.dart'
     show syncProgressProvider, dataSyncCoordinatorProvider, imLifecycleCoordinatorProvider;
 import '../../theme/im_design_tokens.dart';
@@ -272,25 +271,13 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
     // 当状态变为 error 时，延迟显示；变为其他状态时，立即取消
     _handleErrorDebounce(connectionState);
 
-    // 已连接时：非审核非 Release 模式显示同步按钮，否则不显示
+    // 已连接时：基础组件 + Debug 额外信息
     if (connectionState.isConnected) {
-      if (AppReviewConfig.shouldShowDebugFeatures) {
-        return _buildDebugSyncBanner(colors);
-      }
-      return const SizedBox.shrink();
+      return _buildConnectedBanner(colors);
     }
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _getBannerColor(connectionState, colors),
-        border: Border(
-          bottom: BorderSide(color: colors.divider, width: 0.5),
-        ),
-      ),
-      child: _buildContent(connectionState, colors),
-    );
+    // 未连接时：基础组件 + Debug 额外信息
+    return _buildDisconnectedBanner(connectionState, colors);
   }
 
   /// 处理错误状态的防抖逻辑
@@ -322,142 +309,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
     }
   }
 
-  Color _getBannerColor(ImConnectionState state, ImColorScheme colors) {
-    switch (state.status) {
-      case ConnectionState.connected:
-        return Colors.transparent;
-      case ConnectionState.connecting:
-      case ConnectionState.reconnecting:
-        return colors.warning.withValues(alpha: 0.1);
-      case ConnectionState.error:
-        // 防抖：error 状态但未达到显示阈值时，使用 warning 颜色（静默重连中）
-        if (!_shouldShowError) {
-          return colors.warning.withValues(alpha: 0.1);
-        }
-        return colors.error.withValues(alpha: 0.1);
-      case ConnectionState.disconnected:
-        return colors.surface;
-    }
-  }
-
-  Widget _buildContent(ImConnectionState state, ImColorScheme colors) {
-    switch (state.status) {
-      case ConnectionState.connecting:
-      case ConnectionState.reconnecting:
-        return _buildConnectingView(state, colors);
-      case ConnectionState.error:
-        // 防抖：error 状态但未达到显示阈值时，显示为静默重连中
-        if (!_shouldShowError) {
-          return _buildSilentReconnectingView(colors);
-        }
-        return _buildErrorView(state, colors);
-      case ConnectionState.disconnected:
-        return _buildDisconnectedView(colors);
-      case ConnectionState.connected:
-        return const SizedBox.shrink();
-    }
-  }
-
-  /// 静默重连中视图
-  ///
-  /// 用于错误状态防抖期间，避免显示错误信息
-  Widget _buildSilentReconnectingView(ImColorScheme colors) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            valueColor: AlwaysStoppedAnimation(colors.warning),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          '连接恢复中...',
-          style: TextStyle(
-            fontSize: 14,
-            color: colors.warning,
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// 连接中视图
-  Widget _buildConnectingView(ImConnectionState state, ImColorScheme colors) {
-    final text = state.isReconnecting
-        ? '重连中... (${state.reconnectAttempts})'
-        : '连接中...';
-    return Row(
-      children: [
-        SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            valueColor: AlwaysStoppedAnimation(colors.warning),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 14,
-            color: colors.warning,
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// 错误视图
-  Widget _buildErrorView(ImConnectionState state, ImColorScheme colors) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.error_outline, size: 16, color: colors.error),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '连接失败: ${state.errorMessage ?? '未知错误'}',
-                style: TextStyle(fontSize: 14, color: colors.error),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _buildLoginForm(colors),
-      ],
-    );
-  }
-
-  /// 未连接视图 - 显示登录表单
-  Widget _buildDisconnectedView(ImColorScheme colors) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.cloud_off, size: 16, color: colors.textSecondary),
-            const SizedBox(width: 8),
-            Text(
-              '未连接 IM 服务器',
-              style: TextStyle(fontSize: 14, color: colors.textSecondary),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _buildLoginForm(colors),
-      ],
-    );
-  }
-
-  /// 登录表单
+  /// 登录表单（Debug 模式使用）
   Widget _buildLoginForm(ImColorScheme colors) {
     final config = ref.read(imConfigProvider);
 
@@ -664,129 +516,228 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
     );
   }
 
-  /// Debug 模式：已连接状态下的同步控制横幅
+  /// 已连接时的横幅
   ///
-  /// Phase: 启动性能优化
-  /// - 显示更详细的同步状态
-  /// - MAM 后台同步时显示 "消息同步中..."
-  Widget _buildDebugSyncBanner(ImColorScheme colors) {
+  /// 基础组件：同步进度提示（同步中显示，否则隐藏）
+  /// Debug 额外：同步/断开按钮
+  Widget _buildConnectedBanner(ImColorScheme colors) {
     final syncProgressAsync = ref.watch(syncProgressProvider);
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: colors.primary.withValues(alpha: 0.1),
-        border: Border(
-          bottom: BorderSide(color: colors.divider, width: 0.5),
+    return syncProgressAsync.when(
+      data: (progress) {
+        final bool isSyncing = progress.isSyncing;
+
+        // 基础组件：非同步中且非 Debug 模式 → 隐藏
+        if (!isSyncing && !AppReviewConfig.shouldShowDebugFeatures) {
+          return const SizedBox.shrink();
+        }
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: colors.primary.withValues(alpha: 0.1),
+            border: Border(
+              bottom: BorderSide(color: colors.divider, width: 0.5),
+            ),
+          ),
+          child: Row(
+            children: [
+              // 基础组件：已连接图标或同步中转轮
+              if (isSyncing) ...[
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation(colors.primary),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '正在同步消息...',
+                  style: TextStyle(fontSize: 13, color: colors.textSecondary),
+                ),
+              ] else ...[
+                Icon(Icons.check_circle, size: 16, color: colors.primary),
+                const SizedBox(width: 8),
+                Text(
+                  '已连接',
+                  style: TextStyle(fontSize: 13, color: colors.primary),
+                ),
+              ],
+
+              const Spacer(),
+
+              // Debug 额外：同步/断开按钮
+              if (AppReviewConfig.shouldShowDebugFeatures) ...[
+                TextButton.icon(
+                  onPressed: _triggerManualSync,
+                  icon: Icon(Icons.sync, size: 16, color: colors.primary),
+                  label: Text('同步', style: TextStyle(fontSize: 13, color: colors.primary)),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _disconnect,
+                  icon: Icon(Icons.power_settings_new, size: 16, color: colors.error),
+                  label: Text('断开', style: TextStyle(fontSize: 13, color: colors.error)),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
+    );
+  }
+
+  /// 未连接时的横幅
+  ///
+  /// 基础组件：连接状态提示（微信风格）
+  /// Debug 额外：登录表单
+  Widget _buildDisconnectedBanner(
+    ImConnectionState connectionState,
+    ImColorScheme colors,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 基础组件：连接状态横幅（所有模式都显示）
+        _buildConnectionStatusBanner(connectionState, colors),
+
+        // Debug 额外：登录表单
+        if (AppReviewConfig.shouldShowDebugFeatures)
+          _buildDebugLoginForm(connectionState, colors),
+      ],
+    );
+  }
+
+  /// 基础连接状态横幅（微信风格）
+  ///
+  /// - 连接中：显示 "正在连接..." + 小转轮
+  /// - 断开/错误：显示 "网络连接异常，点击重试"（不显示技术错误）
+  /// - 点击后触发重连
+  Widget _buildConnectionStatusBanner(
+    ImConnectionState connectionState,
+    ImColorScheme colors,
+  ) {
+    // 连接中/重连中：显示进度
+    if (connectionState.isConnecting || connectionState.isReconnecting) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: colors.warning.withValues(alpha: 0.1),
+          border: Border(
+            bottom: BorderSide(color: colors.divider, width: 0.5),
+          ),
         ),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.check_circle, size: 16, color: colors.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: syncProgressAsync.when(
-              data: (progress) => _buildSyncStatusText(progress, colors),
-              loading: () => Text(
-                '已连接',
-                style: TextStyle(fontSize: 13, color: colors.primary),
-              ),
-              error: (e, _) => Text(
-                '已连接 (同步异常)',
-                style: TextStyle(fontSize: 13, color: colors.warning),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation(colors.warning),
               ),
             ),
+            const SizedBox(width: 10),
+            Text(
+              connectionState.isReconnecting ? '正在重新连接...' : '正在连接...',
+              style: TextStyle(fontSize: 13, color: colors.warning),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // 断开/错误状态：防抖后显示错误横幅
+    // 防抖期间显示"连接恢复中"，避免短暂错误闪烁
+    if (connectionState.hasError && !_shouldShowError) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: colors.warning.withValues(alpha: 0.1),
+          border: Border(
+            bottom: BorderSide(color: colors.divider, width: 0.5),
           ),
-          // 手动同步按钮
-          TextButton.icon(
-            onPressed: _triggerManualSync,
-            icon: Icon(Icons.sync, size: 16, color: colors.primary),
-            label: Text(
-              '同步',
-              style: TextStyle(fontSize: 13, color: colors.primary),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation(colors.warning),
+              ),
             ),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            const SizedBox(width: 10),
+            Text(
+              '连接恢复中...',
+              style: TextStyle(fontSize: 13, color: colors.warning),
             ),
+          ],
+        ),
+      );
+    }
+
+    // 断开/错误（防抖后）：显示可点击的错误横幅
+    return GestureDetector(
+      onTap: _triggerReconnect,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: colors.error.withValues(alpha: 0.1),
+          border: Border(
+            bottom: BorderSide(color: colors.divider, width: 0.5),
           ),
-          // 断开连接按钮
-          TextButton.icon(
-            onPressed: _disconnect,
-            icon: Icon(Icons.power_settings_new, size: 16, color: colors.error),
-            label: Text(
-              '断开',
-              style: TextStyle(fontSize: 13, color: colors.error),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.wifi_off, size: 16, color: colors.error),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '网络连接异常，点击重试',
+                style: TextStyle(fontSize: 13, color: colors.error),
+              ),
             ),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ),
-        ],
+            Icon(Icons.refresh, size: 16, color: colors.error),
+          ],
+        ),
       ),
     );
   }
 
-  /// 构建同步状态文本
-  ///
-  /// Phase: 启动性能优化
-  /// - 显示更友好的进度信息
-  /// - MAM 后台同步时显示进度指示
-  Widget _buildSyncStatusText(SyncProgress progress, ImColorScheme colors) {
-    if (progress.isSyncing) {
-      // 检查是否在 MAM 后台同步阶段
-      final isMamPhase = progress.currentStep?.contains('Messages') == true ||
-          progress.currentStep?.contains('后台') == true;
-
-      if (isMamPhase) {
-        // MAM 后台同步：显示更友好的提示
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '已连接 ✓',
-              style: TextStyle(fontSize: 13, color: colors.primary),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 12,
-              height: 12,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation(colors.textTertiary),
-              ),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              '消息同步中...',
-              style: TextStyle(fontSize: 11, color: colors.textTertiary),
-            ),
-          ],
-        );
-      }
-
-      // 其他同步阶段：显示详细进度
-      return Text(
-        '同步中: ${progress.currentStep} (${progress.completedSteps}/${progress.totalSteps})',
-        style: TextStyle(fontSize: 13, color: colors.primary),
-      );
-    }
-
-    if (progress.isCompleted) {
-      return Text(
-        '已连接 ✓ 同步完成',
-        style: TextStyle(fontSize: 13, color: colors.primary),
-      );
-    }
-
-    // 未同步或其他状态
-    return Text(
-      '已连接',
-      style: TextStyle(fontSize: 13, color: colors.primary),
+  /// Debug 模式登录表单
+  Widget _buildDebugLoginForm(
+    ImConnectionState connectionState,
+    ImColorScheme colors,
+  ) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(
+          bottom: BorderSide(color: colors.divider, width: 0.5),
+        ),
+      ),
+      child: _buildLoginForm(colors),
     );
   }
 

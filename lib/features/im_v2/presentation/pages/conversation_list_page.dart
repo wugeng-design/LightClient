@@ -14,8 +14,6 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../shared/di/shared_dependency_injection.dart' show classRepositoryProvider;
-import '../../../../core/utils/error_utils.dart';
-import '../../../../shared/widgets/overlay/app_toast.dart';
 import '../../core/im_config.dart';
 import '../../core/jid_helper.dart';
 import '../providers/conversation_provider.dart' hide imConfigProvider;
@@ -334,11 +332,10 @@ class ConversationListPage extends ConsumerWidget {
     }
 
     // v2.7 优化：添加下拉刷新，强制刷新所有数据
-    // v2.8: 刷新失败时显示 Toast 提示，保留旧数据
+    // v2.8: 同步状态由 ImConnectionBanner 显示（"正在同步消息..."）
+    //       不使用 Toast，因为同步是事件驱动，数据来自本地数据库流
     return RefreshIndicator(
       onRefresh: () async {
-        String? refreshError;
-
         // 1. 强制刷新班级信息（绕过15天缓存，直接调用API）
         try {
           final classRepository = ref.read(classRepositoryProvider);
@@ -348,22 +345,16 @@ class ConversationListPage extends ConsumerWidget {
         }
 
         // 2. 触发完整同步（Roster + Bookmarks + MAM）
+        // 同步进度由 ImConnectionBanner 的 _buildSyncProgressBanner 展示
         try {
           final dataSyncCoordinator = ref.read(dataSyncCoordinatorProvider);
           await dataSyncCoordinator.startSync();
         } catch (e) {
-          // 记录同步错误，稍后显示 toast
-          refreshError = e.toString();
+          // 同步失败静默处理，Banner 会自动隐藏进度提示
         }
 
         // 3. 刷新会话列表 UI（无论成功失败都刷新，因为数据来自本地数据库）
         ref.invalidate(conversationProvider);
-
-        // 4. 如果同步失败且有旧数据，显示 toast 提示
-        if (refreshError != null && conversations.isNotEmpty && context.mounted) {
-          final message = ErrorUtils.extractMessage(refreshError, fallback: '同步失败');
-          AppToast.error(context, message);
-        }
       },
       child: ListView.separated(
         itemCount: conversations.length,

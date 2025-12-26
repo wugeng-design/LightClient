@@ -23,6 +23,8 @@
 | 下拉刷新成功 | 更新数据 | - |
 | 下拉刷新失败 + 有旧数据 | **保留旧数据 + Toast 提示** | `AppToast.error()` |
 | 下拉刷新失败 + 无旧数据 | 全屏 Error State | `AppErrorWidget` |
+| 事件驱动同步（IM 等） | **Banner 显示同步进度** | `ImConnectionBanner` |
+| 连接断开/错误 | **"网络连接异常，点击重试"** | `ImConnectionBanner` |
 
 ### 实现模式
 
@@ -74,6 +76,100 @@ RefreshIndicator(
   child: ListView(...),
 )
 ```
+
+---
+
+## 事件驱动同步场景
+
+### 适用场景
+
+当数据刷新是事件触发，且最终数据来自本地数据库流时（如 IM 会话列表），
+无法明确判断"刷新成功"还是"刷新失败"，此时使用 Banner 显示同步进度更合适。
+
+### 实现模式
+
+```dart
+// 页面结构
+Scaffold(
+  body: Column(
+    children: [
+      const ImConnectionBanner(), // Banner 显示同步状态
+      Expanded(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            // 触发同步，不处理错误
+            try {
+              await coordinator.startSync();
+            } catch (e) {
+              // 静默处理，Banner 会自动隐藏进度
+            }
+            // 无论成功失败都刷新 UI（数据来自本地数据库）
+            ref.invalidate(dataProvider);
+          },
+          child: ListView(...),
+        ),
+      ),
+    ],
+  ),
+)
+```
+
+### Banner 实现（ImConnectionBanner）
+
+```dart
+/// 正常模式：仅在同步进行中显示简洁的进度提示
+Widget _buildSyncProgressBanner(ImColorScheme colors) {
+  final syncProgressAsync = ref.watch(syncProgressProvider);
+
+  return syncProgressAsync.when(
+    data: (progress) {
+      if (!progress.isSyncing) {
+        return const SizedBox.shrink(); // 非同步中隐藏
+      }
+      return Container(
+        child: Row(
+          children: [
+            CircularProgressIndicator(...),
+            Text('正在同步消息...'),
+          ],
+        ),
+      );
+    },
+    loading: () => const SizedBox.shrink(),
+    error: (_, __) => const SizedBox.shrink(),
+  );
+}
+```
+
+### 连接异常横幅（微信风格）
+
+```dart
+/// 断开/错误时显示可点击的错误横幅
+Widget _buildUserFriendlyConnectionBanner(...) {
+  // 连接中：显示进度
+  if (connectionState.isConnecting) {
+    return Row(children: [
+      CircularProgressIndicator(...),
+      Text('正在连接...'),
+    ]);
+  }
+
+  // 断开/错误：显示可点击的错误横幅
+  return GestureDetector(
+    onTap: _triggerReconnect,
+    child: Row(children: [
+      Icon(Icons.wifi_off, color: colors.error),
+      Text('网络连接异常，点击重试'),
+      Icon(Icons.refresh, color: colors.error),
+    ]),
+  );
+}
+```
+
+**设计原则**：
+- 不显示技术错误信息（用户看不懂）
+- 提供明确的操作指引（"点击重试"）
+- 使用熟悉的图标（wifi_off + refresh）
 
 ---
 
@@ -182,8 +278,9 @@ AppToast.globalError(message);
 - `lib/shared/widgets/overlay/app_toast.dart` - Toast 组件
 - `lib/shared/widgets/common/loading_widget.dart` - 加载组件
 - `lib/shared/widgets/common/app_error_widget.dart` - 错误组件
+- `lib/features/im_v2/presentation/widgets/business/im_connection_banner.dart` - IM 连接状态横幅
 
 ---
 
 **创建日期**: 2024-12-24
-**最后更新**: 2024-12-24
+**最后更新**: 2024-12-24 (添加连接异常横幅和事件驱动同步模式)

@@ -39,7 +39,14 @@
 ### 2.3 IM 页面
 - [x] `conversation_list_page.dart`
   - [x] 使用改造后的 IM 状态组件 (Phase 1 已完成)
-  - [x] 下拉刷新失败显示 Toast（保留旧数据）
+  - [x] 同步状态由 `ImConnectionBanner` 显示（事件驱动，数据来自数据库流）
+- [x] `im_connection_banner.dart`
+  - [x] 添加 `_buildSyncProgressBanner()` - 正常模式显示同步进度
+  - [x] 非 Debug 模式：同步中显示 "正在同步消息..." + 小转轮
+  - [x] 同步完成/未同步时自动隐藏
+  - [x] 添加 `_buildUserFriendlyConnectionBanner()` - 微信风格连接状态
+  - [x] 断开/错误时显示 "网络连接异常，点击重试"（不显示技术错误）
+  - [x] 点击后触发重连
 - [x] `group_members_page.dart`
   - [x] 下拉刷新失败显示 Toast（保留旧数据）
 - [x] `group_detail_page.dart`
@@ -96,6 +103,10 @@
 | 2024-12-24 | `app_localizations.dart` | 添加 IM 会话列表状态文本 (zh/en) |
 | 2024-12-24 | 页面改造 (7个文件) | 移除重复 `_extractErrorMessage`，使用 ErrorUtils |
 | 2024-12-24 | 下拉刷新优化 (6个文件) | 刷新失败时保留旧数据 + Toast 提示 |
+| 2024-12-24 | `im_connection_banner.dart` | 添加 `_buildSyncProgressBanner()` 正常模式同步进度展示 |
+| 2024-12-24 | `conversation_list_page.dart` | 改用 Banner 展示同步状态（事件驱动场景） |
+| 2024-12-24 | `im_connection_banner.dart` | 添加 `_buildUserFriendlyConnectionBanner()` 微信风格连接异常横幅 |
+| 2024-12-24 | `LOADING_STATE_GUIDE.md` | 更新文档，添加事件驱动同步和连接异常横幅模式 |
 
 ## 下拉刷新最佳实践
 
@@ -108,10 +119,12 @@
 | 下拉刷新失败 + 无旧数据 | Error State |
 | Loading（首次） | 居中小转轮 |
 | Loading（刷新） | RefreshIndicator 自带动画 |
+| **事件驱动同步** | Banner 显示 "正在同步消息..." |
 
 实现文件：
 - `home_provider.dart` - `refresh()` 方法返回错误信息
 - `homework_list_page.dart` - `refresh()` 方法
-- `conversation_list_page.dart` - 同步失败时 Toast
+- `conversation_list_page.dart` - 同步状态由 `ImConnectionBanner` 展示
+- `im_connection_banner.dart` - `_buildSyncProgressBanner()` 正常模式同步提示
 - `group_members_page.dart` - 刷新失败时 Toast
 - `group_detail_page.dart` - 刷新失败时 Toast
