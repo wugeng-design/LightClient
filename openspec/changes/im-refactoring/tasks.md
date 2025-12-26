@@ -40,12 +40,12 @@
 
 ---
 
-## Phase 1: 基础设施 (Day 1-2)
+## Phase 1: 基础设施 (Day 1-2) ✅ 已完成
 
-### 1.1 设计 Result<T> 接口
-- [ ] 创建 `lib/features/im_v2/domain/core/result.dart`
-- [ ] 实现 `Result<T>` sealed class (Success/Failure)
-- [ ] 实现常用扩展方法: `map`, `mapError`, `fold`, `getOrElse`
+### 1.1 设计 Result<T> 接口 ✅
+- [x] 创建 `lib/features/im_v2/domain/core/result.dart`
+- [x] 实现 `Result<T>` sealed class (Success/Failure)
+- [x] 实现常用扩展方法: `map`, `mapError`, `fold`, `getOrElse`
 
 **验收标准**:
 ```dart
@@ -59,19 +59,20 @@ final value = result.getOrElse(defaultValue);
 final mapped = result.map((data) => data.toString());
 ```
 
-### 1.2 编写 Result<T> 单元测试
-- [ ] 创建 `test/features/im_v2/unit/domain/core/result_test.dart`
-- [ ] 测试 Success 状态
-- [ ] 测试 Failure 状态
-- [ ] 测试 map/fold/getOrElse 方法
-- [ ] 覆盖率 100%
+### 1.2 编写 Result<T> 单元测试 ✅
+- [x] 创建 `test/features/im_v2/unit/domain/core/result_test.dart`
+- [x] 测试 Success 状态
+- [x] 测试 Failure 状态
+- [x] 测试 map/fold/getOrElse 方法
+- [x] 覆盖率 100% (41 tests)
 
-**验收标准**: `flutter test test/features/im_v2/unit/domain/core/result_test.dart` 全部通过
+**验收标准**: `flutter test test/features/im_v2/unit/domain/core/result_test.dart` 全部通过 ✅
 
-### 1.3 创建 UseCase 基类模板
-- [ ] 创建 `lib/features/im_v2/domain/core/use_case.dart`
-- [ ] 定义 `UseCase<Params, T>` 抽象类
-- [ ] 定义 `NoParams` 类（无参数场景）
+### 1.3 创建 UseCase 基类模板 ✅
+- [x] 创建 `lib/features/im_v2/domain/core/use_case.dart`
+- [x] 定义 `UseCase<Params, T>` 抽象类
+- [x] 定义 `NoParams` 类（无参数场景）
+- [x] 额外: `StreamUseCase`, `SyncUseCase`, `ValidatedUseCase` (16 tests)
 
 **验收标准**:
 ```dart
@@ -95,26 +96,30 @@ class GetConnectionStatusUseCase extends UseCase<NoParams, ConnectionStatus> {
 
 ## Phase 2: 会话管理 UseCase (Day 3-9)
 
-### 2.1 PinConversationUseCase (简单, 0.5天)
-- [ ] 创建 `lib/features/im_v2/domain/usecases/conversation/pin_conversation_use_case.dart`
-- [ ] 从 `ConversationNotifier.pinConversation()` 提取逻辑
-- [ ] 编写单元测试
+### 2.1 PinConversationUseCase ✅
+- [x] 创建 `lib/features/im_v2/domain/usecases/conversation/pin_conversation_use_case.dart`
+- [x] 实现 PinConversationUseCase（幂等操作）
+- [x] 实现 UnpinConversationUseCase（幂等操作）
+- [x] 实现 TogglePinConversationUseCase（返回新状态）
+- [x] 编写单元测试 (10 tests)
 
 **输入**: `PinConversationParams(roomBareJid: String)`
-**输出**: `Result<void>`
-**验收**: 置顶后会话列表排序正确
+**输出**: `Result<void>` / `Result<bool>`
+**验收**: 置顶后会话列表排序正确 ✅
 
-### 2.2 UnpinConversationUseCase (简单, 0.5天)
-- [ ] 创建对应文件
-- [ ] 与 Pin 共用测试文件
+### 2.2 UnpinConversationUseCase ✅
+- [x] 与 Pin 共用文件和测试
 
-### 2.3 ToggleMuteConversationUseCase (简单, 0.5天)
-- [ ] 创建 `toggle_mute_conversation_use_case.dart`
-- [ ] 编写单元测试
+### 2.3 ToggleMuteConversationUseCase ✅
+- [x] 创建 `toggle_mute_conversation_use_case.dart`
+- [x] 实现 ToggleMuteConversationUseCase
+- [x] 实现 MuteConversationUseCase（便捷版）
+- [x] 实现 UnmuteConversationUseCase（便捷版）
+- [x] 编写单元测试 (13 tests)
 
 **输入**: `ToggleMuteParams(roomBareJid: String, muted: bool)`
 **输出**: `Result<void>`
-**验收**: 免打扰状态正确切换
+**验收**: 免打扰状态正确切换 ✅
 
 ### 2.4 HandleNewMessageInConversationUseCase ⭐ (复杂, 2天)
 - [ ] 创建 `handle_new_message_use_case.dart`
