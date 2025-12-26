@@ -5,6 +5,8 @@ import 'package:arise_edx/features/im_v2/domain/repositories/conversation_reposi
 import 'package:arise_edx/features/im_v2/domain/usecases/conversation/pin_conversation_use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/conversation/toggle_mute_conversation_use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/conversation/handle_new_message_use_case.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/conversation/mark_conversation_read_use_case.dart';
+import 'package:arise_edx/features/im_v2/domain/core/use_case.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Mock ConversationRepository for testing
@@ -18,6 +20,7 @@ class MockConversationRepository implements ConversationRepository {
   // Track calls for verification
   final List<UpdateLastMessageCall> updateLastMessageCalls = [];
   final List<String> incrementUnreadCountCalls = [];
+  final List<String> resetUnreadCountCalls = [];
 
   void addConversation(Conversation conversation) {
     _conversations[conversation.id] = conversation;
@@ -29,6 +32,7 @@ class MockConversationRepository implements ConversationRepository {
     throwError = null;
     updateLastMessageCalls.clear();
     incrementUnreadCountCalls.clear();
+    resetUnreadCountCalls.clear();
   }
 
   @override
@@ -114,7 +118,17 @@ class MockConversationRepository implements ConversationRepository {
   }
 
   @override
-  Future<void> resetUnreadCount(String conversationBareJid) async {}
+  Future<void> resetUnreadCount(String conversationBareJid) async {
+    if (shouldThrow) {
+      throw Exception(throwError ?? 'Mock error');
+    }
+    resetUnreadCountCalls.add(conversationBareJid);
+    // Update conversation in mock store
+    final conv = _conversations[conversationBareJid];
+    if (conv != null) {
+      _conversations[conversationBareJid] = conv.copyWith(unreadCount: 0);
+    }
+  }
 
   @override
   Future<void> saveDraft(String conversationBareJid, String draft) async {}
@@ -146,6 +160,7 @@ void main() {
     String id = 'room@conference.example.com',
     bool isPinned = false,
     bool isMuted = false,
+    int unreadCount = 0,
   }) {
     return Conversation(
       id: id,
@@ -153,6 +168,7 @@ void main() {
       lastMessageTime: DateTime.now(),
       isPinned: isPinned,
       isMuted: isMuted,
+      unreadCount: unreadCount,
     );
   }
 
@@ -840,6 +856,134 @@ void main() {
       ));
 
       expect(repository.incrementUnreadCountCalls, isEmpty);
+    });
+  });
+
+  // ===========================================================================
+  // MarkConversationAsReadUseCase Tests
+  // ===========================================================================
+
+  group('MarkConversationAsReadUseCase', () {
+    late MarkConversationAsReadUseCase useCase;
+
+    setUp(() {
+      useCase = MarkConversationAsReadUseCase(repository);
+    });
+
+    test('resets unread count for conversation with unread messages', () async {
+      repository.addConversation(createTestConversation(unreadCount: 5));
+
+      final result = await useCase.execute('room@conference.example.com');
+
+      expect(result.isSuccess, isTrue);
+      expect(repository.resetUnreadCountCalls, hasLength(1));
+      expect(
+        repository.resetUnreadCountCalls.first,
+        equals('room@conference.example.com'),
+      );
+      final updated = await repository.getConversationByJid(
+        'room@conference.example.com',
+      );
+      expect(updated?.unreadCount, equals(0));
+    });
+
+    test('is idempotent - resetting already zero unread count succeeds', () async {
+      repository.addConversation(createTestConversation(unreadCount: 0));
+
+      final result = await useCase.execute('room@conference.example.com');
+
+      expect(result.isSuccess, isTrue);
+      // Should not call resetUnreadCount when already 0
+      expect(repository.resetUnreadCountCalls, isEmpty);
+    });
+
+    test('fails with empty conversationBareJid', () async {
+      final result = await useCase.execute('');
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull?.message, contains('cannot be empty'));
+    });
+
+    test('fails for non-existent conversation', () async {
+      final result = await useCase.execute('nonexistent@example.com');
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull?.message, contains('not found'));
+    });
+
+    test('returns failure on repository error', () async {
+      repository.addConversation(createTestConversation(unreadCount: 3));
+      repository.shouldThrow = true;
+      repository.throwError = 'Database error';
+
+      final result = await useCase.execute('room@conference.example.com');
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull?.message, contains('Database error'));
+    });
+  });
+
+  group('MarkAllConversationsAsReadUseCase', () {
+    late MarkAllConversationsAsReadUseCase useCase;
+
+    setUp(() {
+      useCase = MarkAllConversationsAsReadUseCase(repository);
+    });
+
+    test('clears unread count for all conversations with unread messages', () async {
+      repository.addConversation(createTestConversation(
+        id: 'room1@example.com',
+        unreadCount: 5,
+      ));
+      repository.addConversation(createTestConversation(
+        id: 'room2@example.com',
+        unreadCount: 3,
+      ));
+      repository.addConversation(createTestConversation(
+        id: 'room3@example.com',
+        unreadCount: 0, // Already read
+      ));
+
+      final result = await useCase.execute(const NoParams());
+
+      expect(result.isSuccess, isTrue);
+      expect(result.dataOrNull, equals(2)); // Only 2 had unread
+      expect(repository.resetUnreadCountCalls, hasLength(2));
+    });
+
+    test('returns 0 when no conversations have unread messages', () async {
+      repository.addConversation(createTestConversation(
+        id: 'room1@example.com',
+        unreadCount: 0,
+      ));
+      repository.addConversation(createTestConversation(
+        id: 'room2@example.com',
+        unreadCount: 0,
+      ));
+
+      final result = await useCase.execute(const NoParams());
+
+      expect(result.isSuccess, isTrue);
+      expect(result.dataOrNull, equals(0));
+      expect(repository.resetUnreadCountCalls, isEmpty);
+    });
+
+    test('returns 0 when no conversations exist', () async {
+      final result = await useCase.execute(const NoParams());
+
+      expect(result.isSuccess, isTrue);
+      expect(result.dataOrNull, equals(0));
+    });
+
+    test('returns failure on repository error', () async {
+      repository.addConversation(createTestConversation(unreadCount: 5));
+      repository.shouldThrow = true;
+      repository.throwError = 'Database error';
+
+      final result = await useCase.execute(const NoParams());
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull?.message, contains('Database error'));
     });
   });
 }
