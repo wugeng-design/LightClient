@@ -93,18 +93,33 @@
 
 ---
 
-## Phase 5: 扩展 TalkerScreen (P2)
+## Phase 5: IM 日志查看界面 (P2)
 
-### 5.1 IM 日志 Tab
+> 现状分析：
+> - ImFileLogger 写入 `logs/im/` 但无查看 UI
+> - TalkerScreen 只显示全局 Talker 日志
+> - debug_event_log 显示内存事件，非持久化日志
+
+### 5.1 ImFileLogReader 日志读取器
+- [ ] 创建 `lib/features/im_v2/core/im_file_log_reader.dart`
+  - 读取 `logs/im/` 目录下的日志文件
+  - 解析日志格式（时间戳、级别、Tag、内容）
+  - 支持按日期选择文件
+  - 流式加载（避免大文件阻塞 UI）
+  - 支持 ImLogFilter 过滤
+
+### 5.2 IM 日志 Tab
 - [ ] 创建 `lib/features/im_v2/presentation/pages/debug/im_log_screen.dart`
-  - 合并显示：全局日志 + IM 文件日志
+  - 日期选择器（切换日志文件）
   - Tag 快捷过滤按钮（XMPP/MAM/Heartbeat 等）
   - messageId/conversationId 搜索框
   - 级别过滤切换
+  - 虚拟列表（性能优化）
 
-### 5.2 集成入口
+### 5.3 集成入口
 - [ ] 修改 `debug_floating_button.dart` - 添加 IM 日志入口
 - [ ] 修改 `shake_debug_wrapper.dart` - 同步更新
+- [ ] 考虑：是否合并到 TalkerScreen 作为 Tab，还是独立页面
 
 ---
 
