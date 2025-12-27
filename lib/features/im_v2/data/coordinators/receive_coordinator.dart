@@ -48,6 +48,7 @@ import 'dart:async';
 import 'package:whixp/whixp.dart' show Message, Presence, IQ;
 
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/message_journey.dart';
 
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
@@ -189,41 +190,47 @@ class ReceiveCoordinator {
 
   /// 内部处理方法
   Future<void> _processStanza(_StanzaWrapper wrapper) async {
-    // ❌ 删除：'_processStanza 开始处理' - 冗余日志
     final totalWatch = _metrics?.startOperation('message_inbound');
+
+    // 🔍 MessageJourney: 追踪消息处理链路
+    final stanzaId = wrapper.stanzaId ?? 'unknown';
+    final journey = MessageJourney.receive(messageId: stanzaId);
+    journey.step('ingest', data: {'type': wrapper.type.name});
 
     try {
       // 1. 解析
+      journey.step('parse');
       final parsed = _parseStanza(wrapper);
       if (parsed == null) {
-        imLogError('解析失败，parsed 为 null', tag: 'ReceiveCoordinator');
+        journey.step('parse_failed');
+        journey.crash(StateError('解析失败，parsed 为 null'));
         if (totalWatch != null) {
           _metrics!.endOperation('message_inbound', totalWatch, success: false);
         }
         return;
       }
-      // ❌ 删除：'解析成功' - 冗余日志
 
       // 2. 处理
+      journey.step('process');
       final result = _registry.process(parsed);
       if (result.isEmpty) {
-        imLogWarn('处理结果为空 (events=0, actions=0)', tag: 'ReceiveCoordinator');
+        journey.step('process_empty');
+        journey.arrive(); // 空结果不算错误，静默完成
         if (totalWatch != null) {
           _metrics!.endOperation('message_inbound', totalWatch);
         }
         return;
       }
-      // ❌ 删除：'处理完成: N events, N actions' - 冗余日志
 
       // 3. 持久化（非阻塞，批量处理）
       if (result.actions.isNotEmpty) {
-        // ❌ 删除：'入队持久化操作' - 冗余日志
+        journey.step('persist', data: {'actions': result.actions.length});
         _persistenceQueue.enqueueAsync(result.actions);
       }
 
       // 4. 发送事件
       if (result.events.isNotEmpty) {
-        // ❌ 删除：'发送事件' - 冗余日志
+        journey.step('emit', data: {'events': result.events.length});
         _eventBus.emitAll(result.events);
       }
 
@@ -232,12 +239,18 @@ class ReceiveCoordinator {
         _metrics!.endOperation('message_inbound', totalWatch);
       }
 
-      // ✅ 只保留最终结果日志
+      // ✅ 正常完成 - Journey 静默
+      journey.arrive();
+
+      // 保留最终结果日志
       imLogSuccess(
         '${wrapper.type.name} 处理完成 → ${result.events.length} events, ${result.actions.length} actions',
         tag: 'ReceiveCoordinator',
       );
     } catch (e, stack) {
+      // 🔍 MessageJourney: 输出完整链路
+      journey.crash(e, stack);
+
       // 埋点失败
       if (totalWatch != null) {
         _metrics!.endOperation(
@@ -247,8 +260,6 @@ class ReceiveCoordinator {
           errorType: e.runtimeType.toString(),
         );
       }
-
-      imLogError('处理 stanza 错误', tag: 'ReceiveCoordinator', error: e, stackTrace: stack);
 
       // 发送错误事件
       _eventBus.emit(SystemError(
@@ -345,5 +356,14 @@ class _StanzaWrapper {
   /// 创建 IQ 包装器
   factory _StanzaWrapper.iq(IQ iq) {
     return _StanzaWrapper._(type: _StanzaType.iq, iq: iq);
+  }
+
+  /// 获取 Stanza ID（用于 MessageJourney 追踪）
+  String? get stanzaId {
+    return switch (type) {
+      _StanzaType.message => message?.id,
+      _StanzaType.presence => presence?.id,
+      _StanzaType.iq => iq?.id,
+    };
   }
 }
