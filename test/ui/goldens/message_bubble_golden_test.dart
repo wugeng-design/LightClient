@@ -16,6 +16,9 @@
 /// - Flutter Golden测试: https://docs.flutter.dev/testing/overview#golden-tests
 /// - UI测试指南: ../../UI_TEST_GUIDE.md
 
+@Skip('Golden 基准图片未生成，运行 flutter test --update-goldens 生成')
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

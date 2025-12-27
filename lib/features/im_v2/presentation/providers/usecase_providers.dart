@@ -10,6 +10,9 @@
 /// - message_usecase_providers.dart - 消息相关 UseCase
 /// - group_usecase_providers.dart - 群组相关 UseCase
 /// - media_usecase_providers.dart - 媒体相关 UseCase (Phase 4)
+/// - conversation_usecase_providers.dart - 会话相关 UseCase (Phase 4.4)
+/// - connection_usecase_providers.dart - 连接管理 UseCase (Phase 5)
+/// - notification_usecase_providers.dart - 通知管理 UseCase (Phase 5)
 /// - presence_providers.dart - 在线状态订阅
 
 // Repository 层
@@ -23,6 +26,15 @@ export 'group_usecase_providers.dart';
 
 // Media UseCases (Phase 4: 适配器和 UseCase 集成)
 export 'media_usecase_providers.dart';
+
+// Conversation UseCases (Phase 4.4: Provider 瘦身)
+export 'conversation_usecase_providers.dart';
+
+// Connection UseCases (Phase 5: 连接管理)
+export 'connection_usecase_providers.dart';
+
+// Notification UseCases (Phase 5: 通知管理)
+export 'notification_usecase_providers.dart';
 
 // Presence 订阅
 export 'presence_providers.dart';

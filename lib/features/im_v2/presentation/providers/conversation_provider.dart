@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/im_config.dart';
 import '../../core/im_logger.dart';
+import 'conversation_usecase_providers.dart';
+import '../../domain/usecases/conversation/conversation_usecases.dart'
+    show PinConversationParams;
 import '../../core/jid_helper.dart';
 import '../../data/database/app_database.dart' hide Conversation;
 import '../../data/database/daos/conversations_dao.dart';
@@ -672,6 +675,8 @@ final conversationUnreadCountProvider = Provider.family<int, String>((ref, conve
 
 /// 会话操作 Provider
 ///
+/// Phase 4.4: 使用 UseCase 替代直接调用 Repository
+///
 /// 提供置顶、删除等操作方法
 ///
 /// 使用方式:
@@ -680,45 +685,106 @@ final conversationUnreadCountProvider = Provider.family<int, String>((ref, conve
 /// await ops.togglePin(conversationId);
 /// ```
 final conversationOperationsProvider = Provider<ConversationOperations>((ref) {
-  final repository = ref.watch(conversationRepositoryProvider);
-  return ConversationOperations(repository);
+  return ConversationOperations(ref);
 });
 
 /// 会话操作类
 ///
-/// 封装会话的增删改操作
+/// Phase 4.4: 封装会话操作，统一使用 UseCase
+///
+/// 架构变化：
+/// - Before: Operations → Repository (直接调用)
+/// - After:  Operations → UseCase → Repository (通过 UseCase)
+///
+/// 好处：
+/// - 业务逻辑集中在 UseCase，便于测试
+/// - Operations 只负责调用和错误处理
+/// - 支持 Result<T> 模式的错误处理
 class ConversationOperations {
-  final ConversationRepository _repository;
+  final Ref _ref;
 
-  ConversationOperations(this._repository);
+  ConversationOperations(this._ref);
 
   /// 切换置顶状态
-  Future<void> togglePin(String conversationBareJid) async {
-    await _repository.togglePin(conversationBareJid);
+  ///
+  /// 返回新的置顶状态
+  Future<bool> togglePin(String conversationBareJid) async {
+    final useCase = _ref.read(togglePinConversationUseCaseProvider);
+    final params = PinConversationParams(roomBareJid: conversationBareJid);
+    final result = await useCase.execute(params);
+    return result.fold(
+      onSuccess: (isPinned) => isPinned,
+      onFailure: (error) {
+        imLogError('togglePin 失败: $error', tag: 'ConvOps');
+        throw error;
+      },
+    );
   }
 
   /// 删除会话
   Future<void> delete(String conversationBareJid) async {
-    await _repository.deleteConversation(conversationBareJid);
+    final useCase = _ref.read(deleteConversationUseCaseProvider);
+    final result = await useCase.execute(conversationBareJid);
+    result.fold(
+      onSuccess: (_) {},
+      onFailure: (error) {
+        imLogError('delete 失败: $error', tag: 'ConvOps');
+        throw error;
+      },
+    );
   }
 
   /// 设置免打扰
   Future<void> setMuted(String conversationBareJid, bool isMuted) async {
-    await _repository.setMuted(conversationBareJid, isMuted);
+    if (isMuted) {
+      final useCase = _ref.read(muteConversationUseCaseProvider);
+      final result = await useCase.execute(conversationBareJid);
+      result.fold(
+        onSuccess: (_) {},
+        onFailure: (error) {
+          imLogError('mute 失败: $error', tag: 'ConvOps');
+          throw error;
+        },
+      );
+    } else {
+      final useCase = _ref.read(unmuteConversationUseCaseProvider);
+      final result = await useCase.execute(conversationBareJid);
+      result.fold(
+        onSuccess: (_) {},
+        onFailure: (error) {
+          imLogError('unmute 失败: $error', tag: 'ConvOps');
+          throw error;
+        },
+      );
+    }
   }
 
-  /// 重置未读数
+  /// 重置未读数（标记已读）
   Future<void> resetUnreadCount(String conversationBareJid) async {
-    await _repository.resetUnreadCount(conversationBareJid);
+    final useCase = _ref.read(markConversationAsReadUseCaseProvider);
+    final result = await useCase.execute(conversationBareJid);
+    result.fold(
+      onSuccess: (_) {},
+      onFailure: (error) {
+        imLogError('resetUnreadCount 失败: $error', tag: 'ConvOps');
+        throw error;
+      },
+    );
   }
 
   /// 保存草稿
+  ///
+  /// 注意：草稿功能暂未提取为 UseCase，保持直接调用 Repository
   Future<void> saveDraft(String conversationBareJid, String draft) async {
-    await _repository.saveDraft(conversationBareJid, draft);
+    final repository = _ref.read(conversationRepositoryProvider);
+    await repository.saveDraft(conversationBareJid, draft);
   }
 
   /// 清除草稿
+  ///
+  /// 注意：草稿功能暂未提取为 UseCase，保持直接调用 Repository
   Future<void> clearDraft(String conversationBareJid) async {
-    await _repository.clearDraft(conversationBareJid);
+    final repository = _ref.read(conversationRepositoryProvider);
+    await repository.clearDraft(conversationBareJid);
   }
 }
