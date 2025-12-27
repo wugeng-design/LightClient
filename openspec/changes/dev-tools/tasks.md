@@ -153,22 +153,22 @@
 
 ---
 
-## Phase 6: 文档和 Skill (2h) ⏳
-
-> **依赖**: Phase 4-5 完成后编写
+## Phase 6: 文档和 Skill (2h) ✅
 
 ### 6.1 Claude Skill
-- [ ] 创建 `../.claude/skills/im-debugger/SKILL.md`
-  - 如何使用 enterprise_state_inspector
-  - 如何使用 flutter_debug_overlay
+- [x] 创建 `../.claude/skills/im-debugger/SKILL.md`
+  - 三个调试维度概览
+  - State Inspector 使用方法
+  - Debug Overlay 触发方式
   - MessageJourney 分析方法
   - 常见问题诊断流程
 
 ### 6.2 开发文档
-- [ ] 创建 `docs/knowledge/guides/DEBUG_TOOLS_GUIDE.md`
+- [x] 创建 `docs/knowledge/guides/DEBUG_TOOLS_GUIDE.md`
   - 调试工具使用指南
   - 日志类型说明
-  - 状态追踪使用
+  - Debuggable 接口
+  - 快速诊断流程
 
 ---
 
@@ -207,10 +207,10 @@ dev_dependencies:
 
 ## 归档前检查
 
-- [ ] 所有 Phase 已完成
-- [ ] 新依赖版本兼容
-- [ ] 文档已更新
-- [ ] Release 模式不包含调试 UI
+- [x] 所有 Phase 已完成 (Phase 1-6)
+- [x] 新依赖版本兼容 (enterprise_state_inspector ^0.1.3, flutter_debug_overlay ^0.1.10)
+- [x] 文档已更新 (DEBUG_TOOLS_GUIDE.md, im-debugger SKILL.md)
+- [x] Release 模式不包含调试 UI (条件编译)
 
 ---
 
