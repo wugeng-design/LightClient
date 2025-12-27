@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:path_provider/path_provider.dart';
@@ -10,6 +11,7 @@ import '../overlay/overlay.dart';
 import 'pdf_viewer_widget.dart';
 import 'video_player_widget.dart';
 import 'audio_player_widget.dart';
+import '../../di/shared_dependency_injection.dart';
 
 /// 附件预览页
 ///
@@ -21,27 +23,85 @@ import 'audio_player_widget.dart';
 /// - 文件下载
 /// - 下载进度显示
 /// - 下载后打开文件
-class AttachmentViewerPage extends StatefulWidget {
+///
+/// 对象存储支持:
+/// - 通过 [md5] 参数获取临时访问链接
+/// - 自动从 URL 解析 md5（如果未提供）
+class AttachmentViewerPage extends ConsumerStatefulWidget {
   const AttachmentViewerPage({
     super.key,
     required this.url,
     required this.filename,
     this.fileSize,
+    this.md5,
   });
 
+  /// 原始文件 URL
   final String url;
+
+  /// 文件名
   final String filename;
+
+  /// 文件大小（字节）
   final int? fileSize;
 
+  /// 文件 MD5（用于获取临时访问链接）
+  ///
+  /// 场景1：Lesson 附件直接传入 md5
+  /// 场景2：IM 文件消息从 URL 中解析
+  final String? md5;
+
   @override
-  State<AttachmentViewerPage> createState() => _AttachmentViewerPageState();
+  ConsumerState<AttachmentViewerPage> createState() => _AttachmentViewerPageState();
 }
 
-class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
+class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   bool _isDownloading = false;
   double _downloadProgress = 0.0;
   String? _downloadedPath;
   String? _error;
+
+  /// 临时访问 URL（从对象存储 API 获取）
+  String? _accessUrl;
+
+  /// 是否正在加载临时 URL
+  bool _isLoadingAccessUrl = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccessUrl();
+  }
+
+  /// 获取临时访问 URL
+  Future<void> _loadAccessUrl() async {
+    try {
+      final fileAccessService = ref.read(fileAccessServiceProvider);
+      final accessUrl = await fileAccessService.getAccessUrl(
+        widget.url,
+        md5: widget.md5,
+      );
+
+      if (mounted) {
+        setState(() {
+          _accessUrl = accessUrl;
+          _isLoadingAccessUrl = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('[AttachmentViewer] 获取临时 URL 失败: $e');
+      if (mounted) {
+        setState(() {
+          // 失败时使用原始 URL
+          _accessUrl = widget.url;
+          _isLoadingAccessUrl = false;
+        });
+      }
+    }
+  }
+
+  /// 获取有效的文件 URL
+  String get _effectiveUrl => _accessUrl ?? widget.url;
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +142,20 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   }
 
   Widget _buildContent() {
+    // 显示加载临时 URL 的状态
+    if (_isLoadingAccessUrl) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('正在获取访问链接...'),
+          ],
+        ),
+      );
+    }
+
     if (_error != null) {
       return _buildError();
     }
@@ -109,7 +183,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   /// 图片预览
   Widget _buildImageViewer() {
     return PhotoView(
-      imageProvider: CachedNetworkImageProvider(widget.url),
+      imageProvider: CachedNetworkImageProvider(_effectiveUrl),
       backgroundDecoration: const BoxDecoration(color: Colors.black),
       minScale: PhotoViewComputedScale.contained,
       maxScale: PhotoViewComputedScale.covered * 3,
@@ -135,7 +209,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   /// PDF 预览
   Widget _buildPdfViewer() {
     return PdfViewerWidget(
-      pdfUrl: widget.url,
+      pdfUrl: _effectiveUrl,
       showPageIndicator: true,
     );
   }
@@ -144,7 +218,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   Widget _buildVideoPlayer() {
     return Center(
       child: VideoPlayerWidget(
-        videoUrl: widget.url,
+        videoUrl: _effectiveUrl,
         autoPlay: false,
         showControls: true,
       ),
@@ -187,7 +261,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
 
             // 音频播放器
             AudioPlayerWidget(
-              audioUrl: widget.url,
+              audioUrl: _effectiveUrl,
               autoPlay: false,
               showSpeed: true,
             ),
@@ -344,7 +418,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
       // 下载文件
       final dio = Dio();
       await dio.download(
-        widget.url,
+        _effectiveUrl,
         savePath,
         onReceiveProgress: (received, total) {
           if (total != -1) {

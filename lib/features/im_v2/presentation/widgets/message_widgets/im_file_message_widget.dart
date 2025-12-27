@@ -6,10 +6,15 @@
 /// - 文件类型图标
 /// - 文件名 + 大小显示
 /// - 点击跳转到 AttachmentViewerPage 下载/预览
+///
+/// 对象存储支持:
+/// - 自动从 URL 解析 md5 参数
+/// - 通过 FileAccessService 获取临时访问链接
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
+import 'package:arise_edx/shared/services/file_access_service.dart';
 import '../../../core/file_icon_utils.dart';
 import '../../theme/im_design_tokens.dart';
 
@@ -147,6 +152,9 @@ class ImFileMessageWidget extends StatelessWidget {
   }
 
   void _onTap(BuildContext context) {
+    // 从 URL 解析 md5（用于获取临时访问链接）
+    final md5 = FileAccessService.extractMd5FromUrl(message.source);
+
     // 跳转到附件预览/下载页面
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -154,6 +162,7 @@ class ImFileMessageWidget extends StatelessWidget {
           url: message.source,
           filename: message.name,
           fileSize: message.size,
+          md5: md5,
         ),
       ),
     );

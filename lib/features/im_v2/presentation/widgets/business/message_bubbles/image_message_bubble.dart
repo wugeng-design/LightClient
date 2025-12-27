@@ -9,6 +9,10 @@
 /// - 点击查看大图
 /// - 显示发送状态
 /// - 显示上传进度（乐观更新）
+///
+/// 对象存储支持:
+/// - 自动从 URL 解析 md5 参数
+/// - 通过 ImagePreviewPage 获取临时访问链接
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -16,6 +20,8 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../../../../../core/i18n/app_localizations.dart';
+import '../../../../../../shared/services/file_access_service.dart';
+import '../../../pages/media/image_preview_page.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../media_upload_overlay.dart';
 
@@ -276,6 +282,20 @@ class ImageMessageBubble extends StatelessWidget {
     );
   }
 
+  /// 从 URL 中提取文件名
+  String? _extractFileNameFromUrl(String url) {
+    try {
+      final uri = Uri.parse(url);
+      final pathSegments = uri.pathSegments;
+      if (pathSegments.isNotEmpty) {
+        return pathSegments.last;
+      }
+    } catch (_) {
+      // ignore
+    }
+    return null;
+  }
+
   /// 显示大图预览
   void _showFullImage(BuildContext context) {
     if (message.source.isEmpty) return;
@@ -284,115 +304,19 @@ class ImageMessageBubble extends StatelessWidget {
     final fileUrl = message.metadata?['fileUrl'] as String?;
     final fullImageUrl = fileUrl?.isNotEmpty == true ? fileUrl! : message.source;
 
+    // 从 URL 解析 md5（用于获取临时访问链接）
+    final md5 = FileAccessService.extractMd5FromUrl(fullImageUrl);
+
+    // 从 URL 获取文件名（ImageMessage 没有 name 属性）
+    final fileName = _extractFileNameFromUrl(fullImageUrl) ?? 'image_${message.id}.jpg';
+
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (context) => _FullImageView(
+        builder: (context) => ImagePreviewPage(
           imageUrl: fullImageUrl,
           heroTag: 'image_${message.id}',
-        ),
-      ),
-    );
-  }
-}
-
-/// 全屏图片预览
-///
-/// 支持双指缩放和平移，放大后可以滑动查看整张图片
-class _FullImageView extends StatefulWidget {
-  const _FullImageView({
-    required this.imageUrl,
-    required this.heroTag,
-  });
-
-  final String imageUrl;
-  final String heroTag;
-
-  @override
-  State<_FullImageView> createState() => _FullImageViewState();
-}
-
-class _FullImageViewState extends State<_FullImageView> {
-  final TransformationController _transformController =
-      TransformationController();
-
-  /// 是否为移动平台（支持单击关闭）
-  bool get _isMobile => Platform.isAndroid || Platform.isIOS;
-
-  @override
-  void dispose() {
-    _transformController.dispose();
-    super.dispose();
-  }
-
-  /// 单击关闭预览（仅移动端，且未缩放时）
-  void _handleTap() {
-    if (!_isMobile) return;
-
-    // 如果已缩放，单击不关闭
-    final currentScale = _transformController.value.getMaxScaleOnAxis();
-    if (currentScale > 1.1) return;
-
-    Navigator.of(context).pop();
-  }
-
-  /// 双击切换缩放
-  void _handleDoubleTap(TapDownDetails details) {
-    final position = details.localPosition;
-    final currentScale = _transformController.value.getMaxScaleOnAxis();
-
-    if (currentScale > 1.5) {
-      // 已放大，恢复原始大小
-      _transformController.value = Matrix4.identity();
-    } else {
-      // 放大到 2.5 倍，以点击位置为中心
-      final newMatrix = Matrix4.identity();
-      newMatrix.setEntry(0, 3, -position.dx * 1.5); // translateX
-      newMatrix.setEntry(1, 3, -position.dy * 1.5); // translateY
-      newMatrix.setEntry(0, 0, 2.5); // scaleX
-      newMatrix.setEntry(1, 1, 2.5); // scaleY
-      _transformController.value = newMatrix;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      // 使用 extendBodyBehindAppBar 让图片延伸到状态栏
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        iconTheme: const IconThemeData(color: Colors.white),
-        elevation: 0,
-      ),
-      body: GestureDetector(
-        onTap: _handleTap,
-        onDoubleTapDown: _handleDoubleTap,
-        child: InteractiveViewer(
-          transformationController: _transformController,
-          minScale: 0.5,
-          maxScale: 5.0,
-          // 允许在缩放时平移超出边界
-          boundaryMargin: const EdgeInsets.all(double.infinity),
-          child: Center(
-            child: Hero(
-              tag: widget.heroTag,
-              child: CachedNetworkImage(
-                imageUrl: widget.imageUrl,
-                fit: BoxFit.contain,
-                placeholder: (context, url) => const Center(
-                  child: CircularProgressIndicator(color: Colors.white),
-                ),
-                errorWidget: (context, url, error) => const Center(
-                  child: Icon(
-                    Icons.broken_image_outlined,
-                    size: 64,
-                    color: Colors.white54,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          fileName: fileName,
+          md5: md5,
         ),
       ),
     );
