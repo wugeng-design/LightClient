@@ -33,6 +33,7 @@ class LessonAttachmentsList extends StatelessWidget {
               url: attachment.fullpath,
               filename: attachment.filename,
               fileSize: attachment.size,
+              md5: attachment.md5,
             ),
           ),
         );
