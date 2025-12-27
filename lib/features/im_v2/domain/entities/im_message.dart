@@ -14,12 +14,13 @@ export 'message_media_info.dart';
 export 'message_reply_info.dart';
 
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/shared/debug/debuggable.dart';
 import 'message_enums.dart';
 import 'message_media_info.dart';
 import 'message_reply_info.dart';
 
 /// IM消息实体
-class ImMessage {
+class ImMessage with Debuggable {
   final String id;
   final String fromJid;
   final String toJid;
@@ -306,4 +307,29 @@ class ImMessage {
   String toString() {
     return 'ImMessage(id: $id, from: $fromJid, to: $toJid, body: $body, timestamp: $timestamp)';
   }
+
+  // =========================================================================
+  // Debuggable 实现
+  // =========================================================================
+
+  @override
+  String get debugTitle => 'Message: ${id.substring(0, 8)}...';
+
+  @override
+  Map<String, dynamic> get debugInfo => {
+        'id': id,
+        'fromJid': fromJid,
+        'toJid': toJid,
+        'type': type,
+        'contentType': contentType.name,
+        'status': status.name,
+        'isSentByMe': isSentByMe,
+        'isRead': isRead,
+        'isEdited': isEdited,
+        'isRetracted': isRetracted,
+        'timestamp': timestamp.toIso8601String(),
+        'body': body.length > 50 ? '${body.substring(0, 50)}...' : body,
+        'hasMedia': media != null,
+        'hasReply': reply != null,
+      };
 }
