@@ -62,9 +62,53 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
   @override
   void initState() {
     super.initState();
-    _player = Player();
+    // 配置播放器优化 HLS 加载
+    _player = Player(
+      configuration: PlayerConfiguration(
+        // 增大缓冲区以应对 HLS 分段加载
+        bufferSize: 64 * 1024 * 1024, // 64MB 缓冲
+        // 日志级别（调试用）- debug 模式查看详细日志
+        logLevel: MPVLogLevel.debug,
+      ),
+    );
     _videoController = VideoController(_player);
+
+    // 配置 mpv 选项优化 HLS 播放
+    _configurePlayerForHLS();
+
     _initializeVideo();
+  }
+
+  /// 配置 mpv 选项以优化流媒体播放
+  Future<void> _configurePlayerForHLS() async {
+    final nativePlayer = _player.platform;
+    if (nativePlayer is NativePlayer) {
+      try {
+        // === 平衡启动速度和播放流畅性 ===
+        // 适中的缓冲（避免卡顿）
+        await nativePlayer.setProperty('cache-secs', '10');
+        await nativePlayer.setProperty('demuxer-readahead-secs', '10');
+        // 较小的探测大小（加快启动）
+        await nativePlayer.setProperty('demuxer-lavf-probesize', '500000');
+        await nativePlayer.setProperty('demuxer-lavf-analyzeduration', '1');
+        _log('已配置流媒体优化参数');
+      } catch (e) {
+        _log('配置流媒体参数失败: $e');
+      }
+    }
+  }
+
+  /// 优化 Cloudflare Stream URL
+  /// 添加 clientBandwidthHint 参数加快启动
+  String _optimizeCloudflareUrl(String url) {
+    if (url.contains('cloudflarestream.com')) {
+      // 添加带宽提示参数，让 CF 立即提供高画质
+      final separator = url.contains('?') ? '&' : '?';
+      final optimizedUrl = '$url${separator}clientBandwidthHint=10';
+      _log('优化 Cloudflare URL: 添加 clientBandwidthHint=10');
+      return optimizedUrl;
+    }
+    return url;
   }
 
   @override
@@ -157,9 +201,43 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
     }
   }
 
+  /// 获取流格式描述
+  String _getStreamFormat(String extension, String url) {
+    // 根据扩展名判断（优先）
+    switch (extension) {
+      case 'm3u8':
+        return 'HLS (HTTP Live Streaming)';
+      case 'mpd':
+        return 'DASH (Dynamic Adaptive Streaming)';
+      case 'mp4':
+        return 'MP4 (Progressive Download)';
+      case 'webm':
+        return 'WebM';
+      case 'mkv':
+        return 'MKV (Matroska)';
+      case 'flv':
+        return 'FLV (Flash Video)';
+      case 'ts':
+        return 'MPEG-TS';
+    }
+
+    // 检查 URL 特征
+    if (url.contains('.m3u8')) {
+      return 'HLS (HTTP Live Streaming)';
+    }
+    if (url.contains('.mpd')) {
+      return 'DASH (Dynamic Adaptive Streaming)';
+    }
+    if (url.contains('cloudflarestream.com')) {
+      return 'Cloudflare Stream';
+    }
+
+    return 'Unknown ($extension)';
+  }
+
   /// 选择播放清晰度
   void _selectQuality(List<VideoOutputDto> outputs) {
-    // 优先级: 用户指定 > 高清 > 标清 > 流畅 > 第一个可用
+    // 优先级: 用户指定 > DASH(性能更好) > 高清 > 标清 > 流畅 > 第一个可用
     VideoOutputDto? selected;
 
     if (widget.preferredQuality != null) {
@@ -168,7 +246,9 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
           .firstOrNull;
     }
 
+    // 优先选择 DASH 格式（启动更快）
     selected ??=
+        outputs.where((o) => o.format == 'dash').firstOrNull ??
         outputs.where((o) => o.profileName == '高清').firstOrNull ??
         outputs.where((o) => o.profileName == '标清').firstOrNull ??
         outputs.where((o) => o.profileName == '流畅').firstOrNull ??
@@ -178,15 +258,39 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
       _currentOutput = selected;
     });
 
-    debugPrint(
-      '🎬 LessonVideoPlayer: 选择清晰度 ${selected.profileName} (${selected.resolution})',
-    );
+    _log('选择清晰度 ${selected.profileName} (${selected.resolution}) [${selected.format?.toUpperCase() ?? "unknown"}]');
+  }
+
+  /// 带时间戳的日志
+  void _log(String message) {
+    final now = DateTime.now();
+    final timestamp = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}.${now.millisecond.toString().padLeft(3, '0')}';
+    debugPrint('🎬 [$timestamp] $message');
   }
 
   /// 播放视频
   Future<void> _playVideo(String url) async {
     try {
-      await _player.open(Media(url));
+      // 优化 Cloudflare Stream URL
+      final optimizedUrl = _optimizeCloudflareUrl(url);
+
+      // 🔍 打印流信息
+      final uri = Uri.parse(url);
+      final extension = uri.path.split('.').last.toLowerCase();
+      _log('╔══════════════════════════════════════════════════════════════');
+      _log('║ 视频流信息');
+      _log('╠══════════════════════════════════════════════════════════════');
+      _log('║ URL: $optimizedUrl');
+      _log('║ Host: ${uri.host}');
+      _log('║ Format: ${_getStreamFormat(extension, url)}');
+      _log('║ 清晰度: ${_currentOutput?.profileName} (${_currentOutput?.resolution})');
+      _log('╚══════════════════════════════════════════════════════════════');
+
+      _log('⏳ 开始 player.open()...');
+      final openStart = DateTime.now();
+      await _player.open(Media(optimizedUrl));
+      final openDuration = DateTime.now().difference(openStart).inMilliseconds;
+      _log('✅ player.open() 完成 (耗时 ${openDuration}ms)');
 
       // 跳转到初始位置
       if (widget.initialPosition != null) {
@@ -209,44 +313,11 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
         _isLoading = false;
       });
 
-      debugPrint('🎬 LessonVideoPlayer: 播放开始 $url');
+      _log('🎉 播放就绪');
     } catch (e) {
-      debugPrint('🎬 LessonVideoPlayer: 播放失败 $e');
+      _log('❌ 播放失败: $e');
       setState(() {
         _error = '播放失败: ${e.toString()}';
-        _isLoading = false;
-      });
-    }
-  }
-
-  /// 切换清晰度
-  Future<void> _switchQuality(VideoOutputDto output) async {
-    if (_currentOutput?.profileName == output.profileName) return;
-    final url = output.url;
-    if (url == null || url.isEmpty) return;
-
-    // 记录当前播放位置
-    final currentPosition = _player.state.position;
-
-    setState(() {
-      _currentOutput = output;
-      _isLoading = true;
-    });
-
-    try {
-      await _player.open(Media(url));
-      await _player.seek(currentPosition);
-      await _player.play();
-
-      setState(() {
-        _isLoading = false;
-      });
-
-      debugPrint('🎬 LessonVideoPlayer: 切换清晰度 ${output.profileName}');
-    } catch (e) {
-      debugPrint('🎬 LessonVideoPlayer: 切换清晰度失败 $e');
-      setState(() {
-        _error = '切换清晰度失败: ${e.toString()}';
         _isLoading = false;
       });
     }
@@ -279,80 +350,47 @@ class _LessonVideoPlayerState extends ConsumerState<LessonVideoPlayer> {
           ),
         ),
 
-        // 清晰度选择器
-        /*         // if (_videoInfo?.outputs != null && _videoInfo!.outputs!.length > 1)
-        //   _buildQualitySelector(), */
       ],
     );
   }
 
-  /// 清晰度选择器
-  /* Widget _buildQualitySelector() {
+  /// 加载中视图
+  Widget _buildLoading() {
+    // 优先使用视频封面图
+    final coverUrl = _videoInfo?.coverUrl;
+
     return Container(
-      color: Colors.black87,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
+      color: Colors.black,
+      height: 226,
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          const Text(
-            '清晰度:',
-            style: TextStyle(color: Colors.white70, fontSize: 14),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _videoInfo!.outputs!.map((output) {
-                  final isSelected =
-                      _currentOutput?.profileName == output.profileName;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(
-                        '${output.profileName} (${output.resolution})',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isSelected ? Colors.white : Colors.white70,
-                        ),
-                      ),
-                      selected: isSelected,
-                      onSelected: (_) => _switchQuality(output),
-                      backgroundColor: Colors.grey.shade800,
-                      selectedColor: Theme.of(context).colorScheme.primary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                    ),
-                  );
-                }).toList(),
+          // 封面图（如果有）
+          if (coverUrl != null && coverUrl.isNotEmpty)
+            Image.network(
+              coverUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          // 加载指示器（叠加在封面图上）
+          Container(
+            color: Colors.black.withValues(alpha: 0.5),
+            child: const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(color: Colors.white),
+                  SizedBox(height: 12),
+                  Text(
+                    '加载中...',
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
- */
-
-  /// 加载中视图
-  Widget _buildLoading() {
-    return Container(
-      color: Colors.black,
-      height: 226,
-      child: const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(color: Colors.white),
-            SizedBox(height: 12),
-            Text(
-              '加载中...',
-              style: TextStyle(color: Colors.white70, fontSize: 12),
-            ),
-          ],
-        ),
       ),
     );
   }
