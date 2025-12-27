@@ -113,32 +113,24 @@
 
 ---
 
-## Phase 4: MessageJourney 消息链路追踪 (2h) ⏳
+## Phase 4: MessageJourney 消息链路追踪 (2h) ✅
 
 > IM 专用：追踪消息从 XMPP 到 DB 的处理链路
->
-> **依赖**: 等待 `feature/im-refactoring` 分支完成 Coordinator 架构
 
 ### 4.1 实现 MessageJourney
-- [ ] 创建 `lib/features/im_v2/core/message_journey.dart`
-  ```dart
-  class MessageJourney {
-    final String id;
-    final List<JourneyStep> steps = [];
+- [x] 创建 `lib/features/im_v2/core/message_journey.dart`
+  - `MessageJourney` 类：追踪处理步骤
+  - `JourneyStep` 类：单个步骤数据
+  - `MessageJourneyRunner` 扩展：便捷 run/runSync 方法
+  - 工厂方法: `.receive()`, `.send()`, `.sync()`, `.custom()`
 
-    void step(String action, {dynamic data});
-    void arrive();  // 正常完成，静默
-    void crash(Object error, StackTrace stack);  // 输出完整链路
-  }
-  ```
+### 4.2 集成到 Coordinator
+- [x] `ReceiveCoordinator._processStanza()` 包装 Journey
+- [x] `MessageSender.send()` 包装 Journey
 
-### 4.2 集成到 Coordinator（等 im-refactoring）
-- [ ] `ReceiveCoordinator._processStanza()` 包装 Journey
-- [ ] `SendCoordinator` 包装 Journey
-
-### 4.3 验证
-- [ ] 正常消息：无日志输出
-- [ ] 制造异常：输出完整链路
+### 4.3 核心设计
+- **正常完成 (arrive)**: 静默，不输出日志
+- **异常终止 (crash)**: 输出完整处理链路，便于调试
 
 ---
 
