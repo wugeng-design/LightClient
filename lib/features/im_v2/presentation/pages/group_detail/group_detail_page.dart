@@ -29,7 +29,7 @@ import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/usecases/invite_member_usecase.dart';
 import '../../providers/bookmark_provider.dart';
 import '../../providers/connection_provider.dart' show connectedImJidProvider, connectionProvider;
-import '../../providers/conversation_provider.dart' show conversationByIdProvider, conversationRepositoryProvider, groupsDaoProvider;
+import '../../providers/conversation_provider.dart' show conversationByIdProvider, conversationOperationsProvider, conversationRepositoryProvider, groupsDaoProvider;
 import '../../providers/coordinator_providers.dart' show dataSyncCoordinatorProvider;
 import '../../providers/group_members_provider.dart';
 import '../../theme/im_design_tokens.dart';
@@ -322,10 +322,12 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
   // 设置操作
   // ===========================================================================
 
+  /// Phase 8: 使用 conversationOperationsProvider 替代直接 Repository 调用
   Future<void> _onMutedChanged(bool value) async {
     setState(() => _localMuted = value);
     try {
-      await ref.read(conversationRepositoryProvider).setMuted(widget.groupBareJid, value);
+      final ops = ref.read(conversationOperationsProvider);
+      await ops.setMuted(widget.groupBareJid, value);
       if (mounted) setState(() => _localMuted = null);
     } catch (e) {
       if (mounted) {
@@ -335,10 +337,12 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     }
   }
 
+  /// Phase 8: 使用 conversationOperationsProvider 替代直接 Repository 调用
   Future<void> _onPinnedChanged(bool value) async {
     setState(() => _localPinned = value);
     try {
-      await ref.read(conversationRepositoryProvider).togglePin(widget.groupBareJid);
+      final ops = ref.read(conversationOperationsProvider);
+      await ops.togglePin(widget.groupBareJid);
       if (mounted) setState(() => _localPinned = null);
     } catch (e) {
       if (mounted) {
