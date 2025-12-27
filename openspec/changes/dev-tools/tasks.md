@@ -134,27 +134,22 @@
 
 ---
 
-## Phase 5: Debuggable 简化版 (1h) ⏳
+## Phase 5: Debuggable 简化版 (1h) ✅
 
 > 简化版：只实现 mixin，配合 flutter_debug_overlay 使用
->
-> **依赖**: 等待 `feature/im-refactoring` 分支完成 Entity 定义
 
 ### 5.1 创建 Debuggable mixin
-- [ ] 创建 `lib/shared/debug/debuggable.dart`
-  ```dart
-  mixin Debuggable {
-    String get debugTitle;
-    Map<String, dynamic> get debugInfo;
-  }
-  ```
+- [x] 创建 `lib/shared/debug/debuggable.dart`
+  - `debugTitle`: 简短标识 (如 "Conversation: 张三")
+  - `debugInfo`: 关键状态的 Map
+  - `debugDescription`: 格式化多行输出
 
 ### 5.2 IM Entity 实现
-- [ ] `Conversation` 实现 `Debuggable`
-- [ ] `Message` 实现 `Debuggable`
+- [x] `Conversation` 实现 `Debuggable`
+- [x] `ImMessage` 实现 `Debuggable`
 
 ### 5.3 在 DebugOverlay 自定义面板中使用
-- [ ] ImDebugEntry 可以显示选中对象的 debugInfo
+- [ ] ImDebugEntry 可以显示选中对象的 debugInfo (可选，后续扩展)
 
 ---
 
