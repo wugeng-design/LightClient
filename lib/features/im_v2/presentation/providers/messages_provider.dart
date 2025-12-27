@@ -19,6 +19,7 @@ import 'package:arise_edx/features/im_v2/domain/usecases/send_message_usecase.da
 import 'package:arise_edx/features/im_v2/domain/usecases/mark_message_as_read_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/retract_message_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/edit_message_usecase.dart';
+import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.dart';
 import 'conversation_provider.dart' show appDatabaseRequiredProvider;
 import 'coordinator_providers.dart';
 import 'usecase_providers.dart';
@@ -57,12 +58,14 @@ final conversationMessagesProvider =
 /// Phase R1: 添加 SendCoordinator 用于消息重发
 /// Phase 14: 添加 RetractMessageUseCase 用于消息撤回
 /// Phase 14: 添加 EditMessageUseCase 用于消息编辑
+/// Phase 20 Bugfix: 添加 MessageRepository 用于媒体消息重发
 final messageActionsProvider = Provider<MessageActions>((ref) {
   final sendMessageUseCase = ref.watch(sendMessageUseCaseProvider);
   final markAsReadUseCase = ref.watch(markMessageAsReadUseCaseProvider);
   final retractMessageUseCase = ref.watch(retractMessageUseCaseProvider);
   final editMessageUseCase = ref.watch(editMessageUseCaseProvider);
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
+  final messageRepository = ref.watch(messageRepositoryProvider);
   final dao = ref.watch(messagesDaoProvider);
 
   return MessageActions(
@@ -71,6 +74,7 @@ final messageActionsProvider = Provider<MessageActions>((ref) {
     retractMessageUseCase: retractMessageUseCase,
     editMessageUseCase: editMessageUseCase,
     sendCoordinator: sendCoordinator,
+    messageRepository: messageRepository,
     dao: dao,
   );
 });
@@ -81,12 +85,14 @@ final messageActionsProvider = Provider<MessageActions>((ref) {
 /// Phase R1: 添加 SendCoordinator 用于消息重发
 /// Phase 14: 添加 RetractMessageUseCase 用于消息撤回
 /// Phase 14: 添加 EditMessageUseCase 用于消息编辑
+/// Phase 20 Bugfix: 添加 MessageRepository 用于媒体消息重发
 class MessageActions {
   final SendMessageUseCase _sendMessageUseCase;
   final MarkMessageAsReadUseCase _markAsReadUseCase;
   final RetractMessageUseCase _retractMessageUseCase;
   final EditMessageUseCase _editMessageUseCase;
   final SendCoordinator _sendCoordinator;
+  final MessageRepository _messageRepository;
   final MessagesDao _dao;
 
   MessageActions({
@@ -95,12 +101,14 @@ class MessageActions {
     required RetractMessageUseCase retractMessageUseCase,
     required EditMessageUseCase editMessageUseCase,
     required SendCoordinator sendCoordinator,
+    required MessageRepository messageRepository,
     required MessagesDao dao,
   })  : _sendMessageUseCase = sendMessageUseCase,
         _markAsReadUseCase = markAsReadUseCase,
         _retractMessageUseCase = retractMessageUseCase,
         _editMessageUseCase = editMessageUseCase,
         _sendCoordinator = sendCoordinator,
+        _messageRepository = messageRepository,
         _dao = dao;
 
   /// 发送文本消息
@@ -172,10 +180,13 @@ class MessageActions {
   /// 重发失败的消息
   ///
   /// Phase R1: 使用 SendCoordinator 正确架构
+  /// Phase 20 Bugfix: 智能区分文本消息和媒体消息
   ///
   /// 流程：
   /// 1. 获取原消息信息
-  /// 2. 通过 SendCoordinator 重发（自动更新状态）
+  /// 2. 检查是否是媒体消息且需要重新上传
+  /// 3. 媒体消息使用 MessageRepository.retryMediaMessage（重新上传）
+  /// 4. 文本消息使用 SendCoordinator.resendMessage（直接重发）
   Future<SendMessageResult> resendMessage(String messageId) async {
     // 获取原消息
     final driftMessage = await _dao.getById(messageId);
@@ -187,8 +198,22 @@ class MessageActions {
     final message = MessageMapper.toDomain(driftMessage);
 
     try {
-      // 使用 SendCoordinator 重发（状态更新由 Coordinator 处理）
-      await _sendCoordinator.resendMessage(message);
+      // Phase 20 Bugfix: 检查是否是媒体消息且需要重新上传
+      // 条件：是文件消息 + fileUrl 是本地路径（不是远程 URL）
+      final fileUrl = message.media?.fileUrl;
+      final isMediaNeedsReupload = message.isFileMessage &&
+          fileUrl != null &&
+          fileUrl.isNotEmpty &&
+          !fileUrl.startsWith('http://') &&
+          !fileUrl.startsWith('https://');
+
+      if (isMediaNeedsReupload) {
+        // 媒体消息需要重新上传
+        await _messageRepository.retryMediaMessage(messageId);
+      } else {
+        // 文本消息或已上传成功的媒体消息，直接重发
+        await _sendCoordinator.resendMessage(message);
+      }
       return SendMessageResult.success(messageId);
     } catch (e) {
       return SendMessageResult.failure(messageId, e.toString());
