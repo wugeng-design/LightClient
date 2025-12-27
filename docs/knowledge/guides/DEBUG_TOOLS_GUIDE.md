@@ -37,6 +37,18 @@ List<ProviderObserver> getRiverpodObservers() {
 }
 ```
 
+### 按钮位置配置
+
+```dart
+StateInspectorOverlay(
+  toggleAlignment: Alignment.centerRight,  // 右侧居中，避免遮挡底部导航
+  togglePadding: const EdgeInsets.only(right: 8),
+  child: content,
+)
+```
+
+可选位置：`topRight`, `centerRight`, `bottomRight` 等
+
 ---
 
 ## 2. Debug Overlay (调试面板)

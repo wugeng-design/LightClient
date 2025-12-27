@@ -20,7 +20,18 @@ class SmartAuthInterceptor extends Interceptor {
   bool _isRefreshing = false;
   final List<_PendingRequest> _pendingRequests = [];
 
+  /// 当前有效的 token（由 AuthNotifier 更新，避免循环依赖）
+  String? _currentToken;
+
   SmartAuthInterceptor(this._ref, this._dio);
+
+  /// 🔥 更新当前 token（AuthNotifier 调用）
+  ///
+  /// 避免循环依赖：拦截器不直接读取 authProvider，
+  /// 而是由 authProvider 在 token 变化时主动通知
+  void updateCurrentToken(String? token) {
+    _currentToken = token;
+  }
 
   /// 🔥 清除所有待处理的请求（登录/登出时调用）
   ///
@@ -371,8 +382,8 @@ class SmartAuthInterceptor extends Interceptor {
       return false;
     }
 
-    final authState = _ref.read(authProvider);
-    final currentToken = authState.accessToken;
+    // 🔥 使用本地缓存的 token，避免循环依赖
+    final currentToken = _currentToken;
 
     // 如果当前状态没有 token（未登录），也不是旧 token 问题
     if (currentToken == null) {

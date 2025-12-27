@@ -41,7 +41,11 @@ Widget wrapWithDebugOverlay(BuildContext context, Widget? child) {
   final content = child ?? const SizedBox.shrink();
 
   // 1. 先包装 StateInspectorOverlay (Riverpod 状态追踪)
+  // toggleAlignment: 按钮位置（避免遮挡底部导航）
+  // togglePadding: 按钮边距
   final withStateInspector = StateInspectorOverlay(
+    toggleAlignment: Alignment.centerRight,
+    togglePadding: const EdgeInsets.only(right: 8),
     child: content,
   );
 
