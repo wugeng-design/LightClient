@@ -6,11 +6,11 @@ import '../../../../core/utils/error_utils.dart';
 import '../../../../shared/utils/lesson_action_utils.dart';
 import '../../../im_v2/presentation/services/im_navigation_service.dart';
 import '../providers/lesson_detail_provider.dart';
+import '../../../../shared/widgets/video_player/video_player.dart';
 import '../widgets/lesson/lesson_attachments_list.dart';
 import '../widgets/lesson/lesson_detail_card.dart';
 import '../widgets/lesson/lesson_discussion_button.dart';
 import '../widgets/lesson/lesson_live_button.dart';
-import '../widgets/lesson/lesson_video_player.dart';
 import 'course_detail_page.dart';
 
 /// 小节详情页
@@ -365,7 +365,11 @@ class LessonDetailPage extends ConsumerWidget {
         children: [
           // 录播课视频区域（仅录播课显示）
           if (detail.lessonType == LessonType.video)
-            LessonVideoPlayer(detail: detail, theme: theme),
+            LessonVideoPlayerWidget(
+              lesson: detail,
+              autoPlay: true,
+              overlay: const FullVideoPlayerOverlay(),
+            ),
 
           // 课程详情卡片
           Padding(
