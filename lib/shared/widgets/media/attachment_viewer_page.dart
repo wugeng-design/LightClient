@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:open_file/open_file.dart';
+import 'package:crypto/crypto.dart';
+import 'dart:convert';
 import '../overlay/overlay.dart';
 import 'pdf_viewer_widget.dart';
 import 'video_player_widget.dart';
@@ -74,8 +77,27 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   }
 
   /// 获取临时访问 URL
+  ///
+  /// 优化：先检查本地缓存是否存在
+  /// - 图片/视频已缓存时，跳过 API 调用（节省网络请求）
+  /// - 未缓存时，正常获取 presigned URL
   Future<void> _loadAccessUrl() async {
     try {
+      // 优化：检查本地是否已有缓存文件
+      final hasCached = await _checkLocalCache();
+      if (hasCached) {
+        debugPrint('[AttachmentViewer] 本地缓存存在，跳过获取 presigned URL');
+        if (mounted) {
+          setState(() {
+            // 使用原始 URL，CachedNetworkImage 会通过 cacheKey 从缓存读取
+            _accessUrl = widget.url;
+            _isLoadingAccessUrl = false;
+          });
+        }
+        return;
+      }
+
+      // 无缓存，调用 API 获取 presigned URL
       final fileAccessService = ref.read(fileAccessServiceProvider);
       final accessUrl = await fileAccessService.getAccessUrl(
         widget.url,
@@ -97,6 +119,54 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
           _isLoadingAccessUrl = false;
         });
       }
+    }
+  }
+
+  /// 检查本地缓存是否存在
+  ///
+  /// 根据文件类型检查不同的缓存位置：
+  /// - 图片：flutter_cache_manager 缓存
+  /// - 视频：video_cache 目录
+  /// - 通用文件：Documents/downloads 目录（用户手动下载）
+  Future<bool> _checkLocalCache() async {
+    final filename = widget.filename.toLowerCase();
+
+    // 1. 图片：检查 CachedNetworkImage 的缓存
+    if (_isImageFile(filename)) {
+      try {
+        final cacheFile = await DefaultCacheManager().getFileFromCache(_cacheKey);
+        return cacheFile != null;
+      } catch (e) {
+        debugPrint('[AttachmentViewer] 检查图片缓存失败: $e');
+        return false;
+      }
+    }
+
+    // 2. 视频：检查 VideoPlayerWidget 的缓存目录
+    if (_isVideoFile(filename)) {
+      try {
+        final cacheDir = await getTemporaryDirectory();
+        // 与 VideoPlayerWidget._getCacheFileName 保持一致
+        final hash = md5.convert(utf8.encode(_cacheKey)).toString();
+        final ext = filename.split('.').last;
+        final cacheFileName = 'video_$hash.$ext';
+        final cacheFile = File('${cacheDir.path}/video_cache/$cacheFileName');
+        return await cacheFile.exists();
+      } catch (e) {
+        debugPrint('[AttachmentViewer] 检查视频缓存失败: $e');
+        return false;
+      }
+    }
+
+    // 3. 其他文件（PDF、音频、文档等）：检查用户下载目录
+    // 用户手动下载的文件保存在 Documents/downloads/
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final downloadedFile = File('${dir.path}/downloads/${widget.filename}');
+      return await downloadedFile.exists();
+    } catch (e) {
+      debugPrint('[AttachmentViewer] 检查下载缓存失败: $e');
+      return false;
     }
   }
 
@@ -180,19 +250,86 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
     return _buildFileInfo();
   }
 
+  /// 获取稳定的缓存 key
+  ///
+  /// Presigned URL 每次都不同（签名、时间戳），不能直接作为缓存 key
+  /// 组合 url + size + md5 作为缓存 key，任一属性变化都认为是不同文件
+  String get _cacheKey {
+    // 组合多个属性，确保唯一性
+    // - url: 文件路径标识
+    // - size: 文件大小（防止同路径文件被替换）
+    // - md5: 文件内容哈希（双重保险）
+    final size = widget.fileSize ?? 0;
+    final md5 = widget.md5 ?? '';
+    return 'attachment_${widget.url}_${size}_$md5';
+  }
+
   /// 图片预览
   Widget _buildImageViewer() {
     return PhotoView(
-      imageProvider: CachedNetworkImageProvider(_effectiveUrl),
+      imageProvider: CachedNetworkImageProvider(
+        _effectiveUrl,
+        cacheKey: _cacheKey, // 使用稳定的原始 URL 作为缓存 key
+      ),
       backgroundDecoration: const BoxDecoration(color: Colors.black),
       minScale: PhotoViewComputedScale.contained,
       maxScale: PhotoViewComputedScale.covered * 3,
-      loadingBuilder: (context, event) => Center(
-        child: CircularProgressIndicator(
-          value: event == null ? null : event.cumulativeBytesLoaded / (event.expectedTotalBytes ?? 1),
-          color: Colors.white,
-        ),
-      ),
+      loadingBuilder: (context, event) {
+        final bytesLoaded = event?.cumulativeBytesLoaded ?? 0;
+        final totalBytes = event?.expectedTotalBytes;
+        final progress = totalBytes != null && totalBytes > 0
+            ? bytesLoaded / totalBytes
+            : null;
+
+        // 格式化大小显示
+        String formatSize(int bytes) {
+          if (bytes < 1024) return '$bytes B';
+          if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+          return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+        }
+
+        final loadedStr = formatSize(bytesLoaded);
+        final totalStr = totalBytes != null ? formatSize(totalBytes) : '?';
+
+        return Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 64,
+                height: 64,
+                child: CircularProgressIndicator(
+                  value: progress,
+                  strokeWidth: 4,
+                  color: Colors.white,
+                  backgroundColor: Colors.white24,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                '正在加载图片...',
+                style: TextStyle(color: Colors.white70, fontSize: 14),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '$loadedStr / $totalStr',
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              if (progress != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '${(progress * 100).toStringAsFixed(0)}%',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
       errorBuilder: (context, error, stackTrace) => Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -219,6 +356,7 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
     return Center(
       child: VideoPlayerWidget(
         videoUrl: _effectiveUrl,
+        cacheKey: _cacheKey, // 使用稳定的原始 URL 作为缓存 key
         autoPlay: false,
         showControls: true,
       ),
