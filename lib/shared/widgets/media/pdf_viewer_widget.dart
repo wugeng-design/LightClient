@@ -43,28 +43,13 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
   }
 
   Future<void> _loadPdf() async {
-    try {
+    // pdfrx 内部处理加载，通过 loadingBannerBuilder 显示进度
+    // 这里只重置错误状态
+    if (mounted) {
       setState(() {
-        _isLoading = true;
+        _isLoading = false;
         _error = null;
       });
-
-      // pdfrx 会自动处理加载
-      // 这里只是设置初始状态
-      await Future.delayed(const Duration(milliseconds: 500));
-
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _error = e.toString();
-        });
-      }
     }
   }
 
@@ -92,6 +77,61 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
           controller: _controller,
           initialPageNumber: widget.initialPage, // pdfrx 2.2.16: initialPageNumber is a PdfViewer parameter, not PdfViewerParams
           params: PdfViewerParams(
+            // 下载进度显示（适用于网络 PDF）
+            loadingBannerBuilder: (context, bytesDownloaded, totalBytes) {
+              final progress = totalBytes != null ? bytesDownloaded / totalBytes : null;
+              final downloadedMB = (bytesDownloaded / 1024 / 1024).toStringAsFixed(1);
+              final totalMB = totalBytes != null
+                  ? (totalBytes / 1024 / 1024).toStringAsFixed(1)
+                  : '?';
+
+              return Container(
+                color: Colors.grey.shade200,
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 64,
+                        height: 64,
+                        child: CircularProgressIndicator(
+                          value: progress,
+                          strokeWidth: 4,
+                          backgroundColor: Colors.grey.shade300,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        '正在下载 PDF...',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '$downloadedMB / $totalMB MB',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade500,
+                        ),
+                      ),
+                      if (progress != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          '${(progress * 100).toStringAsFixed(0)}%',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
             // pdfrx 2.2.16: Use onViewerReady and onPageChanged instead of onViewerControllerInitialized
             onViewerReady: (document, controller) {
               if (mounted) {
