@@ -7,7 +7,7 @@
 # - 5 位数字 (10000-99999): Debug/Dev 环境
 
 # iOS Build 号
-ios_production=100
+ios_production=102
 ios_staging=1002
 ios_dev=10000
 
@@ -17,7 +17,7 @@ macos_staging=1000
 macos_dev=10000
 
 # 最后更新时间（格式: 平台_环境=时间戳,git_commit）
-last_update_ios_production=
+last_update_ios_production=2025-12-27 13:21:38,094cf69
 last_update_ios_staging=2025-12-24 15:54:38,23360ad
 last_update_ios_dev=
 last_update_macos_production=

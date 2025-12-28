@@ -48,6 +48,9 @@ class _AgreementDialogState extends ConsumerState<AgreementDialog> {
   /// 当前正在查看的协议类型（null 表示显示主弹窗）
   AgreementType? _viewingAgreementType;
 
+  /// 是否显示退出确认弹窗
+  bool _showingExitConfirm = false;
+
   @override
   Widget build(BuildContext context) {
     // 如果正在查看协议详情，显示协议页面
@@ -58,8 +61,15 @@ class _AgreementDialogState extends ConsumerState<AgreementDialog> {
       );
     }
 
-    // 否则显示主弹窗
-    return _buildMainDialog(context);
+    // 使用 Stack 叠加退出确认弹窗
+    return Stack(
+      children: [
+        // 主弹窗
+        _buildMainDialog(context),
+        // 退出确认弹窗（覆盖在上层）
+        if (_showingExitConfirm) _buildExitConfirmDialog(context),
+      ],
+    );
   }
 
   Widget _buildMainDialog(BuildContext context) {
@@ -207,69 +217,66 @@ class _AgreementDialogState extends ConsumerState<AgreementDialog> {
   }
 
   void _onDisagree() {
-    _showExitConfirmDialog();
+    setState(() => _showingExitConfirm = true);
   }
 
-  void _showExitConfirmDialog() {
+  /// 构建退出确认弹窗（不依赖 Overlay.of，作为 Widget 直接渲染）
+  Widget _buildExitConfirmDialog(BuildContext context) {
     final theme = AppTheme.of(ref);
     final l10n = AppLocalizations.of(context);
 
-    // 使用 Overlay 显示确认弹窗，避免 Navigator 依赖
-    late OverlayEntry overlayEntry;
-    overlayEntry = OverlayEntry(
-      builder: (context) => Material(
+    return Positioned.fill(
+      child: Material(
         color: Colors.black54,
         child: Center(
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 40),
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: theme.surface,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  l10n.agreementDialogMustAgree,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: theme.textPrimary,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 40),
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: theme.surface,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.agreementDialogMustAgree,
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: theme.textPrimary,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    TextButton(
-                      onPressed: () => overlayEntry.remove(),
-                      child: Text(
-                        l10n.cancel,
-                        style: TextStyle(color: theme.textSecondary),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TextButton(
+                        onPressed: () => setState(() => _showingExitConfirm = false),
+                        child: Text(
+                          l10n.cancel,
+                          style: TextStyle(color: theme.textSecondary),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    TextButton(
-                      onPressed: () {
-                        overlayEntry.remove();
-                        exit(0);
-                      },
-                      child: Text(
-                        l10n.agreementDialogExit,
-                        style: TextStyle(color: theme.error),
+                      const SizedBox(width: 16),
+                      TextButton(
+                        onPressed: () => exit(0),
+                        child: Text(
+                          l10n.agreementDialogExit,
+                          style: TextStyle(color: theme.error),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
-
-    Overlay.of(context).insert(overlayEntry);
   }
 }
 
