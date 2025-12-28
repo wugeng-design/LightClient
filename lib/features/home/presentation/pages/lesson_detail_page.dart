@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -79,31 +80,46 @@ class LessonDetailPage extends ConsumerWidget {
   ) {
     // 优先用 API 数据，否则用传入的 Lesson 数据
     final courseId = state.lesson?.courseId ?? lesson?.courseId;
+    final lessonType = state.lesson?.lessonType ?? lesson?.lessonType;
+    final isVideoLesson = lessonType == LessonType.video;
 
     return AppBar(
       title: Text(_getDisplayName(state, l10n)),
       backgroundColor: theme.surface,
       foregroundColor: theme.textPrimary,
       elevation: 0,
-      actions: showAllCoursesButton && courseId != null
-          ? [
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => CourseDetailPage(courseId: courseId),
-                    ),
-                  );
-                },
-                child: Text(
-                  l10n.allCourses,
-                  style: AppTypography.labelMedium.copyWith(
-                    color: theme.primary,
-                  ),
+      actions: [
+        // 录播课 Debug 入口（仅 Debug 模式显示）
+        if (kDebugMode && isVideoLesson)
+          IconButton(
+            icon: const Icon(Icons.bug_report),
+            tooltip: '视频播放器调试',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const VideoPlayerDebugPage(),
                 ),
+              );
+            },
+          ),
+        // 全部课程按钮
+        if (showAllCoursesButton && courseId != null)
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => CourseDetailPage(courseId: courseId),
+                ),
+              );
+            },
+            child: Text(
+              l10n.allCourses,
+              style: AppTypography.labelMedium.copyWith(
+                color: theme.primary,
               ),
-            ]
-          : null,
+            ),
+          ),
+      ],
     );
   }
 

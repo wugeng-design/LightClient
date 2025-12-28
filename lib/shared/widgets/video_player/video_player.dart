@@ -53,3 +53,6 @@ export 'src/widgets/widgets.dart';
 
 // Overlays
 export 'src/overlays/overlays.dart';
+
+// Debug tools
+export 'src/debug/debug.dart';

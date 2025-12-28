@@ -7,6 +7,7 @@ import '../../../../../shared/di/shared_dependency_injection.dart';
 import '../core/video_player_engine.dart';
 import '../core/video_player_overlay.dart';
 import '../core/video_source.dart';
+import '../debug/video_player_debug_provider.dart';
 import 'video_player_widget.dart';
 
 /// 录播课视频播放器
@@ -198,10 +199,18 @@ class _LessonVideoPlayerWidgetState
       return _buildError(message: '无法获取视频地址');
     }
 
+    // 调试模式：优先使用调试设置的引擎
+    final debugEngine = ref.watch(videoPlayerDebugEngineProvider);
+    final effectiveEngine = debugEngine != VideoPlayerEngine.auto
+        ? debugEngine
+        : widget.engine;
+
+    debugPrint('🎬 LessonVideoPlayer: 使用引擎 ${effectiveEngine.displayName}');
+
     // 使用统一的 VideoPlayerWidget
     return VideoPlayerWidget(
       source: VideoSource.hls(videoUrl, coverUrl: _videoInfo?.coverUrl),
-      engine: widget.engine,
+      engine: effectiveEngine,
       overlay: widget.overlay,
       autoPlay: widget.autoPlay,
       initialPosition: widget.initialPosition,
