@@ -79,7 +79,8 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   /// 获取临时访问 URL
   ///
   /// 优化：先检查本地缓存是否存在
-  /// - 图片/视频已缓存时，跳过 API 调用（节省网络请求）
+  /// - 图片/视频/PDF 已缓存时，跳过 API 调用（节省网络请求）
+  /// - 其他文件已下载时，跳过 API 调用并设置 _downloadedPath（显示"打开文件"）
   /// - 未缓存时，正常获取 presigned URL
   Future<void> _loadAccessUrl() async {
     try {
@@ -87,11 +88,22 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
       final hasCached = await _checkLocalCache();
       if (hasCached) {
         debugPrint('[AttachmentViewer] 本地缓存存在，跳过获取 presigned URL');
+
+        // 对于非预览文件，设置 _downloadedPath 以显示"打开文件"按钮
+        String? downloadedPath;
+        if (!_isPreviewableFile(widget.filename)) {
+          final dir = await getApplicationDocumentsDirectory();
+          downloadedPath = '${dir.path}/downloads/${widget.filename}';
+        }
+
         if (mounted) {
           setState(() {
             // 使用原始 URL，CachedNetworkImage 会通过 cacheKey 从缓存读取
             _accessUrl = widget.url;
             _isLoadingAccessUrl = false;
+            if (downloadedPath != null) {
+              _downloadedPath = downloadedPath;
+            }
           });
         }
         return;
@@ -122,10 +134,19 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
     }
   }
 
+  /// 判断是否为可预览的文件类型
+  bool _isPreviewableFile(String filename) {
+    return _isImageFile(filename) ||
+        _isPdfFile(filename) ||
+        _isVideoFile(filename) ||
+        _isAudioFile(filename);
+  }
+
   /// 检查本地缓存是否存在
   ///
   /// 根据文件类型检查不同的缓存位置：
   /// - 图片：flutter_cache_manager 缓存
+  /// - PDF：flutter_cache_manager 缓存（PdfViewerWidget 使用）
   /// - 视频：video_cache 目录
   /// - 通用文件：Documents/downloads 目录（用户手动下载）
   Future<bool> _checkLocalCache() async {
@@ -142,7 +163,20 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
       }
     }
 
-    // 2. 视频：检查 VideoPlayerWidget 的缓存目录
+    // 2. PDF：检查 flutter_cache_manager 缓存
+    // PdfViewerWidget 使用 'pdf_$cacheKey' 作为缓存 key
+    if (_isPdfFile(filename)) {
+      try {
+        final pdfCacheKey = 'pdf_$_cacheKey';
+        final cacheFile = await DefaultCacheManager().getFileFromCache(pdfCacheKey);
+        return cacheFile != null;
+      } catch (e) {
+        debugPrint('[AttachmentViewer] 检查 PDF 缓存失败: $e');
+        return false;
+      }
+    }
+
+    // 3. 视频：检查 VideoPlayerWidget 的缓存目录
     if (_isVideoFile(filename)) {
       try {
         final cacheDir = await getTemporaryDirectory();
@@ -158,7 +192,7 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
       }
     }
 
-    // 3. 其他文件（PDF、音频、文档等）：检查用户下载目录
+    // 4. 其他文件（音频、文档等）：检查用户下载目录
     // 用户手动下载的文件保存在 Documents/downloads/
     try {
       final dir = await getApplicationDocumentsDirectory();
@@ -347,6 +381,7 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   Widget _buildPdfViewer() {
     return PdfViewerWidget(
       pdfUrl: _effectiveUrl,
+      cacheKey: _cacheKey, // 使用稳定的缓存 key
       showPageIndicator: true,
     );
   }

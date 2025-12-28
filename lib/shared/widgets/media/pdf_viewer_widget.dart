@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 /// PDF 查看器组件
 ///
 /// 功能:
 /// - 支持网络 PDF 加载
+/// - 自定义缓存 key（解决 presigned URL 缓存问题）
 /// - 缩放、拖拽、翻页
 /// - 页码显示
 /// - 全屏支持
@@ -12,12 +16,19 @@ class PdfViewerWidget extends StatefulWidget {
   const PdfViewerWidget({
     super.key,
     required this.pdfUrl,
+    this.cacheKey,
     this.initialPage = 1,
     this.showPageIndicator = true,
   });
 
   /// PDF URL
   final String pdfUrl;
+
+  /// 缓存 key（用于 presigned URL 场景）
+  ///
+  /// Presigned URL 每次请求都不同（签名、时间戳），不能直接用于缓存
+  /// 传入稳定的 cacheKey 可确保缓存命中
+  final String? cacheKey;
 
   /// 初始页码
   final int initialPage;
@@ -33,7 +44,9 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
   final PdfViewerController _controller = PdfViewerController();
   int _currentPage = 1;
   int _totalPages = 0;
-  bool _isLoading = true;
+  bool _isDownloading = false;
+  double _downloadProgress = 0.0;
+  String? _localFilePath;
   String? _error;
 
   @override
@@ -42,14 +55,57 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
     _loadPdf();
   }
 
+  /// 获取有效的缓存 key
+  String get _effectiveCacheKey {
+    if (widget.cacheKey != null && widget.cacheKey!.isNotEmpty) {
+      return 'pdf_${widget.cacheKey}';
+    }
+    // fallback: 使用 URL（不推荐用于 presigned URL）
+    return 'pdf_${widget.pdfUrl}';
+  }
+
   Future<void> _loadPdf() async {
-    // pdfrx 内部处理加载，通过 loadingBannerBuilder 显示进度
-    // 这里只重置错误状态
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-        _error = null;
-      });
+    setState(() {
+      _isDownloading = true;
+      _downloadProgress = 0.0;
+      _error = null;
+    });
+
+    try {
+      // 先检查缓存是否存在
+      final cachedFile = await DefaultCacheManager().getFileFromCache(_effectiveCacheKey);
+      if (cachedFile != null) {
+        debugPrint('[PdfViewer] 使用缓存: ${cachedFile.file.path}');
+        if (mounted) {
+          setState(() {
+            _localFilePath = cachedFile.file.path;
+            _isDownloading = false;
+          });
+        }
+        return;
+      }
+
+      // 无缓存，下载并缓存
+      // 使用 getSingleFile 会自动下载和缓存
+      final file = await DefaultCacheManager().getSingleFile(
+        widget.pdfUrl,
+        key: _effectiveCacheKey,
+      );
+
+      if (mounted) {
+        setState(() {
+          _localFilePath = file.path;
+          _isDownloading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('[PdfViewer] 下载失败: $e');
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isDownloading = false;
+        });
+      }
     }
   }
 
@@ -65,74 +121,19 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
       return _buildError();
     }
 
-    if (_isLoading) {
-      return _buildLoading();
+    if (_isDownloading || _localFilePath == null) {
+      return _buildDownloading();
     }
 
     return Stack(
       children: [
-        // PDF 查看器
-        PdfViewer.uri(
-          Uri.parse(widget.pdfUrl),
+        // PDF 查看器（使用本地文件）
+        PdfViewer.file(
+          _localFilePath!,
           controller: _controller,
-          initialPageNumber: widget.initialPage, // pdfrx 2.2.16: initialPageNumber is a PdfViewer parameter, not PdfViewerParams
+          initialPageNumber: widget.initialPage,
           params: PdfViewerParams(
-            // 下载进度显示（适用于网络 PDF）
-            loadingBannerBuilder: (context, bytesDownloaded, totalBytes) {
-              final progress = totalBytes != null ? bytesDownloaded / totalBytes : null;
-              final downloadedMB = (bytesDownloaded / 1024 / 1024).toStringAsFixed(1);
-              final totalMB = totalBytes != null
-                  ? (totalBytes / 1024 / 1024).toStringAsFixed(1)
-                  : '?';
-
-              return Container(
-                color: Colors.grey.shade200,
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 64,
-                        height: 64,
-                        child: CircularProgressIndicator(
-                          value: progress,
-                          strokeWidth: 4,
-                          backgroundColor: Colors.grey.shade300,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        '正在下载 PDF...',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.grey.shade700,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '$downloadedMB / $totalMB MB',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade500,
-                        ),
-                      ),
-                      if (progress != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          '${(progress * 100).toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            },
-            // pdfrx 2.2.16: Use onViewerReady and onPageChanged instead of onViewerControllerInitialized
+            // pdfrx 2.2.16: Use onViewerReady and onPageChanged
             onViewerReady: (document, controller) {
               if (mounted) {
                 setState(() {
@@ -187,16 +188,43 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
     );
   }
 
-  Widget _buildLoading() {
+  Widget _buildDownloading() {
+    final downloadedMB = (_downloadProgress * 100).toStringAsFixed(0);
+
     return Container(
       color: Colors.grey.shade200,
-      child: const Center(
+      child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('正在加载 PDF...'),
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: CircularProgressIndicator(
+                value: _downloadProgress > 0 ? _downloadProgress : null,
+                strokeWidth: 4,
+                backgroundColor: Colors.grey.shade300,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '正在下载 PDF...',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey.shade700,
+              ),
+            ),
+            if (_downloadProgress > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                '$downloadedMB%',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ],
           ],
         ),
       ),
