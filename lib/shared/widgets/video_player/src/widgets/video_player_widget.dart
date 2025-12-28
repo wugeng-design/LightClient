@@ -92,7 +92,17 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   @override
   void initState() {
     super.initState();
-    _initializeController();
+    // 不在 initState 中调用 _initializeController
+    // 因为 _selectEngine 需要 Theme.of(context)，必须在 didChangeDependencies 后才能使用
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 首次或依赖变化时初始化控制器
+    if (_controller == null && !_isInitializing) {
+      _initializeController();
+    }
   }
 
   @override
@@ -228,7 +238,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            // 视频渲染层
+            // 视频渲染层（引擎已自带控件）
             VideoView(
               controller: _controller!,
               coverUrl: _effectiveCoverUrl,
@@ -242,8 +252,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
               onRetry: _retry,
             ),
 
-            // 控制栏覆盖层
-            _buildControlsOverlay(state),
+            // 注意：不再渲染 Flutter overlay，使用引擎原生控件
+            // WebView: HTML5 video controls
+            // MediaKit: AdaptiveVideoControls
           ],
         );
       },

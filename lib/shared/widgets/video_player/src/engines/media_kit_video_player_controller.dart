@@ -239,21 +239,22 @@ class MediaKitVideoPlayerController extends BaseVideoPlayerController {
   Widget? get engineWidget {
     if (_videoController == null) return null;
 
+    // 使用 MediaKit 自带的自适应控件
     return Video(
       controller: _videoController!,
-      controls: NoVideoControls,
+      controls: AdaptiveVideoControls,
     );
   }
 
-  /// 获取带原生控件的视频 Widget
+  /// 获取不带控件的视频 Widget
   ///
-  /// 用于需要显示 media_kit 原生控件的场景
-  Widget? get engineWidgetWithControls {
+  /// 用于自定义控件场景（如缩略图预览）
+  Widget? get engineWidgetWithoutControls {
     if (_videoController == null) return null;
 
     return Video(
       controller: _videoController!,
-      controls: AdaptiveVideoControls,
+      controls: NoVideoControls,
     );
   }
 

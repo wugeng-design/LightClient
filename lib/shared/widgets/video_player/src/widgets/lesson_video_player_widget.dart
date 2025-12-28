@@ -90,9 +90,11 @@ class _LessonVideoPlayerWidgetState
   Future<void> _loadVideoInfo() async {
     final videoMd5 = widget.lesson.videoFile?.md5;
     if (videoMd5 == null || videoMd5.isEmpty) {
+      // 初始化时可能没有视频信息，保持加载状态等待真实数据
+      // didUpdateWidget 会在 lesson 更新时重新触发加载
       setState(() {
-        _error = '视频文件不存在';
-        _isLoading = false;
+        _isLoading = true;
+        _error = null;
       });
       return;
     }
