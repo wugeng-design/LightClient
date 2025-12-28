@@ -375,40 +375,47 @@ class LessonDetailPage extends ConsumerWidget {
         ? 32.0
         : MediaQuery.of(context).viewPadding.bottom + 32;
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 录播课视频区域（仅录播课显示）
-          if (detail.lessonType == LessonType.video)
-            LessonVideoPlayerWidget(
-              lesson: detail,
-              autoPlay: true,
-              overlay: const FullVideoPlayerOverlay(),
-            ),
-
-          // 课程详情卡片
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: LessonDetailCard(detail: detail, theme: theme, l10n: l10n),
-          ),
-
-          // 附件列表（图文课、讨论课、作业显示）
-          if (_shouldShowAttachments(detail))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: LessonAttachmentsList(
-                attachments: detail.attachments,
-                theme: theme,
+    return RefreshIndicator(
+      color: theme.primary,
+      onRefresh: () async {
+        await ref.read(lessonDetailProvider(_lessonId).notifier).refresh();
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 录播课视频区域（仅录播课显示）
+            if (detail.lessonType == LessonType.video)
+              LessonVideoPlayerWidget(
+                lesson: detail,
+                autoPlay: true,
+                overlay: const FullVideoPlayerOverlay(),
               ),
+
+            // 课程详情卡片
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: LessonDetailCard(detail: detail, theme: theme, l10n: l10n),
             ),
 
-          // 作业提示区域（仅作业类型且学员显示）
-          if (detail.lessonType == LessonType.assignment)
-            _buildAssignmentHintSection(ref, detail, theme, l10n),
+            // 附件列表（图文课、讨论课、作业显示）
+            if (_shouldShowAttachments(detail))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: LessonAttachmentsList(
+                  attachments: detail.attachments,
+                  theme: theme,
+                ),
+              ),
 
-          SizedBox(height: bottomPadding),
-        ],
+            // 作业提示区域（仅作业类型且学员显示）
+            if (detail.lessonType == LessonType.assignment)
+              _buildAssignmentHintSection(ref, detail, theme, l10n),
+
+            SizedBox(height: bottomPadding),
+          ],
+        ),
       ),
     );
   }

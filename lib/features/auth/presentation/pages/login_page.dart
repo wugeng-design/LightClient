@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/config/app_review_config.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../providers/auth_provider.dart';
@@ -28,16 +27,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   void initState() {
     super.initState();
-    // 非审核非 Release 模式下自动填充测试账号
-    if (AppReviewConfig.shouldShowDebugFeatures) {
-      // 测试账号 (密码统一: 123456)
-      // 大使: wangdabing@126.com
-      // 老师: teacher31@163.com
-      // 班长: xiaobing@126.com
-      // 学员: walk@126.com
-      _emailController.text = 'walk@126.com';
-      _passwordController.text = '123456';
-    }
   }
 
   @override
