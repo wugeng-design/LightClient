@@ -163,13 +163,16 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
       }
     }
 
-    // 2. PDF：检查 flutter_cache_manager 缓存
-    // PdfViewerWidget 使用 'pdf_$cacheKey' 作为缓存 key
+    // 2. PDF：检查 pdf_cache 目录
+    // PdfViewerWidget 使用 pdf_cache/<hash>.pdf 格式缓存
     if (_isPdfFile(filename)) {
       try {
+        final cacheDir = await getTemporaryDirectory();
+        // 与 PdfViewerWidget._getCacheFileName 保持一致
         final pdfCacheKey = 'pdf_$_cacheKey';
-        final cacheFile = await DefaultCacheManager().getFileFromCache(pdfCacheKey);
-        return cacheFile != null;
+        final hash = md5.convert(utf8.encode(pdfCacheKey)).toString();
+        final cacheFile = File('${cacheDir.path}/pdf_cache/pdf_$hash.pdf');
+        return await cacheFile.exists();
       } catch (e) {
         debugPrint('[AttachmentViewer] 检查 PDF 缓存失败: $e');
         return false;

@@ -3,6 +3,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:dio/dio.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:crypto/crypto.dart';
+import 'dart:convert';
+
+import '../../../core/http/http_client_adapter_io.dart'
+    if (dart.library.html) '../../../core/http/http_client_adapter_stub.dart';
 
 /// PDF 查看器组件
 ///
@@ -64,6 +71,12 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
     return 'pdf_${widget.pdfUrl}';
   }
 
+  /// 生成缓存文件名
+  String _getCacheFileName() {
+    final hash = md5.convert(utf8.encode(_effectiveCacheKey)).toString();
+    return 'pdf_$hash.pdf';
+  }
+
   Future<void> _loadPdf() async {
     setState(() {
       _isDownloading = true;
@@ -72,29 +85,53 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
     });
 
     try {
-      // 先检查缓存是否存在
-      final cachedFile = await DefaultCacheManager().getFileFromCache(_effectiveCacheKey);
-      if (cachedFile != null) {
-        debugPrint('[PdfViewer] 使用缓存: ${cachedFile.file.path}');
-        if (mounted) {
-          setState(() {
-            _localFilePath = cachedFile.file.path;
-            _isDownloading = false;
-          });
+      // 检查自定义缓存目录
+      final cacheDir = await getTemporaryDirectory();
+      final cacheFileName = _getCacheFileName();
+      final cacheFile = File('${cacheDir.path}/pdf_cache/$cacheFileName');
+
+      // 如果缓存存在，直接使用
+      if (await cacheFile.exists()) {
+        final fileSize = await cacheFile.length();
+        if (fileSize > 1024) { // 文件至少 1KB
+          debugPrint('[PdfViewer] 使用缓存: ${cacheFile.path}');
+          if (mounted) {
+            setState(() {
+              _localFilePath = cacheFile.path;
+              _isDownloading = false;
+            });
+          }
+          return;
+        } else {
+          // 文件太小，可能损坏，删除重新下载
+          await cacheFile.delete();
         }
-        return;
       }
 
-      // 无缓存，下载并缓存
-      // 使用 getSingleFile 会自动下载和缓存
-      final file = await DefaultCacheManager().getSingleFile(
+      // 创建缓存目录
+      await cacheFile.parent.create(recursive: true);
+
+      // 使用 Dio 下载，支持进度回调
+      final dio = Dio();
+      dio.httpClientAdapter = createTrustAllCertAdapter();
+
+      await dio.download(
         widget.pdfUrl,
-        key: _effectiveCacheKey,
+        cacheFile.path,
+        onReceiveProgress: (received, total) {
+          if (total != -1 && mounted) {
+            setState(() {
+              _downloadProgress = received / total;
+            });
+          }
+        },
       );
+
+      debugPrint('[PdfViewer] 下载完成: ${cacheFile.path}');
 
       if (mounted) {
         setState(() {
-          _localFilePath = file.path;
+          _localFilePath = cacheFile.path;
           _isDownloading = false;
         });
       }
