@@ -1,4 +1,4 @@
-package com.light.v1
+package ai.walkinlight.light
 
 import io.flutter.embedding.android.FlutterActivity
 
