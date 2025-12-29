@@ -7,10 +7,6 @@
 /// - 播放按钮覆盖
 /// - 时长显示（优先 metadata，其次从本地缓存获取）
 /// - 点击跳转 AttachmentViewerPage 播放
-///
-/// 对象存储支持:
-/// - 自动从 URL 解析 md5 参数
-/// - 通过 FileAccessService 获取临时访问链接
 import 'dart:convert';
 import 'dart:io';
 
@@ -23,7 +19,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:crypto/crypto.dart';
 
 import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
-import 'package:arise_edx/shared/services/file_access_service.dart';
 import '../../../data/services/video_processor.dart';
 import '../../theme/im_design_tokens.dart';
 
@@ -310,17 +305,14 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
     // 获取文件名
     final filename = widget.message.name ?? 'video.mp4';
 
-    // 从 URL 解析 md5（用于获取临时访问链接）
-    final md5 = FileAccessService.extractMd5FromUrl(widget.message.source);
-
     // 跳转到视频播放页面
+    // 注：IM 消息暂不使用 MD5 转换，待验证后再启用
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => AttachmentViewerPage(
           url: widget.message.source,
           filename: filename,
           fileSize: widget.message.size,
-          md5: md5,
         ),
       ),
     );

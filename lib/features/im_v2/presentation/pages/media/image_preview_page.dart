@@ -7,10 +7,6 @@
 /// - Hero 动画过渡
 /// - 长按保存图片
 /// - 顶部操作栏（保存、分享等）
-///
-/// 对象存储支持:
-/// - 通过 [md5] 参数获取临时访问链接
-/// - 自动从 URL 解析 md5（如果未提供）
 library;
 
 import 'package:flutter/material.dart';
@@ -23,7 +19,6 @@ import 'package:share_plus/share_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
-import '../../../../../shared/di/shared_dependency_injection.dart';
 
 /// 图片全屏预览页面
 class ImagePreviewPage extends ConsumerStatefulWidget {
@@ -31,15 +26,11 @@ class ImagePreviewPage extends ConsumerStatefulWidget {
   final String heroTag;
   final String? fileName;
 
-  /// 文件 MD5（用于获取临时访问链接）
-  final String? md5;
-
   const ImagePreviewPage({
     super.key,
     required this.imageUrl,
     required this.heroTag,
     this.fileName,
-    this.md5,
   });
 
   @override
@@ -62,30 +53,14 @@ class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
     _loadAccessUrl();
   }
 
-  /// 获取临时访问 URL
+  /// 初始化 URL
+  /// 注：IM 消息暂不使用 MD5 转换，直接使用原始 URL，待验证后再启用
   Future<void> _loadAccessUrl() async {
-    try {
-      final fileAccessService = ref.read(fileAccessServiceProvider);
-      final accessUrl = await fileAccessService.getAccessUrl(
-        widget.imageUrl,
-        md5: widget.md5,
-      );
-
-      if (mounted) {
-        setState(() {
-          _accessUrl = accessUrl;
-          _isLoadingAccessUrl = false;
-        });
-      }
-    } catch (e) {
-      imLogWarn('获取临时 URL 失败: $e', tag: 'ImagePreview');
-      if (mounted) {
-        setState(() {
-          // 失败时使用原始 URL
-          _accessUrl = widget.imageUrl;
-          _isLoadingAccessUrl = false;
-        });
-      }
+    if (mounted) {
+      setState(() {
+        _accessUrl = widget.imageUrl;
+        _isLoadingAccessUrl = false;
+      });
     }
   }
 

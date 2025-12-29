@@ -9,10 +9,6 @@
 /// - 点击查看大图
 /// - 显示发送状态
 /// - 显示上传进度（乐观更新）
-///
-/// 对象存储支持:
-/// - 自动从 URL 解析 md5 参数
-/// - 通过 ImagePreviewPage 获取临时访问链接
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -20,7 +16,6 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../../../../../core/i18n/app_localizations.dart';
-import '../../../../../../shared/services/file_access_service.dart';
 import '../../../pages/media/image_preview_page.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../media_upload_overlay.dart';
@@ -304,19 +299,16 @@ class ImageMessageBubble extends StatelessWidget {
     final fileUrl = message.metadata?['fileUrl'] as String?;
     final fullImageUrl = fileUrl?.isNotEmpty == true ? fileUrl! : message.source;
 
-    // 从 URL 解析 md5（用于获取临时访问链接）
-    final md5 = FileAccessService.extractMd5FromUrl(fullImageUrl);
-
     // 从 URL 获取文件名（ImageMessage 没有 name 属性）
     final fileName = _extractFileNameFromUrl(fullImageUrl) ?? 'image_${message.id}.jpg';
 
+    // 注：IM 消息暂不使用 MD5 转换，待验证后再启用
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => ImagePreviewPage(
           imageUrl: fullImageUrl,
           heroTag: 'image_${message.id}',
           fileName: fileName,
-          md5: md5,
         ),
       ),
     );

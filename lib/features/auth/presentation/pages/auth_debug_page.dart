@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
@@ -128,6 +131,42 @@ class _AuthDebugPageState extends ConsumerState<AuthDebugPage> {
         _buildInfoRow(theme, '认证状态', authState.status.name),
         _buildInfoRow(theme, 'isTokenExpired', '${authState.isTokenExpired}'),
         _buildInfoRow(theme, 'isTokenExpiringSoon', '${authState.isTokenExpiringSoon}'),
+        const Divider(height: 24),
+
+        // JWT 解码信息
+        Text(
+          'JWT 解码信息',
+          style: AppTypography.labelMedium.copyWith(
+            color: theme.textSecondary,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _buildInfoRow(theme, 'Access Token 过期',
+            _formatJwtExpiry(_decodeJwt(authState.accessToken))),
+        _buildInfoRow(theme, 'Refresh Token 过期',
+            _formatJwtExpiry(_decodeJwt(authState.refreshToken))),
+
+        // 复制 RefreshToken 按钮
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: authState.refreshToken == null
+                ? null
+                : () {
+                    Clipboard.setData(ClipboardData(text: authState.refreshToken!));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('RefreshToken 已复制到剪贴板')),
+                    );
+                  },
+            icon: const Icon(Icons.copy, size: 16),
+            label: const Text('复制完整 RefreshToken'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -293,6 +332,51 @@ class _AuthDebugPageState extends ConsumerState<AuthDebugPage> {
     if (token == null || token.isEmpty) return 'N/A';
     if (token.length <= 20) return token;
     return '${token.substring(0, 10)}...${token.substring(token.length - 10)}';
+  }
+
+  /// 解码 JWT 并返回 payload
+  Map<String, dynamic>? _decodeJwt(String? token) {
+    if (token == null || token.isEmpty) return null;
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return null;
+
+      // Base64 解码 payload 部分
+      String payload = parts[1];
+      // 添加 padding
+      final remainder = payload.length % 4;
+      if (remainder > 0) {
+        payload += '=' * (4 - remainder);
+      }
+      final normalized = payload.replaceAll('-', '+').replaceAll('_', '/');
+      final decoded = utf8.decode(base64Decode(normalized));
+      return jsonDecode(decoded) as Map<String, dynamic>;
+    } catch (e) {
+      Logger.warning('JWT 解码失败: $e');
+      return null;
+    }
+  }
+
+  /// 格式化 JWT 过期时间
+  String _formatJwtExpiry(Map<String, dynamic>? payload) {
+    if (payload == null) return 'N/A';
+    final exp = payload['exp'];
+    if (exp == null) return '无 exp 字段';
+    try {
+      final expDateTime = DateTime.fromMillisecondsSinceEpoch(exp * 1000);
+      final now = DateTime.now();
+      final diff = expDateTime.difference(now);
+      if (diff.isNegative) {
+        return '已过期 ${_formatDuration(diff.abs())} (${_formatFullDateTime(expDateTime)})';
+      }
+      return '有效 ${_formatDuration(diff)} (${_formatFullDateTime(expDateTime)})';
+    } catch (e) {
+      return 'exp 解析失败';
+    }
+  }
+
+  String _formatFullDateTime(DateTime dt) {
+    return '${dt.month}/${dt.day} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
   }
 
   Future<void> _testRefreshToken() async {
