@@ -1,6 +1,3 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"
 #include "ephemeral/Flutter-Generated.xcconfig"
 #include "Environments/Profile-Staging.xcconfig"
-
-// Profile 使用 Release entitlements（不含 get-task-allow，可分发）
-CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements
