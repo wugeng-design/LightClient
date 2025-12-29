@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/environment_config.dart';
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../shared/debug/env_switch_page.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/password_field.dart';
@@ -41,10 +44,64 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final isDesktop = MediaQuery.of(context).size.width >= 840;
 
     return Scaffold(
-      body: _LoginBackground(
-        child: isDesktop
-            ? _buildDesktopLayout(context)
-            : _buildMobileLayout(context),
+      body: Stack(
+        children: [
+          _LoginBackground(
+            child: isDesktop
+                ? _buildDesktopLayout(context)
+                : _buildMobileLayout(context),
+          ),
+          // Debug 模式下显示环境切换入口
+          if (kDebugMode || kProfileMode) _buildEnvSwitchButton(context),
+        ],
+      ),
+    );
+  }
+
+  /// 构建环境切换按钮 - 仅 Debug/Profile 模式可见
+  Widget _buildEnvSwitchButton(BuildContext context) {
+    final env = EnvironmentConfig.current;
+    final envLabel = switch (env) {
+      Environment.development => 'DEV',
+      Environment.staging => 'STG',
+      Environment.production => 'PROD',
+    };
+    final envColor = switch (env) {
+      Environment.development => Colors.orange,
+      Environment.staging => Colors.purple,
+      Environment.production => Colors.green,
+    };
+
+    return Positioned(
+      top: MediaQuery.of(context).padding.top + 8,
+      right: 16,
+      child: GestureDetector(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const EnvSwitchPage()),
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: envColor.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: envColor.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.bug_report, size: 14, color: envColor),
+              const SizedBox(width: 4),
+              Text(
+                envLabel,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: envColor,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
