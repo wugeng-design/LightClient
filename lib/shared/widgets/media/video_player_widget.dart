@@ -26,6 +26,7 @@ class VideoPlayerWidget extends StatefulWidget {
   const VideoPlayerWidget({
     super.key,
     required this.videoUrl,
+    this.cacheKey,
     this.onProgressChanged,
     this.initialPosition,
     this.autoPlay = false,
@@ -38,6 +39,12 @@ class VideoPlayerWidget extends StatefulWidget {
 
   /// 视频 URL
   final String videoUrl;
+
+  /// 缓存 key（用于 presigned URL 场景）
+  ///
+  /// Presigned URL 每次请求都不同（签名、时间戳），不能直接用于缓存
+  /// 传入稳定的 cacheKey（如文件 md5）可确保缓存命中
+  final String? cacheKey;
 
   /// 会话 ID（用于按会话聚合元数据缓存）
   final String? conversationId;
@@ -82,9 +89,22 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     _initializePlayer();
   }
 
-  /// 生成视频缓存文件名（基于 URL hash）
+  /// 生成视频缓存文件名
+  ///
+  /// 优先使用 cacheKey（稳定），否则使用 URL hash
+  /// Presigned URL 每次都不同，使用 cacheKey 可确保缓存命中
+  ///
+  /// 注意：cacheKey 可能是完整 URL（如 attachment_r2://...），
+  /// 需要 hash 转换才能作为合法文件名（URL 包含 ://?= 等非法字符）
   String _getCacheFileName(String url) {
-    final hash = md5.convert(utf8.encode(url)).toString();
+    final String hash;
+    if (widget.cacheKey != null && widget.cacheKey!.isNotEmpty) {
+      // cacheKey 可能是完整 URL，需要 hash 才能用作文件名
+      hash = md5.convert(utf8.encode(widget.cacheKey!)).toString();
+    } else {
+      // fallback: 使用 URL hash（不推荐用于 presigned URL）
+      hash = md5.convert(utf8.encode(url)).toString();
+    }
     final ext = url.split('.').last.split('?').first;
     return 'video_$hash.$ext';
   }

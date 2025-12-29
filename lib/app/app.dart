@@ -10,6 +10,7 @@ import '../shared/providers/agreement_provider.dart';
 import '../shared/widgets/common/agreement_dialog.dart';
 import '../shared/widgets/debug/debug_floating_button.dart';
 import '../shared/widgets/debug/shake_debug_wrapper.dart';
+import '../shared/debug/debug_tools_setup.dart';
 import 'router/app_router.dart';
 import 'splash_screen.dart';
 
@@ -102,13 +103,16 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
         locale: currentLocale, // 使用Provider管理的语言状态
         // 根据认证状态决定路由配置
         routerConfig: _getRouterConfig(ref, authState),
-        // Debug 浮动按钮叠加层 + 协议弹窗
+        // Debug 工具叠加层 + 浮动按钮 + 协议弹窗
         builder: (context, child) {
+          // 🔧 先用 Debug 工具包装 (StateInspector + DebugOverlay)
+          final wrappedChild = DebugToolsSetup.wrapWithOverlay(context, child);
+
           // 使用 Stack 叠加 Debug 按钮，不阻挡其他区域点击
           return Stack(
             children: [
               // 使用 Positioned.fill 确保 child 占满整个区域
-              if (child != null) Positioned.fill(child: child),
+              Positioned.fill(child: wrappedChild),
               // Debug 按钮只占右下角小区域（40x40），不阻挡其他区域
               const DebugFloatingButton(),
               // 📋 首次启动协议弹窗

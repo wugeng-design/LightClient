@@ -306,6 +306,7 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
     final filename = widget.message.name ?? 'video.mp4';
 
     // 跳转到视频播放页面
+    // 注：IM 消息暂不使用 MD5 转换，待验证后再启用
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => AttachmentViewerPage(

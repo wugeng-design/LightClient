@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Services
 import '../services/homework_draft_service.dart';
+import '../services/file_access_service.dart';
 
 // 数据源
 import '../data/datasources/class_remote_datasource.dart';
@@ -96,4 +97,19 @@ final feedbackRepositoryProvider = Provider<FeedbackRepository>((ref) {
 /// 作业草稿服务 Provider
 final homeworkDraftServiceProvider = Provider<HomeworkDraftService>((ref) {
   return HomeworkDraftService();
+});
+
+/// 文件访问服务 Provider
+///
+/// 用于获取对象存储文件的临时访问链接
+/// API: POST /api/v1/files/access-url
+final fileAccessServiceProvider = Provider<FileAccessService>((ref) {
+  final dio = ref.watch(dioProvider);
+  // 复用 shared_providers.dart 中的 _apiBaseUrl 逻辑
+  const useMockServer = bool.fromEnvironment('USE_MOCK', defaultValue: false);
+  final baseUrl = useMockServer
+      ? 'http://localhost:8080' // Mock server
+      : ref.read(dioProvider).options.baseUrl; // 从 Dio 获取已配置的 baseUrl
+
+  return FileAccessService(dio: dio, baseUrl: baseUrl);
 });

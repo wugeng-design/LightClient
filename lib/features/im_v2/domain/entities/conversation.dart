@@ -1,8 +1,10 @@
+import 'package:arise_edx/shared/debug/debuggable.dart';
+
 /// 会话实体
 ///
 /// 用于会话列表展示
 /// Phase 11: 简化版本，仅包含 UI 必需字段
-class Conversation {
+class Conversation with Debuggable {
   const Conversation({
     required this.id,
     required this.name,
@@ -95,4 +97,24 @@ class Conversation {
 
   @override
   int get hashCode => id.hashCode;
+
+  // =========================================================================
+  // Debuggable 实现
+  // =========================================================================
+
+  @override
+  String get debugTitle => 'Conversation: $name';
+
+  @override
+  Map<String, dynamic> get debugInfo => {
+        'id': id,
+        'name': name,
+        'isGroup': isGroup,
+        'unreadCount': unreadCount,
+        'isPinned': isPinned,
+        'isMuted': isMuted,
+        'lastMessage': lastMessage,
+        'lastMessageTime': lastMessageTime.toIso8601String(),
+        'hasDraft': draft != null,
+      };
 }

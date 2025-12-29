@@ -313,12 +313,22 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
   }
 
   /// 免打扰开关变化
+  ///
+  /// Phase 8: 使用 conversationOperationsProvider 替代直接 Repository 调用
   Future<void> _onMutedChanged(bool value) async {
     // 乐观更新：立即更新 UI
     setState(() => _localMuted = value);
 
-    final repository = ref.read(conversationRepositoryProvider);
-    await repository.setMuted(widget.conversation.id, value);
+    try {
+      final ops = ref.read(conversationOperationsProvider);
+      await ops.setMuted(widget.conversation.id, value);
+    } catch (e) {
+      // 失败时回滚
+      if (mounted) {
+        setState(() => _localMuted = !value);
+      }
+      rethrow;
+    }
 
     // 数据库更新后，清除本地状态，让 Provider 接管
     if (mounted) {
@@ -327,12 +337,22 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
   }
 
   /// 置顶开关变化
+  ///
+  /// Phase 8: 使用 conversationOperationsProvider 替代直接 Repository 调用
   Future<void> _onPinnedChanged(bool value) async {
     // 乐观更新：立即更新 UI
     setState(() => _localPinned = value);
 
-    final repository = ref.read(conversationRepositoryProvider);
-    await repository.togglePin(widget.conversation.id);
+    try {
+      final ops = ref.read(conversationOperationsProvider);
+      await ops.togglePin(widget.conversation.id);
+    } catch (e) {
+      // 失败时回滚
+      if (mounted) {
+        setState(() => _localPinned = !value);
+      }
+      rethrow;
+    }
 
     // 数据库更新后，清除本地状态，让 Provider 接管
     if (mounted) {

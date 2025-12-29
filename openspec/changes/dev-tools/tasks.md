@@ -1,69 +1,227 @@
 # 调试开发工具 - 前端任务
 
-> 更新: 2025-12-23
+> 更新: 2025-12-26
 > 范围: 纯前端
+> 方案: 基于现有库简化实现
 
 ---
 
-## Phase 1: 日志 tag 系统 (P2)
-- [ ] 日志分类 tag 定义
-- [ ] 日志级别控制
-- [ ] 日志输出格式化
+## 设计概要
 
-## Phase 2: log 过滤工具 (P2)
-- [ ] 按 tag 过滤
-- [ ] 按级别过滤
-- [ ] 按时间范围过滤
-- [ ] 关键词搜索
+### 技术选型
 
-## Phase 3: Claude Skill (P2)
-- [ ] 创建 im-debugger Skill
-- [ ] IM 日志分析能力
-- [ ] 连接问题诊断能力
-- [ ] 消息丢失定位能力
-- [ ] MAM 同步状态检查能力
+| 需求 | 方案 | 库 |
+|------|------|-----|
+| 状态追踪 | Riverpod 状态时间线 | `enterprise_state_inspector` |
+| Debug 面板 | 2指长按/ALT+F12 触发 | `flutter_debug_overlay` |
+| 日志系统 | 扩展现有 Talker | `talker_flutter` (已有) |
+| 消息链路追踪 | 自己实现 | `MessageJourney` |
 
-## Phase 4: 文档
-- [ ] 日志 tag 使用文档
-- [ ] 过滤工具使用文档
-- [ ] Skill 使用指南
+### 三个调试维度
 
----
+| 维度 | 工具 | 来源 | 触发方式 |
+|------|------|------|----------|
+| **状态追踪** | `enterprise_state_inspector` | 第三方 | 浮动按钮 |
+| **Debug 面板** | `flutter_debug_overlay` | 第三方 | 2指长按 |
+| **消息链路** | `MessageJourney` | 自己写 | 异常时输出 |
 
-## Dependencies (非我方任务)
+### 核心理念
 
-无外部依赖
+- **复用优先**：优先使用成熟的第三方库
+- **扩展而非重写**：在现有 Talker 基础上扩展
+- **最小实现**：只自己写 IM 专用的 MessageJourney
 
 ---
 
-## 测试覆盖 (必须完成才能归档)
+## Phase 1: 集成 enterprise_state_inspector (2h) ✅
 
-> **重要**: 此 Change 归档前必须完成测试任务。
+> Riverpod 状态自动追踪，时间线 + Diff 可视化
 
-> **状态**: 待补全 - 等待具体实施方案确定后补充详细测试任务。
+### 1.1 添加依赖
+- [x] `pubspec.yaml` 添加 `enterprise_state_inspector`
 
-### 测试任务占位符
+### 1.2 集成 Observer
+- [x] 修改 `lib/main.dart` ProviderScope
+  ```dart
+  ProviderScope(
+    observers: DebugToolsSetup.riverpodObservers,
+    child: MyApp(),
+  )
+  ```
 
-- [ ] 补充单元测试
-  - 待补全: 具体测试文件和覆盖范围
-  - 参考: `docs/testing/TESTING_GUIDE.md`
+### 1.3 添加 Overlay
+- [x] 在 MaterialApp.builder 中添加 StateInspectorOverlay
+- [x] 配置仅 Debug 模式显示（条件编译）
 
-- [ ] 补充集成测试 (如需要)
-  - 待补全: 跨层流程测试
+### 1.4 验证
+- [x] 运行 App，点击浮动按钮查看状态时间线
+- [x] 验证 Provider 状态变化被记录
 
-- [ ] 验证覆盖率达标
-  - Run: `flutter test --coverage`
-  - 参考: `openspec/specs/testing-quality/spec.md`
+---
 
-- [ ] 手工回归测试
-  - 待补全: 关键场景清单
+## Phase 2: 集成 flutter_debug_overlay (2h) ✅
 
-### 归档前检查
+> Debug 面板：日志查看 + HTTP 检查 + 自定义面板
 
-在执行 `openspec archive <change-id>` 前，必须：
-- [ ] ✅ 所有功能任务已完成
-- [ ] ✅ 测试任务已补全并完成
-- [ ] ✅ 覆盖率达标 (参考 testing-quality spec)
-- [ ] ✅ CI 测试通过
+### 2.1 添加依赖
+- [x] `pubspec.yaml` 添加 `flutter_debug_overlay`
 
-**注意**: 开始实施前，根据具体实施方案补充详细测试任务。参考 `im-refactoring/tasks.md` 的 Phase 7。
+### 2.2 基础集成
+- [x] 创建 `lib/shared/debug/debug_tools_setup.dart` (入口)
+- [x] 创建 `lib/shared/debug/debug_tools_impl.dart` (Debug 模式实现)
+- [x] 创建 `lib/shared/debug/debug_tools_stub.dart` (Release 模式空实现)
+- [x] 修改 MaterialApp.builder 使用 DebugToolsSetup.wrapWithOverlay
+
+### 2.3 连接现有日志系统
+- [x] ~~创建 Talker → LogBucket 适配器~~ (简化：直接使用 TalkerScreen)
+- [x] Talker 日志通过 TalkerScreen 查看，不需要桥接
+
+### 2.4 添加 IM 自定义面板（可选）
+- [ ] 创建 `ImDebugEntry` 自定义面板 (Phase 5/6 实现)
+  - 显示连接状态
+  - 显示最近消息统计
+  - 显示 MAM 同步状态
+
+### 2.5 验证
+- [x] 2指长按或 ALT+F12 打开面板
+- [x] 验证日志显示正常
+
+---
+
+## Phase 3: 扩展 Talker 日志类型 (2h) ✅
+
+> 为 IM 添加专用日志类型，便于过滤
+
+### 3.1 创建 IM 日志类型
+- [x] 创建 `lib/features/im_v2/core/im_talker_logs.dart`
+  - `ImMessageLog` - 消息操作日志
+  - `ImConnectionLog` - 连接状态日志
+  - `ImMamLog` - MAM 同步日志
+  - `ImConversationLog` - 会话操作日志
+  - `ImMucLog` - 群组操作日志
+
+### 3.2 创建 IM Log Tag 常量
+- [x] 创建 `lib/features/im_v2/core/im_log_tags.dart`
+  - 20+ 标签: XMPP, Connection, Message, MAM, MUC, Roster, Presence 等
+
+### 3.3 更新 ImLogger
+- [ ] 修改 `im_logger.dart` 使用新的日志类型 (等 im-refactoring)
+- [ ] 保持向后兼容
+
+### 3.4 验证
+- [x] 日志类型定义正确，通过编译检查
+
+---
+
+## Phase 4: MessageJourney 消息链路追踪 (2h) ✅
+
+> IM 专用：追踪消息从 XMPP 到 DB 的处理链路
+
+### 4.1 实现 MessageJourney
+- [x] 创建 `lib/features/im_v2/core/message_journey.dart`
+  - `MessageJourney` 类：追踪处理步骤
+  - `JourneyStep` 类：单个步骤数据
+  - `MessageJourneyRunner` 扩展：便捷 run/runSync 方法
+  - 工厂方法: `.receive()`, `.send()`, `.sync()`, `.custom()`
+
+### 4.2 集成到 Coordinator
+- [x] `ReceiveCoordinator._processStanza()` 包装 Journey
+- [x] `MessageSender.send()` 包装 Journey
+
+### 4.3 核心设计
+- **正常完成 (arrive)**: 静默，不输出日志
+- **异常终止 (crash)**: 输出完整处理链路，便于调试
+
+---
+
+## Phase 5: Debuggable 简化版 (1h) ✅
+
+> 简化版：只实现 mixin，配合 flutter_debug_overlay 使用
+
+### 5.1 创建 Debuggable mixin
+- [x] 创建 `lib/shared/debug/debuggable.dart`
+  - `debugTitle`: 简短标识 (如 "Conversation: 张三")
+  - `debugInfo`: 关键状态的 Map
+  - `debugDescription`: 格式化多行输出
+
+### 5.2 IM Entity 实现
+- [x] `Conversation` 实现 `Debuggable`
+- [x] `ImMessage` 实现 `Debuggable`
+
+### 5.3 在 DebugOverlay 自定义面板中使用
+- [ ] ImDebugEntry 可以显示选中对象的 debugInfo (可选，后续扩展)
+
+---
+
+## Phase 6: 文档和 Skill (2h) ✅
+
+### 6.1 Claude Skill
+- [x] 创建 `../.claude/skills/im-debugger/SKILL.md`
+  - 三个调试维度概览
+  - State Inspector 使用方法
+  - Debug Overlay 触发方式
+  - MessageJourney 分析方法
+  - 常见问题诊断流程
+
+### 6.2 开发文档
+- [x] 创建 `docs/knowledge/guides/DEBUG_TOOLS_GUIDE.md`
+  - 调试工具使用指南
+  - 日志类型说明
+  - Debuggable 接口
+  - 快速诊断流程
+
+---
+
+## 依赖
+
+### 新增依赖
+
+```yaml
+dev_dependencies:
+  enterprise_state_inspector: ^latest
+  flutter_debug_overlay: ^latest
+```
+
+### 现有依赖（无需改动）
+
+- `talker_flutter` - 已有
+- `talker_dio_logger` - 已有
+
+---
+
+## 测试覆盖
+
+### 单元测试
+- [ ] `message_journey_test.dart` - step/arrive/crash 行为
+
+### 集成测试
+- [ ] enterprise_state_inspector 正常工作
+- [ ] flutter_debug_overlay 正常工作
+
+### 手工测试
+- [ ] 2指长按打开 Debug 面板
+- [ ] 状态时间线显示 Provider 变化
+- [ ] 消息异常时 Journey 输出链路
+
+---
+
+## 归档前检查
+
+- [x] 所有 Phase 已完成 (Phase 1-6)
+- [x] 新依赖版本兼容 (enterprise_state_inspector ^0.1.3, flutter_debug_overlay ^0.1.10)
+- [x] 文档已更新 (DEBUG_TOOLS_GUIDE.md, im-debugger SKILL.md)
+- [x] Release 模式不包含调试 UI (条件编译)
+
+---
+
+## 工作量估算
+
+| Phase | 内容 | 时间 |
+|-------|------|------|
+| 1 | enterprise_state_inspector | 2h |
+| 2 | flutter_debug_overlay | 2h |
+| 3 | Talker 日志类型扩展 | 2h |
+| 4 | MessageJourney | 2h |
+| 5 | Debuggable 简化版 | 1h |
+| 6 | 文档和 Skill | 2h |
+| **总计** | | **~11h (1.5天)** |

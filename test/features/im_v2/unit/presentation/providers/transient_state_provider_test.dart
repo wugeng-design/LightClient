@@ -58,9 +58,10 @@ void main() {
     });
 
     test('should correctly check if user is online', () {
+      // XMPP: type=null → 在线, type='unavailable' → 离线
       final online = ImPresence(from: 'online@server', show: 'available');
       final away = ImPresence(from: 'away@server', show: 'away');
-      final offline = ImPresence(from: 'offline@server', show: null);
+      final offline = ImPresence(from: 'offline@server', type: 'unavailable');
 
       final state = ImTransientState(
         presences: {
@@ -193,9 +194,10 @@ void main() {
     });
 
     test('should handle multiple users presences', () async {
+      // XMPP: type=null → 在线, type='unavailable' → 离线
       final user1 = ImPresence(from: 'user1@server', show: 'available');
       final user2 = ImPresence(from: 'user2@server', show: 'dnd');
-      final user3 = ImPresence(from: 'user3@server', show: null);
+      final user3 = ImPresence(from: 'user3@server', type: 'unavailable');
 
       eventBus.emit(PresenceChanged('user1@server', user1));
       await Future.microtask(() {});

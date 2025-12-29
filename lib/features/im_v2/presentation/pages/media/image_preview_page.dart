@@ -10,6 +10,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/im_logger.dart';
 import 'package:photo_view/photo_view.dart';
@@ -20,7 +21,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 
 /// 图片全屏预览页面
-class ImagePreviewPage extends StatefulWidget {
+class ImagePreviewPage extends ConsumerStatefulWidget {
   final String imageUrl;
   final String heroTag;
   final String? fileName;
@@ -33,12 +34,38 @@ class ImagePreviewPage extends StatefulWidget {
   });
 
   @override
-  State<ImagePreviewPage> createState() => _ImagePreviewPageState();
+  ConsumerState<ImagePreviewPage> createState() => _ImagePreviewPageState();
 }
 
-class _ImagePreviewPageState extends State<ImagePreviewPage> {
+class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
   bool _isLoading = false;
   bool _showAppBar = true;
+
+  /// 临时访问 URL（从对象存储 API 获取）
+  String? _accessUrl;
+
+  /// 是否正在加载临时 URL
+  bool _isLoadingAccessUrl = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccessUrl();
+  }
+
+  /// 初始化 URL
+  /// 注：IM 消息暂不使用 MD5 转换，直接使用原始 URL，待验证后再启用
+  Future<void> _loadAccessUrl() async {
+    if (mounted) {
+      setState(() {
+        _accessUrl = widget.imageUrl;
+        _isLoadingAccessUrl = false;
+      });
+    }
+  }
+
+  /// 获取有效的图片 URL
+  String get _effectiveUrl => _accessUrl ?? widget.imageUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +103,21 @@ class _ImagePreviewPageState extends State<ImagePreviewPage> {
               ],
             )
           : null,
-      body: GestureDetector(
+      body: _isLoadingAccessUrl
+          ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(color: Colors.white),
+                  SizedBox(height: 16),
+                  Text(
+                    '正在获取访问链接...',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                ],
+              ),
+            )
+          : GestureDetector(
         onTap: () {
           setState(() {
             _showAppBar = !_showAppBar;
@@ -86,7 +127,7 @@ class _ImagePreviewPageState extends State<ImagePreviewPage> {
           child: Hero(
             tag: widget.heroTag,
             child: PhotoView(
-              imageProvider: CachedNetworkImageProvider(widget.imageUrl),
+              imageProvider: CachedNetworkImageProvider(_effectiveUrl),
               minScale: PhotoViewComputedScale.contained,
               maxScale: PhotoViewComputedScale.covered * 3,
               initialScale: PhotoViewComputedScale.contained,
@@ -155,7 +196,7 @@ class _ImagePreviewPageState extends State<ImagePreviewPage> {
       final filePath = '${tempDir.path}/$fileName';
 
       final dio = Dio();
-      await dio.download(widget.imageUrl, filePath);
+      await dio.download(_effectiveUrl, filePath);
 
       if (mounted) {
         final shouldShare = await AppAlert.confirm(
@@ -194,7 +235,7 @@ class _ImagePreviewPageState extends State<ImagePreviewPage> {
       final filePath = '${tempDir.path}/$fileName';
 
       final dio = Dio();
-      await dio.download(widget.imageUrl, filePath);
+      await dio.download(_effectiveUrl, filePath);
 
       await _shareImageFile(filePath);
     } catch (e) {

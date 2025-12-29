@@ -1,0 +1,319 @@
+/// 同步管理 UseCase Providers
+///
+/// Phase 6: 同步管理 UseCase
+///
+/// 架构位置：
+/// ```
+/// UI → ref.read(usecaseProvider) → UseCase → SyncRepository → MamSyncManager
+/// ```
+///
+/// 提供的 UseCase:
+/// - TriggerManualSyncUseCase: 触发手动同步
+/// - CheckSyncStatusUseCase: 检查同步状态
+/// - RequestConversationHistoryUseCase: 请求会话历史
+/// - TriggerMamGapDetectionUseCase: 触发 Gap 检测
+/// - CreateMamSyncTaskUseCase: 创建 MAM 同步任务
+/// - ResumeMamSyncTaskUseCase: 恢复失败的同步任务
+/// - CancelMamSyncTaskUseCase: 取消同步任务
+/// - SyncRosterUseCase: 同步 Roster
+/// - StartBackgroundGapDetectionUseCase: 启动后台 Gap 检测
+/// - StopBackgroundGapDetectionUseCase: 停止后台 Gap 检测
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/repositories/sync_repository_impl.dart';
+import '../../domain/repositories/sync_repository.dart';
+import '../../domain/usecases/sync/sync_usecases.dart';
+import 'coordinator_providers.dart' show dataSyncCoordinatorProvider;
+import 'conversation_provider.dart'
+    show
+        mamSyncTasksDaoProvider,
+        conversationSyncMetaDaoProvider,
+        imRosterDaoProvider;
+
+// ===========================================================================
+// SyncRepository Provider
+// ===========================================================================
+
+/// SyncRepository Provider
+///
+/// 同步管理 Repository，封装 DataSyncCoordinator 和 DAOs
+final syncRepositoryProvider = Provider<SyncRepository>((ref) {
+  final dataSyncCoordinator = ref.watch(dataSyncCoordinatorProvider);
+  final tasksDao = ref.watch(mamSyncTasksDaoProvider);
+  final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
+  final imRosterDao = ref.watch(imRosterDaoProvider);
+
+  final repository = SyncRepositoryImpl(
+    dataSyncCoordinator: dataSyncCoordinator,
+    tasksDao: tasksDao,
+    syncMetaDao: syncMetaDao,
+    imRosterDao: imRosterDao,
+  );
+
+  ref.onDispose(() {
+    repository.dispose();
+  });
+
+  return repository;
+});
+
+// ===========================================================================
+// TriggerManualSyncUseCase
+// ===========================================================================
+
+/// TriggerManualSyncUseCase Provider
+///
+/// 触发手动全量同步
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(triggerManualSyncUseCaseProvider);
+/// final result = await useCase.execute(
+///   TriggerSyncParams(forceFullSync: true),
+/// );
+/// result.whenSuccess((_) => print('同步已开始'));
+/// ```
+final triggerManualSyncUseCaseProvider =
+    Provider<TriggerManualSyncUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return TriggerManualSyncUseCase(repository);
+});
+
+// ===========================================================================
+// CheckSyncStatusUseCase
+// ===========================================================================
+
+/// CheckSyncStatusUseCase Provider
+///
+/// 检查当前同步状态
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(checkSyncStatusUseCaseProvider);
+/// final result = await useCase.execute(NoParams());
+/// result.whenSuccess((status) {
+///   print('待处理任务: ${status.pendingTaskCount}');
+///   print('进行中任务: ${status.inProgressTaskCount}');
+/// });
+/// ```
+final checkSyncStatusUseCaseProvider =
+    Provider<CheckSyncStatusUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return CheckSyncStatusUseCase(repository);
+});
+
+// ===========================================================================
+// RequestConversationHistoryUseCase
+// ===========================================================================
+
+/// RequestConversationHistoryUseCase Provider
+///
+/// 请求特定会话的历史消息（按需加载更多）
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(requestConversationHistoryUseCaseProvider);
+/// final result = await useCase.execute(
+///   RequestHistoryParams(
+///     conversationBareJid: 'room@conference.example.com',
+///     beforeTime: oldestMessage.timestamp,
+///     limit: 50,
+///   ),
+/// );
+/// result.whenSuccess((taskId) => print('创建任务: $taskId'));
+/// ```
+final requestConversationHistoryUseCaseProvider =
+    Provider<RequestConversationHistoryUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return RequestConversationHistoryUseCase(repository);
+});
+
+// ===========================================================================
+// TriggerMamGapDetectionUseCase
+// ===========================================================================
+
+/// TriggerMamGapDetectionUseCase Provider ⭐
+///
+/// 触发 MAM Gap Detection（检测并修复消息间隙）
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(triggerMamGapDetectionUseCaseProvider);
+/// final result = await useCase.execute(NoParams());
+/// result.whenSuccess((gapResult) {
+///   print('检测了 ${gapResult.conversationsChecked} 个会话');
+///   print('发现 ${gapResult.gapsFound} 个 Gap');
+///   print('创建了 ${gapResult.repairTasksCreated} 个修复任务');
+/// });
+/// ```
+final triggerMamGapDetectionUseCaseProvider =
+    Provider<TriggerMamGapDetectionUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return TriggerMamGapDetectionUseCase(repository);
+});
+
+// ===========================================================================
+// CreateMamSyncTaskUseCase
+// ===========================================================================
+
+/// CreateMamSyncTaskUseCase Provider
+///
+/// 创建 MAM 同步任务（手动指定时间范围）
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(createMamSyncTaskUseCaseProvider);
+/// final result = await useCase.execute(
+///   CreateMamSyncTaskParams(
+///     conversationBareJid: 'room@conference.example.com',
+///     rangeStartTime: DateTime.now().subtract(Duration(days: 7)),
+///     rangeEndTime: DateTime.now(),
+///   ),
+/// );
+/// result.whenSuccess((taskId) => print('任务ID: $taskId'));
+/// ```
+final createMamSyncTaskUseCaseProvider =
+    Provider<CreateMamSyncTaskUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return CreateMamSyncTaskUseCase(repository);
+});
+
+// ===========================================================================
+// ResumeMamSyncTaskUseCase
+// ===========================================================================
+
+/// ResumeMamSyncTaskUseCase Provider
+///
+/// 恢复失败的 MAM 同步任务
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(resumeMamSyncTaskUseCaseProvider);
+/// await useCase.execute(ResumeMamSyncTaskParams(taskId: 123));
+/// ```
+final resumeMamSyncTaskUseCaseProvider =
+    Provider<ResumeMamSyncTaskUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return ResumeMamSyncTaskUseCase(repository);
+});
+
+// ===========================================================================
+// CancelMamSyncTaskUseCase
+// ===========================================================================
+
+/// CancelMamSyncTaskUseCase Provider
+///
+/// 取消 MAM 同步任务
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(cancelMamSyncTaskUseCaseProvider);
+///
+/// // 取消单个任务
+/// await useCase.execute(CancelMamSyncTaskParams.single(taskId: 123));
+///
+/// // 取消会话的所有任务
+/// await useCase.execute(CancelMamSyncTaskParams.forConversation(
+///   conversationBareJid: 'room@conference.example.com',
+/// ));
+///
+/// // 取消所有任务
+/// await useCase.execute(CancelMamSyncTaskParams.all());
+/// ```
+final cancelMamSyncTaskUseCaseProvider =
+    Provider<CancelMamSyncTaskUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return CancelMamSyncTaskUseCase(repository);
+});
+
+// ===========================================================================
+// SyncRosterUseCase
+// ===========================================================================
+
+/// SyncRosterUseCase Provider
+///
+/// 同步 Roster（联系人列表）
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(syncRosterUseCaseProvider);
+/// final result = await useCase.execute(
+///   SyncRosterParams(forceFullSync: true),
+/// );
+/// result.whenSuccess((rosterResult) {
+///   print('同步了 ${rosterResult.syncedCount} 个联系人');
+///   print('新增: ${rosterResult.addedCount}');
+///   print('删除: ${rosterResult.removedCount}');
+/// });
+/// ```
+final syncRosterUseCaseProvider = Provider<SyncRosterUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return SyncRosterUseCase(repository);
+});
+
+// ===========================================================================
+// StartBackgroundGapDetectionUseCase
+// ===========================================================================
+
+/// StartBackgroundGapDetectionUseCase Provider
+///
+/// 启动后台 Gap Detection（周期性执行）
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(startBackgroundGapDetectionUseCaseProvider);
+/// await useCase.execute(NoParams());
+/// ```
+final startBackgroundGapDetectionUseCaseProvider =
+    Provider<StartBackgroundGapDetectionUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return StartBackgroundGapDetectionUseCase(repository);
+});
+
+// ===========================================================================
+// StopBackgroundGapDetectionUseCase
+// ===========================================================================
+
+/// StopBackgroundGapDetectionUseCase Provider
+///
+/// 停止后台 Gap Detection
+///
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(stopBackgroundGapDetectionUseCaseProvider);
+/// await useCase.execute(NoParams());
+/// ```
+final stopBackgroundGapDetectionUseCaseProvider =
+    Provider<StopBackgroundGapDetectionUseCase>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return StopBackgroundGapDetectionUseCase(repository);
+});
+
+// ===========================================================================
+// 便捷 Providers
+// ===========================================================================
+
+/// 同步状态 Stream Provider
+///
+/// 监听同步状态变化
+final syncStatusStreamProvider = StreamProvider<SyncStatusInfo>((ref) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return repository.watchSyncStatus();
+});
+
+/// 同步状态 Future Provider
+///
+/// 获取当前同步状态
+final syncStatusProvider = FutureProvider<SyncStatusInfo>((ref) async {
+  final repository = ref.watch(syncRepositoryProvider);
+  return repository.getSyncStatus();
+});
+
+/// 会话同步进度 Provider（Family）
+///
+/// 监听特定会话的同步进度
+final conversationSyncProgressProvider =
+    StreamProvider.family<MamSyncTaskInfo?, String>((ref, conversationJid) {
+  final repository = ref.watch(syncRepositoryProvider);
+  return repository.watchTaskProgress(conversationJid);
+});

@@ -27,6 +27,14 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
   final Ref _ref;
   bool _isAppInBackground = false;
 
+  /// 🔥 同步当前 token 到拦截器（避免循环依赖）
+  ///
+  /// 拦截器需要知道当前 token 来判断旧请求，但不能直接读取 authProvider
+  /// 所以由 AuthNotifier 在 token 变化时主动同步
+  void _syncTokenToInterceptor() {
+    _ref.read(globalAuthInterceptorProvider).updateCurrentToken(state.accessToken);
+  }
+
   void _setupAppLifecycleListener() {
     WidgetsBinding.instance.addObserver(this);
   }
@@ -97,6 +105,7 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
           expiresAt: session.expiresAt,
           user: session.user,
         );
+        _syncTokenToInterceptor();
         Logger.info('AuthNotifier: Auth initialized successfully');
 
         // Auth 已登录，初始化 IM 会话并命令 IM 连接
@@ -213,6 +222,7 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
         expiresAt: newSession.expiresAt,
         user: newSession.user,
       );
+      _syncTokenToInterceptor();
 
       Logger.info('AuthNotifier: Token refresh successful');
     } catch (e) {
@@ -225,6 +235,7 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     if (refreshToken == null) {
       Logger.warning('AuthNotifier: No refresh token, setting unauthenticated');
       state = const AuthState(status: AuthStatus.unauthenticated);
+      _syncTokenToInterceptor();
       return;
     }
 
@@ -238,11 +249,13 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
         expiresAt: newSession.expiresAt,
         user: newSession.user,
       );
+      _syncTokenToInterceptor();
 
       Logger.info('AuthNotifier: 401 token refresh successful');
     } catch (e) {
       Logger.error('AuthNotifier: 401 token refresh failed, setting unauthenticated', error: e);
       state = const AuthState(status: AuthStatus.unauthenticated);
+      _syncTokenToInterceptor();
     }
   }
 
@@ -282,6 +295,7 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
       user: session.user,
       isFirstLogin: session.isFirstLogin,
     );
+    _syncTokenToInterceptor();
 
     Logger.info('AuthNotifier: Login successful, isFirstLogin: ${session.isFirstLogin}');
 
@@ -351,6 +365,7 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     // 4. 🚪 设置状态为 unauthenticated，触发 UI 导航
     Logger.info('AuthNotifier: Step 4 - Set auth state to unauthenticated');
     state = const AuthState(status: AuthStatus.unauthenticated);
+    _syncTokenToInterceptor();
 
     // 5. 📡 API logout（fire-and-forget，不阻塞）
     _callLogoutApi();

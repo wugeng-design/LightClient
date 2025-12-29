@@ -19,6 +19,7 @@ import 'dart:async';
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/message_journey.dart';
 import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart';
 import 'package:arise_edx/features/im_v2/data/outbound/message_serializer.dart';
@@ -76,16 +77,21 @@ class MessageSender {
   Future<void> send(ImMessage message) async {
     final watch = _metrics?.startOperation('outbound_message');
 
+    // 🔍 MessageJourney: 追踪发送链路
+    final journey = MessageJourney.send(messageId: message.id);
+
     try {
       // 1. 保存到数据库 (status=sending) - 乐观更新，UI 立即显示
+      journey.step('persist_sending');
       final sendingMessage = message.copyWith(status: MessageStatus.sending);
       await _queue.enqueue([SaveMessage(sendingMessage)]);
 
       imLog('保存消息 - ${message.id}', tag: 'MessageSender');
 
       // 2. 检查连接可用性（快速检查）
-      // 连接不可用时静默失败，不崩溃，让用户稍后重试
+      journey.step('check_connection');
       if (!_checkConnectionAvailable(message.id)) {
+        journey.step('connection_unavailable');
         await _queue.enqueue([
           UpdateMessageStatus(
             messageId: message.id,
@@ -94,7 +100,7 @@ class MessageSender {
           ),
         ]);
         imLogWarn('连接不可用，消息暂存 - ${message.id}', tag: 'MessageSender');
-        // 不抛异常，静默返回
+        journey.arrive(); // 静默完成，不算错误
         if (watch != null) {
           _metrics!.endOperation('outbound_message', watch, success: false, errorType: 'connection_unavailable');
         }
@@ -102,12 +108,15 @@ class MessageSender {
       }
 
       // 3. 序列化为类型化 Stanza
+      journey.step('serialize');
       final stanza = _serializer.serializeMessage(message, config: _config);
 
       // 4. 发送（带超时）
+      journey.step('send_xmpp');
       await _sendWithTimeout(stanza, message.id);
 
       // 5. 发送成功，更新状态为 sent
+      journey.step('persist_sent');
       await _queue.enqueue([
         UpdateMessageStatus(
           messageId: message.id,
@@ -120,8 +129,14 @@ class MessageSender {
         _metrics!.endOperation('outbound_message', watch, bytes: message.body.length);
       }
 
+      // ✅ 正常完成 - Journey 静默
+      journey.arrive();
+
       imLogSuccess('发送成功 - ${message.id}', tag: 'MessageSender');
     } catch (e, stack) {
+      // 🔍 MessageJourney: 输出完整链路
+      journey.crash(e, stack);
+
       _handleError(
         operation: 'outbound_message',
         watch: watch,

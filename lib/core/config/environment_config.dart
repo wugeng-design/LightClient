@@ -133,9 +133,9 @@ class EnvironmentConfig {
 
   /// HTTP 文件上传服务域名 (XEP-0363)
   ///
-  /// 所有环境 mod_http_upload 都配置在主域名下
-  /// 上传 URL 格式: https://{xmppDomain}:6443/upload
-  static String get httpUploadDomain => xmppDomain;
+  /// mod_http_upload 组件地址，用于请求上传 slot
+  /// 格式: upload.{xmppDomain}（ejabberd 默认配置）
+  static String get httpUploadDomain => 'upload.$xmppDomain';
 
   // ===========================================================================
   // XMPP 端口配置

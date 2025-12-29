@@ -28,6 +28,9 @@ import 'features/im_v2/core/im_debug_settings.dart';
 // 🔧 Provider 注入（v2.7.1）
 import 'shared/providers/shared_providers.dart' show sharedPreferencesProvider;
 
+// 🔧 Debug 工具
+import 'shared/debug/debug_tools_setup.dart';
+
 // ⚙️ 环境配置
 import 'core/config/app_review_config.dart';
 import 'core/config/environment_config.dart';
@@ -111,6 +114,8 @@ void main() async {
     //           └── 各种页面和组件 (快速启动优化)
     runApp(
       ProviderScope(
+        // 🔧 Debug 工具: Riverpod 状态追踪 Observer
+        observers: DebugToolsSetup.riverpodObservers,
         overrides: [
           // 注入已初始化的 SharedPreferences 实例，避免竞态条件
           sharedPreferencesProvider.overrideWith((ref) => prefs),

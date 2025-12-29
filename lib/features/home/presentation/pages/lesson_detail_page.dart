@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,11 +7,11 @@ import '../../../../core/utils/error_utils.dart';
 import '../../../../shared/utils/lesson_action_utils.dart';
 import '../../../im_v2/presentation/services/im_navigation_service.dart';
 import '../providers/lesson_detail_provider.dart';
+import '../../../../shared/widgets/video_player/video_player.dart';
 import '../widgets/lesson/lesson_attachments_list.dart';
 import '../widgets/lesson/lesson_detail_card.dart';
 import '../widgets/lesson/lesson_discussion_button.dart';
 import '../widgets/lesson/lesson_live_button.dart';
-import '../widgets/lesson/lesson_video_player.dart';
 import 'course_detail_page.dart';
 
 /// 小节详情页
@@ -79,31 +80,46 @@ class LessonDetailPage extends ConsumerWidget {
   ) {
     // 优先用 API 数据，否则用传入的 Lesson 数据
     final courseId = state.lesson?.courseId ?? lesson?.courseId;
+    final lessonType = state.lesson?.lessonType ?? lesson?.lessonType;
+    final isVideoLesson = lessonType == LessonType.video;
 
     return AppBar(
       title: Text(_getDisplayName(state, l10n)),
       backgroundColor: theme.surface,
       foregroundColor: theme.textPrimary,
       elevation: 0,
-      actions: showAllCoursesButton && courseId != null
-          ? [
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => CourseDetailPage(courseId: courseId),
-                    ),
-                  );
-                },
-                child: Text(
-                  l10n.allCourses,
-                  style: AppTypography.labelMedium.copyWith(
-                    color: theme.primary,
-                  ),
+      actions: [
+        // 录播课 Debug 入口（仅 Debug 模式显示）
+        if (kDebugMode && isVideoLesson)
+          IconButton(
+            icon: const Icon(Icons.bug_report),
+            tooltip: '视频播放器调试',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const VideoPlayerDebugPage(),
                 ),
+              );
+            },
+          ),
+        // 全部课程按钮
+        if (showAllCoursesButton && courseId != null)
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => CourseDetailPage(courseId: courseId),
+                ),
+              );
+            },
+            child: Text(
+              l10n.allCourses,
+              style: AppTypography.labelMedium.copyWith(
+                color: theme.primary,
               ),
-            ]
-          : null,
+            ),
+          ),
+      ],
     );
   }
 
@@ -359,36 +375,47 @@ class LessonDetailPage extends ConsumerWidget {
         ? 32.0
         : MediaQuery.of(context).viewPadding.bottom + 32;
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 录播课视频区域（仅录播课显示）
-          if (detail.lessonType == LessonType.video)
-            LessonVideoPlayer(detail: detail, theme: theme),
-
-          // 课程详情卡片
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: LessonDetailCard(detail: detail, theme: theme, l10n: l10n),
-          ),
-
-          // 附件列表（图文课、讨论课、作业显示）
-          if (_shouldShowAttachments(detail))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: LessonAttachmentsList(
-                attachments: detail.attachments,
-                theme: theme,
+    return RefreshIndicator(
+      color: theme.primary,
+      onRefresh: () async {
+        await ref.read(lessonDetailProvider(_lessonId).notifier).refresh();
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 录播课视频区域（仅录播课显示）
+            if (detail.lessonType == LessonType.video)
+              LessonVideoPlayerWidget(
+                lesson: detail,
+                autoPlay: true,
+                overlay: const FullVideoPlayerOverlay(),
               ),
+
+            // 课程详情卡片
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: LessonDetailCard(detail: detail, theme: theme, l10n: l10n),
             ),
 
-          // 作业提示区域（仅作业类型且学员显示）
-          if (detail.lessonType == LessonType.assignment)
-            _buildAssignmentHintSection(ref, detail, theme, l10n),
+            // 附件列表（图文课、讨论课、作业显示）
+            if (_shouldShowAttachments(detail))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: LessonAttachmentsList(
+                  attachments: detail.attachments,
+                  theme: theme,
+                ),
+              ),
 
-          SizedBox(height: bottomPadding),
-        ],
+            // 作业提示区域（仅作业类型且学员显示）
+            if (detail.lessonType == LessonType.assignment)
+              _buildAssignmentHintSection(ref, detail, theme, l10n),
+
+            SizedBox(height: bottomPadding),
+          ],
+        ),
       ),
     );
   }

@@ -148,6 +148,7 @@ class ImFileMessageWidget extends StatelessWidget {
 
   void _onTap(BuildContext context) {
     // 跳转到附件预览/下载页面
+    // 注：IM 消息暂不使用 MD5 转换，待验证后再启用
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => AttachmentViewerPage(

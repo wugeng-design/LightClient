@@ -1,15 +1,20 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:open_file/open_file.dart';
+import 'package:crypto/crypto.dart';
+import 'dart:convert';
 import '../overlay/overlay.dart';
 import 'pdf_viewer_widget.dart';
 import 'video_player_widget.dart';
 import 'audio_player_widget.dart';
+import '../../di/shared_dependency_injection.dart';
 
 /// 附件预览页
 ///
@@ -21,27 +26,189 @@ import 'audio_player_widget.dart';
 /// - 文件下载
 /// - 下载进度显示
 /// - 下载后打开文件
-class AttachmentViewerPage extends StatefulWidget {
+///
+/// 对象存储支持:
+/// - 通过 [md5] 参数获取临时访问链接
+/// - 自动从 URL 解析 md5（如果未提供）
+class AttachmentViewerPage extends ConsumerStatefulWidget {
   const AttachmentViewerPage({
     super.key,
     required this.url,
     required this.filename,
     this.fileSize,
+    this.md5,
   });
 
+  /// 原始文件 URL
   final String url;
+
+  /// 文件名
   final String filename;
+
+  /// 文件大小（字节）
   final int? fileSize;
 
+  /// 文件 MD5（用于获取临时访问链接）
+  ///
+  /// 场景1：Lesson 附件直接传入 md5
+  /// 场景2：IM 文件消息从 URL 中解析
+  final String? md5;
+
   @override
-  State<AttachmentViewerPage> createState() => _AttachmentViewerPageState();
+  ConsumerState<AttachmentViewerPage> createState() => _AttachmentViewerPageState();
 }
 
-class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
+class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   bool _isDownloading = false;
   double _downloadProgress = 0.0;
   String? _downloadedPath;
   String? _error;
+
+  /// 临时访问 URL（从对象存储 API 获取）
+  String? _accessUrl;
+
+  /// 是否正在加载临时 URL
+  bool _isLoadingAccessUrl = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccessUrl();
+  }
+
+  /// 获取临时访问 URL
+  ///
+  /// 优化：先检查本地缓存是否存在
+  /// - 图片/视频/PDF 已缓存时，跳过 API 调用（节省网络请求）
+  /// - 其他文件已下载时，跳过 API 调用并设置 _downloadedPath（显示"打开文件"）
+  /// - 未缓存时，正常获取 presigned URL
+  Future<void> _loadAccessUrl() async {
+    try {
+      // 优化：检查本地是否已有缓存文件
+      final hasCached = await _checkLocalCache();
+      if (hasCached) {
+        debugPrint('[AttachmentViewer] 本地缓存存在，跳过获取 presigned URL');
+
+        // 对于非预览文件，设置 _downloadedPath 以显示"打开文件"按钮
+        String? downloadedPath;
+        if (!_isPreviewableFile(widget.filename)) {
+          final dir = await getApplicationDocumentsDirectory();
+          downloadedPath = '${dir.path}/downloads/${widget.filename}';
+        }
+
+        if (mounted) {
+          setState(() {
+            // 使用原始 URL，CachedNetworkImage 会通过 cacheKey 从缓存读取
+            _accessUrl = widget.url;
+            _isLoadingAccessUrl = false;
+            if (downloadedPath != null) {
+              _downloadedPath = downloadedPath;
+            }
+          });
+        }
+        return;
+      }
+
+      // 无缓存，调用 API 获取 presigned URL
+      final fileAccessService = ref.read(fileAccessServiceProvider);
+      final accessUrl = await fileAccessService.getAccessUrl(
+        widget.url,
+        md5: widget.md5,
+      );
+
+      if (mounted) {
+        setState(() {
+          _accessUrl = accessUrl;
+          _isLoadingAccessUrl = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('[AttachmentViewer] 获取临时 URL 失败: $e');
+      if (mounted) {
+        setState(() {
+          // 失败时使用原始 URL
+          _accessUrl = widget.url;
+          _isLoadingAccessUrl = false;
+        });
+      }
+    }
+  }
+
+  /// 判断是否为可预览的文件类型
+  bool _isPreviewableFile(String filename) {
+    return _isImageFile(filename) ||
+        _isPdfFile(filename) ||
+        _isVideoFile(filename) ||
+        _isAudioFile(filename);
+  }
+
+  /// 检查本地缓存是否存在
+  ///
+  /// 根据文件类型检查不同的缓存位置：
+  /// - 图片：flutter_cache_manager 缓存
+  /// - PDF：flutter_cache_manager 缓存（PdfViewerWidget 使用）
+  /// - 视频：video_cache 目录
+  /// - 通用文件：Documents/downloads 目录（用户手动下载）
+  Future<bool> _checkLocalCache() async {
+    final filename = widget.filename.toLowerCase();
+
+    // 1. 图片：检查 CachedNetworkImage 的缓存
+    if (_isImageFile(filename)) {
+      try {
+        final cacheFile = await DefaultCacheManager().getFileFromCache(_cacheKey);
+        return cacheFile != null;
+      } catch (e) {
+        debugPrint('[AttachmentViewer] 检查图片缓存失败: $e');
+        return false;
+      }
+    }
+
+    // 2. PDF：检查 pdf_cache 目录
+    // PdfViewerWidget 使用 pdf_cache/<hash>.pdf 格式缓存
+    if (_isPdfFile(filename)) {
+      try {
+        final cacheDir = await getTemporaryDirectory();
+        // 与 PdfViewerWidget._getCacheFileName 保持一致
+        final pdfCacheKey = 'pdf_$_cacheKey';
+        final hash = md5.convert(utf8.encode(pdfCacheKey)).toString();
+        final cacheFile = File('${cacheDir.path}/pdf_cache/pdf_$hash.pdf');
+        return await cacheFile.exists();
+      } catch (e) {
+        debugPrint('[AttachmentViewer] 检查 PDF 缓存失败: $e');
+        return false;
+      }
+    }
+
+    // 3. 视频：检查 VideoPlayerWidget 的缓存目录
+    if (_isVideoFile(filename)) {
+      try {
+        final cacheDir = await getTemporaryDirectory();
+        // 与 VideoPlayerWidget._getCacheFileName 保持一致
+        final hash = md5.convert(utf8.encode(_cacheKey)).toString();
+        final ext = filename.split('.').last;
+        final cacheFileName = 'video_$hash.$ext';
+        final cacheFile = File('${cacheDir.path}/video_cache/$cacheFileName');
+        return await cacheFile.exists();
+      } catch (e) {
+        debugPrint('[AttachmentViewer] 检查视频缓存失败: $e');
+        return false;
+      }
+    }
+
+    // 4. 其他文件（音频、文档等）：检查用户下载目录
+    // 用户手动下载的文件保存在 Documents/downloads/
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final downloadedFile = File('${dir.path}/downloads/${widget.filename}');
+      return await downloadedFile.exists();
+    } catch (e) {
+      debugPrint('[AttachmentViewer] 检查下载缓存失败: $e');
+      return false;
+    }
+  }
+
+  /// 获取有效的文件 URL
+  String get _effectiveUrl => _accessUrl ?? widget.url;
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +249,20 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   }
 
   Widget _buildContent() {
+    // 显示加载临时 URL 的状态
+    if (_isLoadingAccessUrl) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('正在获取访问链接...'),
+          ],
+        ),
+      );
+    }
+
     if (_error != null) {
       return _buildError();
     }
@@ -106,19 +287,86 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
     return _buildFileInfo();
   }
 
+  /// 获取稳定的缓存 key
+  ///
+  /// Presigned URL 每次都不同（签名、时间戳），不能直接作为缓存 key
+  /// 组合 url + size + md5 作为缓存 key，任一属性变化都认为是不同文件
+  String get _cacheKey {
+    // 组合多个属性，确保唯一性
+    // - url: 文件路径标识
+    // - size: 文件大小（防止同路径文件被替换）
+    // - md5: 文件内容哈希（双重保险）
+    final size = widget.fileSize ?? 0;
+    final md5 = widget.md5 ?? '';
+    return 'attachment_${widget.url}_${size}_$md5';
+  }
+
   /// 图片预览
   Widget _buildImageViewer() {
     return PhotoView(
-      imageProvider: CachedNetworkImageProvider(widget.url),
+      imageProvider: CachedNetworkImageProvider(
+        _effectiveUrl,
+        cacheKey: _cacheKey, // 使用稳定的原始 URL 作为缓存 key
+      ),
       backgroundDecoration: const BoxDecoration(color: Colors.black),
       minScale: PhotoViewComputedScale.contained,
       maxScale: PhotoViewComputedScale.covered * 3,
-      loadingBuilder: (context, event) => Center(
-        child: CircularProgressIndicator(
-          value: event == null ? null : event.cumulativeBytesLoaded / (event.expectedTotalBytes ?? 1),
-          color: Colors.white,
-        ),
-      ),
+      loadingBuilder: (context, event) {
+        final bytesLoaded = event?.cumulativeBytesLoaded ?? 0;
+        final totalBytes = event?.expectedTotalBytes;
+        final progress = totalBytes != null && totalBytes > 0
+            ? bytesLoaded / totalBytes
+            : null;
+
+        // 格式化大小显示
+        String formatSize(int bytes) {
+          if (bytes < 1024) return '$bytes B';
+          if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+          return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+        }
+
+        final loadedStr = formatSize(bytesLoaded);
+        final totalStr = totalBytes != null ? formatSize(totalBytes) : '?';
+
+        return Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 64,
+                height: 64,
+                child: CircularProgressIndicator(
+                  value: progress,
+                  strokeWidth: 4,
+                  color: Colors.white,
+                  backgroundColor: Colors.white24,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                '正在加载图片...',
+                style: TextStyle(color: Colors.white70, fontSize: 14),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '$loadedStr / $totalStr',
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              if (progress != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '${(progress * 100).toStringAsFixed(0)}%',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
       errorBuilder: (context, error, stackTrace) => Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -135,7 +383,8 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   /// PDF 预览
   Widget _buildPdfViewer() {
     return PdfViewerWidget(
-      pdfUrl: widget.url,
+      pdfUrl: _effectiveUrl,
+      cacheKey: _cacheKey, // 使用稳定的缓存 key
       showPageIndicator: true,
     );
   }
@@ -144,7 +393,8 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   Widget _buildVideoPlayer() {
     return Center(
       child: VideoPlayerWidget(
-        videoUrl: widget.url,
+        videoUrl: _effectiveUrl,
+        cacheKey: _cacheKey, // 使用稳定的原始 URL 作为缓存 key
         autoPlay: false,
         showControls: true,
       ),
@@ -187,7 +437,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
 
             // 音频播放器
             AudioPlayerWidget(
-              audioUrl: widget.url,
+              audioUrl: _effectiveUrl,
               autoPlay: false,
               showSpeed: true,
             ),
@@ -344,7 +594,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
       // 下载文件
       final dio = Dio();
       await dio.download(
-        widget.url,
+        _effectiveUrl,
         savePath,
         onReceiveProgress: (received, total) {
           if (total != -1) {

@@ -273,11 +273,13 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
     AppThemeExtension theme,
     AppLocalizations l10n,
   ) {
-    if (state.status == CourseListStatus.loading) {
+    // 初次加载时显示居中加载指示器
+    if (state.status == CourseListStatus.loading && state.courses.isEmpty) {
       return Center(child: CircularProgressIndicator(color: theme.primary));
     }
 
-    if (state.status == CourseListStatus.error) {
+    // 错误状态且无数据
+    if (state.status == CourseListStatus.error && state.courses.isEmpty) {
       // 使用 ErrorUtils 提取用户友好的错误消息
       final errorMessage = ErrorUtils.extractMessage(state.error, fallback: l10n.networkError);
       return Center(
@@ -299,33 +301,77 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
       );
     }
 
-    if (state.courses.isEmpty) {
-      return Center(
-        child: Text(l10n.noData, style: TextStyle(color: theme.textSecondary)),
-      );
-    }
+    // 有数据或空数据状态，使用下拉刷新
+    return RefreshIndicator(
+      color: theme.primary,
+      onRefresh: () async {
+        if (_selectedClass != null) {
+          await ref.read(_courseListProvider.notifier).loadCourses(classId: _selectedClass!.id);
+        }
+      },
+      child: state.courses.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.5,
+                  child: Center(
+                    child: Text(l10n.noData, style: TextStyle(color: theme.textSecondary)),
+                  ),
+                ),
+              ],
+            )
+          : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              itemCount: state.courses.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 0),
+              itemBuilder: (context, index) {
+                final course = state.courses[index];
+                // 第一个和最后一个项目处理圆角
+                final isFirst = index == 0;
+                final isLast = index == state.courses.length - 1;
+                return _buildCourseItemWithDecoration(
+                  context, course, theme,
+                  isFirst: isFirst,
+                  isLast: isLast,
+                  showDivider: !isLast,
+                );
+              },
+            ),
+    );
+  }
 
+  /// 带装饰的课程列表项（处理圆角和分隔线）
+  Widget _buildCourseItemWithDecoration(
+    BuildContext context,
+    Course course,
+    AppThemeExtension theme, {
+    required bool isFirst,
+    required bool isLast,
+    required bool showDivider,
+  }) {
     return Container(
-      margin: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: theme.surface,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListView.separated(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: state.courses.length,
-        separatorBuilder: (context, index) => Divider(
-          height: 1,
-          color: theme.border,
-          indent: 12,
-          endIndent: 12,
+        borderRadius: BorderRadius.only(
+          topLeft: isFirst ? const Radius.circular(8) : Radius.zero,
+          topRight: isFirst ? const Radius.circular(8) : Radius.zero,
+          bottomLeft: isLast ? const Radius.circular(8) : Radius.zero,
+          bottomRight: isLast ? const Radius.circular(8) : Radius.zero,
         ),
-        itemBuilder: (context, index) {
-          final course = state.courses[index];
-          return _buildCourseItem(context, course, theme);
-        },
+      ),
+      child: Column(
+        children: [
+          _buildCourseItem(context, course, theme),
+          if (showDivider)
+            Divider(
+              height: 1,
+              color: theme.border,
+              indent: 12,
+              endIndent: 12,
+            ),
+        ],
       ),
     );
   }

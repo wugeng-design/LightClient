@@ -156,8 +156,11 @@ class UploadService {
         if (bizType != null) 'bizType': bizType.value,
       });
 
+      final uploadUrl = '$_baseUrl/api/v1/files/upload-image';
+      _logger.i('🔗 上传地址: $uploadUrl');
+
       final response = await _dio.post(
-        '$_baseUrl/api/v1/files/upload-image',
+        uploadUrl,
         data: formData,
         onSendProgress: (sent, total) {
           final progress = sent / total;

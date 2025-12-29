@@ -227,13 +227,22 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
   ) {
     final chapters = detail.chapters ?? [];
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
-    return ListView.builder(
-      padding: EdgeInsets.only(top: 8, bottom: 8 + bottomPadding),
-      itemCount: chapters.length,
-      itemBuilder: (context, index) {
-        final chapter = chapters[index];
-        return _buildChapterSection(context, chapter, theme, l10n);
+    return RefreshIndicator(
+      color: theme.primary,
+      onRefresh: () async {
+        await ref
+            .read(courseDetailProvider(_currentCourseId).notifier)
+            .refresh();
       },
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(top: 8, bottom: 8 + bottomPadding),
+        itemCount: chapters.length,
+        itemBuilder: (context, index) {
+          final chapter = chapters[index];
+          return _buildChapterSection(context, chapter, theme, l10n);
+        },
+      ),
     );
   }
 

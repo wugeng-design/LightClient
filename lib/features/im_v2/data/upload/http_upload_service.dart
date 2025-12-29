@@ -69,6 +69,8 @@ class HttpUploadService {
       // 使用 whixp 类型化 payload（HttpUploadSlot）
       final payload = iq.payload;
       if (payload is HttpUploadSlot) {
+        imLog('🔗 Slot 获取成功 - PUT: ${payload.putUrl}', tag: 'HttpUpload');
+        imLog('🔗 Slot 获取成功 - GET: ${payload.getUrl}', tag: 'HttpUpload');
         completer.complete(UploadSlot(
           putUrl: payload.putUrl,
           getUrl: payload.getUrl,
@@ -125,10 +127,13 @@ class HttpUploadService {
     );
 
     // 使用 whixp IQ 构建完整请求
+    final uploadDomain = _config.httpUploadDomain;
+    imLog('🔗 HTTP Upload Domain: $uploadDomain', tag: 'HttpUpload');
+
     final iq = IQ()
       ..type = 'get'
       ..id = id
-      ..to = JabberID(_config.httpUploadDomain)
+      ..to = JabberID(uploadDomain)
       ..payload = uploadRequest;
 
     // 创建 Completer 等待响应
@@ -138,7 +143,7 @@ class HttpUploadService {
     // 发送请求（直接发送 IQ 对象，由 whixp 内部处理 XML 序列化）
     try {
       await _send(iq);
-      imLog('请求 slot - $filename ($size bytes)', tag: 'HttpUpload');
+      imLog('请求 slot - $filename ($size bytes) -> $uploadDomain', tag: 'HttpUpload');
     } catch (e) {
       _pendingSlotRequests.remove(id);
       rethrow;

@@ -214,7 +214,7 @@ void main() {
           {'nickname': 'alice'},
         );
 
-        expect(event.roomJid, equals('room@conference.example.com'));
+        expect(event.roomBareJid, equals('room@conference.example.com'));
         expect(event.groupEventType, equals(GroupEventType.memberJoined));
         expect(event.data['nickname'], equals('alice'));
       });
