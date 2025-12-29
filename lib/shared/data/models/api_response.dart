@@ -9,13 +9,14 @@ class ApiResponse<T> {
     required this.code,
     required this.msg,
     this.data,
-    required this.timestamp,
+    this.timestamp,
   });
 
   final int code;
   final String msg;
   final T? data;
-  final int timestamp;
+  /// 时间戳（可选，部分 API 不返回此字段）
+  final int? timestamp;
 
   factory ApiResponse.fromJson(
     Map<String, dynamic> json,
