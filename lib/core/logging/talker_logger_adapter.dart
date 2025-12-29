@@ -23,7 +23,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:talker_flutter/talker_flutter.dart';
-import 'package:talker_dio_logger/talker_dio_logger.dart';
+import '../http/talker_http_interceptor.dart';
 import 'package:talker_persistent/talker_persistent.dart';
 
 import 'log_config.dart';
@@ -197,33 +197,36 @@ Retention Days: ${LogConfig.retentionDays}
     }
 
     try {
+      if (kDebugMode) {
+        // ignore: avoid_print
+        print('🔧 TalkerDioLogger settings:');
+        // ignore: avoid_print
+        print('  - printRequestHeaders: ${LogConfig.logRequestHeaders}');
+        // ignore: avoid_print
+        print('  - printResponseHeaders: ${LogConfig.logResponseHeaders}');
+        // ignore: avoid_print
+        print('  - printResponseData: ${LogConfig.logResponseBody}');
+        // ignore: avoid_print
+        print('  - printRequestData: ${LogConfig.logRequestBody}');
+      }
+
+      // 使用自定义 HTTP 拦截器（替代 TalkerDioLogger）
       dio.interceptors.add(
-        TalkerDioLogger(
+        TalkerHttpInterceptor(
           talker: _instance!,
-          settings: TalkerDioLoggerSettings(
-            // 打印请求头
-            printRequestHeaders: LogConfig.logRequestHeaders,
-
-            // 打印响应头
-            printResponseHeaders: LogConfig.logResponseHeaders,
-
-            // 打印响应体
-            printResponseMessage: LogConfig.logResponseBody,
-
-            // 打印请求体
-            printRequestData: LogConfig.logRequestBody,
-
-            // 打印错误信息
-            printErrorData: true,
-            printErrorHeaders: true,
-            printErrorMessage: true,
-          ),
+          printRequestHeaders: LogConfig.logRequestHeaders,
+          printResponseHeaders: LogConfig.logResponseHeaders,
+          printRequestData: LogConfig.logRequestBody,
+          printResponseData: LogConfig.logResponseBody,
         ),
       );
 
+      // 🔥 调试：打印当前拦截器列表
       if (kDebugMode) {
         // ignore: avoid_print
         print('✅ Talker Dio interceptor added');
+        // ignore: avoid_print
+        print('📋 Dio interceptors: ${dio.interceptors.map((i) => i.runtimeType).toList()}');
       }
     } catch (e) {
       if (kDebugMode) {
