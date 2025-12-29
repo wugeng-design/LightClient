@@ -6,6 +6,7 @@ import '../../../../../core/core.dart';
 class ProfileSettingItem {
   final IconData icon;
   final String title;
+  final String? subtitle;
   final VoidCallback onTap;
   final Color? iconColor;
 
@@ -13,6 +14,7 @@ class ProfileSettingItem {
     required this.icon,
     required this.title,
     required this.onTap,
+    this.subtitle,
     this.iconColor,
   });
 }
@@ -103,6 +105,15 @@ class _ProfileSettingItemTile extends StatelessWidget {
                 ),
               ),
             ),
+            if (item.subtitle != null) ...[
+              Text(
+                item.subtitle!,
+                style: AppTypography.bodySmall.copyWith(
+                  color: theme.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
             Icon(Icons.chevron_right, size: 20, color: theme.textSecondary),
           ],
         ),

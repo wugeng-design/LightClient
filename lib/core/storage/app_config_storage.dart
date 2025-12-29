@@ -121,6 +121,35 @@ class AppConfigStorage {
   }
 
   // ============================================================================
+  // 环境切换设置 (仅 Debug/Profile 模式有效)
+  // ============================================================================
+
+  static const String _keyRuntimeEnv = 'debug_runtime_env';
+
+  /// 保存运行时环境
+  ///
+  /// 仅在 Debug/Profile 模式下有效
+  /// 值: dev, staging, production
+  static Future<void> saveRuntimeEnvironment(String envKey) async {
+    final prefs = await _prefsInstance;
+    await prefs.setString(_keyRuntimeEnv, envKey);
+  }
+
+  /// 获取运行时环境
+  ///
+  /// 返回 null 表示使用编译时环境
+  static Future<String?> getRuntimeEnvironment() async {
+    final prefs = await _prefsInstance;
+    return prefs.getString(_keyRuntimeEnv);
+  }
+
+  /// 清除运行时环境（恢复使用编译时环境）
+  static Future<void> clearRuntimeEnvironment() async {
+    final prefs = await _prefsInstance;
+    await prefs.remove(_keyRuntimeEnv);
+  }
+
+  // ============================================================================
   // 其他应用设置
   // ============================================================================
 

@@ -6,7 +6,8 @@
 /// 优先级:
 /// 1. APPLE_REVIEW_MODE - 审核模式（UI 表现等同 Release）
 /// 2. Build Configuration - Debug/Profile/Release
-/// 3. ENV - 服务器环境（本配置）
+/// 3. 运行时覆盖 - 仅 Debug/Profile 模式可用
+/// 4. ENV - 服务器环境（编译时配置）
 ///
 /// 使用方式:
 /// ```bash
@@ -57,9 +58,46 @@ class EnvironmentConfig {
     defaultValue: 'dev',
   );
 
-  /// 当前环境
-  static Environment get current {
-    switch (_envString.toLowerCase()) {
+  /// 运行时环境覆盖（仅 Debug/Profile 模式有效）
+  static Environment? _runtimeOverride;
+
+  /// 是否允许运行时切换环境
+  ///
+  /// 仅在非 Release 模式下允许
+  static bool get canSwitchEnvironment => !kReleaseMode;
+
+  /// 初始化运行时环境
+  ///
+  /// 在应用启动时调用，从持久化存储读取用户选择的环境
+  /// [envKey] 可选值: dev, staging, production
+  static void initRuntimeEnvironment(String? envKey) {
+    if (!canSwitchEnvironment || envKey == null) {
+      _runtimeOverride = null;
+      return;
+    }
+    _runtimeOverride = _parseEnvironment(envKey);
+  }
+
+  /// 设置运行时环境
+  ///
+  /// 仅在 Debug/Profile 模式下有效
+  /// 设置后需要重启应用才能生效（需要重建网络实例）
+  static void setRuntimeEnvironment(Environment env) {
+    if (!canSwitchEnvironment) return;
+    _runtimeOverride = env;
+  }
+
+  /// 清除运行时环境覆盖
+  static void clearRuntimeEnvironment() {
+    _runtimeOverride = null;
+  }
+
+  /// 获取编译时环境
+  static Environment get compiledEnvironment => _parseEnvironment(_envString);
+
+  /// 解析环境字符串
+  static Environment _parseEnvironment(String envStr) {
+    switch (envStr.toLowerCase()) {
       case 'dev':
       case 'development':
       case 'debug':
@@ -76,6 +114,22 @@ class EnvironmentConfig {
         return Environment.development;
     }
   }
+
+  /// 当前环境
+  ///
+  /// 优先级：运行时覆盖 > 编译时环境
+  /// Release 模式下忽略运行时覆盖
+  static Environment get current {
+    // Release 模式强制使用编译时环境
+    if (kReleaseMode) {
+      return compiledEnvironment;
+    }
+    // 非 Release 模式优先使用运行时覆盖
+    return _runtimeOverride ?? compiledEnvironment;
+  }
+
+  /// 是否使用了运行时覆盖
+  static bool get isRuntimeOverride => _runtimeOverride != null;
 
   /// 是否是开发环境
   static bool get isDevelopment => current == Environment.development;

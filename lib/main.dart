@@ -34,6 +34,7 @@ import 'shared/debug/debug_tools_setup.dart';
 // ⚙️ 环境配置
 import 'core/config/app_review_config.dart';
 import 'core/config/environment_config.dart';
+import 'core/storage/app_config_storage.dart';
 
 /// 允许自签名证书的 HttpOverrides
 ///
@@ -101,6 +102,15 @@ void main() async {
     // 🚀 系统级依赖初始化
     await SystemInitializer.initialize();
     Logger.info('✅ 系统初始化完成，启动应用');
+
+    // 🔧 初始化运行时环境覆盖（仅 Debug/Profile 模式）
+    if (EnvironmentConfig.canSwitchEnvironment) {
+      final savedEnv = await AppConfigStorage.getRuntimeEnvironment();
+      EnvironmentConfig.initRuntimeEnvironment(savedEnv);
+      if (savedEnv != null) {
+        Logger.info('🔧 使用运行时环境覆盖: $savedEnv');
+      }
+    }
 
     // 📋 打印环境配置（仅 Debug 模式）
     EnvironmentConfig.printConfig();

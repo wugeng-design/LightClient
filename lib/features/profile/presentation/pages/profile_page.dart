@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_review_config.dart';
+import '../../../../core/config/environment_config.dart';
 import '../../../../core/core.dart';
+import '../../../../shared/debug/env_switch_page.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../widgets/profile/profile_dialogs.dart';
 import '../widgets/profile/profile_settings_section.dart';
@@ -127,6 +129,18 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                         theme: theme,
                         title: l10n.debugOptions,
                         items: [
+                          // 环境切换（显示当前环境）
+                          if (EnvironmentConfig.canSwitchEnvironment)
+                            ProfileSettingItem(
+                              icon: Icons.swap_horiz,
+                              title: '环境切换',
+                              subtitle: EnvironmentConfig.envTag,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const EnvSwitchPage(),
+                                ),
+                              ),
+                            ),
                           ProfileSettingItem(
                             icon: Icons.delete_forever,
                             title: l10n.clearAllData,
