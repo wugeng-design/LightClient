@@ -398,13 +398,14 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
               ElevatedButton(
                 onPressed: () {
                   if (Platform.isIOS) {
+                    // iOS 禁止应用自己退出，只能返回
                     Navigator.of(context).pop();
                     Navigator.of(context).pop();
                   } else {
                     SystemNavigator.pop();
                   }
                 },
-                child: const Text('退出应用'),
+                child: Text(Platform.isIOS ? '请手动重启应用' : '退出应用'),
               ),
             ],
           ),
