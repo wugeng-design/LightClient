@@ -50,5 +50,6 @@ class DebugToolsSetup {
   }
 
   /// 是否启用 Debug 工具
-  static bool get isEnabled => kDebugMode;
+  /// Debug 和 Profile 模式都启用，Release 模式禁用
+  static bool get isEnabled => kDebugMode || kProfileMode;
 }

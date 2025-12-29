@@ -63,8 +63,9 @@ class AppReviewConfig {
   static const bool showEnvTag = shouldShowDebugFeatures;
 
   /// 是否启用调试浮动按钮
+  /// Debug 和 Profile 模式都显示，Release 隐藏
   static const bool enableFloatingButton =
-      kDebugMode && !isAppleReviewMode;
+      !kReleaseMode && !isAppleReviewMode;
 
   /// 是否启用摇一摇手势打开日志
   static const bool enableShakeGesture =

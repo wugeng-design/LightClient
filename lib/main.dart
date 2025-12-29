@@ -34,7 +34,7 @@ import 'shared/debug/debug_tools_setup.dart';
 // ⚙️ 环境配置
 import 'core/config/app_review_config.dart';
 import 'core/config/environment_config.dart';
-import 'core/storage/app_config_storage.dart';
+// AppConfigStorage 不再在 main.dart 直接使用，环境配置直接从 prefs 读取
 
 /// 允许自签名证书的 HttpOverrides
 ///
@@ -90,7 +90,17 @@ void main() async {
     final prefs = await SharedPreferences.getInstance();
     Logger.info('✅ SharedPreferences 初始化完成');
 
-    // 🔥 初始化 Talker 日志系统 (优先初始化)
+    // ⚙️ 🔥 环境配置必须最先初始化（在任何可能访问 API URL 的组件之前）
+    // 直接从 prefs 读取，避免 AppConfigStorage 的额外初始化
+    // Key 与 AppConfigStorage._keyRuntimeEnv 保持一致
+    final savedEnv = prefs.getString('debug_runtime_env');
+    EnvironmentConfig.initEnvironment(savedEnv);
+    Logger.info('🔧 当前环境: ${EnvironmentConfig.envTag} (存储: ${savedEnv ?? "未设置"})');
+
+    // 📋 打印环境配置（尽早打印，便于调试）
+    EnvironmentConfig.printConfig();
+
+    // 🔥 初始化 Talker 日志系统
     await TalkerLoggerAdapter.init();
 
     // 📝 初始化 IM 文件日志（独立保存 IM 日志）
@@ -102,18 +112,6 @@ void main() async {
     // 🚀 系统级依赖初始化
     await SystemInitializer.initialize();
     Logger.info('✅ 系统初始化完成，启动应用');
-
-    // 🔧 初始化运行时环境覆盖（仅 Debug/Profile 模式）
-    if (EnvironmentConfig.canSwitchEnvironment) {
-      final savedEnv = await AppConfigStorage.getRuntimeEnvironment();
-      EnvironmentConfig.initRuntimeEnvironment(savedEnv);
-      if (savedEnv != null) {
-        Logger.info('🔧 使用运行时环境覆盖: $savedEnv');
-      }
-    }
-
-    // 📋 打印环境配置（仅 Debug 模式）
-    EnvironmentConfig.printConfig();
 
     // 🏃‍♂️ 启动 Flutter 应用（v2.7.1: 注入 SharedPreferences 实例）
     //
