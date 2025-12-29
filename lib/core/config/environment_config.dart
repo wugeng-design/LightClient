@@ -58,42 +58,55 @@ class EnvironmentConfig {
     defaultValue: 'dev',
   );
 
-  /// 运行时环境覆盖（仅 Debug/Profile 模式有效）
-  static Environment? _runtimeOverride;
+  /// 持久化存储的环境（非 Release 模式使用）
+  static Environment? _storedEnvironment;
+
+  /// 是否已初始化
+  static bool _initialized = false;
 
   /// 是否允许运行时切换环境
   ///
   /// 仅在非 Release 模式下允许
   static bool get canSwitchEnvironment => !kReleaseMode;
 
-  /// 初始化运行时环境
+  /// 初始化环境配置
   ///
-  /// 在应用启动时调用，从持久化存储读取用户选择的环境
-  /// [envKey] 可选值: dev, staging, production
-  static void initRuntimeEnvironment(String? envKey) {
-    if (!canSwitchEnvironment || envKey == null) {
-      _runtimeOverride = null;
+  /// 在应用启动时调用，从持久化存储读取环境
+  /// 如果没有存储过，使用编译时环境作为默认值
+  /// [envKey] 可选值: dev, staging, production, null
+  static void initEnvironment(String? envKey) {
+    if (_initialized) return;
+    _initialized = true;
+
+    if (kReleaseMode) {
+      // Release 模式：忽略存储，使用编译时环境
+      _storedEnvironment = null;
       return;
     }
-    _runtimeOverride = _parseEnvironment(envKey);
+
+    // 非 Release 模式：使用存储的环境，如果没有则用编译时默认值
+    _storedEnvironment = envKey != null
+        ? _parseEnvironment(envKey)
+        : _parseEnvironment(_envString); // 首次启动用编译时默认值
   }
 
-  /// 设置运行时环境
+  /// 设置环境（切换环境时调用）
   ///
   /// 仅在 Debug/Profile 模式下有效
-  /// 设置后需要重启应用才能生效（需要重建网络实例）
-  static void setRuntimeEnvironment(Environment env) {
+  ///
+  /// 🔧 v2.8: 支持热切换，配合 Provider invalidate 立即生效
+  /// 调用后需要 invalidate 相关 Provider（如 baseDioProvider）
+  static void setEnvironment(Environment env) {
     if (!canSwitchEnvironment) return;
-    _runtimeOverride = env;
+    _storedEnvironment = env;
   }
 
-  /// 清除运行时环境覆盖
-  static void clearRuntimeEnvironment() {
-    _runtimeOverride = null;
-  }
-
-  /// 获取编译时环境
+  /// 获取编译时环境（仅用于显示/调试）
   static Environment get compiledEnvironment => _parseEnvironment(_envString);
+
+  /// 是否使用了存储的环境（非编译时默认）
+  static bool get isStoredEnvironment =>
+      _storedEnvironment != null && _storedEnvironment != compiledEnvironment;
 
   /// 解析环境字符串
   static Environment _parseEnvironment(String envStr) {
@@ -117,19 +130,22 @@ class EnvironmentConfig {
 
   /// 当前环境
   ///
-  /// 优先级：运行时覆盖 > 编译时环境
-  /// Release 模式下忽略运行时覆盖
+  /// - Release 模式：使用编译时环境
+  /// - Debug/Profile 模式：使用存储的环境（统一来源）
   static Environment get current {
-    // Release 模式强制使用编译时环境
     if (kReleaseMode) {
       return compiledEnvironment;
     }
-    // 非 Release 模式优先使用运行时覆盖
-    return _runtimeOverride ?? compiledEnvironment;
+    // 🔥 防御性断言：确保在访问前已初始化
+    // 如果触发此断言，说明有组件在 main.dart 的 initEnvironment() 之前访问了环境配置
+    assert(
+      _initialized,
+      'EnvironmentConfig.current accessed before initEnvironment() was called. '
+      'Ensure EnvironmentConfig.initEnvironment() is called early in main().',
+    );
+    // 非 Release 模式使用存储的环境
+    return _storedEnvironment ?? compiledEnvironment;
   }
-
-  /// 是否使用了运行时覆盖
-  static bool get isRuntimeOverride => _runtimeOverride != null;
 
   /// 是否是开发环境
   static bool get isDevelopment => current == Environment.development;

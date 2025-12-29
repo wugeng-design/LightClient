@@ -20,10 +20,15 @@ import 'http_client_adapter_stub.dart'
 import 'secure_log_interceptor.dart';
 
 /// HTTP客户端工厂
+///
+/// 🔧 v2.8: 移除静态单例，改由 Riverpod Provider 管理生命周期
+/// 这样支持环境切换后通过 ref.invalidate() 重建 Dio 实例
 class HttpClientFactory {
-  static Dio? _dioInstance;
+  HttpClientFactory._();
 
   /// 创建配置好的Dio实例
+  ///
+  /// 每次调用都创建新实例，由调用方（Provider）负责缓存
   ///
   /// [trustSelfSignedCert] 是否信任自签名证书 (仅用于开发/测试环境)
   /// 正式上线前需要设置为 false 并使用正规证书
@@ -38,10 +43,6 @@ class HttpClientFactory {
     bool enableRetry = true,
     bool trustSelfSignedCert = true, // TODO: 正式上线前改为 false
   }) {
-    if (_dioInstance != null) {
-      return _dioInstance!;
-    }
-
     final dio = Dio();
 
     // 基础配置
@@ -84,37 +85,6 @@ class HttpClientFactory {
       }
     }
 
-    _dioInstance = dio;
     return dio;
-  }
-
-  /// 获取单例Dio实例
-  static Dio get instance {
-    return _dioInstance ?? createDio();
-  }
-
-  /// 重置实例（主要用于测试）
-  static void reset() {
-    _dioInstance = null;
-  }
-
-  /// 更新基础URL
-  static void updateBaseUrl(String baseUrl) {
-    instance.options.baseUrl = baseUrl;
-  }
-
-  /// 更新默认请求头
-  static void updateDefaultHeaders(Map<String, String> headers) {
-    instance.options.headers.addAll(headers);
-  }
-
-  /// 添加自定义拦截器
-  static void addInterceptor(Interceptor interceptor) {
-    instance.interceptors.add(interceptor);
-  }
-
-  /// 移除拦截器
-  static void removeInterceptor(Interceptor interceptor) {
-    instance.interceptors.remove(interceptor);
   }
 }

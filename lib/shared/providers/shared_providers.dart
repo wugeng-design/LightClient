@@ -36,8 +36,11 @@ String get _apiBaseUrl => _useMockServer ? AppConfig.mockServerUrl : AppConfig.a
 // 网络相关基础设施
 // ============================================================================
 
-/// 内部 Dio 实例（无拦截器），用于创建拦截器
-final _baseDioProvider = Provider<Dio>((ref) {
+/// 基础 Dio 实例（无拦截器）
+///
+/// 🔧 v2.8: 公开此 Provider，支持环境切换时 invalidate
+/// 环境切换后调用 ref.invalidate(baseDioProvider) 会重建 Dio 实例
+final baseDioProvider = Provider<Dio>((ref) {
   return HttpClientFactory.createDio(
     baseUrl: _apiBaseUrl,
     enableAuth: true,
@@ -51,14 +54,16 @@ final _baseDioProvider = Provider<Dio>((ref) {
 /// 用于在 AuthNotifier 中调用 clearPendingRequests()
 /// 解决登录竞态条件：新用户登录时清除旧 session 的待处理请求
 final globalAuthInterceptorProvider = Provider<SmartAuthInterceptor>((ref) {
-  final dio = ref.watch(_baseDioProvider);
+  final dio = ref.watch(baseDioProvider);
   return SmartAuthInterceptor(ref, dio);
 });
 
-/// Dio实例Provider (单例模式)
-/// 使用HttpClientFactory创建配置好的Dio实例，并添加认证拦截器
+/// Dio实例Provider
+///
+/// 🔧 v2.8: 移除单例，支持环境热切换
+/// 环境切换后通过 invalidate baseDioProvider 重建
 final dioProvider = Provider<Dio>((ref) {
-  final dio = ref.watch(_baseDioProvider);
+  final dio = ref.watch(baseDioProvider);
 
   // 添加认证拦截器
   final authInterceptor = ref.watch(globalAuthInterceptorProvider);

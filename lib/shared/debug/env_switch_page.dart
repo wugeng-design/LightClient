@@ -3,7 +3,7 @@
 /// 功能职责：
 /// - 显示当前环境状态（编译时/运行时）
 /// - 提供三个环境选项（开发/预发/正式）
-/// - 切换后登出用户并提示重启
+/// - 🔧 v2.8: 支持热切换，无需重启
 ///
 /// 限制条件：
 /// - 仅在 Debug/Profile 模式下可用
@@ -18,6 +18,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/environment_config.dart';
 import '../../core/core.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
+import '../../features/im_v2/core/im_config.dart';
+import '../providers/shared_providers.dart' show baseDioProvider;
 
 /// 环境切换页面
 class EnvSwitchPage extends ConsumerStatefulWidget {
@@ -69,7 +71,7 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
   Widget _buildCurrentStatusCard(AppThemeExtension theme) {
     final current = EnvironmentConfig.current;
     final compiled = EnvironmentConfig.compiledEnvironment;
-    final isOverride = EnvironmentConfig.isRuntimeOverride;
+    final isStoredEnv = EnvironmentConfig.isStoredEnvironment;
 
     return _buildCard(
       theme: theme,
@@ -78,7 +80,7 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
       children: [
         _buildInfoRow(theme, '当前环境', _getEnvDisplayName(current)),
         _buildInfoRow(theme, '编译时环境', _getEnvDisplayName(compiled)),
-        _buildInfoRow(theme, '运行时覆盖', isOverride ? '是' : '否'),
+        _buildInfoRow(theme, '已切换环境', isStoredEnv ? '是' : '否'),
         _buildInfoRow(theme, 'API 地址', EnvironmentConfig.apiBaseUrl),
         _buildInfoRow(theme, 'XMPP 域名', EnvironmentConfig.xmppDomain),
       ],
@@ -333,9 +335,7 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
         title: const Text('切换环境'),
         content: Text(
           '确定要切换到 ${_getEnvDisplayName(env)} 吗？\n\n'
-          '切换后将：\n'
-          '1. 自动登出当前账号\n'
-          '2. 需要重启应用才能生效',
+          '切换后将自动登出当前账号。',
         ),
         actions: [
           TextButton(
@@ -357,14 +357,26 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
     try {
       // 1. 保存新环境到持久化存储
       await AppConfigStorage.saveRuntimeEnvironment(_getEnvKey(env));
-      Logger.info('🔧 环境已切换: ${_getEnvKey(env)}');
+      Logger.info('🔧 环境已保存: ${_getEnvKey(env)}');
 
-      // 2. 登出当前用户
+      // 2. 🔥 更新内存中的环境配置（立即生效）
+      EnvironmentConfig.setEnvironment(env);
+      Logger.info('🔧 内存环境已更新: ${EnvironmentConfig.envTag}');
+
+      // 3. 🔥 Invalidate 相关 Provider，强制重建
+      ref.invalidate(baseDioProvider);  // Dio 会使用新的 baseUrl 重建
+      ref.invalidate(imConfigProvider); // IM 配置也会重建
+      Logger.info('🔧 Provider 已 invalidate');
+
+      // 4. 登出当前用户
       await ref.read(authProvider.notifier).logout();
       Logger.info('🔧 用户已登出');
 
-      // 3. 显示重启提示
-      if (mounted) {
+      // 5. macOS 直接退出，其他平台显示提示
+      if (Platform.isMacOS) {
+        Logger.info('🔧 macOS: 自动退出应用');
+        exit(0);
+      } else if (mounted) {
         await showDialog(
           context: context,
           barrierDismissible: false,
@@ -372,20 +384,23 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
             title: const Text('环境已切换'),
             content: Text(
               '已切换到 ${_getEnvDisplayName(env)}\n\n'
-              '请完全退出应用并重新打开，新环境才会生效。',
+              'API: ${EnvironmentConfig.apiBaseUrl}\n'
+              'XMPP: ${EnvironmentConfig.xmppDomain}',
             ),
             actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).pop(); // 返回上一页
+                },
+                child: const Text('继续使用'),
+              ),
               ElevatedButton(
                 onPressed: () {
-                  // 尝试退出应用
                   if (Platform.isIOS) {
-                    // iOS 不能直接退出，只能提示
                     Navigator.of(context).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('请手动关闭应用并重新打开')),
-                    );
+                    Navigator.of(context).pop();
                   } else {
-                    // macOS/Android 可以退出
                     SystemNavigator.pop();
                   }
                 },
