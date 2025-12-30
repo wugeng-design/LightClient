@@ -544,6 +544,17 @@ build_platform() {
                     # 自动上传到 TestFlight (仅 appstore 分发且启用 AUTO_UPLOAD)
                     if [[ "$AUTO_UPLOAD" == "true" && "$dist_type" == "appstore" ]]; then
                         upload_to_testflight "$ipa_dst" "$log_file"
+                    elif [[ "$dist_type" == "appstore" ]]; then
+                        # 提醒手动上传
+                        echo "" >> "$log_file"
+                        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >> "$log_file"
+                        echo "📤 下一步: 使用 Transporter 上传到 TestFlight" >> "$log_file"
+                        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >> "$log_file"
+                        echo "   1. 打开 Transporter (从 App Store 下载)" >> "$log_file"
+                        echo "   2. 拖入 IPA: $ipa_dst" >> "$log_file"
+                        echo "   3. 点击「交付」上传" >> "$log_file"
+                        echo "   4. 等待 App Store Connect 处理 (约 10-30 分钟)" >> "$log_file"
+                        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >> "$log_file"
                     fi
                 else
                     echo "[$(date +%H:%M:%S)] ⚠️ IPA 失败，尝试无签名 .app..." >> "$log_file"
@@ -635,7 +646,11 @@ build_platform() {
 
     # 发送通知
     if [[ "$success" == "true" ]]; then
-        notify "✅ $platform 构建成功" "耗时 ${duration}s | $mode 模式" "Glass"
+        if [[ "$platform" == "ios" && "$FORCE_DIST" == "appstore" && "$AUTO_UPLOAD" != "true" ]]; then
+            notify "✅ iOS 构建成功" "请用 Transporter 上传 TestFlight" "Glass"
+        else
+            notify "✅ $platform 构建成功" "耗时 ${duration}s | $mode 模式" "Glass"
+        fi
     else
         notify "❌ $platform 构建失败" "查看日志: logs $platform" "Basso"
     fi
