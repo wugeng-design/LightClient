@@ -172,6 +172,34 @@ get_version_info() {
     echo "$version $build_num $commit"
 }
 
+# 准备 ExportOptions.plist (根据分发方式自动选择模板)
+# 用法: prepare_export_options <adhoc|appstore>
+prepare_export_options() {
+    local dist_type=$1
+    local export_options="$PROJECT_DIR/ios/ExportOptions.plist"
+    local template=""
+
+    case "$dist_type" in
+        "adhoc")
+            template="$PROJECT_DIR/ios/ExportOptions-adhoc.plist"
+            ;;
+        "appstore")
+            template="$PROJECT_DIR/ios/ExportOptions-appstore.plist"
+            ;;
+        *)
+            # 默认使用 adhoc
+            template="$PROJECT_DIR/ios/ExportOptions-adhoc.plist"
+            ;;
+    esac
+
+    if [[ -f "$template" ]]; then
+        cp "$template" "$export_options"
+        echo "[ExportOptions] 使用模板: $(basename "$template")"
+    else
+        echo "[ExportOptions] ⚠️ 模板不存在: $template"
+    fi
+}
+
 # 生成包名前缀 (不含扩展名)
 # 格式: AriseEdx-版本+构建号-commit-模式-环境-签名
 generate_package_name() {
@@ -298,6 +326,10 @@ build_platform() {
             fi
 
             if [[ "$build_ipa" == "true" ]]; then
+                # 准备 ExportOptions.plist (根据分发方式选择模板)
+                local dist_type="${FORCE_DIST:-adhoc}"
+                prepare_export_options "$dist_type" >> "$log_file"
+
                 # 构建 IPA (分发包)
                 if flutter build ipa --$mode \
                     $dart_defines \
