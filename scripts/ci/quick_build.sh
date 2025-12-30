@@ -28,9 +28,17 @@
 #   --increment  自动递增构建号 (iOS/macOS，从 .buildnumber 文件)
 #                类似 ./arise build 的功能
 #
+# iOS 分发选项:
+#   --adhoc      Ad Hoc 分发 (内部测试，限注册设备)
+#   --appstore   App Store / TestFlight 分发
+#   --upload     构建后自动上传到 TestFlight (需先运行 setup-asc)
+#
 # macOS 特殊选项:
 #   --devid      强制使用 Developer ID 签名 (即使 profile 模式)
 #                适合内部分发: profile 构建 + 任何人可安装
+#
+# TestFlight 上传:
+#   setup-asc    配置 App Store Connect API Key (一次性)
 #
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -57,6 +65,15 @@ AUTO_INCREMENT=false  # 是否自动递增构建号 (从 .buildnumber)
 BUILD_NUMBER_FILE="$PROJECT_DIR/.buildnumber"
 FORCE_DEVID=false  # macOS: 强制使用 Developer ID 签名 (即使是 profile 模式)
 FORCE_DIST=""      # iOS: 强制分发签名 (adhoc/appstore)，空表示按 Flutter 模式自动选择
+AUTO_UPLOAD=false  # 构建完成后自动上传到 TestFlight
+
+# App Store Connect API 配置 (用于 TestFlight 上传)
+# 配置方式: 在 ~/.asc_api_key/ 目录下放置:
+#   - key_id.txt      (API Key ID)
+#   - issuer_id.txt   (Issuer ID)
+#   - AuthKey_XXX.p8  (私钥文件)
+# 或设置环境变量: ASC_API_KEY, ASC_API_ISSUER, ASC_API_KEY_PATH
+ASC_CONFIG_DIR="$HOME/.asc_api_key"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 全局锁 - 防止脚本重复运行
@@ -200,6 +217,167 @@ prepare_export_options() {
     fi
 }
 
+# ─────────────────────────────────────────────────────────────────────────────
+# TestFlight 上传
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 检查 App Store Connect API 配置
+check_asc_config() {
+    local api_key=""
+    local api_issuer=""
+    local api_key_path=""
+
+    # 优先使用环境变量
+    if [[ -n "${ASC_API_KEY:-}" && -n "${ASC_API_ISSUER:-}" && -n "${ASC_API_KEY_PATH:-}" ]]; then
+        return 0
+    fi
+
+    # 检查配置目录
+    if [[ -d "$ASC_CONFIG_DIR" ]]; then
+        [[ -f "$ASC_CONFIG_DIR/key_id.txt" ]] && api_key=$(cat "$ASC_CONFIG_DIR/key_id.txt" 2>/dev/null | xargs)
+        [[ -f "$ASC_CONFIG_DIR/issuer_id.txt" ]] && api_issuer=$(cat "$ASC_CONFIG_DIR/issuer_id.txt" 2>/dev/null | xargs)
+        api_key_path=$(find "$ASC_CONFIG_DIR" -name "AuthKey_*.p8" 2>/dev/null | head -1)
+
+        if [[ -n "$api_key" && -n "$api_issuer" && -n "$api_key_path" ]]; then
+            return 0
+        fi
+    fi
+
+    return 1
+}
+
+# 获取 ASC API 配置
+get_asc_config() {
+    local var_name=$1
+
+    case "$var_name" in
+        "key")
+            if [[ -n "${ASC_API_KEY:-}" ]]; then
+                echo "$ASC_API_KEY"
+            elif [[ -f "$ASC_CONFIG_DIR/key_id.txt" ]]; then
+                cat "$ASC_CONFIG_DIR/key_id.txt" | xargs
+            fi
+            ;;
+        "issuer")
+            if [[ -n "${ASC_API_ISSUER:-}" ]]; then
+                echo "$ASC_API_ISSUER"
+            elif [[ -f "$ASC_CONFIG_DIR/issuer_id.txt" ]]; then
+                cat "$ASC_CONFIG_DIR/issuer_id.txt" | xargs
+            fi
+            ;;
+        "key_path")
+            if [[ -n "${ASC_API_KEY_PATH:-}" ]]; then
+                echo "$ASC_API_KEY_PATH"
+            else
+                find "$ASC_CONFIG_DIR" -name "AuthKey_*.p8" 2>/dev/null | head -1
+            fi
+            ;;
+    esac
+}
+
+# 上传 IPA 到 TestFlight
+# 用法: upload_to_testflight <ipa_path> [log_file]
+upload_to_testflight() {
+    local ipa_path=$1
+    local log_file=${2:-/dev/stdout}
+
+    if [[ ! -f "$ipa_path" ]]; then
+        echo "[$(date +%H:%M:%S)] ❌ IPA 文件不存在: $ipa_path" >> "$log_file"
+        return 1
+    fi
+
+    if ! check_asc_config; then
+        echo "[$(date +%H:%M:%S)] ❌ 未配置 App Store Connect API" >> "$log_file"
+        echo "[$(date +%H:%M:%S)]    配置方法: ./scripts/ci/quick_build.sh setup-asc" >> "$log_file"
+        return 1
+    fi
+
+    local api_key=$(get_asc_config "key")
+    local api_issuer=$(get_asc_config "issuer")
+    local api_key_path=$(get_asc_config "key_path")
+
+    echo "[$(date +%H:%M:%S)] 📤 上传到 TestFlight..." >> "$log_file"
+    echo "[$(date +%H:%M:%S)]    IPA: $(basename "$ipa_path")" >> "$log_file"
+    echo "[$(date +%H:%M:%S)]    API Key: $api_key" >> "$log_file"
+
+    # 使用 xcrun altool 上传
+    if xcrun altool --upload-app \
+        --type ios \
+        --file "$ipa_path" \
+        --apiKey "$api_key" \
+        --apiIssuer "$api_issuer" >> "$log_file" 2>&1; then
+        echo "[$(date +%H:%M:%S)] ✅ 上传成功！" >> "$log_file"
+        echo "[$(date +%H:%M:%S)]    请到 App Store Connect 查看处理状态" >> "$log_file"
+        return 0
+    else
+        echo "[$(date +%H:%M:%S)] ❌ 上传失败" >> "$log_file"
+        return 1
+    fi
+}
+
+# 设置 App Store Connect API
+setup_asc_api() {
+    echo ""
+    echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BLUE}║  配置 App Store Connect API                                       ║${NC}"
+    echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    # 检查是否已配置
+    if check_asc_config; then
+        echo -e "${GREEN}✅ API 已配置${NC}"
+        echo -e "   Key ID: $(get_asc_config 'key')"
+        echo -e "   Issuer: $(get_asc_config 'issuer')"
+        echo -e "   Key:    $(get_asc_config 'key_path')"
+        echo ""
+        read -r -p "是否重新配置？[y/N]: " reconfigure
+        if [[ "$reconfigure" != "y" && "$reconfigure" != "Y" ]]; then
+            return 0
+        fi
+    fi
+
+    echo -e "${CYAN}步骤 1: 获取 API Key${NC}"
+    echo "  1. 打开 https://appstoreconnect.apple.com/access/integrations/api"
+    echo "  2. 点击 '+' 创建新 Key (需要 Admin 权限)"
+    echo "  3. 下载 .p8 文件 (只能下载一次!)"
+    echo "  4. 记录 Key ID 和 Issuer ID"
+    echo ""
+
+    # 创建配置目录
+    mkdir -p "$ASC_CONFIG_DIR"
+    chmod 700 "$ASC_CONFIG_DIR"
+
+    echo -e "${CYAN}步骤 2: 输入配置${NC}"
+    read -r -p "  API Key ID: " input_key_id
+    read -r -p "  Issuer ID: " input_issuer_id
+    read -r -p "  .p8 文件路径: " input_p8_path
+
+    # 验证 .p8 文件
+    if [[ ! -f "$input_p8_path" ]]; then
+        echo -e "${RED}❌ .p8 文件不存在: $input_p8_path${NC}"
+        return 1
+    fi
+
+    # 保存配置
+    echo "$input_key_id" > "$ASC_CONFIG_DIR/key_id.txt"
+    echo "$input_issuer_id" > "$ASC_CONFIG_DIR/issuer_id.txt"
+    cp "$input_p8_path" "$ASC_CONFIG_DIR/"
+    chmod 600 "$ASC_CONFIG_DIR"/*
+
+    echo ""
+    echo -e "${GREEN}✅ 配置已保存到 $ASC_CONFIG_DIR${NC}"
+    echo ""
+
+    # 验证配置
+    echo -e "${CYAN}验证配置...${NC}"
+    if check_asc_config; then
+        echo -e "${GREEN}✅ 配置有效${NC}"
+    else
+        echo -e "${RED}❌ 配置无效，请检查${NC}"
+        return 1
+    fi
+}
+
 # 生成包名前缀 (不含扩展名)
 # 格式: AriseEdx-版本+构建号-commit-模式-环境-签名
 generate_package_name() {
@@ -253,14 +431,20 @@ build_platform() {
     local commit=$(get_commit_hash)
     local git_branch=$(get_git_branch)
 
-    # 如果启用自动递增，从 .buildnumber 获取并递增
-    if [[ "$AUTO_INCREMENT" == "true" ]]; then
-        # 只对 iOS/macOS 使用 .buildnumber 系统 (Apple 要求递增)
-        if [[ "$platform" == "ios" || "$platform" == "macos" ]]; then
+    # iOS/macOS: 始终从 .buildnumber 读取构建号 (Apple 要求递增)
+    if [[ "$platform" == "ios" || "$platform" == "macos" ]]; then
+        if [[ "$AUTO_INCREMENT" == "true" ]]; then
+            # 递增并获取新构建号
             build_num=$(increment_build_number "$platform")
             if [[ $? -ne 0 || -z "$build_num" ]]; then
                 echo "[$(date +%H:%M:%S)] ❌ 构建号递增失败" >> "$log_file"
                 return 1
+            fi
+        else
+            # 不递增，直接读取当前构建号
+            local current_build=$(get_build_number_from_file "$platform")
+            if [[ -n "$current_build" ]]; then
+                build_num="$current_build"
             fi
         fi
     fi
@@ -356,6 +540,11 @@ build_platform() {
                     cp build/ios/ipa/*.ipa "$ipa_dst" 2>> "$log_file" || true
                     echo "[$(date +%H:%M:%S)] ✅ IPA: $ipa_dst" >> "$log_file"
                     success=true
+
+                    # 自动上传到 TestFlight (仅 appstore 分发且启用 AUTO_UPLOAD)
+                    if [[ "$AUTO_UPLOAD" == "true" && "$dist_type" == "appstore" ]]; then
+                        upload_to_testflight "$ipa_dst" "$log_file"
+                    fi
                 else
                     echo "[$(date +%H:%M:%S)] ⚠️ IPA 失败，尝试无签名 .app..." >> "$log_file"
                     if flutter build ios --$mode --no-codesign \
@@ -1302,6 +1491,28 @@ select_env() {
     esac
 }
 
+# 选择是否上传 TestFlight
+select_upload() {
+    # 检查是否已配置 API
+    if check_asc_config; then
+        echo ""
+        echo -e "  ${CYAN}构建完成后上传 TestFlight？${NC}"
+        echo "    1) 是 - 自动上传"
+        echo "    2) 否 - 仅构建 IPA"
+        echo ""
+        read -r -p "  选择 [1-2，默认2]: " upload_choice
+
+        if [[ "$upload_choice" == "1" ]]; then
+            AUTO_UPLOAD=true
+            echo -e "  ${GREEN}→ 构建完成后将自动上传 TestFlight${NC}"
+        fi
+    else
+        echo ""
+        echo -e "  ${YELLOW}💡 提示: 可配置自动上传 TestFlight${NC}"
+        echo -e "     运行: ${CYAN}./scripts/ci/quick_build.sh setup-asc${NC}"
+    fi
+}
+
 # 选择分发对象 (iOS/macOS 专用)
 select_distribution() {
     local platform=$1
@@ -1320,12 +1531,18 @@ select_distribution() {
             2)
                 FORCE_DIST="adhoc"
                 FORCE_DEVID=true
+                AUTO_INCREMENT=true
                 echo -e "  ${GREEN}→ 内部测试: iOS 构建 IPA，macOS 用 Developer ID${NC}"
+                echo -e "  ${CYAN}   构建号将自动递增${NC}"
                 ;;
             3)
                 FORCE_DIST="appstore"
                 FORCE_DEVID=true
+                AUTO_INCREMENT=true
                 echo -e "  ${GREEN}→ 正式发布: iOS 构建 App Store IPA，macOS 用 Developer ID${NC}"
+                echo -e "  ${CYAN}   构建号将自动递增${NC}"
+                # 询问是否上传 TestFlight
+                select_upload
                 ;;
             *)
                 FORCE_DIST=""
@@ -1339,18 +1556,24 @@ select_distribution() {
         echo -e "  ${CYAN}iOS 分发给谁？${NC}"
         echo "    1) 自己调试     - Xcode 直接装到手机"
         echo "    2) 内部测试     - 通过 TestFlight 或 Ad Hoc 分发"
-        echo "    3) 正式发布     - App Store"
+        echo "    3) 正式发布     - App Store / TestFlight"
         echo ""
         read -r -p "  选择 [1-3，默认1]: " dist_choice
 
         case $dist_choice in
             2)
                 FORCE_DIST="adhoc"
-                echo -e "  ${GREEN}→ 内部测试: 将构建 IPA${NC}"
+                AUTO_INCREMENT=true
+                echo -e "  ${GREEN}→ 内部测试: 将构建 IPA (Ad Hoc)${NC}"
+                echo -e "  ${CYAN}   构建号将自动递增${NC}"
                 ;;
             3)
                 FORCE_DIST="appstore"
+                AUTO_INCREMENT=true
                 echo -e "  ${GREEN}→ 正式发布: 将构建 IPA (App Store)${NC}"
+                echo -e "  ${CYAN}   构建号将自动递增${NC}"
+                # 询问是否上传 TestFlight
+                select_upload
                 ;;
             *)
                 FORCE_DIST=""
@@ -1369,7 +1592,9 @@ select_distribution() {
         case $dist_choice in
             2)
                 FORCE_DEVID=true
+                AUTO_INCREMENT=true
                 echo -e "  ${GREEN}→ 分发给同事: 将使用 Developer ID 签名${NC}"
+                echo -e "  ${CYAN}   构建号将自动递增${NC}"
                 ;;
             *)
                 FORCE_DEVID=false
@@ -1419,6 +1644,22 @@ main() {
             --devid)
                 FORCE_DEVID=true
                 shift
+                ;;
+            --upload)
+                AUTO_UPLOAD=true
+                shift
+                ;;
+            --appstore|--testflight)
+                FORCE_DIST="appstore"
+                shift
+                ;;
+            --adhoc)
+                FORCE_DIST="adhoc"
+                shift
+                ;;
+            setup-asc)
+                setup_asc_api
+                exit 0
                 ;;
             status)
                 show_status
@@ -1502,6 +1743,7 @@ main() {
                 echo "  check                检查签名环境"
                 echo "  device <UDID>        检查设备能否安装"
                 echo "  udid                 显示如何获取设备 UDID"
+                echo "  setup-asc            配置 App Store Connect API (用于 TestFlight 上传)"
                 echo ""
                 echo "构建模式:"
                 echo "  --debug              debug 模式 (有日志，可调试)"
@@ -1516,16 +1758,22 @@ main() {
                 echo "版本管理:"
                 echo "  --increment          自动递增构建号 (iOS/macOS，从 .buildnumber)"
                 echo ""
+                echo "iOS 分发选项:"
+                echo "  --adhoc              Ad Hoc 分发 (内部测试，限注册设备)"
+                echo "  --appstore           App Store / TestFlight 分发"
+                echo "  --upload             构建后自动上传到 TestFlight (需先 setup-asc)"
+                echo ""
                 echo "macOS 特殊选项:"
                 echo "  --devid              强制使用 Developer ID 签名 (即使 profile 模式)"
                 echo "                       适合内部分发: profile 模式 + 任何人可安装"
                 echo ""
                 echo "示例:"
-                echo "  $0 android --debug --dev        # 开发环境 debug 包"
-                echo "  $0 all --debug --staging        # 预发环境 debug 包"
-                echo "  $0 ios --release --prod         # 正式环境 release 包"
-                echo "  $0 ios --release --increment    # 正式发布 (自动递增版本)"
-                echo "  $0 macos --profile --devid      # macOS profile + Developer ID"
+                echo "  $0 android --debug --dev           # 开发环境 debug 包"
+                echo "  $0 all --debug --staging           # 预发环境 debug 包"
+                echo "  $0 ios --release --prod            # 正式环境 release 包"
+                echo "  $0 ios --release --increment       # 正式发布 (自动递增版本)"
+                echo "  $0 ios --appstore --upload         # 构建并上传 TestFlight"
+                echo "  $0 macos --profile --devid         # macOS profile + Developer ID"
                 exit 0
                 ;;
             *)
