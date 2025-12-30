@@ -66,6 +66,7 @@ BUILD_NUMBER_FILE="$PROJECT_DIR/.buildnumber"
 FORCE_DEVID=false  # macOS: 强制使用 Developer ID 签名 (即使是 profile 模式)
 FORCE_DIST=""      # iOS: 强制分发签名 (adhoc/appstore)，空表示按 Flutter 模式自动选择
 AUTO_UPLOAD=false  # 构建完成后自动上传到 TestFlight
+SYNC_BUILD_NUM=""  # 同步的构建号 (all 模式使用)
 
 # App Store Connect API 配置 (用于 TestFlight 上传)
 # 配置方式: 在 ~/.asc_api_key/ 目录下放置:
@@ -146,6 +147,41 @@ get_build_number_from_file() {
     else
         echo ""
     fi
+}
+
+# 获取所有平台中最大的构建号
+get_max_build_number() {
+    local env=$(mode_to_env "$BUILD_MODE")
+    local max_build=0
+
+    for platform in ios macos; do
+        local build_key="${platform}_${env}"
+        local current=$(grep "^$build_key=" "$BUILD_NUMBER_FILE" 2>/dev/null | cut -d'=' -f2)
+        if [[ -n "$current" && "$current" -gt "$max_build" ]]; then
+            max_build=$current
+        fi
+    done
+
+    echo "$max_build"
+}
+
+# 同步所有平台的构建号到指定值
+sync_build_numbers() {
+    local new_build=$1
+    local env=$(mode_to_env "$BUILD_MODE")
+    local commit=$(get_commit_hash)
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+
+    for platform in ios macos; do
+        local build_key="${platform}_${env}"
+        if [[ "$OSTYPE" == "darwin"* ]]; then
+            sed -i '' "s/^$build_key=.*/$build_key=$new_build/" "$BUILD_NUMBER_FILE"
+            sed -i '' "s/^last_update_$build_key=.*/last_update_$build_key=$timestamp,$commit/" "$BUILD_NUMBER_FILE"
+        else
+            sed -i "s/^$build_key=.*/$build_key=$new_build/" "$BUILD_NUMBER_FILE"
+            sed -i "s/^last_update_$build_key=.*/last_update_$build_key=$timestamp,$commit/" "$BUILD_NUMBER_FILE"
+        fi
+    done
 }
 
 # 递增 .buildnumber 中的构建号
@@ -433,7 +469,10 @@ build_platform() {
 
     # iOS/macOS: 始终从 .buildnumber 读取构建号 (Apple 要求递增)
     if [[ "$platform" == "ios" || "$platform" == "macos" ]]; then
-        if [[ "$AUTO_INCREMENT" == "true" ]]; then
+        if [[ -n "$SYNC_BUILD_NUM" ]]; then
+            # all 模式：使用已同步的构建号
+            build_num="$SYNC_BUILD_NUM"
+        elif [[ "$AUTO_INCREMENT" == "true" ]]; then
             # 递增并获取新构建号
             build_num=$(increment_build_number "$platform")
             if [[ $? -ne 0 || -z "$build_num" ]]; then
@@ -692,7 +731,11 @@ pre_build_check() {
     # 显示版本号和构建号
     local version=$(grep 'version:' "$PROJECT_DIR/pubspec.yaml" | sed 's/version: //' | cut -d'+' -f1)
     local build_num=""
-    if [[ "$AUTO_INCREMENT" == "true" ]]; then
+    if [[ -n "$SYNC_BUILD_NUM" ]]; then
+        # all 模式：使用已同步的构建号
+        build_num="$SYNC_BUILD_NUM"
+        echo -e "  ${YELLOW}版本号:${NC} ${version}+${build_num} ${CYAN}(统一构建号)${NC}"
+    elif [[ "$AUTO_INCREMENT" == "true" ]]; then
         # 将递增后的构建号
         local current=$(get_build_number_from_file "$platform")
         build_num=$((current + 1))
@@ -1470,6 +1513,14 @@ interactive_menu() {
             select_mode
             select_distribution all
             select_env
+            # 同步构建号：取最大值+1
+            if [[ "$AUTO_INCREMENT" == "true" ]]; then
+                local max_build=$(get_max_build_number)
+                SYNC_BUILD_NUM=$((max_build + 1))
+                sync_build_numbers "$SYNC_BUILD_NUM"
+                echo ""
+                echo -e "${CYAN}📦 统一构建号: ${SYNC_BUILD_NUM} (iOS/macOS 同步)${NC}"
+            fi
             start_build android "$BUILD_MODE"
             start_build ios "$BUILD_MODE"
             start_build macos "$BUILD_MODE"
