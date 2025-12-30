@@ -663,12 +663,20 @@ pre_build_check() {
     local platform=$1
     local mode=$2
 
-    # 只检查 iOS/macOS
-    if [[ "$platform" != "ios" && "$platform" != "macos" ]]; then
+    cd "$PROJECT_DIR"
+
+    # Android 只显示版本号
+    if [[ "$platform" == "android" ]]; then
+        local version=$(grep 'version:' "$PROJECT_DIR/pubspec.yaml" | sed 's/version: //' | cut -d'+' -f1)
+        local build_num=$(grep 'version:' "$PROJECT_DIR/pubspec.yaml" | sed 's/version: //' | cut -d'+' -f2)
+        echo ""
+        echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo -e "${BLUE}  构建前检查: $platform ($mode)${NC}"
+        echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo -e "  ${YELLOW}版本号:${NC} ${version}+${build_num}"
+        echo ""
         return 0
     fi
-
-    cd "$PROJECT_DIR"
 
     local profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
     local bundle_id="ai.walkinlight.light"
@@ -680,6 +688,19 @@ pre_build_check() {
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo -e "${BLUE}  构建前检查: $platform ($mode)${NC}"
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+
+    # 显示版本号和构建号
+    local version=$(grep 'version:' "$PROJECT_DIR/pubspec.yaml" | sed 's/version: //' | cut -d'+' -f1)
+    local build_num=""
+    if [[ "$AUTO_INCREMENT" == "true" ]]; then
+        # 将递增后的构建号
+        local current=$(get_build_number_from_file "$platform")
+        build_num=$((current + 1))
+        echo -e "  ${YELLOW}版本号:${NC} ${version}+${build_num} ${CYAN}(构建号将从 ${current} 递增)${NC}"
+    else
+        build_num=$(get_build_number_from_file "$platform")
+        echo -e "  ${YELLOW}版本号:${NC} ${version}+${build_num}"
+    fi
 
     # 根据平台和模式确定需要的 Profile 类型
     if [[ "$platform" == "ios" ]]; then
