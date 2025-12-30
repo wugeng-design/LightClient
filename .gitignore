@@ -83,9 +83,16 @@ xcuserdata/
 # Test artifacts
 test_driver/screenshots/
 
+# CI Secrets (never commit!)
+ci_secrets_output/
+*.p12
+*.mobileprovision
+ios/ExportOptions.plist
+
 # Firebase
 firebase_app_id_file.json
 ios/build
 .claude
 CLAUDE.md
 .flutter_run.log
+build_output

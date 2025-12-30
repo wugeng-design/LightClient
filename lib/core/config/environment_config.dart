@@ -52,10 +52,10 @@ class EnvironmentConfig {
   /// 从编译参数读取环境
   ///
   /// 使用 --dart-define=ENV=dev/staging/production
-  /// 默认为 development（开发环境）
+  /// 默认为 production（生产环境）- 防御性设计，避免测试包误连开发服务器
   static const String _envString = String.fromEnvironment(
     'ENV',
-    defaultValue: 'dev',
+    defaultValue: 'production',
   );
 
   /// 持久化存储的环境（非 Release 模式使用）
