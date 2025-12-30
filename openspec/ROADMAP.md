@@ -95,6 +95,26 @@
 
 ---
 
+## 🔧 技术债务 - whixp 库问题
+
+> 来源: whixp 事件处理机制分析 (2024-12-30)
+> 文档: `docs/knowledge/vendor/whixp/WHIXP_EVENTS.md`
+
+| ID | Bug | 位置 | 影响 | 优先级 | 状态 |
+|----|-----|------|------|--------|------|
+| `whixp-bug-1` | Handler.match() 不 await async callbacks | `handler.dart:68` | async 异常变成 unhandled Future error | P2 | 待修复 |
+| `whixp-bug-2` | Eventius.emit() 检查逻辑错误 | `eventius.dart:128` | 返回 Future 的 handler 不被 await | P2 | 待修复 |
+| `whixp-bug-3` | connectionFailure 状态几乎不触发 | `connection.dart:118` | 连接失败时只触发 killed，不触发 connectionFailure | P1 | 已有变通方案 |
+| `whixp-bug-4` | once() 清掉同事件所有 handler | `eventius.dart:111` | 一次性事件误删其他 handler | P3 | 我们未使用 once |
+| `whixp-bug-5` | Socket error 丢失 stack trace | `transport.dart:168` | 调试困难 | P3 | 待修复 |
+
+**应用层变通方案**:
+- Bug 1/2: 所有 async 回调使用 try-catch
+- Bug 3: 同时监听 `connectionFailure` 事件和 `killed` 状态
+- Bug 4: 避免使用 `once()` 方法
+
+---
+
 ## ❓ 待补充
 
 1. 各功能优先级 (P0/P1/P2)

@@ -274,15 +274,17 @@ Future<Whixp> connectClient({
     }
   });
 
-  whixp.addEventHandler('failed', (event) {
+  // 正确事件名：connectionFailure（不是 failed）
+  whixp.addEventHandler<Object>('connectionFailure', (error) {
     if (!connectCompleter.isCompleted) {
-      connectCompleter.completeError('连接失败: $event');
+      connectCompleter.completeError('连接失败: $error');
     }
   });
 
-  whixp.addEventHandler('authFailed', (event) {
+  // 正确事件名：failedAuthentication（不是 authFailed）
+  whixp.addEventHandler<String>('failedAuthentication', (reason) {
     if (!connectCompleter.isCompleted) {
-      connectCompleter.completeError('认证失败');
+      connectCompleter.completeError('认证失败: $reason');
     }
   });
 

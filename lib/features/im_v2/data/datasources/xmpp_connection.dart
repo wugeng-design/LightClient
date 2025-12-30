@@ -702,23 +702,51 @@ class XmppConnection {
       imLog('✅ startSession 处理完成', tag: 'XMPP');
     });
 
-    whixp.addEventHandler('disconnected', (_) {
-      imLogWarn('连接已断开', tag: 'XMPP');
+    // 监听 whixp 的 state 事件
+    // 注意：whixp 不会发出 'disconnected' 字符串事件，必须监听 'state' 事件
+    whixp.addEventHandler<TransportState>('state', (state) {
+      imLog('📡 Transport 状态变化: $state', tag: 'XMPP');
 
-      // 如果还在等待连接，标记失败
-      if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
-        _connectionCompleter!.completeError(
-          StateError('连接在建立前断开'),
-        );
-        _connectionCompleter = null;
+      switch (state) {
+        case TransportState.connecting:
+          _connectionState = ConnectionState.connecting;
+          _eventBus.emit(ConnectionStateChanged(_connectionState));
+
+        case TransportState.reconnecting:
+          // whixp 内部正在重连，暂停我们的重连管理器避免冲突
+          imLog('⟳ whixp 内部重连中，暂停外部重连管理器', tag: 'XMPP');
+          _reconnectManager.cancel();
+          _connectionState = ConnectionState.connecting;
+          _eventBus.emit(ConnectionStateChanged(_connectionState));
+
+        case TransportState.disconnected:
+        case TransportState.killed:
+        case TransportState.terminated:
+        case TransportState.connectionFailure:
+          imLogWarn('连接已断开: $state', tag: 'XMPP');
+
+          // 如果还在等待连接，标记失败
+          if (_connectionCompleter != null &&
+              !_connectionCompleter!.isCompleted) {
+            _connectionCompleter!.completeError(
+              StateError('连接在建立前断开: $state'),
+            );
+            _connectionCompleter = null;
+          }
+
+          _heartbeatManager.stop();
+          _connectionState = ConnectionState.disconnected;
+          _eventBus.emit(ConnectionStateChanged(_connectionState));
+
+          // 使用网络错误原因，让重连管理器决定是否重连
+          _reconnectManager.scheduleReconnect(
+            reason: DisconnectReason.networkError,
+          );
+
+        default:
+          // pickingAddress, connected, tlsSuccess 仅用于日志
+          break;
       }
-
-      _heartbeatManager.stop();
-      _connectionState = ConnectionState.disconnected;
-      _eventBus.emit(ConnectionStateChanged(_connectionState));
-
-      // 使用网络错误原因，让重连管理器决定是否重连
-      _reconnectManager.scheduleReconnect(reason: DisconnectReason.networkError);
     });
   }
 

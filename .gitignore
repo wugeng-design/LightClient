@@ -96,3 +96,7 @@ ios/build
 CLAUDE.md
 .flutter_run.log
 build_output
+
+# Tool binaries and distributions
+tool/whixp/xmpp_benchmark
+tool/whixp/*_dist/

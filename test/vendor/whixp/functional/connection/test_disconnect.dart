@@ -7,6 +7,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'package:whixp/whixp.dart';
 import '../_shared/test_utils.dart';
 
 Future<void> main(List<String> args) async {
@@ -27,9 +28,13 @@ Future<void> main(List<String> args) async {
     logSuccess('已连接');
 
     var disconnectReceived = false;
-    client.addEventHandler('disconnected', (_) {
-      log('收到断开连接事件');
-      disconnectReceived = true;
+    // 正确：监听 state 事件，检查 disconnected 状态
+    client.addEventHandler<TransportState>('state', (state) {
+      if (state == TransportState.disconnected ||
+          state == TransportState.killed) {
+        log('收到断开连接事件: $state');
+        disconnectReceived = true;
+      }
     });
 
     log('断开连接...');

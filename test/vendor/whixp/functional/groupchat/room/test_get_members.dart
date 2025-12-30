@@ -89,15 +89,15 @@ Future<void> main(List<String> args) async {
       }
     });
 
-    client.addEventHandler('failed', (event) {
+    client.addEventHandler<Object>('connectionFailure', (error) {
       if (!connectCompleter.isCompleted) {
-        connectCompleter.completeError('连接失败: $event');
+        connectCompleter.completeError('连接失败: $error');
       }
     });
 
-    client.addEventHandler('authFailed', (event) {
+    client.addEventHandler<String>('failedAuthentication', (reason) {
       if (!connectCompleter.isCompleted) {
-        connectCompleter.completeError('认证失败');
+        connectCompleter.completeError('认证失败: $reason');
       }
     });
 

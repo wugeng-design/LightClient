@@ -286,7 +286,7 @@ class ImConfig {
     this.connectionTimeoutSec = 30,
     // 心跳检测 (XEP-0199)
     this.pingEnabled = true,
-    this.pingIntervalSec = 60,
+    this.pingIntervalSec = 30, // 30s 防止 NAT 超时断开
     this.pingTimeoutSec = 15,
     // 持久化
     this.persistenceQueueMaxSize = 100,

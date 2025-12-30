@@ -219,8 +219,13 @@ increment_build_number() {
 
 get_version_info() {
     # 返回: version build_num commit
+    # 版本号从 pubspec.yaml 读取，构建号从 .buildnumber 读取
     local version=$(grep 'version:' "$PROJECT_DIR/pubspec.yaml" | sed 's/version: //' | cut -d'+' -f1)
-    local build_num=$(grep 'version:' "$PROJECT_DIR/pubspec.yaml" | sed 's/version: //' | cut -d'+' -f2)
+    # 优先使用 .buildnumber 中的统一构建号，回退到 pubspec.yaml
+    local build_num=$(get_max_build_number)
+    if [[ -z "$build_num" || "$build_num" == "0" ]]; then
+        build_num=$(grep 'version:' "$PROJECT_DIR/pubspec.yaml" | sed 's/version: //' | cut -d'+' -f2)
+    fi
     local commit=$(get_commit_hash)
     echo "$version $build_num $commit"
 }
@@ -565,7 +570,7 @@ build_platform() {
                         local method
                         method=$(grep -A1 "<key>method</key>" "$PROJECT_DIR/ios/ExportOptions.plist" | tail -1 | sed 's/<[^>]*>//g' | xargs)
                         case "$method" in
-                            "app-store") ios_sign="appstore" ;;
+                            "app-store"|"app-store-connect") ios_sign="appstore" ;;
                             "ad-hoc") ios_sign="adhoc" ;;
                             "enterprise") ios_sign="enterprise" ;;
                             "development") ios_sign="dev" ;;

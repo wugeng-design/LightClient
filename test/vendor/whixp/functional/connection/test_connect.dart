@@ -44,9 +44,12 @@ Future<void> main(List<String> args) async {
     var connected = false;
     var negotiated = false;
 
-    whixp.addEventHandler('connected', (_) {
-      log('事件: connected');
-      connected = true;
+    // 监听 state 事件获取 connected 状态
+    whixp.addEventHandler<TransportState>('state', (state) {
+      log('事件: state=$state');
+      if (state == TransportState.connected) {
+        connected = true;
+      }
     });
 
     whixp.addEventHandler('streamNegotiated', (_) {
@@ -57,17 +60,17 @@ Future<void> main(List<String> args) async {
       }
     });
 
-    whixp.addEventHandler('authFailed', (_) {
-      log('事件: authFailed');
+    whixp.addEventHandler<String>('failedAuthentication', (reason) {
+      log('事件: failedAuthentication - $reason');
       if (!completer.isCompleted) {
-        completer.completeError('认证失败');
+        completer.completeError('认证失败: $reason');
       }
     });
 
-    whixp.addEventHandler('failed', (_) {
-      log('事件: failed');
+    whixp.addEventHandler<Object>('connectionFailure', (error) {
+      log('事件: connectionFailure - $error');
       if (!completer.isCompleted) {
-        completer.completeError('连接失败');
+        completer.completeError('连接失败: $error');
       }
     });
 
@@ -111,8 +114,8 @@ Future<void> main(List<String> args) async {
       }
     });
 
-    whixp.addEventHandler('authFailed', (_) {
-      log('收到认证失败事件');
+    whixp.addEventHandler<String>('failedAuthentication', (reason) {
+      log('收到认证失败事件: $reason');
       if (!completer.isCompleted) {
         completer.complete('auth_failed');
       }
