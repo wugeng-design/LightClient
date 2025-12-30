@@ -1,0 +1,1513 @@
+#!/bin/bash
+# ═══════════════════════════════════════════════════════════════════════════════
+# AriseEdx 快速后台打包脚本
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# 特点:
+#   - 后台运行，不阻塞开发
+#   - 并行构建多平台
+#   - 支持 debug/profile/release
+#   - 支持自动递增构建号 (--increment)
+#   - 注入 GIT_COMMIT/GIT_BRANCH 到编译产物
+#   - 构建完成桌面通知
+#
+# 用法:
+#   ./scripts/ci/quick_build.sh                  # 交互式
+#   ./scripts/ci/quick_build.sh android          # 后台构建 Android
+#   ./scripts/ci/quick_build.sh all              # 后台构建所有平台
+#   ./scripts/ci/quick_build.sh status           # 查看构建状态
+#   ./scripts/ci/quick_build.sh logs android     # 查看 Android 构建日志
+#   ./scripts/ci/quick_build.sh kill             # 停止所有构建
+#
+# 模式:
+#   --debug      构建 debug 包 (有完整日志)
+#   --profile    构建 profile 包 (可用 DevTools)
+#   --release    构建 release 包 (默认)
+#
+# 版本管理:
+#   --increment  自动递增构建号 (iOS/macOS，从 .buildnumber 文件)
+#                类似 ./arise build 的功能
+#
+# macOS 特殊选项:
+#   --devid      强制使用 Developer ID 签名 (即使 profile 模式)
+#                适合内部分发: profile 构建 + 任何人可安装
+#
+# ═══════════════════════════════════════════════════════════════════════════════
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+BUILD_DIR="$PROJECT_DIR/build_output"
+LOG_DIR="$PROJECT_DIR/.build_logs"
+PID_DIR="$PROJECT_DIR/.build_pids"
+
+# 颜色
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+# 默认
+BUILD_MODE="release"
+SERVER_ENV="dev"  # 本地打包默认用开发环境，避免污染生产
+AUTO_INCREMENT=false  # 是否自动递增构建号 (从 .buildnumber)
+BUILD_NUMBER_FILE="$PROJECT_DIR/.buildnumber"
+FORCE_DEVID=false  # macOS: 强制使用 Developer ID 签名 (即使是 profile 模式)
+FORCE_DIST=""      # iOS: 强制分发签名 (adhoc/appstore)，空表示按 Flutter 模式自动选择
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 全局锁 - 防止脚本重复运行
+# ─────────────────────────────────────────────────────────────────────────────
+acquire_lock() {
+    mkdir -p "$PID_DIR"
+
+    # 检查是否有正在运行的后台构建
+    local running_builds=""
+    for platform in android ios macos; do
+        local pid_file="$PID_DIR/${platform}.pid"
+        if [[ -f "$pid_file" ]]; then
+            local pid
+            pid=$(cat "$pid_file" 2>/dev/null)
+            if [[ -n "$pid" ]] && ps -p "$pid" > /dev/null 2>&1; then
+                local elapsed
+                elapsed=$(ps -o etime= -p "$pid" 2>/dev/null | xargs)
+                running_builds="$running_builds\n    ${YELLOW}$platform${NC} (PID: $pid, 运行: $elapsed)"
+            fi
+        fi
+    done
+
+    if [[ -n "$running_builds" ]]; then
+        echo ""
+        echo -e "${RED}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo -e "${RED}  ⚠️  已有构建正在运行!${NC}"
+        echo -e "${RED}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo ""
+        echo -e "  正在运行的构建:$running_builds"
+        echo ""
+        echo -e "  ${CYAN}操作建议:${NC}"
+        echo -e "    查看状态: ./scripts/ci/quick_build.sh status"
+        echo -e "    查看日志: ./scripts/ci/quick_build.sh logs <platform>"
+        echo -e "    停止构建: ./scripts/ci/quick_build.sh kill"
+        echo ""
+        exit 1
+    fi
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 获取构建元信息
+# ─────────────────────────────────────────────────────────────────────────────
+get_commit_hash() {
+    # 获取短 commit hash (7位)
+    git -C "$PROJECT_DIR" rev-parse --short=7 HEAD 2>/dev/null || echo "unknown"
+}
+
+get_git_branch() {
+    git -C "$PROJECT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown"
+}
+
+# 将 BUILD_MODE 映射到 .buildnumber 的环境名
+mode_to_env() {
+    case "$1" in
+        debug) echo "dev" ;;
+        profile) echo "staging" ;;
+        release) echo "production" ;;
+        *) echo "dev" ;;
+    esac
+}
+
+# 从 .buildnumber 读取构建号
+get_build_number_from_file() {
+    local platform=$1
+    local env=$(mode_to_env "$BUILD_MODE")
+    local build_key="${platform}_${env}"
+
+    if [[ -f "$BUILD_NUMBER_FILE" ]]; then
+        grep "^$build_key=" "$BUILD_NUMBER_FILE" 2>/dev/null | cut -d'=' -f2
+    else
+        echo ""
+    fi
+}
+
+# 递增 .buildnumber 中的构建号
+increment_build_number() {
+    local platform=$1
+    local env=$(mode_to_env "$BUILD_MODE")
+    local build_key="${platform}_${env}"
+    local commit=$(get_commit_hash)
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+
+    if [[ ! -f "$BUILD_NUMBER_FILE" ]]; then
+        echo "❌ Build 号文件不存在: $BUILD_NUMBER_FILE" >&2
+        return 1
+    fi
+
+    local current_build=$(grep "^$build_key=" "$BUILD_NUMBER_FILE" | cut -d'=' -f2)
+    if [[ -z "$current_build" ]]; then
+        echo "❌ 无法读取 $platform $env 的 Build 号" >&2
+        return 1
+    fi
+
+    local new_build=$((current_build + 1))
+
+    # 更新文件
+    if [[ "$OSTYPE" == "darwin"* ]]; then
+        sed -i '' "s/^$build_key=.*/$build_key=$new_build/" "$BUILD_NUMBER_FILE"
+        sed -i '' "s/^last_update_$build_key=.*/last_update_$build_key=$timestamp,$commit/" "$BUILD_NUMBER_FILE"
+    else
+        sed -i "s/^$build_key=.*/$build_key=$new_build/" "$BUILD_NUMBER_FILE"
+        sed -i "s/^last_update_$build_key=.*/last_update_$build_key=$timestamp,$commit/" "$BUILD_NUMBER_FILE"
+    fi
+
+    echo "$new_build"
+}
+
+get_version_info() {
+    # 返回: version build_num commit
+    local version=$(grep 'version:' "$PROJECT_DIR/pubspec.yaml" | sed 's/version: //' | cut -d'+' -f1)
+    local build_num=$(grep 'version:' "$PROJECT_DIR/pubspec.yaml" | sed 's/version: //' | cut -d'+' -f2)
+    local commit=$(get_commit_hash)
+    echo "$version $build_num $commit"
+}
+
+# 生成包名前缀 (不含扩展名)
+# 格式: AriseEdx-版本+构建号-commit-模式-环境-签名
+generate_package_name() {
+    local platform=$1
+    local mode=$2
+    local env=$3
+    local sign_type=$4
+
+    read version build_num commit <<< "$(get_version_info)"
+
+    # 缩短环境名称
+    local env_short="$env"
+    [[ "$env" == "production" ]] && env_short="prod"
+
+    echo "AriseEdx-${version}+${build_num}-${commit}-${mode}-${env_short}-${sign_type}"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 辅助函数
+# ─────────────────────────────────────────────────────────────────────────────
+notify() {
+    local title="$1"
+    local message="$2"
+    local sound="${3:-default}"
+
+    # macOS 通知
+    if [[ "$(uname)" == "Darwin" ]]; then
+        osascript -e "display notification \"$message\" with title \"$title\" sound name \"$sound\"" 2>/dev/null || true
+    fi
+}
+
+print_status() {
+    echo -e "${CYAN}[$1]${NC} $2"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 单平台构建函数 (后台执行)
+# ─────────────────────────────────────────────────────────────────────────────
+build_platform() {
+    local platform=$1
+    local mode=$2
+    local log_file="$LOG_DIR/${platform}_build.log"
+    local pid_file="$PID_DIR/${platform}.pid"
+
+    mkdir -p "$BUILD_DIR" "$LOG_DIR" "$PID_DIR"
+
+    # 获取版本和 commit
+    cd "$PROJECT_DIR"
+    local version=$(grep 'version:' pubspec.yaml | sed 's/version: //' | cut -d'+' -f1)
+    local build_num=$(grep 'version:' pubspec.yaml | sed 's/version: //' | cut -d'+' -f2)
+    local commit=$(get_commit_hash)
+    local git_branch=$(get_git_branch)
+
+    # 如果启用自动递增，从 .buildnumber 获取并递增
+    if [[ "$AUTO_INCREMENT" == "true" ]]; then
+        # 只对 iOS/macOS 使用 .buildnumber 系统 (Apple 要求递增)
+        if [[ "$platform" == "ios" || "$platform" == "macos" ]]; then
+            build_num=$(increment_build_number "$platform")
+            if [[ $? -ne 0 || -z "$build_num" ]]; then
+                echo "[$(date +%H:%M:%S)] ❌ 构建号递增失败" >> "$log_file"
+                return 1
+            fi
+        fi
+    fi
+
+    # 构建额外的 dart-define 参数
+    local dart_defines="--dart-define=ENV=$SERVER_ENV"
+    dart_defines="$dart_defines --dart-define=GIT_COMMIT=$commit"
+    if [[ "$mode" != "release" ]]; then
+        # release 模式不注入 branch (敏感信息)
+        dart_defines="$dart_defines --dart-define=GIT_BRANCH=$git_branch"
+    fi
+
+    echo "════════════════════════════════════════════════════════" > "$log_file"
+    echo "  $platform 构建开始 - $(date)" >> "$log_file"
+    echo "  版本: $version+$build_num ($commit)" >> "$log_file"
+    echo "  构建模式: $mode | 服务器环境: $SERVER_ENV" >> "$log_file"
+    [[ "$AUTO_INCREMENT" == "true" ]] && echo "  自动递增: ✅ 已启用" >> "$log_file"
+    echo "════════════════════════════════════════════════════════" >> "$log_file"
+
+    local start_time=$(date +%s)
+    local success=false
+
+    case $platform in
+        android)
+            echo "[$(date +%H:%M:%S)] 构建 APK (ENV=$SERVER_ENV)..." >> "$log_file"
+            if flutter build apk --$mode \
+                $dart_defines \
+                --build-name="$version" \
+                --build-number="$build_num" >> "$log_file" 2>&1; then
+
+                local apk_src="build/app/outputs/flutter-apk/app-$mode.apk"
+                # Android 签名类型: signed (有 key.properties) / unsigned
+                local android_sign="unsigned"
+                if [[ -f "$PROJECT_DIR/android/key.properties" ]]; then
+                    android_sign="signed"
+                fi
+                local pkg_name=$(generate_package_name "android" "$mode" "$SERVER_ENV" "$android_sign")
+                local apk_dst="$BUILD_DIR/${pkg_name}.apk"
+                cp "$apk_src" "$apk_dst" 2>> "$log_file"
+                echo "[$(date +%H:%M:%S)] ✅ APK: $apk_dst" >> "$log_file"
+                success=true
+            else
+                echo "[$(date +%H:%M:%S)] ❌ APK 构建失败" >> "$log_file"
+            fi
+            ;;
+
+        ios)
+            echo "[$(date +%H:%M:%S)] 安装 CocoaPods..." >> "$log_file"
+            cd ios && pod install >> "$log_file" 2>&1 || true
+            cd "$PROJECT_DIR"
+
+            echo "[$(date +%H:%M:%S)] 构建 iOS ($mode)..." >> "$log_file"
+
+            # 决定是否构建 IPA (分发包) 还是 .app (开发包)
+            local build_ipa=false
+            if [[ -n "$FORCE_DIST" ]]; then
+                # 强制分发模式：任何 Flutter 模式都构建 IPA
+                build_ipa=true
+                echo "[$(date +%H:%M:%S)] 分发模式: $FORCE_DIST (Flutter: $mode)" >> "$log_file"
+            elif [[ "$mode" != "debug" ]]; then
+                # 默认: profile/release 构建 IPA
+                build_ipa=true
+            fi
+
+            if [[ "$build_ipa" == "true" ]]; then
+                # 构建 IPA (分发包)
+                if flutter build ipa --$mode \
+                    $dart_defines \
+                    --build-name="$version" \
+                    --build-number="$build_num" >> "$log_file" 2>&1; then
+
+                    # iOS 签名类型: 从 ExportOptions.plist 获取 method
+                    local ios_sign="adhoc"  # 默认 Ad Hoc
+                    if [[ -f "$PROJECT_DIR/ios/ExportOptions.plist" ]]; then
+                        local method
+                        method=$(grep -A1 "<key>method</key>" "$PROJECT_DIR/ios/ExportOptions.plist" | tail -1 | sed 's/<[^>]*>//g' | xargs)
+                        case "$method" in
+                            "app-store") ios_sign="appstore" ;;
+                            "ad-hoc") ios_sign="adhoc" ;;
+                            "enterprise") ios_sign="enterprise" ;;
+                            "development") ios_sign="dev" ;;
+                            "release-testing") ios_sign="testflight" ;;
+                            *) ios_sign="signed" ;;
+                        esac
+                    fi
+                    local pkg_name
+                    pkg_name=$(generate_package_name "ios" "$mode" "$SERVER_ENV" "$ios_sign")
+                    local ipa_dst="$BUILD_DIR/${pkg_name}.ipa"
+                    cp build/ios/ipa/*.ipa "$ipa_dst" 2>> "$log_file" || true
+                    echo "[$(date +%H:%M:%S)] ✅ IPA: $ipa_dst" >> "$log_file"
+                    success=true
+                else
+                    echo "[$(date +%H:%M:%S)] ⚠️ IPA 失败，尝试无签名 .app..." >> "$log_file"
+                    if flutter build ios --$mode --no-codesign \
+                        $dart_defines >> "$log_file" 2>&1; then
+                        local pkg_name
+                        pkg_name=$(generate_package_name "ios" "$mode" "$SERVER_ENV" "unsigned")
+                        local app_zip="$BUILD_DIR/${pkg_name}.app.zip"
+                        (cd build/ios/iphoneos && zip -r "$app_zip" Runner.app) >> "$log_file" 2>&1 || true
+                        echo "[$(date +%H:%M:%S)] ✅ iOS .app (无签名): $app_zip" >> "$log_file"
+                        success=true
+                    fi
+                fi
+            else
+                # 构建 .app (开发包，无签名)
+                if flutter build ios --$mode --no-codesign \
+                    $dart_defines >> "$log_file" 2>&1; then
+                    local pkg_name
+                    pkg_name=$(generate_package_name "ios" "$mode" "$SERVER_ENV" "unsigned")
+                    local app_zip="$BUILD_DIR/${pkg_name}.app.zip"
+                    (cd build/ios/iphoneos && zip -r "$app_zip" Runner.app) >> "$log_file" 2>&1 || true
+                    echo "[$(date +%H:%M:%S)] ✅ iOS .app: $app_zip" >> "$log_file"
+                    success=true
+                fi
+            fi
+            ;;
+
+        macos)
+            echo "[$(date +%H:%M:%S)] 构建 macOS..." >> "$log_file"
+            cd macos && pod install >> "$log_file" 2>&1 || true
+            cd "$PROJECT_DIR"
+
+            if flutter build macos --$mode \
+                $dart_defines \
+                --build-name="$version" \
+                --build-number="$build_num" >> "$log_file" 2>&1; then
+
+                local app_path=$(find build/macos -name "*.app" -type d 2>/dev/null | head -1)
+
+                if [[ -d "$app_path" ]]; then
+                    # 签名 (使用 Developer ID Application)
+                    echo "[$(date +%H:%M:%S)] 检查签名证书..." >> "$log_file"
+                    local cert_name=$(security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application" | head -1 | sed 's/.*"\(.*\)"/\1/')
+                    local macos_sign="unsigned"
+
+                    if [[ -n "$cert_name" ]]; then
+                        echo "[$(date +%H:%M:%S)] 使用证书签名: $cert_name" >> "$log_file"
+                        if codesign --deep --force --verify --verbose \
+                            --sign "$cert_name" \
+                            --options runtime \
+                            "$app_path" >> "$log_file" 2>&1; then
+                            echo "[$(date +%H:%M:%S)] ✅ 签名成功" >> "$log_file"
+                            macos_sign="devid"  # Developer ID 签名
+                        else
+                            echo "[$(date +%H:%M:%S)] ⚠️ 签名失败，继续无签名打包" >> "$log_file"
+                        fi
+                    else
+                        echo "[$(date +%H:%M:%S)] ⚠️ 未找到 Developer ID 证书，跳过签名" >> "$log_file"
+                    fi
+
+                    # 创建 DMG
+                    echo "[$(date +%H:%M:%S)] 创建 DMG..." >> "$log_file"
+                    local pkg_name=$(generate_package_name "macos" "$mode" "$SERVER_ENV" "$macos_sign")
+                    local dmg_dst="$BUILD_DIR/${pkg_name}.dmg"
+                    hdiutil create -volname "AriseEdx" \
+                        -srcfolder "$app_path" \
+                        -ov -format UDZO \
+                        "$dmg_dst" >> "$log_file" 2>&1 || true
+
+                    echo "[$(date +%H:%M:%S)] ✅ DMG: $dmg_dst" >> "$log_file"
+                    success=true
+                fi
+            else
+                echo "[$(date +%H:%M:%S)] ❌ macOS 构建失败" >> "$log_file"
+            fi
+            ;;
+    esac
+
+    local end_time=$(date +%s)
+    local duration=$((end_time - start_time))
+
+    echo "" >> "$log_file"
+    echo "════════════════════════════════════════════════════════" >> "$log_file"
+    echo "  构建完成 - 耗时: ${duration}s" >> "$log_file"
+    echo "════════════════════════════════════════════════════════" >> "$log_file"
+
+    # 清理 PID 文件
+    rm -f "$pid_file"
+
+    # 发送通知
+    if [[ "$success" == "true" ]]; then
+        notify "✅ $platform 构建成功" "耗时 ${duration}s | $mode 模式" "Glass"
+    else
+        notify "❌ $platform 构建失败" "查看日志: logs $platform" "Basso"
+    fi
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 构建前快速检查 (显示支持的设备)
+# ─────────────────────────────────────────────────────────────────────────────
+pre_build_check() {
+    local platform=$1
+    local mode=$2
+
+    # 只检查 iOS/macOS
+    if [[ "$platform" != "ios" && "$platform" != "macos" ]]; then
+        return 0
+    fi
+
+    cd "$PROJECT_DIR"
+
+    local profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+    local bundle_id="ai.walkinlight.light"
+    local devices=""
+    local profile_type=""
+    local profile_path=""
+
+    echo ""
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${BLUE}  构建前检查: $platform ($mode)${NC}"
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+
+    # 根据平台和模式确定需要的 Profile 类型
+    if [[ "$platform" == "ios" ]]; then
+        local ext="mobileprovision"
+
+        # 如果强制指定了分发方式，优先使用
+        if [[ -n "$FORCE_DIST" ]]; then
+            case "$FORCE_DIST" in
+                "adhoc")
+                    profile_type="Ad Hoc"
+                    echo -e "  ${CYAN}Flutter 模式:${NC} $mode"
+                    echo -e "  ${CYAN}Native 编译:${NC} release (IPA 要求)"
+                    echo -e "  ${CYAN}分发方式:${NC} Ad Hoc"
+                    echo -e "  ${GREEN}✅ Flutter $mode + Native release + Ad Hoc 签名${NC}"
+                    ;;
+                "appstore")
+                    profile_type="App Store"
+                    echo -e "  ${CYAN}Flutter 模式:${NC} $mode"
+                    echo -e "  ${CYAN}Native 编译:${NC} release (IPA 要求)"
+                    echo -e "  ${CYAN}分发方式:${NC} App Store / TestFlight"
+                    echo -e "  ${GREEN}✅ Flutter $mode + Native release + App Store 签名${NC}"
+                    ;;
+            esac
+        else
+            # 默认行为：根据 Flutter 模式决定
+            case "$mode" in
+                debug)
+                    profile_type="Development"
+                    echo -e "  ${CYAN}分发方式:${NC} Development (仅注册设备可安装)"
+                    ;;
+                profile|release)
+                    # 检查 ExportOptions.plist 的 method
+                    local method="ad-hoc"
+                    if [[ -f "ios/ExportOptions.plist" ]]; then
+                        method=$(grep -A1 "<key>method</key>" ios/ExportOptions.plist | tail -1 | sed 's/<[^>]*>//g' | xargs)
+                    fi
+                    case "$method" in
+                        "app-store")
+                            profile_type="App Store"
+                            echo -e "  ${CYAN}分发方式:${NC} App Store / TestFlight (不限设备)"
+                            ;;
+                        "ad-hoc")
+                            profile_type="Ad Hoc"
+                            echo -e "  ${CYAN}分发方式:${NC} Ad Hoc (仅注册设备可安装)"
+                            ;;
+                        "development")
+                            profile_type="Development"
+                            echo -e "  ${CYAN}分发方式:${NC} Development (仅注册设备可安装)"
+                            ;;
+                    esac
+                    ;;
+            esac
+        fi
+    else
+        # macOS
+        local ext="provisionprofile"
+        if [[ "$mode" == "release" || "$FORCE_DEVID" == "true" ]]; then
+            # 检查是否有 Developer ID
+            local devid=$(security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application")
+            if [[ -n "$devid" ]]; then
+                if [[ "$FORCE_DEVID" == "true" && "$mode" != "release" ]]; then
+                    echo -e "  ${CYAN}Flutter 模式:${NC} $mode"
+                    echo -e "  ${CYAN}Native 编译:${NC} release (分发要求)"
+                    echo -e "  ${CYAN}分发方式:${NC} Developer ID"
+                    echo -e "  ${GREEN}✅ Flutter $mode + Native release + Developer ID 签名${NC}"
+                else
+                    echo -e "  ${CYAN}Flutter 模式:${NC} $mode"
+                    echo -e "  ${CYAN}Native 编译:${NC} release"
+                    echo -e "  ${CYAN}分发方式:${NC} Developer ID"
+                    echo -e "  ${GREEN}✅ 任何人可安装${NC}"
+                fi
+                echo ""
+                return 0
+            elif [[ "$FORCE_DEVID" == "true" ]]; then
+                echo -e "  ${RED}❌ 未找到 Developer ID 证书，无法使用 --devid${NC}"
+                echo ""
+                return 1
+            fi
+        fi
+        profile_type="Development"
+        echo -e "  ${CYAN}分发方式:${NC} Development (仅注册设备可安装)"
+    fi
+
+    # 查找匹配的 Profile 并提取设备
+    if [[ -d "$profile_dir" ]]; then
+        for profile in "$profile_dir"/*.$ext; do
+            [[ ! -f "$profile" ]] && continue
+
+            local info=$(security cms -D -i "$profile" 2>/dev/null)
+            local app_id=$(echo "$info" | grep -A1 "<key>application-identifier</key>" | tail -1 | sed 's/<[^>]*>//g' | xargs)
+
+            if [[ "$app_id" == *"$bundle_id"* ]]; then
+                local has_devices=$(echo "$info" | grep -q "ProvisionedDevices" && echo "yes" || echo "no")
+                local has_get_task_allow=$(echo "$info" | grep -A1 "get-task-allow" | grep -q "true" && echo "yes" || echo "no")
+
+                # 判断 Profile 类型是否匹配
+                local this_type=""
+                if [[ "$has_get_task_allow" == "yes" ]]; then
+                    this_type="Development"
+                elif [[ "$has_devices" == "yes" ]]; then
+                    this_type="Ad Hoc"
+                else
+                    this_type="App Store"
+                fi
+
+                if [[ "$this_type" == "$profile_type" ]]; then
+                    profile_path="$profile"
+                    if [[ "$has_devices" == "yes" ]]; then
+                        devices=$(echo "$info" | awk '/<key>ProvisionedDevices<\/key>/,/<\/array>/' | grep -E "^\s*<string>" | sed 's/<[^>]*>//g' | xargs)
+                    fi
+                    break
+                fi
+            fi
+        done
+    fi
+
+    # 显示设备信息
+    if [[ "$profile_type" == "App Store" ]]; then
+        echo -e "  ${GREEN}✅ TestFlight/App Store 不限设备数量${NC}"
+        echo ""
+        return 0
+    fi
+
+    if [[ -z "$devices" ]]; then
+        echo -e "  ${RED}❌ 未找到匹配的 $profile_type Profile${NC}"
+        echo -e "  ${YELLOW}   构建可能失败，建议先运行: ./scripts/ci/quick_build.sh check${NC}"
+        echo ""
+        return 1
+    fi
+
+    local device_count=$(echo "$devices" | wc -w | xargs)
+    echo -e "  ${GREEN}✅ 支持设备: ${device_count} 台${NC}"
+
+    if [[ "$device_count" -le 10 ]]; then
+        # 直接显示设备列表 (使用 nl 自动编号)
+        echo ""
+        echo "$devices" | tr ' ' '\n' | grep -v '^$' | nl -w2 -s'. '  | sed 's/^/    /'
+    else
+        # 超过 10 台，询问用户
+        echo ""
+        echo -e "  ${YELLOW}设备数量较多 ($device_count 台)，如何查看？${NC}"
+        echo "    1) 显示全部"
+        echo "    2) 导出到文件"
+        echo "    3) 打开 Profile 所在目录"
+        echo "    4) 跳过，继续构建"
+        echo ""
+        read -p "  选择 [1-4，默认4]: " view_choice
+
+        case "$view_choice" in
+            1)
+                echo ""
+                echo "$devices" | tr ' ' '\n' | grep -v '^$' | nl -w2 -s'. ' | sed 's/^/    /'
+                ;;
+            2)
+                local export_file="$BUILD_DIR/devices_${platform}_${profile_type// /_}.txt"
+                mkdir -p "$BUILD_DIR"
+                {
+                    echo "# $platform $profile_type 已注册设备 ($(date))"
+                    echo "# Profile: $(basename "$profile_path")"
+                    echo ""
+                    echo "$devices" | tr ' ' '\n' | grep -v '^$' | nl -w2 -s'. '
+                } > "$export_file"
+                echo -e "  ${GREEN}✅ 已导出到: $export_file${NC}"
+                ;;
+            3)
+                echo -e "  ${CYAN}Profile 位置:${NC}"
+                echo -e "    $profile_path"
+                echo ""
+                echo -e "  ${YELLOW}在 Finder 中打开...${NC}"
+                open -R "$profile_path" 2>/dev/null || echo "    $profile_dir"
+                ;;
+            *)
+                # 跳过
+                ;;
+        esac
+    fi
+
+    echo ""
+    return 0
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 启动后台构建
+# ─────────────────────────────────────────────────────────────────────────────
+start_build() {
+    local platform=$1
+    local mode=$2
+    local pid_file="$PID_DIR/${platform}.pid"
+
+    mkdir -p "$PID_DIR"
+
+    # 检查是否已在构建
+    if [[ -f "$pid_file" ]]; then
+        local existing_pid=$(cat "$pid_file")
+        if ps -p "$existing_pid" > /dev/null 2>&1; then
+            echo -e "${YELLOW}⚠️  $platform 正在构建中 (PID: $existing_pid)${NC}"
+            return
+        fi
+    fi
+
+    # 构建前检查 (使用 || true 防止 set -e 导致脚本退出)
+    local check_result=0
+    pre_build_check "$platform" "$mode" || check_result=$?
+
+    if [[ $check_result -ne 0 ]]; then
+        echo ""
+        echo -e "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo -e "${YELLOW}  构建检查未通过，但你仍可以继续尝试${NC}"
+        echo -e "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo ""
+        echo -e "  ${CYAN}说明:${NC}"
+        if [[ "$platform" == "macos" ]]; then
+            echo -e "    • Profile 模式需要同事的 Mac 安装 Development Profile"
+            echo -e "    • 或改用 ${GREEN}--release${NC} 模式 (任何人可安装，需 Developer ID)"
+            echo ""
+            echo -e "  ${CYAN}如何让同事安装 Profile 包:${NC}"
+            echo -e "    1. 你发送 .provisionprofile 文件给同事"
+            echo -e "    2. 同事双击安装 Profile"
+            echo -e "    3. 然后才能运行你的 .app"
+            echo ""
+            echo -e "  ${CYAN}Profile 文件位置:${NC}"
+            echo -e "    ~/Library/Developer/Xcode/UserData/Provisioning Profiles/"
+        else
+            echo -e "    • 构建可能因签名问题失败"
+            echo -e "    • 建议先运行: ./scripts/ci/quick_build.sh check"
+        fi
+        echo ""
+        read -r -p "  是否继续构建？[y/N]: " confirm
+        if [[ "$confirm" != "y" && "$confirm" != "Y" ]]; then
+            echo -e "${RED}已取消${NC}"
+            return 1
+        fi
+        echo ""
+    fi
+
+    echo -e "${GREEN}🚀 启动 $platform 后台构建 ($mode 模式)...${NC}"
+
+    # 后台启动
+    (build_platform "$platform" "$mode") &
+    local pid=$!
+    echo $pid > "$pid_file"
+
+    echo -e "${CYAN}   PID: $pid | 日志: ./scripts/ci/quick_build.sh logs $platform${NC}"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 查看状态
+# ─────────────────────────────────────────────────────────────────────────────
+show_status() {
+    echo ""
+    echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BLUE}║  构建状态                                                         ║${NC}"
+    echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    for platform in android ios macos; do
+        local pid_file="$PID_DIR/${platform}.pid"
+        local log_file="$LOG_DIR/${platform}_build.log"
+
+        if [[ -f "$pid_file" ]]; then
+            local pid=$(cat "$pid_file")
+            if ps -p "$pid" > /dev/null 2>&1; then
+                # 正在运行
+                local elapsed=$(ps -o etime= -p "$pid" | xargs)
+                echo -e "  ${YELLOW}🔄 $platform${NC}: 构建中... (PID: $pid, 已运行: $elapsed)"
+
+                # 显示最后一行日志
+                if [[ -f "$log_file" ]]; then
+                    local last_line=$(tail -1 "$log_file" | cut -c1-60)
+                    echo -e "     ${CYAN}└─ $last_line${NC}"
+                fi
+            else
+                rm -f "$pid_file"
+                # 已完成，检查结果
+                if [[ -f "$log_file" ]] && grep -q "✅" "$log_file"; then
+                    echo -e "  ${GREEN}✅ $platform${NC}: 构建成功"
+                else
+                    echo -e "  ${RED}❌ $platform${NC}: 构建失败"
+                fi
+            fi
+        else
+            echo -e "  ${NC}⚪ $platform${NC}: 未运行"
+        fi
+    done
+
+    echo ""
+
+    # 显示已有产物
+    if [[ -d "$BUILD_DIR" ]] && ls "$BUILD_DIR"/* 1> /dev/null 2>&1; then
+        echo -e "${BLUE}📦 已有产物:${NC}"
+        for file in "$BUILD_DIR"/*; do
+            if [[ -f "$file" ]]; then
+                local size=$(du -h "$file" | cut -f1)
+                local mtime=$(stat -f "%Sm" -t "%m-%d %H:%M" "$file" 2>/dev/null || stat -c "%y" "$file" 2>/dev/null | cut -d' ' -f1,2 | cut -d'.' -f1)
+                echo -e "  ${CYAN}$(basename "$file")${NC} ($size) - $mtime"
+            fi
+        done
+    fi
+
+    echo ""
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 查看日志
+# ─────────────────────────────────────────────────────────────────────────────
+show_logs() {
+    local platform=$1
+    local log_file="$LOG_DIR/${platform}_build.log"
+
+    if [[ -f "$log_file" ]]; then
+        echo -e "${BLUE}═══ $platform 构建日志 ═══${NC}"
+        echo ""
+
+        # 检查是否正在运行
+        local pid_file="$PID_DIR/${platform}.pid"
+        if [[ -f "$pid_file" ]]; then
+            local pid=$(cat "$pid_file")
+            if ps -p "$pid" > /dev/null 2>&1; then
+                echo -e "${YELLOW}(实时日志，Ctrl+C 退出)${NC}"
+                echo ""
+                tail -f "$log_file"
+            else
+                cat "$log_file"
+            fi
+        else
+            cat "$log_file"
+        fi
+    else
+        echo -e "${RED}未找到 $platform 的构建日志${NC}"
+    fi
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 停止所有构建
+# ─────────────────────────────────────────────────────────────────────────────
+kill_builds() {
+    echo -e "${YELLOW}停止所有构建...${NC}"
+
+    for platform in android ios macos; do
+        local pid_file="$PID_DIR/${platform}.pid"
+        if [[ -f "$pid_file" ]]; then
+            local pid=$(cat "$pid_file")
+            if ps -p "$pid" > /dev/null 2>&1; then
+                kill -9 "$pid" 2>/dev/null || true
+                echo -e "  ${RED}已停止 $platform (PID: $pid)${NC}"
+            fi
+            rm -f "$pid_file"
+        fi
+    done
+
+    echo -e "${GREEN}✅ 完成${NC}"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 签名环境检查 (构建前预检)
+# ─────────────────────────────────────────────────────────────────────────────
+check_signing() {
+    echo ""
+    echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BLUE}║  签名环境检查                                                     ║${NC}"
+    echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+
+    cd "$PROJECT_DIR"
+
+    # 获取所有签名证书
+    local certs=$(security find-identity -v -p codesigning 2>/dev/null)
+    local dev_cert=$(echo "$certs" | grep "Apple Development" | head -1)
+    local dist_cert=$(echo "$certs" | grep "Apple Distribution" | head -1)
+    local ios_dist=$(echo "$certs" | grep "iPhone Distribution" | head -1)
+    local devid_cert=$(echo "$certs" | grep "Developer ID Application" | head -1)
+
+    # Profile 目录
+    local profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+    local bundle_id="ai.walkinlight.light"
+
+    # iOS Profile 变量
+    local found_dev=false found_adhoc=false found_appstore=false
+    local dev_devices="" adhoc_devices=""
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # 1. 证书总览
+    # ═══════════════════════════════════════════════════════════════════════
+    echo -e "${CYAN}[证书总览]${NC}"
+    if [[ -n "$dev_cert" ]]; then
+        echo -e "  ${GREEN}✅${NC} Apple Development      → iOS/macOS 开发调试"
+    else
+        echo -e "  ${RED}❌${NC} Apple Development"
+    fi
+    if [[ -n "$dist_cert" || -n "$ios_dist" ]]; then
+        echo -e "  ${GREEN}✅${NC} Apple Distribution     → iOS App Store / Ad Hoc"
+    else
+        echo -e "  ${RED}❌${NC} Apple Distribution"
+    fi
+    if [[ -n "$devid_cert" ]]; then
+        echo -e "  ${GREEN}✅${NC} Developer ID           → macOS 分发 (任何人可安装)"
+    else
+        echo -e "  ${YELLOW}⚠️${NC}  Developer ID           → macOS 分发需要"
+    fi
+    echo ""
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # 2. Android
+    # ═══════════════════════════════════════════════════════════════════════
+    echo -e "${CYAN}[Android]${NC}"
+    if [[ -f "android/key.properties" ]]; then
+        local keystore_path=$(grep "storeFile=" android/key.properties 2>/dev/null | cut -d'=' -f2)
+        if [[ -n "$keystore_path" && -f "android/$keystore_path" ]]; then
+            echo -e "  ${GREEN}✅${NC} Keystore 已配置 → 可构建签名 APK"
+        else
+            echo -e "  ${YELLOW}⚠️${NC}  Keystore 文件未找到 → 仅未签名 APK"
+        fi
+    else
+        echo -e "  ${YELLOW}⚠️${NC}  未配置 key.properties → 仅未签名 APK"
+    fi
+    echo ""
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # 3. iOS (Profiles + 设备 + ExportOptions 合并)
+    # ═══════════════════════════════════════════════════════════════════════
+    echo -e "${CYAN}[iOS]${NC}"
+
+    # 扫描 Profiles
+    # 先收集 Profile 信息和路径
+    local dev_profile_info="" adhoc_profile_info="" appstore_profile_info=""
+    local dev_profile_path="" adhoc_profile_path=""
+    if [[ -d "$profile_dir" ]]; then
+        for profile in "$profile_dir"/*.mobileprovision; do
+            [[ ! -f "$profile" ]] && continue
+            local info=$(security cms -D -i "$profile" 2>/dev/null)
+            local profile_name=$(echo "$info" | grep -A1 "<key>Name</key>" | tail -1 | sed 's/<[^>]*>//g' | xargs)
+            local app_id=$(echo "$info" | grep -A1 "<key>application-identifier</key>" | tail -1 | sed 's/<[^>]*>//g' | xargs)
+            local exp_date=$(echo "$info" | grep -A1 "<key>ExpirationDate</key>" | tail -1 | sed 's/<[^>]*>//g' | xargs)
+
+            [[ "$app_id" != *"$bundle_id"* ]] && continue
+
+            # 检查过期
+            local exp_ts=$(date -j -f "%Y-%m-%dT%H:%M:%SZ" "$exp_date" "+%s" 2>/dev/null || echo "0")
+            local now_ts=$(date "+%s")
+            [[ "$exp_ts" -lt "$now_ts" ]] && continue
+
+            # 类型判断
+            local has_devices=$(echo "$info" | grep -q "ProvisionedDevices" && echo "yes" || echo "no")
+            local has_get_task_allow=$(echo "$info" | grep -A1 "get-task-allow" | grep -q "true" && echo "yes" || echo "no")
+            local devices=""
+            [[ "$has_devices" == "yes" ]] && devices=$(echo "$info" | awk '/<key>ProvisionedDevices<\/key>/,/<\/array>/' | grep -E "^\s*<string>" | sed 's/<[^>]*>//g' | xargs)
+            local device_count=$(echo "$devices" | wc -w | xargs)
+
+            if [[ "$has_get_task_allow" == "yes" ]]; then
+                dev_profile_info="$profile_name (${device_count} 台设备)"
+                dev_profile_path="$profile"
+                found_dev=true
+                dev_devices="$devices"
+            elif [[ "$has_devices" == "yes" ]]; then
+                adhoc_profile_info="$profile_name (${device_count} 台设备)"
+                adhoc_profile_path="$profile"
+                found_adhoc=true
+                adhoc_devices="$devices"
+            else
+                appstore_profile_info="$profile_name"
+                found_appstore=true
+            fi
+        done
+    fi
+
+    # 按开发流程顺序输出: Development → Ad Hoc → App Store
+    [[ -n "$dev_profile_info" ]] && echo -e "  ${GREEN}✅${NC} Development: $dev_profile_info"
+    [[ -n "$adhoc_profile_info" ]] && echo -e "  ${GREEN}✅${NC} Ad Hoc: $adhoc_profile_info"
+    [[ -n "$appstore_profile_info" ]] && echo -e "  ${GREEN}✅${NC} App Store/TestFlight: $appstore_profile_info (不限设备)"
+
+    [[ "$found_dev" == "false" && "$found_adhoc" == "false" && "$found_appstore" == "false" ]] && \
+        echo -e "  ${RED}❌${NC} 未找到 $bundle_id 的有效 Profile"
+
+    # iOS 设备列表 (合并去重)
+    local all_ios_devices=""
+    [[ -n "$dev_devices" ]] && all_ios_devices="$dev_devices"
+    [[ -n "$adhoc_devices" ]] && all_ios_devices="$all_ios_devices $adhoc_devices"
+    local unique_ios=$(echo "$all_ios_devices" | tr ' ' '\n' | sort -u | grep -v '^$')
+    local ios_count=$(echo "$unique_ios" | grep -c . || echo 0)
+
+    if [[ "$ios_count" -gt 0 ]]; then
+        echo ""
+        if [[ "$ios_count" -le 6 ]]; then
+            # 6 台及以下：直接显示列表
+            echo -e "  ${YELLOW}已注册设备 ($ios_count 台):${NC}"
+            echo "$unique_ios" | nl -w2 -s'. ' | sed 's/^/    /'
+        else
+            # 超过 6 台：折叠显示
+            echo -e "  ${YELLOW}已注册设备: $ios_count 台${NC}"
+            [[ -n "$adhoc_profile_path" ]] && echo -e "     查看详情: ${CYAN}$adhoc_profile_path${NC}"
+            [[ -z "$adhoc_profile_path" && -n "$dev_profile_path" ]] && echo -e "     查看详情: ${CYAN}$dev_profile_path${NC}"
+        fi
+        echo ""
+        echo -e "  ${YELLOW}💡 添加设备: developer.apple.com → Devices → 添加 UDID → 重新下载 Profile${NC}"
+    fi
+    echo ""
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # 4. macOS
+    # ═══════════════════════════════════════════════════════════════════════
+    echo -e "${CYAN}[macOS]${NC}"
+
+    # Developer ID 状态
+    if [[ -n "$devid_cert" ]]; then
+        echo -e "  ${GREEN}✅${NC} Developer ID 签名可用 → ${GREEN}--release 可分发给任何人${NC}"
+    else
+        echo -e "  ${YELLOW}⚠️${NC}  无 Developer ID → 仅本机可运行"
+    fi
+
+    # 查找 macOS Development Profile (macOS 用 com.apple.application-identifier)
+    local macos_dev_devices="" macos_profile_path=""
+    if [[ -d "$profile_dir" ]]; then
+        for profile in "$profile_dir"/*.provisionprofile; do
+            [[ ! -f "$profile" ]] && continue
+            local info=$(security cms -D -i "$profile" 2>/dev/null)
+            local app_id=$(echo "$info" | grep -A1 "<key>com.apple.application-identifier</key>" | tail -1 | sed 's/<[^>]*>//g' | xargs)
+            if [[ "$app_id" == *"$bundle_id"* ]]; then
+                macos_profile_path="$profile"
+                local has_devices=$(echo "$info" | grep -q "ProvisionedDevices" && echo "yes" || echo "no")
+                [[ "$has_devices" == "yes" ]] && macos_dev_devices=$(echo "$info" | awk '/<key>ProvisionedDevices<\/key>/,/<\/array>/' | grep -E "^\s*<string>" | sed 's/<[^>]*>//g' | xargs)
+                break
+            fi
+        done
+    fi
+
+    # 显示 debug/profile 提示和 Profile 路径
+    echo -e "  ${GREEN}✅${NC} --debug/--profile → 已注册开发机可运行 ${YELLOW}(需安装 Profile)${NC}"
+    if [[ -n "$macos_profile_path" ]]; then
+        echo -e "     ${CYAN}$macos_profile_path${NC}"
+    fi
+
+    # 显示已注册 Mac 设备
+    if [[ -n "$macos_dev_devices" ]]; then
+        local macos_count=$(echo "$macos_dev_devices" | wc -w | xargs)
+        echo ""
+        if [[ "$macos_count" -le 6 ]]; then
+            # 6 台及以下：直接显示列表
+            echo -e "  ${YELLOW}已注册 Mac ($macos_count 台):${NC}"
+            echo "$macos_dev_devices" | tr ' ' '\n' | grep -v '^$' | nl -w2 -s'. ' | sed 's/^/    /'
+        else
+            # 超过 6 台：折叠显示
+            echo -e "  ${YELLOW}已注册 Mac: $macos_count 台${NC}"
+            echo -e "     查看详情: ${CYAN}$macos_profile_path${NC}"
+        fi
+    fi
+    echo ""
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # 5. 可构建包类型
+    # ═══════════════════════════════════════════════════════════════════════
+    echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BLUE}║  可构建包类型                                                     ║${NC}"
+    echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+    # Android
+    [[ -f "android/key.properties" ]] && echo -e "  ${GREEN}✅${NC} Android APK (签名)" || echo -e "  ${YELLOW}⚠️${NC}  Android APK (未签名)"
+    # iOS
+    echo -e "  ${GREEN}✅${NC} iOS .app (Debug) - 模拟器"
+    [[ -n "$dev_cert" && "$found_dev" == "true" ]] && echo -e "  ${GREEN}✅${NC} iOS .app (Development) - 开发设备" || echo -e "  ${RED}❌${NC} iOS .app (Development)"
+    [[ ( -n "$dist_cert" || -n "$ios_dist" ) && "$found_adhoc" == "true" ]] && echo -e "  ${GREEN}✅${NC} iOS IPA (Ad Hoc) - 内测" || echo -e "  ${RED}❌${NC} iOS IPA (Ad Hoc)"
+    [[ ( -n "$dist_cert" || -n "$ios_dist" ) && "$found_appstore" == "true" ]] && echo -e "  ${GREEN}✅${NC} iOS IPA (App Store)" || echo -e "  ${YELLOW}⚠️${NC}  iOS IPA (App Store)"
+    # macOS
+    echo -e "  ${GREEN}✅${NC} macOS .app (开发机运行)"
+    [[ -n "$devid_cert" ]] && echo -e "  ${GREEN}✅${NC} macOS DMG (Developer ID) - 分发" || echo -e "  ${YELLOW}⚠️${NC}  macOS DMG (无签名)"
+    echo ""
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # 6. 兼容性矩阵
+    # ═══════════════════════════════════════════════════════════════════════
+    echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BLUE}║  构建模式 vs 分发渠道                                             ║${NC}"
+    echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+    echo -e "  ${CYAN}【iOS】${NC}         App Store  TestFlight  Ad Hoc  Development"
+    echo -e "  ────────────────────────────────────────────────────────"
+    echo -e "  --debug          ${RED}❌${NC}          ${RED}❌${NC}         ${RED}❌${NC}       ${GREEN}✅${NC}"
+    [[ "$found_appstore" == "true" ]] && \
+        echo -e "  --profile        ${RED}❌${NC}          ${GREEN}✅${NC}         ${GREEN}✅${NC}       ${GREEN}✅${NC}" || \
+        echo -e "  --profile        ${RED}❌${NC}          ${YELLOW}⚠️${NC}         ${GREEN}✅${NC}       ${GREEN}✅${NC}"
+    [[ "$found_appstore" == "true" ]] && \
+        echo -e "  --release        ${GREEN}✅${NC}          ${GREEN}✅${NC}         ${GREEN}✅${NC}       ${GREEN}✅${NC}" || \
+        echo -e "  --release        ${YELLOW}⚠️${NC}          ${YELLOW}⚠️${NC}         ${GREEN}✅${NC}       ${GREEN}✅${NC}"
+    echo ""
+    echo -e "  ${CYAN}【macOS】${NC}       App Store  Developer ID  开发机"
+    echo -e "  ────────────────────────────────────────────────────────"
+    echo -e "  --debug          ${RED}❌${NC}          ${RED}❌${NC}            ${GREEN}✅${NC}"
+    echo -e "  --profile        ${RED}❌${NC}          ${RED}❌${NC}            ${GREEN}✅${NC}"
+    [[ -n "$devid_cert" ]] && \
+        echo -e "  --release        ${YELLOW}⚠️${NC}          ${GREEN}✅${NC}            ${GREEN}✅${NC}" || \
+        echo -e "  --release        ${YELLOW}⚠️${NC}          ${RED}❌${NC}            ${GREEN}✅${NC}"
+    echo ""
+    echo -e "  ${GREEN}✅${NC}=可用  ${YELLOW}⚠️${NC}=缺少配置  ${RED}❌${NC}=Apple限制(debug/profile无法分发)"
+    echo ""
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # 7. 推荐命令
+    # ═══════════════════════════════════════════════════════════════════════
+    echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BLUE}║  推荐构建命令                                                     ║${NC}"
+    echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+    [[ "$found_adhoc" == "true" ]] && \
+        echo -e "  ${GREEN}Ad Hoc 内测:${NC}   ./scripts/ci/quick_build.sh ios --release → 限 $(echo $adhoc_devices | wc -w | xargs) 台设备"
+    [[ "$found_appstore" == "true" ]] && \
+        echo -e "  ${GREEN}TestFlight:${NC}    ./scripts/ci/quick_build.sh ios --release --prod --increment"
+    [[ -n "$devid_cert" ]] && \
+        echo -e "  ${GREEN}macOS 分发:${NC}    ./scripts/ci/quick_build.sh macos --release → 任何人可安装"
+    echo ""
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 设备检查 (快速检查设备能否安装)
+# ─────────────────────────────────────────────────────────────────────────────
+check_device() {
+    local search_udid="$1"
+    cd "$PROJECT_DIR"
+
+    # Profile 目录和 bundle ID
+    local profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+    local bundle_id="ai.walkinlight.light"
+
+    # 收集 iOS 设备列表
+    local ios_devices="" found_dev=false found_adhoc=false found_appstore=false
+    if [[ -d "$profile_dir" ]]; then
+        for profile in "$profile_dir"/*.mobileprovision; do
+            [[ ! -f "$profile" ]] && continue
+            local info=$(security cms -D -i "$profile" 2>/dev/null)
+            local app_id=$(echo "$info" | grep -A1 "<key>application-identifier</key>" | tail -1 | sed 's/<[^>]*>//g' | xargs)
+            [[ "$app_id" != *"$bundle_id"* ]] && continue
+
+            local has_devices=$(echo "$info" | grep -q "ProvisionedDevices" && echo "yes" || echo "no")
+            local has_get_task_allow=$(echo "$info" | grep -A1 "get-task-allow" | grep -q "true" && echo "yes" || echo "no")
+            local devices=""
+            [[ "$has_devices" == "yes" ]] && devices=$(echo "$info" | awk '/<key>ProvisionedDevices<\/key>/,/<\/array>/' | grep -E "^\s*<string>" | sed 's/<[^>]*>//g' | xargs)
+
+            if [[ "$has_get_task_allow" == "yes" ]]; then
+                found_dev=true
+                ios_devices="$ios_devices $devices"
+            elif [[ "$has_devices" == "yes" ]]; then
+                found_adhoc=true
+                ios_devices="$ios_devices $devices"
+            else
+                found_appstore=true
+            fi
+        done
+    fi
+    local unique_ios=$(echo "$ios_devices" | tr ' ' '\n' | sort -u | grep -v '^$')
+
+    # 收集 macOS 设备列表
+    local macos_devices=""
+    for profile in "$profile_dir"/*.provisionprofile; do
+        [[ ! -f "$profile" ]] && continue
+        local info=$(security cms -D -i "$profile" 2>/dev/null)
+        local app_id=$(echo "$info" | grep -A1 "<key>com.apple.application-identifier</key>" | tail -1 | sed 's/<[^>]*>//g' | xargs)
+        if [[ "$app_id" == *"$bundle_id"* ]]; then
+            local has_devices=$(echo "$info" | grep -q "ProvisionedDevices" && echo "yes" || echo "no")
+            [[ "$has_devices" == "yes" ]] && macos_devices=$(echo "$info" | awk '/<key>ProvisionedDevices<\/key>/,/<\/array>/' | grep -E "^\s*<string>" | sed 's/<[^>]*>//g' | xargs)
+            break
+        fi
+    done
+
+    # Developer ID 检查
+    local devid_cert=$(security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application" | head -1)
+
+    # 输出结果
+    echo ""
+    echo -e "  设备: ${CYAN}$search_udid${NC}"
+    echo ""
+
+    # iOS 检查
+    if echo "$unique_ios" | grep -qi "$search_udid"; then
+        echo -e "  ${GREEN}✅ iOS 可安装${NC}"
+        [[ "$found_dev" == "true" ]] && echo -e "     • Development (Xcode 直接部署)"
+        [[ "$found_adhoc" == "true" ]] && echo -e "     • Ad Hoc (IPA 内测分发)"
+        [[ "$found_appstore" == "true" ]] && echo -e "     • TestFlight / App Store"
+    else
+        echo -e "  ${RED}❌ iOS 未注册${NC} → developer.apple.com 添加设备"
+    fi
+
+    # macOS 检查
+    if echo "$macos_devices" | grep -qi "$search_udid"; then
+        echo -e "  ${GREEN}✅ macOS 可安装${NC}"
+        echo -e "     • debug/profile (需安装 Profile)"
+        [[ -n "$devid_cert" ]] && echo -e "     • release Developer ID"
+    else
+        if [[ -n "$devid_cert" ]]; then
+            echo -e "  ${GREEN}✅ macOS 可安装${NC} (Developer ID)"
+            echo -e "     • release → 任何人可安装"
+        else
+            echo -e "  ${RED}❌ macOS 未注册${NC} 且无 Developer ID"
+        fi
+    fi
+    echo ""
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 快速验证 (只编译，不打包)
+# ─────────────────────────────────────────────────────────────────────────────
+quick_verify() {
+    echo -e "${BLUE}🔍 快速验证所有平台...${NC}"
+    echo ""
+
+    cd "$PROJECT_DIR"
+
+    # 获取依赖
+    echo -e "${CYAN}[1/4] flutter pub get${NC}"
+    flutter pub get
+
+    # 分析
+    echo -e "${CYAN}[2/4] flutter analyze${NC}"
+    flutter analyze --no-fatal-infos || true
+
+    # Android 编译检查
+    echo -e "${CYAN}[3/4] Android 编译检查${NC}"
+    flutter build apk --debug --target-platform android-arm64 2>&1 | tail -5
+
+    # iOS 编译检查
+    echo -e "${CYAN}[4/4] iOS 编译检查${NC}"
+    flutter build ios --debug --no-codesign --simulator 2>&1 | tail -5
+
+    echo ""
+    echo -e "${GREEN}✅ 验证完成${NC}"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 交互式菜单
+# ─────────────────────────────────────────────────────────────────────────────
+interactive_menu() {
+    echo ""
+    echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BLUE}║  AriseEdx 快速打包                                                ║${NC}"
+    echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+    echo "  构建平台:"
+    echo "    1) Android (APK)"
+    echo "    2) iOS (IPA/.app)"
+    echo "    3) macOS (DMG)"
+    echo "    4) 全部并行"
+    echo ""
+    echo "  其他:"
+    echo "    5) 快速验证 (不打包，只检查能否编译)"
+    echo "    6) 查看状态"
+    echo "    7) 停止所有构建"
+    echo "    0) 退出"
+    echo ""
+    read -p "选择 [0-7]: " choice
+
+    case $choice in
+        1)
+            select_mode
+            select_env
+            start_build android "$BUILD_MODE"
+            ;;
+        2)
+            select_mode
+            select_distribution ios
+            select_env
+            start_build ios "$BUILD_MODE"
+            ;;
+        3)
+            select_mode
+            select_distribution macos
+            select_env
+            start_build macos "$BUILD_MODE"
+            ;;
+        4)
+            select_mode
+            select_distribution all
+            select_env
+            start_build android "$BUILD_MODE"
+            start_build ios "$BUILD_MODE"
+            start_build macos "$BUILD_MODE"
+            echo ""
+            echo -e "${GREEN}所有平台已开始后台构建 (${BUILD_MODE} + ${SERVER_ENV})${NC}"
+            echo -e "${CYAN}查看状态: ./scripts/ci/quick_build.sh status${NC}"
+            ;;
+        5)
+            quick_verify
+            ;;
+        6)
+            show_status
+            ;;
+        7)
+            kill_builds
+            ;;
+        0)
+            exit 0
+            ;;
+        *)
+            echo -e "${RED}无效选择${NC}"
+            ;;
+    esac
+}
+
+select_mode() {
+    echo ""
+    echo "  选择构建模式:"
+    echo "    1) debug   - 完整日志，可调试"
+    echo "    2) profile - 接近真实性能，可用 DevTools"
+    echo "    3) release - 正式发布"
+    echo ""
+    read -p "选择 [1-3，默认1]: " mode_choice
+
+    case $mode_choice in
+        2) BUILD_MODE="profile" ;;
+        3) BUILD_MODE="release" ;;
+        *) BUILD_MODE="debug" ;;  # 本地打包默认 debug
+    esac
+}
+
+select_env() {
+    echo ""
+    echo "  选择服务器环境:"
+    echo "    1) dev        - 开发环境 (114.55.60.47:7799)"
+    echo "    2) staging    - 预发环境 (114.55.60.47:9933)"
+    echo "    3) production - 正式环境 (light.walkinlight.ai)"
+    echo ""
+    read -r -p "选择 [1-3，默认1]: " env_choice
+
+    case $env_choice in
+        2) SERVER_ENV="staging" ;;
+        3) SERVER_ENV="production" ;;
+        *) SERVER_ENV="dev" ;;  # 本地打包默认 dev
+    esac
+}
+
+# 选择分发对象 (iOS/macOS 专用)
+select_distribution() {
+    local platform=$1
+
+    if [[ "$platform" == "all" ]]; then
+        # 全平台：统一询问
+        echo ""
+        echo -e "  ${CYAN}分发给谁？${NC} (影响 iOS/macOS)"
+        echo "    1) 自己调试     - 本地开发测试"
+        echo "    2) 内部测试     - 分发给同事测试"
+        echo "    3) 正式发布     - App Store (仅 iOS)"
+        echo ""
+        read -r -p "  选择 [1-3，默认1]: " dist_choice
+
+        case $dist_choice in
+            2)
+                FORCE_DIST="adhoc"
+                FORCE_DEVID=true
+                echo -e "  ${GREEN}→ 内部测试: iOS 构建 IPA，macOS 用 Developer ID${NC}"
+                ;;
+            3)
+                FORCE_DIST="appstore"
+                FORCE_DEVID=true
+                echo -e "  ${GREEN}→ 正式发布: iOS 构建 App Store IPA，macOS 用 Developer ID${NC}"
+                ;;
+            *)
+                FORCE_DIST=""
+                FORCE_DEVID=false
+                echo -e "  ${GREEN}→ 自己调试: 本地开发模式${NC}"
+                ;;
+        esac
+
+    elif [[ "$platform" == "ios" ]]; then
+        echo ""
+        echo -e "  ${CYAN}iOS 分发给谁？${NC}"
+        echo "    1) 自己调试     - Xcode 直接装到手机"
+        echo "    2) 内部测试     - 通过 TestFlight 或 Ad Hoc 分发"
+        echo "    3) 正式发布     - App Store"
+        echo ""
+        read -r -p "  选择 [1-3，默认1]: " dist_choice
+
+        case $dist_choice in
+            2)
+                FORCE_DIST="adhoc"
+                echo -e "  ${GREEN}→ 内部测试: 将构建 IPA${NC}"
+                ;;
+            3)
+                FORCE_DIST="appstore"
+                echo -e "  ${GREEN}→ 正式发布: 将构建 IPA (App Store)${NC}"
+                ;;
+            *)
+                FORCE_DIST=""
+                echo -e "  ${GREEN}→ 自己调试: 构建 .app${NC}"
+                ;;
+        esac
+
+    elif [[ "$platform" == "macos" ]]; then
+        echo ""
+        echo -e "  ${CYAN}macOS 分发给谁？${NC}"
+        echo "    1) 自己调试     - 仅本机运行"
+        echo "    2) 分发给同事   - 任何 Mac 可安装 (Developer ID)"
+        echo ""
+        read -r -p "  选择 [1-2，默认1]: " dist_choice
+
+        case $dist_choice in
+            2)
+                FORCE_DEVID=true
+                echo -e "  ${GREEN}→ 分发给同事: 将使用 Developer ID 签名${NC}"
+                ;;
+            *)
+                FORCE_DEVID=false
+                echo -e "  ${GREEN}→ 自己调试: 开发模式${NC}"
+                ;;
+        esac
+    fi
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 主入口
+# ─────────────────────────────────────────────────────────────────────────────
+main() {
+    mkdir -p "$LOG_DIR" "$PID_DIR"
+
+    # 解析参数
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --debug)
+                BUILD_MODE="debug"
+                shift
+                ;;
+            --profile)
+                BUILD_MODE="profile"
+                shift
+                ;;
+            --release)
+                BUILD_MODE="release"
+                shift
+                ;;
+            --dev)
+                SERVER_ENV="dev"
+                shift
+                ;;
+            --staging)
+                SERVER_ENV="staging"
+                shift
+                ;;
+            --prod|--production)
+                SERVER_ENV="production"
+                shift
+                ;;
+            --increment|--bump)
+                AUTO_INCREMENT=true
+                shift
+                ;;
+            --devid)
+                FORCE_DEVID=true
+                shift
+                ;;
+            status)
+                show_status
+                exit 0
+                ;;
+            logs)
+                show_logs "$2"
+                exit 0
+                ;;
+            kill)
+                kill_builds
+                exit 0
+                ;;
+            verify)
+                quick_verify
+                exit 0
+                ;;
+            check|preflight)
+                check_signing
+                exit 0
+                ;;
+            udid)
+                echo ""
+                echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════════╗${NC}"
+                echo -e "${BLUE}║  如何获取设备 UDID                                                ║${NC}"
+                echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════╝${NC}"
+                echo ""
+                echo -e "${CYAN}【iOS/iPadOS】${NC}"
+                echo "  方法 1: 连接 Mac，打开「访达」→ 点击设备 → 点击设备名下方信息"
+                echo "  方法 2: 设置 → 通用 → 关于本机 → 长按「序列号」切换到 UDID"
+                echo "  方法 3: 访问 https://udid.io 扫码获取"
+                echo ""
+                echo -e "${CYAN}【macOS】${NC}"
+                echo "  方法 1: 终端运行: system_profiler SPHardwareDataType | grep 'Hardware UUID'"
+                echo "  方法 2: 关于本机 → 系统报告 → 硬件概述 → 硬件 UUID"
+                echo ""
+                echo -e "${YELLOW}获取后使用:${NC}"
+                echo "  $0 device <UDID>   检查设备能否安装"
+                echo ""
+                echo -e "${YELLOW}示例:${NC}"
+                echo "  $0 device 00008030-001220EA3AE8802E"
+                echo ""
+                exit 0
+                ;;
+            device)
+                shift
+                if [[ -z "$1" ]]; then
+                    echo -e "${RED}请提供设备 UDID${NC}"
+                    echo "用法: $0 device <UDID>"
+                    echo "获取 UDID: $0 udid"
+                    exit 1
+                fi
+                check_device "$1"
+                exit 0
+                ;;
+            android|ios|macos)
+                acquire_lock
+                start_build "$1" "$BUILD_MODE"
+                shift
+                ;;
+            all)
+                acquire_lock
+                start_build android "$BUILD_MODE"
+                start_build ios "$BUILD_MODE"
+                start_build macos "$BUILD_MODE"
+                echo ""
+                echo -e "${GREEN}✅ 所有平台已开始后台构建${NC}"
+                echo -e "${CYAN}   查看状态: $0 status${NC}"
+                exit 0
+                ;;
+            -h|--help)
+                echo "用法: $0 [命令] [平台] [选项]"
+                echo ""
+                echo "命令:"
+                echo "  android/ios/macos    后台构建指定平台"
+                echo "  all                  后台构建所有平台"
+                echo "  status               查看构建状态"
+                echo "  logs <platform>      查看构建日志"
+                echo "  kill                 停止所有构建"
+                echo "  verify               快速验证编译"
+                echo "  check                检查签名环境"
+                echo "  device <UDID>        检查设备能否安装"
+                echo "  udid                 显示如何获取设备 UDID"
+                echo ""
+                echo "构建模式:"
+                echo "  --debug              debug 模式 (有日志，可调试)"
+                echo "  --profile            profile 模式 (可用 DevTools)"
+                echo "  --release            release 模式"
+                echo ""
+                echo "服务器环境:"
+                echo "  --dev                开发环境 (默认)"
+                echo "  --staging            预发环境"
+                echo "  --prod               正式环境"
+                echo ""
+                echo "版本管理:"
+                echo "  --increment          自动递增构建号 (iOS/macOS，从 .buildnumber)"
+                echo ""
+                echo "macOS 特殊选项:"
+                echo "  --devid              强制使用 Developer ID 签名 (即使 profile 模式)"
+                echo "                       适合内部分发: profile 模式 + 任何人可安装"
+                echo ""
+                echo "示例:"
+                echo "  $0 android --debug --dev        # 开发环境 debug 包"
+                echo "  $0 all --debug --staging        # 预发环境 debug 包"
+                echo "  $0 ios --release --prod         # 正式环境 release 包"
+                echo "  $0 ios --release --increment    # 正式发布 (自动递增版本)"
+                echo "  $0 macos --profile --devid      # macOS profile + Developer ID"
+                exit 0
+                ;;
+            *)
+                echo -e "${RED}未知参数: $1${NC}"
+                exit 1
+                ;;
+        esac
+    done
+
+    # 无参数时进入交互模式
+    if [[ $# -eq 0 ]] && [[ -z "${BUILD_MODE:-}" || "$BUILD_MODE" == "release" ]]; then
+        acquire_lock
+        interactive_menu
+    fi
+}
+
+main "$@"
