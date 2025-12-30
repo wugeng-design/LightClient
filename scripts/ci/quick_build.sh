@@ -1536,9 +1536,9 @@ select_distribution() {
         # 全平台：统一询问
         echo ""
         echo -e "  ${CYAN}分发给谁？${NC} (影响 iOS/macOS)"
-        echo "    1) 自己调试     - 本地开发测试"
-        echo "    2) 内部测试     - 分发给同事测试"
-        echo "    3) 正式发布     - App Store (仅 iOS)"
+        echo "    1) 自己调试       - 本地开发测试"
+        echo "    2) Ad Hoc 内测    - iOS 限注册设备，macOS Developer ID"
+        echo "    3) TestFlight     - iOS 需 Transporter，macOS Developer ID"
         echo ""
         read -r -p "  选择 [1-3，默认1]: " dist_choice
 
@@ -1547,17 +1547,15 @@ select_distribution() {
                 FORCE_DIST="adhoc"
                 FORCE_DEVID=true
                 AUTO_INCREMENT=true
-                echo -e "  ${GREEN}→ 内部测试: iOS 构建 IPA，macOS 用 Developer ID${NC}"
+                echo -e "  ${GREEN}→ Ad Hoc: iOS 蒲公英分发，macOS Developer ID${NC}"
                 echo -e "  ${CYAN}   构建号将自动递增${NC}"
                 ;;
             3)
                 FORCE_DIST="appstore"
                 FORCE_DEVID=true
                 AUTO_INCREMENT=true
-                echo -e "  ${GREEN}→ 正式发布: iOS 构建 App Store IPA，macOS 用 Developer ID${NC}"
+                echo -e "  ${GREEN}→ TestFlight: iOS 需 Transporter 上传，macOS Developer ID${NC}"
                 echo -e "  ${CYAN}   构建号将自动递增${NC}"
-                # 询问是否上传 TestFlight
-                select_upload
                 ;;
             *)
                 FORCE_DIST=""
@@ -1569,26 +1567,25 @@ select_distribution() {
     elif [[ "$platform" == "ios" ]]; then
         echo ""
         echo -e "  ${CYAN}iOS 分发给谁？${NC}"
-        echo "    1) 自己调试     - Xcode 直接装到手机"
-        echo "    2) 内部测试     - 通过 TestFlight 或 Ad Hoc 分发"
-        echo "    3) 正式发布     - App Store / TestFlight"
+        echo "    1) 自己调试       - Xcode 直接装到手机"
+        echo "    2) Ad Hoc 内测    - 限已注册设备 (蒲公英/fir.im)"
+        echo "    3) TestFlight     - 不限设备 (需 Transporter 上传)"
+        echo "    4) App Store      - 正式发布 (需 Transporter 上传)"
         echo ""
-        read -r -p "  选择 [1-3，默认1]: " dist_choice
+        read -r -p "  选择 [1-4，默认1]: " dist_choice
 
         case $dist_choice in
             2)
                 FORCE_DIST="adhoc"
                 AUTO_INCREMENT=true
-                echo -e "  ${GREEN}→ 内部测试: 将构建 IPA (Ad Hoc)${NC}"
+                echo -e "  ${GREEN}→ Ad Hoc: 构建 IPA，可通过蒲公英/fir.im 分发${NC}"
                 echo -e "  ${CYAN}   构建号将自动递增${NC}"
                 ;;
-            3)
+            3|4)
                 FORCE_DIST="appstore"
                 AUTO_INCREMENT=true
-                echo -e "  ${GREEN}→ 正式发布: 将构建 IPA (App Store)${NC}"
+                echo -e "  ${GREEN}→ TestFlight/App Store: 构建 IPA${NC}"
                 echo -e "  ${CYAN}   构建号将自动递增${NC}"
-                # 询问是否上传 TestFlight
-                select_upload
                 ;;
             *)
                 FORCE_DIST=""
