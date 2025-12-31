@@ -10,6 +10,7 @@
 /// 使用方法:
 ///   dart run tool/whixp/e2e_connection_benchmark.dart
 ///   dart run tool/whixp/e2e_connection_benchmark.dart --email 1@a.com --password 999999
+///   dart run tool/whixp/e2e_connection_benchmark.dart --direct-ip  # IP直连XMPP
 
 import 'dart:async';
 import 'dart:convert';
@@ -126,13 +127,23 @@ Future<void> main(List<String> args) async {
   exit(runs.every((r) => r.success) ? 0 : 1);
 }
 
+// 服务器常量
+const _xmppDomain = 'lightim.walkinlight.ai';
+const _xmppDirectIp = '172.236.157.193';
+const _xmppPort = 6222;
+
 Config parseArgs(List<String> args) {
   String apiBaseUrl = 'https://light.walkinlight.ai';
-  String xmppServer = 'lightim.walkinlight.ai';
-  int xmppPort = 6222;
+  String xmppServer = _xmppDomain;
+  int xmppPort = _xmppPort;
   String email = '1@a.com';
   String password = '999999';
   int iterations = 3;
+
+  // 检查 --direct-ip
+  if (args.contains('--direct-ip')) {
+    xmppServer = _xmppDirectIp;
+  }
 
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
