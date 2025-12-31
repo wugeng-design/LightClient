@@ -90,6 +90,15 @@ class EnvironmentConfig {
         : _parseEnvironment(_envString); // 首次启动用编译时默认值
   }
 
+  /// 重置环境配置（仅测试使用）
+  ///
+  /// 允许在测试中多次调用 [initEnvironment] 切换环境
+  @visibleForTesting
+  static void resetForTesting() {
+    _initialized = false;
+    _storedEnvironment = null;
+  }
+
   /// 设置环境（切换环境时调用）
   ///
   /// 仅在 Debug/Profile 模式下有效

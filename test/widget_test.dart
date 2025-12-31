@@ -7,8 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/app/app.dart';
+import 'package:arise_edx/core/config/environment_config.dart';
 
 void main() {
+  setUp(() {
+    // 每个测试前重置并初始化环境配置
+    EnvironmentConfig.resetForTesting();
+    EnvironmentConfig.initEnvironment('dev');
+  });
+
   testWidgets('AriseEdx 应用启动测试', (WidgetTester tester) async {
     // 🚀 构建应用并触发一帧
     // 使用 ProviderScope 包装 AriseEdxApp，提供状态管理环境
