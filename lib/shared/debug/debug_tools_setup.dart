@@ -50,6 +50,11 @@ class DebugToolsSetup {
   }
 
   /// 是否启用 Debug 工具
-  /// Debug 和 Profile 模式都启用，Release 模式禁用
+  ///
+  /// 注意：实际的条件编译由 `dart.library.developer` 处理
+  /// - Debug/Profile 模式: 使用 debug_tools_impl.dart (包含调试依赖)
+  /// - Release 模式: 使用 debug_tools_stub.dart (空实现)
+  ///
+  /// 此属性可用于运行时检查，但实际依赖在编译时已确定
   static bool get isEnabled => kDebugMode || kProfileMode;
 }

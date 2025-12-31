@@ -60,20 +60,18 @@ void main() async {
   // 🔧 确保 Flutter 绑定已初始化
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 🔍 调试：验证审核模式配置（仅非审核模式）
-  if (AppReviewConfig.shouldShowDebugFeatures) {
+  // 🔍 调试：验证分发配置（仅内部测试模式）
+  if (AppReviewConfig.isInternalDist) {
     // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
     // ignore: avoid_print
-    print('🔍 AppReviewConfig 调试信息');
+    print('🔍 分发配置 (DIST=${const String.fromEnvironment('DIST', defaultValue: 'appstore')})');
     // ignore: avoid_print
-    print('   APPLE_REVIEW_MODE raw: "${const String.fromEnvironment('APPLE_REVIEW_MODE', defaultValue: 'NOT_SET')}"');
+    print('   isInternalDist: ${AppReviewConfig.isInternalDist}');
     // ignore: avoid_print
-    print('   isAppleReviewMode: ${AppReviewConfig.isAppleReviewMode}');
+    print('   enableDebugPanel: ${AppReviewConfig.enableFloatingButton}');
     // ignore: avoid_print
-    print('   shouldShowDebugFeatures: ${AppReviewConfig.shouldShowDebugFeatures}');
-    // ignore: avoid_print
-    print('   shouldHideDebugFeatures: ${AppReviewConfig.shouldHideDebugFeatures}');
+    print('   canSwitchEnvironment: ${EnvironmentConfig.canSwitchEnvironment}');
     // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   }

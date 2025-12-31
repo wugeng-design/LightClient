@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/config/app_review_config.dart';
 import '../../../core/i18n/app_localizations.dart';
 
 /// 通用加载组件
@@ -111,8 +111,8 @@ class _AppErrorWidgetState extends State<AppErrorWidget> {
                 label: Text(widget.retryText ?? l10n.retry),
               ),
             ],
-            // Debug 模式显示原始错误详情
-            if (kDebugMode && widget.rawError != null) ...[
+            // 内部测试模式显示原始错误详情
+            if (AppReviewConfig.isInternalDist && widget.rawError != null) ...[
               const SizedBox(height: 24),
               _buildDebugSection(theme),
             ],

@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_review_config.dart';
 import '../../../../core/core.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../../../../shared/utils/lesson_action_utils.dart';
@@ -89,8 +89,8 @@ class LessonDetailPage extends ConsumerWidget {
       foregroundColor: theme.textPrimary,
       elevation: 0,
       actions: [
-        // 录播课 Debug 入口（仅 Debug 模式显示）
-        if (kDebugMode && isVideoLesson)
+        // 录播课 Debug 入口（仅内部测试模式显示）
+        if (AppReviewConfig.isInternalDist && isVideoLesson)
           IconButton(
             icon: const Icon(Icons.bug_report),
             tooltip: '视频播放器调试',

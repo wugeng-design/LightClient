@@ -66,8 +66,8 @@ class EnvironmentConfig {
 
   /// 是否允许运行时切换环境
   ///
-  /// 仅在非 Release 模式下允许
-  static bool get canSwitchEnvironment => !kReleaseMode;
+  /// Debug 模式或内部测试模式允许
+  static bool get canSwitchEnvironment => kDebugMode || AppReviewConfig.isInternalDist;
 
   /// 初始化环境配置
   ///
@@ -78,8 +78,8 @@ class EnvironmentConfig {
     if (_initialized) return;
     _initialized = true;
 
-    if (kReleaseMode) {
-      // Release 模式：忽略存储，使用编译时环境
+    if (!canSwitchEnvironment) {
+      // App Store 模式：忽略存储，使用编译时环境
       _storedEnvironment = null;
       return;
     }
@@ -130,10 +130,10 @@ class EnvironmentConfig {
 
   /// 当前环境
   ///
-  /// - Release 模式：使用编译时环境
-  /// - Debug/Profile 模式：使用存储的环境（统一来源）
+  /// - App Store 模式：使用编译时环境
+  /// - 内部测试模式：使用存储的环境（可切换）
   static Environment get current {
-    if (kReleaseMode) {
+    if (!canSwitchEnvironment) {
       return compiledEnvironment;
     }
     // 🔥 防御性断言：确保在访问前已初始化

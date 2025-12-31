@@ -1,10 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/environment_config.dart';
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../shared/debug/build_info_page.dart';
 import '../../../../shared/debug/env_switch_page.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../providers/auth_provider.dart';
@@ -51,14 +51,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ? _buildDesktopLayout(context)
                 : _buildMobileLayout(context),
           ),
-          // Debug 模式下显示环境切换入口
-          if (kDebugMode || kProfileMode) _buildEnvSwitchButton(context),
+          // 内部测试模式显示环境切换入口
+          if (EnvironmentConfig.canSwitchEnvironment)
+            _buildEnvSwitchButton(context),
+          // 编译信息入口（非审核模式，Release 也显示）
+          if (shouldShowBuildInfo) _buildBuildInfoButton(context),
         ],
       ),
     );
   }
 
-  /// 构建环境切换按钮 - 仅 Debug/Profile 模式可见
+  /// 构建环境切换按钮 - 仅内部测试模式可见 (DIST=internal)
   Widget _buildEnvSwitchButton(BuildContext context) {
     final env = EnvironmentConfig.current;
     final envLabel = switch (env) {
@@ -100,6 +103,31 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建编译信息按钮 - 非审核模式可见（Release 也显示）
+  Widget _buildBuildInfoButton(BuildContext context) {
+    return Positioned(
+      top: MediaQuery.of(context).padding.top + 8,
+      left: 16,
+      child: GestureDetector(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const BuildInfoPage()),
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: const Icon(
+            Icons.info_outline,
+            size: 18,
+            color: Colors.black54,
           ),
         ),
       ),
