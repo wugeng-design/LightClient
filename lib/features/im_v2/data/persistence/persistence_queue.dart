@@ -823,6 +823,30 @@ class PersistenceQueue {
     }
   }
 
+  /// 释放资源
+  ///
+  /// Phase R19: 确保所有 Completer 被正确完成，防止调用方永久阻塞
+  void dispose() {
+    imLog('释放资源...', tag: 'PersistenceQueue');
+
+    // 标记数据库不可用，阻止新操作入队
+    _isDatabaseAvailable = false;
+
+    // 清空待处理队列
+    _queue.clear();
+
+    // 完成 _spaceAvailable，唤醒等待入队的调用方
+    if (_spaceAvailable != null && !_spaceAvailable!.isCompleted) {
+      _spaceAvailable!.complete();
+      _spaceAvailable = null;
+    }
+
+    // 注意：_processingCompleter 由 _processQueue 自己管理，不需要手动完成
+    // 当数据库不可用时，_processQueue 会快速退出并 complete
+
+    imLogSuccess('资源已释放', tag: 'PersistenceQueue');
+  }
+
   /// 检测是否为数据库关闭错误
   ///
   /// 匹配常见的数据库关闭错误消息：

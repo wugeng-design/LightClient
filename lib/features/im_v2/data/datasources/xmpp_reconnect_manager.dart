@@ -101,6 +101,9 @@ class XmppReconnectManager {
   Timer? _reconnectTimer;
   bool _hasConnectedSuccessfully = false;
 
+  /// Phase R18: 是否手动断开（阻止所有自动重连）
+  bool _isManuallyDisconnected = false;
+
   XmppReconnectManager({
     required ImConfig config,
     required Future<void> Function() onReconnect,
@@ -120,13 +123,19 @@ class XmppReconnectManager {
   /// 标记连接成功
   ///
   /// 调用时机：session_start 事件触发时
+  ///
+  /// Phase R19: 必须取消 pending 的重连定时器
+  /// 否则定时器可能在连接成功后仍然触发，导致重复连接
   void markConnectionSuccess() {
+    _isManuallyDisconnected = false; // Phase R18: 重置手动断开标志
     _hasConnectedSuccessfully = true;
     _reconnectAttempts = 0;
+    cancel(); // Phase R19: 取消 pending 的重连定时器
   }
 
   /// 标记主动断开（不应自动重连）
   void markManualDisconnect() {
+    _isManuallyDisconnected = true; // Phase R18: 阻止所有后续自动重连
     _hasConnectedSuccessfully = false;
     _reconnectAttempts = 0;
     cancel();
@@ -147,6 +156,12 @@ class XmppReconnectManager {
   /// - [DisconnectReason.appResumed]: 立即重连（重置计数，首次无延迟）
   /// - [DisconnectReason.unknown]: 根据 hasConnectedSuccessfully 决定
   void scheduleReconnect({DisconnectReason reason = DisconnectReason.unknown}) {
+    // Phase R18: 手动断开后阻止所有自动重连
+    if (_isManuallyDisconnected) {
+      imLog('手动断开状态，忽略重连请求 (原因: ${reason.name})', tag: 'Reconnect');
+      return;
+    }
+
     // 主动断开或认证失败 - 不重连
     if (reason == DisconnectReason.manual) {
       imLog('用户主动断开，不自动重连', tag: 'Reconnect');
@@ -175,6 +190,11 @@ class XmppReconnectManager {
       _onStateChange(_reconnectAttempts, _config.maxReconnectAttempts);
       // 使用 microtask 确保状态更新后再重连
       Future<void>.microtask(() async {
+        // Phase R19: 执行前检查手动断开状态
+        if (_isManuallyDisconnected) {
+          imLog('手动断开状态，取消 appResumed 重连', tag: 'Reconnect');
+          return;
+        }
         try {
           await _onReconnect();
         } catch (e) {

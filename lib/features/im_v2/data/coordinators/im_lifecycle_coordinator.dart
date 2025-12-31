@@ -70,6 +70,10 @@ class ImLifecycleCoordinator {
   /// 连接状态变化订阅
   StreamSubscription<ConnectionStateChanged>? _connectionSubscription;
 
+  /// Phase R19: 延迟重试消息的定时器
+  /// 用于在断开连接或 dispose 时取消，避免异步任务在无效状态下执行
+  Timer? _retryMessagesTimer;
+
   /// 是否已初始化
   bool _isInitialized = false;
 
@@ -153,10 +157,16 @@ class ImLifecycleCoordinator {
       // 3. 自动重发失败消息（可选）
       final retryCallback = _retryFailedMessages;
       if (retryCallback != null) {
-        imLog('步骤 3/3: 重试失败消息...', tag: 'ImLifecycle');
-        // 异步执行，不阻塞主流程
-        // 使用 Future.delayed 稍微延迟，等数据同步完成
-        Future.delayed(const Duration(seconds: 2), () async {
+        imLog('步骤 3/3: 重试失败消息（2秒后执行）...', tag: 'ImLifecycle');
+        // Phase R19: 使用 Timer 替代 Future.delayed，支持取消
+        // 异步执行，不阻塞主流程，等数据同步完成
+        _retryMessagesTimer?.cancel(); // 取消之前的定时器
+        _retryMessagesTimer = Timer(const Duration(seconds: 2), () async {
+          // 执行前检查状态
+          if (_isDisposed || !_isInitialized) {
+            imLogWarn('已断开或 dispose，跳过失败消息重试', tag: 'ImLifecycle');
+            return;
+          }
           try {
             await retryCallback();
             imLogSuccess('失败消息重试完成', tag: 'ImLifecycle');
@@ -185,6 +195,7 @@ class ImLifecycleCoordinator {
   /// 重置初始化状态，停止后台任务，准备下次连接
   ///
   /// Phase R10: 新增停止数据同步，解决"断开连接后仍有请求"问题
+  /// Phase R19: 取消延迟重试消息的定时器
   void _onDisconnected() {
     if (!_isInitialized) {
       imLog('未初始化，无需清理', tag: 'ImLifecycle');
@@ -193,11 +204,15 @@ class ImLifecycleCoordinator {
 
     imLog('连接断开，执行清理...', tag: 'ImLifecycle');
 
-    // 1. 停止数据同步（Phase R10）
+    // 1. 取消延迟重试消息定时器（Phase R19）
+    _retryMessagesTimer?.cancel();
+    _retryMessagesTimer = null;
+
+    // 2. 停止数据同步（Phase R10）
     imLog('步骤 1: 停止数据同步...', tag: 'ImLifecycle');
     _stopDataSync();
 
-    // 2. 重置初始化状态
+    // 3. 重置初始化状态
     _isInitialized = false;
 
     imLogSuccess('清理完成，准备下次连接', tag: 'ImLifecycle');
@@ -210,6 +225,11 @@ class ImLifecycleCoordinator {
 
     imLog('释放资源...', tag: 'ImLifecycle');
     _isDisposed = true;
+
+    // Phase R19: 取消延迟重试消息定时器
+    _retryMessagesTimer?.cancel();
+    _retryMessagesTimer = null;
+
     _connectionSubscription?.cancel();
     _connectionSubscription = null;
     imLogSuccess('资源已释放', tag: 'ImLifecycle');

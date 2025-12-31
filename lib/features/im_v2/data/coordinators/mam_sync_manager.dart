@@ -79,6 +79,10 @@ class MamSyncManager {
   /// 是否正在运行
   bool _isRunning = false;
 
+  /// Phase R19: 是否已 dispose
+  /// 用于延时任务执行前检查，避免在无效状态下执行
+  bool _isDisposed = false;
+
   /// 是否网络可用
   bool _isNetworkAvailable = true;
 
@@ -199,6 +203,9 @@ class MamSyncManager {
 
       // 延迟处理，避免短暂抖动
       _networkDebounceTimer = Timer(_networkDebounceDelay, () {
+        // Phase R19: 执行前检查状态
+        if (_isDisposed) return;
+
         final wasAvailable = _isNetworkAvailable;
         _isNetworkAvailable = (status == NetworkStatus.connected);
 
@@ -832,6 +839,9 @@ class MamSyncManager {
       // 等待后重试
       await Future.delayed(Duration(milliseconds: cappedDelayMs));
 
+      // Phase R19: 延时后检查状态
+      if (_isDisposed) return;
+
       // 检查网络后重试
       if (await _checkNetworkAvailable()) {
         await _tasksDao.resetTaskForRetry(task.id);
@@ -1032,6 +1042,9 @@ class MamSyncManager {
 
       // 批量处理
       for (var i = 0; i < metaList.length; i += batchSize) {
+        // Phase R19: 状态检查
+        if (_isDisposed) break;
+
         // Circuit breaker 检查
         if (consecutiveFailures >= maxConsecutiveFailures) {
           imLogWarn(' 连续失败 $maxConsecutiveFailures 次，停止 Gap Detection');
@@ -1266,14 +1279,32 @@ class MamSyncManager {
 
   /// 清理资源
   void dispose() {
+    // Phase R19: 标记已 dispose，阻止延时任务执行
+    _isDisposed = true;
+    _isRunning = false;
+
     _mamEventSubscription?.cancel();
     _networkSubscription?.cancel();
     _dataSyncCompletedSubscription?.cancel();
     _networkDebounceTimer?.cancel();
-    _mamResponseCompleters.clear();
-    _metadataCompleters.clear();
-    _retryCountMap.clear();
     _gapCheckTimer?.cancel();
+
+    // Phase R19: 完成所有等待中的 Completer，防止调用方永久阻塞
+    for (final completer in _mamResponseCompleters.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(StateError('MamSyncManager disposed'));
+      }
+    }
+    _mamResponseCompleters.clear();
+
+    for (final completer in _metadataCompleters.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(StateError('MamSyncManager disposed'));
+      }
+    }
+    _metadataCompleters.clear();
+
+    _retryCountMap.clear();
   }
 }
 

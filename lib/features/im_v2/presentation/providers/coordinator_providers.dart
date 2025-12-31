@@ -784,21 +784,47 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
   // 因为断开连接时数据库已关闭，无法再通过 Provider 获取
   DataSyncCoordinator? cachedDataSyncCoordinator;
 
+  // Phase R18: 防止在 Provider dispose 后访问 ref
+  // EventBus 回调可能在 dispose 过程中触发，此时 ref.read 会抛出异常
+  var isProviderDisposed = false;
+
   final coordinator = ImLifecycleCoordinator(
     eventBus: eventBus,
     initializeStreamBridge: () {
-      // 读取 xmppStreamBridgeProvider 会触发其初始化
-      // 包括 ReceiptHandler、SubscriptionHandler、MucRejoinHandler 的初始化
-      ref.read(xmppStreamBridgeProvider);
+      // Phase R18: 检查 Provider 是否已被 dispose
+      if (isProviderDisposed) {
+        imLogWarn('Provider 已 dispose，跳过 StreamBridge 初始化', tag: 'ImLifecycle');
+        return;
+      }
 
-      // 激活 groupInvitationsProvider，确保 EventBus 监听器在连接时就处于活动状态
-      // 这样才能接收 GroupInvitationReceived 事件并触发自动加入逻辑
-      ref.read(groupInvitationsProvider);
+      try {
+        // 读取 xmppStreamBridgeProvider 会触发其初始化
+        // 包括 ReceiptHandler、SubscriptionHandler、MucRejoinHandler 的初始化
+        ref.read(xmppStreamBridgeProvider);
+
+        // 激活 groupInvitationsProvider，确保 EventBus 监听器在连接时就处于活动状态
+        // 这样才能接收 GroupInvitationReceived 事件并触发自动加入逻辑
+        ref.read(groupInvitationsProvider);
+      } catch (e, stack) {
+        // 在 dispose 过程中调用 ref.read 可能抛出 StateError
+        imLogError('StreamBridge 初始化失败（可能是 dispose 过程中）',
+            tag: 'ImLifecycle', error: e, stackTrace: stack);
+      }
     },
     triggerDataSync: () async {
-      // v2.7.1: DataSyncCoordinator 现在是同步 Provider（SharedPreferences 已通过 Override 注入）
-      cachedDataSyncCoordinator = ref.read(dataSyncCoordinatorProvider);
-      await cachedDataSyncCoordinator!.startSync();
+      // Phase R18: 检查 Provider 是否已被 dispose
+      if (isProviderDisposed) {
+        imLogWarn('Provider 已 dispose，跳过数据同步', tag: 'ImLifecycle');
+        return;
+      }
+
+      try {
+        // v2.7.1: DataSyncCoordinator 现在是同步 Provider（SharedPreferences 已通过 Override 注入）
+        cachedDataSyncCoordinator = ref.read(dataSyncCoordinatorProvider);
+        await cachedDataSyncCoordinator!.startSync();
+      } catch (e, stack) {
+        imLogError('触发数据同步失败', tag: 'ImLifecycle', error: e, stackTrace: stack);
+      }
     },
     stopDataSync: () {
       // Phase R10: 停止数据同步（解决"断开连接后仍有请求"问题）
@@ -815,6 +841,12 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
       await closeDatabaseCache();
     },
     retryFailedMessages: () async {
+      // Phase R18: 检查 Provider 是否已被 dispose
+      if (isProviderDisposed) {
+        imLogWarn('Provider 已 dispose，跳过失败消息重试', tag: 'ImLifecycle');
+        return;
+      }
+
       // 自动重发失败消息和待发送消息（连接恢复后调用）
       try {
         final messagesDao = ref.read(messagesDaoProvider);
@@ -884,6 +916,8 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
 
   // 注册 dispose 回调
   ref.onDispose(() {
+    // Phase R18: 标记 Provider 已 dispose，阻止后续回调中的 ref.read 调用
+    isProviderDisposed = true;
     coordinator.dispose();
   });
 

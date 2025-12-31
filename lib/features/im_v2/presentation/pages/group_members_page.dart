@@ -108,6 +108,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
 
   /// 检查并同步群成员（1分钟缓存策略 - 用户意图强）
   Future<void> _checkAndSyncMembersIfNeeded() async {
+    // Phase R19: 检查 widget 是否仍然挂载
+    if (!mounted) return;
     if (_hasSyncedMembers) return;
     _hasSyncedMembers = true;
 
@@ -142,6 +144,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     _hasQueriedAffiliations = true;
 
     Future.microtask(() {
+      // Phase R19: 检查 widget 是否仍然挂载
+      if (!mounted) return;
       ref.read(queryGroupAffiliationsProvider(widget.groupBareJid).future);
     });
   }

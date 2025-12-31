@@ -500,10 +500,13 @@ class DataSyncCoordinator {
   Future<Set<String>> _syncRosterQuick() async {
     imLog('📥 请求 Roster...', tag: 'DataSync');
 
+    // Phase R19: 使用 try-finally 确保 subscription 被取消
+    final completer = Completer<void>();
+    StreamSubscription<RosterSyncCompleted>? subscription;
+
     try {
       // 先订阅事件，再发送请求，避免竞态
-      final completer = Completer<void>();
-      final subscription = _eventBus.on<RosterSyncCompleted>().listen((event) {
+      subscription = _eventBus.on<RosterSyncCompleted>().listen((event) {
         imLog('📥 收到 RosterSyncCompleted (${event.contactCount} 个联系人)', tag: 'DataSync');
         if (!completer.isCompleted) {
           completer.complete();
@@ -520,9 +523,6 @@ class DataSyncCoordinator {
           imLogWarn('Roster 同步超时', tag: 'DataSync');
         },
       );
-
-      // 清理订阅
-      await subscription.cancel();
 
       // 等待数据库写入完成
       await _flushCallback?.call();
@@ -542,6 +542,9 @@ class DataSyncCoordinator {
     } catch (e) {
       imLogWarn('Roster 同步失败: $e', tag: 'DataSync');
       return {};
+    } finally {
+      // Phase R19: 确保 subscription 被取消，防止泄漏
+      await subscription?.cancel();
     }
   }
 
@@ -1218,6 +1221,12 @@ class DataSyncCoordinator {
     String nickname, {
     int concurrent = 5,
   }) async {
+    // Phase R18: 检查是否已停止
+    if (_isDisposed) {
+      imLog('同步已停止，跳过加入群聊', tag: 'DataSync');
+      return;
+    }
+
     imLogInfo('🚪 准备加入 ${groups.length} 个群聊, nickname=$nickname', tag: 'DataSync');
     for (final g in groups) {
       imLog('   📋 待加入: ${g.xmppName} (${g.roomBareJid})', tag: 'DataSync');
@@ -1227,6 +1236,12 @@ class DataSyncCoordinator {
     var failCount = 0;
 
     for (var i = 0; i < groups.length; i += concurrent) {
+      // Phase R18: 每批次前检查是否已停止
+      if (_isDisposed) {
+        imLog('同步已停止，中断加入群聊流程', tag: 'DataSync');
+        break;
+      }
+
       final batch = groups.skip(i).take(concurrent).toList();
       final results = await Future.wait(
         batch.map((group) => _joinSingleRoom(group.roomBareJid, group.xmppName, nickname)),
@@ -1257,6 +1272,11 @@ class DataSyncCoordinator {
   /// - 超时时间 5 秒
   /// - 返回是否成功加入
   Future<bool> _joinSingleRoom(String roomBareJid, String name, String nickname) async {
+    // Phase R18: 检查是否已停止
+    if (_isDisposed) {
+      return false;
+    }
+
     imLog('🚪 正在加入群聊: $name ($roomBareJid) as $nickname', tag: 'DataSync');
 
     final normalizedRoomJid = JidHelper.normalizeBareJid(roomBareJid);

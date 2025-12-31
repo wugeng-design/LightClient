@@ -89,6 +89,8 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
   /// - 缓存过期（≥ 5分钟）: 后台同步，不阻塞 UI
   /// - 同步失败: 继续显示缓存数据
   Future<void> _checkAndSyncMembersIfNeeded() async {
+    // Phase R19: 检查 widget 是否仍然挂载
+    if (!mounted) return;
     if (_hasSyncedMembers) return;
     _hasSyncedMembers = true;
 
@@ -124,6 +126,8 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     _hasQueriedAffiliations = true;
 
     Future.microtask(() {
+      // Phase R19: 检查 widget 是否仍然挂载
+      if (!mounted) return;
       ref.read(queryGroupAffiliationsProvider(widget.groupBareJid).future);
     });
   }
