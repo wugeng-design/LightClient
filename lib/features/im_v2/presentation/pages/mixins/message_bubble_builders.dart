@@ -62,7 +62,9 @@ class MessageBubbleBuilders {
       isSentByMe: isSentByMe,
       uploadTaskId: uploadTaskId,
     );
-    final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble);
+    // Phase R19 Bugfix: 未发送成功的消息不可选中
+    final canSelect = !isSentByMe || _canSelectMessage(message.status?.name);
+    final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble, canSelect: canSelect);
     return KeyedSubtree(
       key: ValueKey(buildImageMessageKey(message, uploadTaskId)),
       child: wrapped,
@@ -97,7 +99,9 @@ class MessageBubbleBuilders {
       message: message,
       isSentByMe: isSentByMe,
     );
-    final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble);
+    // Phase R19 Bugfix: 未发送成功的消息不可选中
+    final canSelect = !isSentByMe || _canSelectMessage(message.status?.name);
+    final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble, canSelect: canSelect);
     return KeyedSubtree(
       key: ValueKey(buildMessageKey(message)),
       child: wrapped,
@@ -132,7 +136,9 @@ class MessageBubbleBuilders {
       message: message,
       isSentByMe: isSentByMe,
     );
-    final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble);
+    // Phase R19 Bugfix: 未发送成功的消息不可选中
+    final canSelect = !isSentByMe || _canSelectMessage(message.status?.name);
+    final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble, canSelect: canSelect);
     return KeyedSubtree(
       key: ValueKey(buildMessageKey(message)),
       child: wrapped,
@@ -167,7 +173,9 @@ class MessageBubbleBuilders {
       message: message,
       isSentByMe: isSentByMe,
     );
-    final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble);
+    // Phase R19 Bugfix: 未发送成功的消息不可选中
+    final canSelect = !isSentByMe || _canSelectMessage(message.status?.name);
+    final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble, canSelect: canSelect);
     return KeyedSubtree(
       key: ValueKey(buildMessageKey(message)),
       child: wrapped,
@@ -191,9 +199,11 @@ class MessageBubbleBuilders {
 
     // 撤回消息显示为系统消息样式，不参与多选
     final isRetracted = message.metadata?['isRetracted'] == true;
+    // Phase R19 Bugfix: 未发送成功的消息不可选中
+    final canSelect = !isSentByMe || _canSelectMessage(message.status?.name);
     final wrapped = isRetracted
         ? bubble
-        : _wrapWithSelection(message.id, isSentByMe, bubble);
+        : _wrapWithSelection(message.id, isSentByMe, bubble, canSelect: canSelect);
 
     return KeyedSubtree(
       key: ValueKey(buildTextMessageKey(message)),
@@ -330,15 +340,31 @@ class MessageBubbleBuilders {
   // ===========================================================================
 
   /// 包装消息气泡用于多选模式
-  Widget _wrapWithSelection(String messageId, bool isSentByMe, Widget bubble) {
+  ///
+  /// [canSelect] Phase R19 Bugfix: 消息是否可以被选中（未发送成功的消息不可选）
+  Widget _wrapWithSelection(
+    String messageId,
+    bool isSentByMe,
+    Widget bubble, {
+    bool canSelect = true,
+  }) {
     return MessageSelectionWrapper(
       messageId: messageId,
       isSelectionMode: selectionProvider.isSelectionMode,
       isSelected: selectionProvider.selectedMessageIds.contains(messageId),
       isSentByMe: isSentByMe,
       onToggleSelection: () => selectionProvider.toggleMessageSelection(messageId),
+      canSelect: canSelect,
       child: bubble,
     );
+  }
+
+  /// 检查消息状态是否可以被选中转发
+  ///
+  /// Phase R19 Bugfix: 只有发送成功的消息才能被选中转发
+  bool _canSelectMessage(String? statusName) {
+    const selectableStatuses = {'sent', 'delivered', 'read'};
+    return statusName != null && selectableStatuses.contains(statusName);
   }
 
   /// 构建通用消息的 key

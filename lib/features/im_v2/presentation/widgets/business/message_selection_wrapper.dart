@@ -17,6 +17,7 @@ class MessageSelectionWrapper extends StatelessWidget {
     required this.isSentByMe,
     required this.onToggleSelection,
     required this.child,
+    this.canSelect = true,
   });
 
   /// 消息 ID
@@ -37,6 +38,9 @@ class MessageSelectionWrapper extends StatelessWidget {
   /// 消息气泡子组件
   final Widget child;
 
+  /// Phase R19 Bugfix: 消息是否可以被选中（未发送成功的消息不可选）
+  final bool canSelect;
+
   @override
   Widget build(BuildContext context) {
     if (!isSelectionMode) {
@@ -46,7 +50,8 @@ class MessageSelectionWrapper extends StatelessWidget {
     final colors = ImDesignTokens.colorSchemeOf(context);
 
     return GestureDetector(
-      onTap: onToggleSelection,
+      // Phase R19 Bugfix: 不可选的消息不响应点击
+      onTap: canSelect ? onToggleSelection : null,
       behavior: HitTestBehavior.opaque,
       child: Container(
         color: isSelected ? colors.primary.withValues(alpha: 0.1) : null,
@@ -73,6 +78,22 @@ class MessageSelectionWrapper extends StatelessWidget {
 
   /// 构建复选框
   Widget _buildCheckbox(ImColorScheme colors) {
+    // Phase R19 Bugfix: 不可选的消息显示禁用状态
+    if (!canSelect) {
+      return Container(
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: colors.textTertiary.withValues(alpha: 0.2),
+          border: Border.all(
+            color: colors.textTertiary.withValues(alpha: 0.3),
+            width: 2,
+          ),
+        ),
+      );
+    }
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       width: 24,

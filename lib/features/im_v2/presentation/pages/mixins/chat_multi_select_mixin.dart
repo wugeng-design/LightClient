@@ -112,14 +112,44 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
 
     try {
       int successCount = 0;
+      int skippedCount = 0;
       for (final message in messages) {
-        if (message.body.isNotEmpty) {
+        // Phase R19: 支持媒体消息转发
+        // 媒体消息：有远程 fileUrl（非本地路径）
+        final media = message.media;
+        final hasRemoteMedia = media != null &&
+            media.fileUrl.isNotEmpty &&
+            (media.fileUrl.startsWith('http://') ||
+                media.fileUrl.startsWith('https://'));
+
+        // Phase R19 Bugfix: 检查是否是未上传完成的媒体消息
+        final hasLocalMedia = media != null &&
+            media.fileUrl.isNotEmpty &&
+            !media.fileUrl.startsWith('http://') &&
+            !media.fileUrl.startsWith('https://');
+
+        if (hasRemoteMedia) {
+          // 媒体消息：使用 forwardMessage 转发完整消息（含媒体）
+          await ref.read(messageActionsProvider).forwardMessage(
+                message: message,
+                toBareJid: targetJid,
+                isGroupChat: isTargetGroup,
+              );
+          successCount++;
+        } else if (hasLocalMedia) {
+          // Phase R19 Bugfix: 本地媒体消息（未上传完成），跳过并计数
+          skippedCount++;
+        } else if (message.body.isNotEmpty) {
+          // 文本消息：只转发文本
           await ref.read(messageActionsProvider).sendMessage(
                 toBareJid: targetJid,
                 body: message.body,
                 isGroupChat: isTargetGroup,
               );
           successCount++;
+        } else {
+          // 空消息（无媒体、无文本），跳过
+          skippedCount++;
         }
       }
 
@@ -127,8 +157,23 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
         // 先获取 ScaffoldMessenger 引用，避免 setState 后 context 失效
         final messenger = ScaffoldMessenger.of(context);
         exitSelectionMode();
-        // 只显示带 "查看" 按钮的 SnackBar（不再重复显示 Toast）
-        _showForwardSuccessSnackBarSafe(messenger, successCount, targetJid);
+
+        // Phase R19 Bugfix: 根据转发结果给出不同提示
+        if (successCount > 0) {
+          // 有成功转发的消息
+          if (skippedCount > 0) {
+            // 部分成功，提示用户有跳过的消息
+            AppToast.warning(
+              context,
+              l10n.forwardPartialSuccess(successCount, skippedCount),
+            );
+          }
+          // 显示带 "查看" 按钮的 SnackBar
+          _showForwardSuccessSnackBarSafe(messenger, successCount, targetJid);
+        } else if (skippedCount > 0) {
+          // 全部跳过，可能是媒体消息未上传完成
+          AppToast.error(context, l10n.forwardFailedMediaNotReady);
+        }
       }
     } catch (e) {
       if (mounted) {

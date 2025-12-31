@@ -20,9 +20,13 @@ import 'package:arise_edx/features/im_v2/domain/usecases/mark_message_as_read_us
 import 'package:arise_edx/features/im_v2/domain/usecases/retract_message_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/edit_message_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.dart';
-import 'conversation_provider.dart' show appDatabaseRequiredProvider;
+import 'package:arise_edx/features/im_v2/domain/repositories/conversation_repository.dart';
+import 'package:arise_edx/features/im_v2/core/message_id_generator.dart';
+import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'conversation_provider.dart' show appDatabaseRequiredProvider, conversationRepositoryProvider;
 import 'coordinator_providers.dart';
 import 'usecase_providers.dart';
+import 'connection_provider.dart' show connectedImJidProvider;
 
 /// MessagesDao Provider
 ///
@@ -59,6 +63,7 @@ final conversationMessagesProvider =
 /// Phase 14: 添加 RetractMessageUseCase 用于消息撤回
 /// Phase 14: 添加 EditMessageUseCase 用于消息编辑
 /// Phase 20 Bugfix: 添加 MessageRepository 用于媒体消息重发
+/// Phase R19: 添加 currentUserBareJid 用于消息转发
 final messageActionsProvider = Provider<MessageActions>((ref) {
   final sendMessageUseCase = ref.watch(sendMessageUseCaseProvider);
   final markAsReadUseCase = ref.watch(markMessageAsReadUseCaseProvider);
@@ -66,7 +71,9 @@ final messageActionsProvider = Provider<MessageActions>((ref) {
   final editMessageUseCase = ref.watch(editMessageUseCaseProvider);
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
   final messageRepository = ref.watch(messageRepositoryProvider);
+  final conversationRepository = ref.watch(conversationRepositoryProvider);
   final dao = ref.watch(messagesDaoProvider);
+  final currentUserBareJid = ref.watch(connectedImJidProvider) ?? '';
 
   return MessageActions(
     sendMessageUseCase: sendMessageUseCase,
@@ -75,7 +82,9 @@ final messageActionsProvider = Provider<MessageActions>((ref) {
     editMessageUseCase: editMessageUseCase,
     sendCoordinator: sendCoordinator,
     messageRepository: messageRepository,
+    conversationRepository: conversationRepository,
     dao: dao,
+    currentUserBareJid: currentUserBareJid,
   );
 });
 
@@ -86,6 +95,7 @@ final messageActionsProvider = Provider<MessageActions>((ref) {
 /// Phase 14: 添加 RetractMessageUseCase 用于消息撤回
 /// Phase 14: 添加 EditMessageUseCase 用于消息编辑
 /// Phase 20 Bugfix: 添加 MessageRepository 用于媒体消息重发
+/// Phase R19: 添加 ConversationRepository 和 currentUserBareJid 用于消息转发
 class MessageActions {
   final SendMessageUseCase _sendMessageUseCase;
   final MarkMessageAsReadUseCase _markAsReadUseCase;
@@ -93,7 +103,9 @@ class MessageActions {
   final EditMessageUseCase _editMessageUseCase;
   final SendCoordinator _sendCoordinator;
   final MessageRepository _messageRepository;
+  final ConversationRepository _conversationRepository;
   final MessagesDao _dao;
+  final String _currentUserBareJid;
 
   MessageActions({
     required SendMessageUseCase sendMessageUseCase,
@@ -102,14 +114,18 @@ class MessageActions {
     required EditMessageUseCase editMessageUseCase,
     required SendCoordinator sendCoordinator,
     required MessageRepository messageRepository,
+    required ConversationRepository conversationRepository,
     required MessagesDao dao,
+    required String currentUserBareJid,
   })  : _sendMessageUseCase = sendMessageUseCase,
         _markAsReadUseCase = markAsReadUseCase,
         _retractMessageUseCase = retractMessageUseCase,
         _editMessageUseCase = editMessageUseCase,
         _sendCoordinator = sendCoordinator,
         _messageRepository = messageRepository,
-        _dao = dao;
+        _conversationRepository = conversationRepository,
+        _dao = dao,
+        _currentUserBareJid = currentUserBareJid;
 
   /// 发送文本消息
   ///
@@ -133,6 +149,59 @@ class MessageActions {
     );
 
     return await _sendMessageUseCase.execute(request);
+  }
+
+  /// 转发消息（支持媒体消息）
+  ///
+  /// Phase R19: 转发消息到新的目标，保留原始媒体信息
+  ///
+  /// 流程：
+  /// 1. 创建新消息（新 ID、新目标、保留媒体）
+  /// 2. 使用 MessageRepository.sendMessage() 保存并发送
+  /// 3. 更新目标会话的最后消息
+  ///
+  /// [message] 原消息
+  /// [toBareJid] 目标 JID
+  /// [isGroupChat] 是否群聊
+  Future<SendMessageResult> forwardMessage({
+    required ImMessage message,
+    required String toBareJid,
+    required bool isGroupChat,
+  }) async {
+    // 创建新消息 ID
+    final newMessageId = MessageIdGenerator.generate();
+    final now = DateTime.now().toUtc();
+
+    // 构建转发消息（新 ID、新目标、保留媒体）
+    final forwardedMessage = ImMessage(
+      id: newMessageId,
+      fromJid: _currentUserBareJid, // Phase R19: 正确设置发送者
+      toJid: toBareJid,
+      body: message.body,
+      timestamp: now,
+      type: isGroupChat ? 'groupchat' : 'chat',
+      isSentByMe: true,
+      status: MessageStatus.sending,
+      contentType: message.contentType,
+      media: message.media, // 保留原始媒体信息
+    );
+
+    try {
+      // Phase R19: 使用 sendMessage（新消息），不是 resendMessage（已有消息）
+      await _messageRepository.sendMessage(forwardedMessage);
+
+      // 更新目标会话的最后消息
+      final conversationBareJid = JidHelper.toBareJid(toBareJid);
+      await _conversationRepository.updateLastMessage(
+        conversationBareJid: conversationBareJid,
+        lastMessageBody: message.body,
+        lastMessageTimestamp: now.millisecondsSinceEpoch,
+      );
+
+      return SendMessageResult.success(newMessageId);
+    } catch (e) {
+      return SendMessageResult.failure(newMessageId, e.toString());
+    }
   }
 
   /// 标记消息已读

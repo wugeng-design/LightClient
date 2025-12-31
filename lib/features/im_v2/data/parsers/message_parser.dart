@@ -159,6 +159,14 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
       }
     }
 
+    // MUC 主题消息（进入群组时服务器发送，通常没有 id）
+    // 这类消息只包含 <subject/>，不需要持久化为聊天消息
+    // Phase R19: 跳过主题消息，避免解析错误
+    if (id == null && subject != null && (body == null || body.isEmpty)) {
+      // 生成临时 ID，后续 Processor 会根据 isSubjectOnly 跳过持久化
+      id = 'muc_subject_${DateTime.now().millisecondsSinceEpoch}';
+    }
+
     if (id == null) {
       throw FormatException('Required attribute "id" not found in message');
     }

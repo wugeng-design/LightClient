@@ -1036,6 +1036,14 @@ class AppLocalizations {
   String forwardedMessages(int count) =>
       (_localizedValues[locale.languageCode]?['forwardedMessages'] ?? '已转发 {count} 条消息')
           .replaceAll('{count}', count.toString());
+  String forwardPartialSuccess(int success, int skipped) =>
+      (_localizedValues[locale.languageCode]?['forwardPartialSuccess'] ??
+              '已转发 {success} 条，{skipped} 条无法转发')
+          .replaceAll('{success}', success.toString())
+          .replaceAll('{skipped}', skipped.toString());
+  String get forwardFailedMediaNotReady =>
+      _localizedValues[locale.languageCode]?['forwardFailedMediaNotReady'] ??
+      '媒体消息未准备好，请稍后重试';
   String deletedMessages(int count) =>
       (_localizedValues[locale.languageCode]?['deletedMessages'] ?? '已删除 {count} 条消息')
           .replaceAll('{count}', count.toString());

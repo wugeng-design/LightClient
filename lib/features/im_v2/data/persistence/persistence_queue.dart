@@ -304,11 +304,15 @@ class PersistenceQueue {
       // ===== 消息相关 =====
       case SaveMessage(:final message):
         imLog('📥 SaveMessage: id=${message.id}, stanzaId=${message.stanzaId}, fromJid=${message.fromJid}', tag: 'PersistenceQueue');
-        await _saveMessage(message);
+        // Phase R19: 丰富回复消息的引用信息（接收方需要从数据库查找原消息内容）
+        final enrichedMessage = await _enrichReplyInfoIfNeeded(message);
+        await _saveMessage(enrichedMessage);
 
       case SaveMessageWithUnread(:final message, :final conversationBareJid):
         imLog('📥 SaveMessageWithUnread: id=${message.id}, stanzaId=${message.stanzaId}, conversation=$conversationBareJid', tag: 'PersistenceQueue');
-        await _saveMessageWithUnread(message, conversationBareJid);
+        // Phase R19: 丰富回复消息的引用信息（接收方需要从数据库查找原消息内容）
+        final enrichedMessage = await _enrichReplyInfoIfNeeded(message);
+        await _saveMessageWithUnread(enrichedMessage, conversationBareJid);
 
       case UpdateMessageStatus(
         :final messageId,
@@ -918,4 +922,49 @@ class PersistenceQueue {
   //     status: MessageStatus.sent,
   //   );
   // }
+
+  /// 丰富回复消息的引用信息
+  ///
+  /// Phase R19: 解决接收方看不到引用样式的问题
+  ///
+  /// XEP-0461 只传输 replyToId（被引用消息的 ID），不传输内容。
+  /// 接收方需要从本地数据库查找原消息，填充 replyToBody 和 replyToSenderName。
+  ///
+  /// 返回：丰富后的消息（如果需要），或原消息（如果不需要丰富）
+  Future<ImMessage> _enrichReplyInfoIfNeeded(ImMessage message) async {
+    // 不是回复消息，直接返回
+    if (message.reply == null) return message;
+
+    // 已经有引用内容，不需要丰富（发送方本地的消息）
+    if (message.reply!.replyToBody != null &&
+        message.reply!.replyToBody!.isNotEmpty) {
+      return message;
+    }
+
+    // 从数据库查找原消息
+    final originalMessage = await _messagesDao.getById(message.reply!.replyToId);
+    if (originalMessage == null) {
+      imLogWarn(
+        '引用的原消息不存在: ${message.reply!.replyToId}',
+        tag: 'PersistenceQueue',
+      );
+      return message;
+    }
+
+    // 构建丰富后的回复信息
+    // 发送者名称：优先用昵称，否则用 JID 的 localpart
+    final senderName = originalMessage.senderNickname ??
+        JidHelper.parseJid(originalMessage.fromJid).jidLocalpart ??
+        originalMessage.fromJid;
+
+    final enrichedReplyInfo = MessageReplyInfo(
+      replyToId: message.reply!.replyToId,
+      replyToJid: message.reply!.replyToJid ?? originalMessage.fromJid,
+      replyToBody: originalMessage.body,
+      replyToSenderName: senderName,
+    );
+
+    // 返回带有丰富回复信息的新消息
+    return message.copyWith(reply: enrichedReplyInfo);
+  }
 }
