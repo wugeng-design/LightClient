@@ -588,6 +588,10 @@ main() {
     case "$PENDING_COMMAND" in
         build_single)
             acquire_lock
+            # 设置批次目录
+            local next_build=$(get_build_number_from_file "$PENDING_ARGS")
+            [[ "$AUTO_INCREMENT" == "true" ]] && next_build=$((next_build + 1))
+            setup_batch_output_dir "$next_build" "$BUILD_MODE" "$SERVER_ENV"
             start_build "$PENDING_ARGS" "$BUILD_MODE"
             ;;
         build_all)

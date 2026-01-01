@@ -44,8 +44,8 @@ interactive_menu() {
             select_mode
             if [[ "$BUILD_MODE" == "release" ]]; then
                 AUTO_INCREMENT=true  # Android 也需要构建号递增，多端一致
-                _ask_debug_features
             fi
+            _ask_debug_features
             select_env
             # 设置批次目录（使用下一个构建号）
             local next_build=$(get_build_number_from_file "android")
@@ -218,6 +218,7 @@ select_distribution() {
         echo -e "  ${CYAN}   如需分发，请选择 release 模式${NC}"
         FORCE_DIST=""
         FORCE_DEVID=false
+        _ask_debug_features
         return
     fi
 
@@ -264,6 +265,7 @@ select_distribution() {
                 FORCE_DIST=""
                 FORCE_DEVID=false
                 echo -e "  ${GREEN}→ 开发机: 本地调试模式${NC}"
+                _ask_debug_features
                 ;;
         esac
 
@@ -283,16 +285,28 @@ select_distribution() {
                 AUTO_INCREMENT=true
                 echo -e "  ${GREEN}→ Ad Hoc: 构建 IPA，可通过蒲公英/fir.im 分发${NC}"
                 echo -e "  ${CYAN}   构建号将自动递增${NC}"
+                _ask_debug_features
                 ;;
-            3|4)
+            3)
                 FORCE_DIST="appstore"
                 AUTO_INCREMENT=true
-                echo -e "  ${GREEN}→ TestFlight/App Store: 构建 IPA${NC}"
+                echo -e "  ${GREEN}→ TestFlight: 构建 IPA${NC}"
                 echo -e "  ${CYAN}   构建号将自动递增${NC}"
+                _ask_debug_features
+                select_upload
+                ;;
+            4)
+                FORCE_DIST="appstore"
+                AUTO_INCREMENT=true
+                DIST_CHANNEL="appstore"
+                echo -e "  ${GREEN}→ App Store: 构建 IPA (无调试功能)${NC}"
+                echo -e "  ${CYAN}   构建号将自动递增${NC}"
+                select_upload
                 ;;
             *)
                 FORCE_DIST=""
                 echo -e "  ${GREEN}→ 自己调试: 构建 .app${NC}"
+                _ask_debug_features
                 ;;
         esac
 
@@ -310,11 +324,13 @@ select_distribution() {
                 AUTO_INCREMENT=true
                 echo -e "  ${GREEN}→ 分发给同事: 将使用 Developer ID 签名${NC}"
                 echo -e "  ${CYAN}   构建号将自动递增${NC}"
+                _ask_debug_features
                 select_notarize
                 ;;
             *)
                 FORCE_DEVID=false
                 echo -e "  ${GREEN}→ 自己调试: 无签名，仅本机${NC}"
+                _ask_debug_features
                 ;;
         esac
     fi
