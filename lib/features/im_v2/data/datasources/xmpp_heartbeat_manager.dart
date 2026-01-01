@@ -139,14 +139,20 @@ class XmppHeartbeatManager {
   /// 启动心跳检测
   void start() {
     if (!_config.pingEnabled) {
-      imLog('心跳检测已禁用', tag: 'Heartbeat');
+      imLog('[L5:Heartbeat] 心跳检测已禁用 (config.pingEnabled=false)', tag: 'Heartbeat');
       return;
     }
 
     stop(); // 确保之前的定时器已清理
 
     final interval = Duration(seconds: _config.pingIntervalSec);
-    imLog('启动心跳检测，间隔 ${interval.inSeconds}s', tag: 'Heartbeat');
+    imLog(
+      '[L5:Heartbeat] 🫀 启动心跳检测 | '
+      'interval=${interval.inSeconds}s | '
+      'timeout=${_config.pingTimeoutSec}s | '
+      'maxFailures=$_maxPingFailures',
+      tag: 'Heartbeat',
+    );
 
     _pingTimer = Timer.periodic(interval, (_) => _sendPing());
   }
@@ -186,7 +192,7 @@ class XmppHeartbeatManager {
       _pendingPingId = null;
       _consecutivePingFailures = 0; // 重置失败计数
 
-      imLog('ping 响应 - $id ($type)', tag: 'Heartbeat');
+      imLog('[L5:Heartbeat] ✓ Ping 响应 | id=$id | type=$type | failures重置为0', tag: 'Heartbeat');
       return true;
     }
     return false;
@@ -196,7 +202,10 @@ class XmppHeartbeatManager {
   void _sendPing() {
     // 如果有未响应的 ping，跳过本次
     if (_pendingPingId != null) {
-      imLogWarn('上一次 ping 未响应，跳过', tag: 'Heartbeat');
+      imLogWarn(
+        '[L5:Heartbeat] ⚠️ 跳过本次 Ping | 原因: 上次 Ping 未响应 | pendingId=$_pendingPingId',
+        tag: 'Heartbeat',
+      );
       return;
     }
 
@@ -206,7 +215,10 @@ class XmppHeartbeatManager {
       final elapsed = DateTime.now().difference(lastActivity);
       final interval = Duration(seconds: _config.pingIntervalSec);
       if (elapsed < interval) {
-        imLog('近期有活动 (${elapsed.inSeconds}s前)，跳过心跳', tag: 'Heartbeat');
+        imLog(
+          '[L5:Heartbeat] 跳过 Ping | 原因: 近期有活动 (${elapsed.inSeconds}s前)',
+          tag: 'Heartbeat',
+        );
         return;
       }
     }
@@ -217,13 +229,16 @@ class XmppHeartbeatManager {
 
     try {
       _onSendPing(pingId);
-      imLog('发送 ping - $pingId', tag: 'Heartbeat');
+      imLog(
+        '[L5:Heartbeat] 🏓 发送 Ping | id=$pingId | timeout=${_config.pingTimeoutSec}s',
+        tag: 'Heartbeat',
+      );
 
       // 设置超时定时器
       final timeout = Duration(seconds: _config.pingTimeoutSec);
       _pingTimeoutTimer = Timer(timeout, () => _onPingTimeout(pingId));
     } catch (e) {
-      imLogError('发送 ping 失败', tag: 'Heartbeat', error: e);
+      imLogError('[L5:Heartbeat] 发送 Ping 失败', tag: 'Heartbeat', error: e);
       _pendingPingId = null;
     }
   }
@@ -234,12 +249,23 @@ class XmppHeartbeatManager {
     if (_pendingPingId != pingId) return;
 
     _consecutivePingFailures++;
-    imLogWarn('ping 超时 - $pingId (连续失败 $_consecutivePingFailures/$_maxPingFailures)', tag: 'Heartbeat');
+    imLogWarn(
+      '[L5:Heartbeat] ⏰ Ping 超时 | '
+      'pingId=$pingId | '
+      '连续失败 $_consecutivePingFailures/$_maxPingFailures',
+      tag: 'Heartbeat',
+    );
     _pendingPingId = null;
 
     // 连续失败达到阈值，触发断开回调
     if (_consecutivePingFailures >= _maxPingFailures) {
-      imLogError('心跳检测连续失败，判定连接断开', tag: 'Heartbeat');
+      imLogError(
+        '[L5:Heartbeat] ❌ 心跳检测失败! | '
+        '连续失败 $_consecutivePingFailures 次 | '
+        '判定: L1/L2 连接可能已断开 | '
+        '动作: 调用 onConnectionDead → 触发重连',
+        tag: 'Heartbeat',
+      );
       stop();
       _onConnectionDead();
     }

@@ -269,9 +269,43 @@ class XmppConnection {
     required String websocketUrl,
     Duration timeout = const Duration(seconds: 30),
   }) async {
+    // 详细日志: 连接请求入口
+    imLog(
+      '═══════════════════════════════════════════════════════════════',
+      tag: 'XMPP-Layer',
+    );
+    imLog(
+      '[L5] 🔌 connect() 调用 | '
+      'jid=$fullJid | '
+      'currentState=$_connectionState | '
+      'oldWhixp=${_whixp?.hashCode ?? "null"}',
+      tag: 'XMPP-Layer',
+    );
+
     if (_connectionState == ConnectionState.connecting) {
-      imLogWarn('正在连接中，忽略重复请求', tag: 'XMPP');
+      imLogWarn(
+        '[L5] ⚠️ 正在连接中，忽略重复请求 | state=$_connectionState',
+        tag: 'XMPP-Layer',
+      );
       return;
+    }
+
+    // 清理旧的 Whixp 实例（如果存在）
+    // 这是为了避免资源泄漏和连接冲突
+    // 🔑 关键：先清空引用，再 disconnect
+    // 这样断开事件触发时，_whixp 已经是 null，事件会被忽略
+    if (_whixp != null) {
+      final oldWhixp = _whixp!;
+      _whixp = null;  // 先清空！这样断开事件会被忽略
+      imLog(
+        '[L5] 🧹 清理旧 Whixp 实例 | hashCode=${oldWhixp.hashCode}',
+        tag: 'XMPP-Layer',
+      );
+      try {
+        oldWhixp.disconnect();
+      } catch (e) {
+        imLogWarn('[L5] 清理旧连接时出错 (忽略): $e', tag: 'XMPP-Layer');
+      }
     }
 
     // 创建连接完成器
@@ -299,6 +333,10 @@ class XmppConnection {
       imLog('🔐 allowSelfSignedCert=${_config.allowSelfSignedCert}', tag: 'XMPP');
 
       // 创建 whixp 实例
+      imLog(
+        '[L4] 🆕 创建新 Whixp 实例 | host=${params.host}:${params.port} | useTLS=${params.useTLS}',
+        tag: 'XMPP-Layer',
+      );
       _whixp = Whixp(
         jabberID: fullJid,
         password: password,
@@ -329,14 +367,21 @@ class XmppConnection {
         pingKeepAlive: true,
         pingKeepAliveInterval: 60,  // 60 秒（默认 300 秒太长）
       );
+      imLog('[L4] Whixp 实例创建完成 | hashCode=${_whixp.hashCode}', tag: 'XMPP-Layer');
 
       // 注册事件处理器
+      imLog('[L5] 注册事件处理器...', tag: 'XMPP-Layer');
       _registerEventHandlers();
 
       // 保存当前 JID
       _currentJid = fullJid;
 
       // 开始连接（异步）
+      imLog(
+        '[L4] 调用 whixp.connect() | '
+        '将触发: L1 Socket创建 → L2 TransportState变化 → L3 XMPP Stream → L4 Session',
+        tag: 'XMPP-Layer',
+      );
       _whixp!.connect();
 
       imLog('🔄 正在连接 - $fullJid（等待 startSession）', tag: 'XMPP');
@@ -635,6 +680,17 @@ class XmppConnection {
     // 连接失败事件处理
     // Socket 连接异常或网络错误时触发
     whixp.addEventHandler<Object>('connectionFailure', (error) {
+      // 🔑 关键检查：忽略旧 Whixp 实例的事件
+      if (_whixp != whixp) {
+        imLogWarn(
+          '[L2] ⚠️ 忽略旧 Whixp connectionFailure 事件 | '
+          'eventSource=${whixp.hashCode} | '
+          'currentWhixp=${_whixp?.hashCode ?? "null"}',
+          tag: 'XMPP-Layer',
+        );
+        return;
+      }
+
       final errorMessage = error?.toString() ?? '连接失败';
       imLogError('连接失败: $errorMessage', tag: 'XMPP');
 
@@ -663,6 +719,17 @@ class XmppConnection {
     imLog('   ✅ connectionFailure 处理器已注册', tag: 'XMPP');
 
     whixp.addEventHandler('startSession', (_) {
+      // 🔑 关键检查：忽略旧 Whixp 实例的事件
+      if (_whixp != whixp) {
+        imLogWarn(
+          '[L4] ⚠️ 忽略旧 Whixp startSession 事件 | '
+          'eventSource=${whixp.hashCode} | '
+          'currentWhixp=${_whixp?.hashCode ?? "null"}',
+          tag: 'XMPP-Layer',
+        );
+        return;
+      }
+
       imLogSuccess('🎉 会话已启动 (startSession 事件触发)', tag: 'XMPP');
       imLog('   currentJid: $_currentJid', tag: 'XMPP');
 
@@ -704,17 +771,47 @@ class XmppConnection {
 
     // 监听 whixp 的 state 事件
     // 注意：whixp 不会发出 'disconnected' 字符串事件，必须监听 'state' 事件
+    //
+    // 连接层次架构 (方便调试时理解):
+    // L1: TCP Socket / TLS (dart:io + connecta) - 原始字节流
+    // L2: Connection (whixp) - Socket 生命周期, TransportState
+    // L3: Transport (whixp) - XMPP Stream, XML 解析
+    // L4: Whixp - XMPP Session, SASL 认证
+    // L5: XmppConnection (本类) - 心跳, 凭证刷新, 重连管理
+    // L6: ConnectionProvider - UI 状态管理
     whixp.addEventHandler<TransportState>('state', (state) {
-      imLog('📡 Transport 状态变化: $state', tag: 'XMPP');
+      // 详细日志: 包含层次标识和当前 Whixp 实例信息
+      imLog(
+        '📡 [L2:Connection] TransportState=$state | '
+        'whixp=${_whixp.hashCode} | '
+        'appState=$_connectionState | '
+        'hasCompleter=${_connectionCompleter != null}',
+        tag: 'XMPP-Layer',
+      );
 
       switch (state) {
+        case TransportState.pickingAddress:
+          imLog('[L2] 正在解析服务器地址 (DNS lookup)...', tag: 'XMPP-Layer');
+
         case TransportState.connecting:
+          imLog('[L2] Socket 正在连接... (创建 TCP 连接)', tag: 'XMPP-Layer');
           _connectionState = ConnectionState.connecting;
           _eventBus.emit(ConnectionStateChanged(_connectionState));
 
+        case TransportState.tlsSuccess:
+          imLog('[L2] TLS 握手成功 ✓', tag: 'XMPP-Layer');
+
+        case TransportState.connected:
+          imLog('[L2] Socket 已连接 ✓ (等待 XMPP Stream 和 Session)', tag: 'XMPP-Layer');
+
         case TransportState.reconnecting:
           // whixp 内部正在重连，暂停我们的重连管理器避免冲突
-          imLog('⟳ whixp 内部重连中，暂停外部重连管理器', tag: 'XMPP');
+          imLog(
+            '[L2] whixp 内部重连中 | '
+            '恢复手段: whixp 自动重建 Socket | '
+            '动作: 暂停 L5 重连管理器',
+            tag: 'XMPP-Layer',
+          );
           _reconnectManager.cancel();
           _connectionState = ConnectionState.connecting;
           _eventBus.emit(ConnectionStateChanged(_connectionState));
@@ -723,11 +820,35 @@ class XmppConnection {
         case TransportState.killed:
         case TransportState.terminated:
         case TransportState.connectionFailure:
-          imLogWarn('连接已断开: $state', tag: 'XMPP');
+          // 🔑 关键检查：忽略旧 Whixp 实例的断开事件
+          // 场景：connect() 清理旧实例时会触发 disconnect，但此时 _whixp 已是新实例
+          // 如果不检查，旧实例的断开事件会误触发重连，导致竞争条件
+          if (_whixp != whixp) {
+            imLogWarn(
+              '[L2] ⚠️ 忽略旧 Whixp 断开事件 | '
+              'state=$state | '
+              'eventSource=${whixp.hashCode} | '
+              'currentWhixp=${_whixp?.hashCode ?? "null"} | '
+              '原因: 事件来自已被替换的旧实例',
+              tag: 'XMPP-Layer',
+            );
+            return; // 忽略旧实例的事件，不触发重连
+          }
+
+          // 详细日志: 断开原因和恢复手段
+          imLogWarn(
+            '[L2] ❌ 连接断开! | '
+            'state=$state | '
+            'whixp=${_whixp.hashCode} | '
+            '断开层: L1/L2 (Socket/Transport) | '
+            '恢复手段: 需要重建 Socket + XMPP Stream + Session',
+            tag: 'XMPP-Layer',
+          );
 
           // 如果还在等待连接，标记失败
           if (_connectionCompleter != null &&
               !_connectionCompleter!.isCompleted) {
+            imLog('[L5] 连接 Completer 尚未完成，标记为失败', tag: 'XMPP-Layer');
             _connectionCompleter!.completeError(
               StateError('连接在建立前断开: $state'),
             );
@@ -739,13 +860,19 @@ class XmppConnection {
           _eventBus.emit(ConnectionStateChanged(_connectionState));
 
           // 使用网络错误原因，让重连管理器决定是否重连
+          imLog(
+            '[L5] 触发 ReconnectManager.scheduleReconnect(networkError) | '
+            'attempts=${_reconnectManager.reconnectAttempts} | '
+            'hasConnectedBefore=${_reconnectManager.hasConnectedSuccessfully}',
+            tag: 'XMPP-Layer',
+          );
           _reconnectManager.scheduleReconnect(
             reason: DisconnectReason.networkError,
           );
 
-        default:
-          // pickingAddress, connected, tlsSuccess 仅用于日志
-          break;
+        case null:
+          // 理论上不应该发生，但需要处理以满足 exhaustive switch
+          imLogWarn('[L2] 收到 null TransportState (忽略)', tag: 'XMPP-Layer');
       }
     });
   }
@@ -793,27 +920,52 @@ class XmppConnection {
   /// 1. 检查缓存凭证是否存在
   /// 2. 尝试刷新凭证（如果设置了 credentialRefresher）
   /// 3. 使用新凭证或缓存凭证连接
+  ///
+  /// 注意：这是 L5 层的重连，会创建新的 L4 Whixp 实例
+  /// 完整的连接层次会被重建: L1 Socket → L2 Connection → L3 Transport → L4 Whixp
   Future<void> _reconnect() async {
+    imLog(
+      '───────────────────────────────────────────────────────────────',
+      tag: 'XMPP-Layer',
+    );
+    imLog(
+      '[L5] 🔄 _reconnect() 调用 | '
+      'currentState=$_connectionState | '
+      'oldWhixp=${_whixp?.hashCode ?? "null"} | '
+      'attempts=${_reconnectManager.reconnectAttempts}',
+      tag: 'XMPP-Layer',
+    );
+
     if (_lastJid == null ||
         _lastPassword == null ||
         _lastWebsocketUrl == null) {
-      imLogError('无法重连，缺少凭证', tag: 'XMPP');
+      imLogError(
+        '[L5] ❌ 无法重连，缺少凭证 | '
+        'hasJid=${_lastJid != null} | '
+        'hasPassword=${_lastPassword != null} | '
+        'hasUrl=${_lastWebsocketUrl != null}',
+        tag: 'XMPP-Layer',
+      );
       return;
     }
 
-    imLog('🔄 正在重连...', tag: 'XMPP');
+    imLog(
+      '[L5] 重连目标: $_lastJid | '
+      '恢复策略: 创建新 Whixp → 新 Socket → 新 XMPP Session',
+      tag: 'XMPP-Layer',
+    );
 
     // 尝试刷新凭证
     String password = _lastPassword!;
     final refresher = _credentialRefresher;
     if (refresher != null) {
       try {
-        imLog('正在刷新凭证...', tag: 'XMPP');
+        imLog('[L5] 刷新凭证中 (credentialRefresher)...', tag: 'XMPP-Layer');
         final newPassword = await refresher(_lastJid!);
         if (newPassword != null && newPassword.isNotEmpty) {
           password = newPassword;
           _lastPassword = newPassword; // 更新缓存
-          imLog('凭证刷新成功', tag: 'XMPP');
+          imLog('[L5] 凭证刷新成功 ✓', tag: 'XMPP-Layer');
         } else {
           imLog('凭证刷新返回空，使用缓存凭证', tag: 'XMPP');
         }

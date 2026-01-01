@@ -127,19 +127,41 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
 
   /// Phase R15: 从后台回前台时验证连接
   void _onAppResumed() {
-    imLog('应用回到前台', tag: 'Lifecycle');
+    // 详细日志: 生命周期事件
+    imLog(
+      '╔═══════════════════════════════════════════════════════════════',
+      tag: 'Lifecycle',
+    );
+    imLog('║ [L6:Lifecycle] 📱 应用回到前台 (AppLifecycleState.resumed)', tag: 'Lifecycle');
 
     // 检查后台停留时间
     final lastPaused = _lastPausedTime;
     final elapsed = lastPaused != null
         ? DateTime.now().difference(lastPaused)
         : Duration.zero;
-    imLog('后台停留时间: ${elapsed.inSeconds}s', tag: 'Lifecycle');
 
     final connectionState = ref.read(connectionProvider);
+    imLog(
+      '║ 状态快照: '
+      'bgTime=${elapsed.inSeconds}s | '
+      'connState=${connectionState.status.name} | '
+      'isConnected=${connectionState.isConnected} | '
+      'threshold=${_backgroundThreshold.inSeconds}s',
+      tag: 'Lifecycle',
+    );
+
     if (!connectionState.isConnected) {
       // 后台时连接已断开，触发重连
-      imLog('后台期间连接已断开，触发重连...', tag: 'Lifecycle');
+      imLog(
+        '║ ⚠️ 检测: 后台期间连接已断开',
+        tag: 'Lifecycle',
+      );
+      imLog(
+        '║ 决策: 触发重连 (reason=appResumed) | '
+        '恢复策略: 重建完整连接 L1→L5',
+        tag: 'Lifecycle',
+      );
+      imLog('╚═══════════════════════════════════════════════════════════════', tag: 'Lifecycle');
       _triggerReconnect();
       return;
     }
@@ -147,19 +169,36 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
     // 已连接状态，检查是否需要验证
     if (elapsed > _backgroundThreshold) {
       // 超过阈值，验证连接是否还有效
-      imLog('后台停留超过 ${_backgroundThreshold.inSeconds}s，验证连接...', tag: 'Lifecycle');
+      imLog(
+        '║ ⚠️ 检测: 后台停留超过阈值 (${elapsed.inSeconds}s > ${_backgroundThreshold.inSeconds}s)',
+        tag: 'Lifecycle',
+      );
+      imLog(
+        '║ 决策: 验证连接 (发送 AppResumedEvent) | '
+        '恢复策略: 发送 Ping 验证，失败则重连',
+        tag: 'Lifecycle',
+      );
+      imLog('╚═══════════════════════════════════════════════════════════════', tag: 'Lifecycle');
       _verifyConnectionAfterResume();
+    } else {
+      imLog(
+        '║ ✅ 检测: 后台时间短 (${elapsed.inSeconds}s <= ${_backgroundThreshold.inSeconds}s)，连接可能仍有效',
+        tag: 'Lifecycle',
+      );
+      imLog('║ 决策: 无需操作', tag: 'Lifecycle');
+      imLog('╚═══════════════════════════════════════════════════════════════', tag: 'Lifecycle');
     }
   }
 
   /// 触发 XMPP 重连
   void _triggerReconnect() {
     try {
+      imLog('[L6:Lifecycle] 调用 xmppConnection.scheduleReconnect(appResumed)...', tag: 'Lifecycle');
       final xmppConnection = ref.read(xmppConnectionProvider);
       xmppConnection.scheduleReconnect(reason: DisconnectReason.appResumed);
-      imLog('已调度重连', tag: 'Lifecycle');
+      imLog('[L6:Lifecycle] scheduleReconnect 调用完成', tag: 'Lifecycle');
     } catch (e) {
-      imLogError('触发重连失败', tag: 'Lifecycle', error: e);
+      imLogError('[L6:Lifecycle] 触发重连失败', tag: 'Lifecycle', error: e);
     }
   }
 
@@ -169,10 +208,10 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
       final eventBus = ref.read(eventBusProvider);
 
       // 发送事件通知 XmppConnection 验证连接
+      imLog('[L6:Lifecycle] 发送 AppResumedEvent → XmppConnection 将验证连接...', tag: 'Lifecycle');
       eventBus.emit(AppResumedEvent());
-      imLog('已发送 AppResumedEvent，等待连接验证...', tag: 'Lifecycle');
     } catch (e) {
-      imLogError('验证连接失败', tag: 'Lifecycle', error: e);
+      imLogError('[L6:Lifecycle] 发送 AppResumedEvent 失败', tag: 'Lifecycle', error: e);
     }
   }
 

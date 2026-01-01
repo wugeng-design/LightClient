@@ -156,27 +156,57 @@ class XmppReconnectManager {
   /// - [DisconnectReason.appResumed]: 立即重连（重置计数，首次无延迟）
   /// - [DisconnectReason.unknown]: 根据 hasConnectedSuccessfully 决定
   void scheduleReconnect({DisconnectReason reason = DisconnectReason.unknown}) {
+    // 详细日志: 重连决策入口
+    imLog(
+      '┌─────────────────────────────────────────────────────────────',
+      tag: 'Reconnect',
+    );
+    imLog(
+      '│ [L5:ReconnectManager] scheduleReconnect() | '
+      'reason=${reason.name} | '
+      'attempts=$_reconnectAttempts/${_config.maxReconnectAttempts} | '
+      'hasConnectedBefore=$_hasConnectedSuccessfully | '
+      'isManuallyDisconnected=$_isManuallyDisconnected',
+      tag: 'Reconnect',
+    );
+
     // Phase R18: 手动断开后阻止所有自动重连
     if (_isManuallyDisconnected) {
-      imLog('手动断开状态，忽略重连请求 (原因: ${reason.name})', tag: 'Reconnect');
+      imLog(
+        '│ ⛔ 决策: 不重连 | 原因: 手动断开状态',
+        tag: 'Reconnect',
+      );
+      imLog('└─────────────────────────────────────────────────────────────', tag: 'Reconnect');
       return;
     }
 
     // 主动断开或认证失败 - 不重连
     if (reason == DisconnectReason.manual) {
-      imLog('用户主动断开，不自动重连', tag: 'Reconnect');
+      imLog(
+        '│ ⛔ 决策: 不重连 | 原因: 用户主动断开',
+        tag: 'Reconnect',
+      );
+      imLog('└─────────────────────────────────────────────────────────────', tag: 'Reconnect');
       return;
     }
 
     if (reason == DisconnectReason.authenticationFailed) {
-      imLogError('认证失败，不自动重连（需用户修正凭证）', tag: 'Reconnect');
+      imLogError(
+        '│ ⛔ 决策: 不重连 | 原因: 认证失败 (需用户修正凭证)',
+        tag: 'Reconnect',
+      );
       _hasConnectedSuccessfully = false; // 重置，防止后续误重连
+      imLog('└─────────────────────────────────────────────────────────────', tag: 'Reconnect');
       return;
     }
 
     // 未知原因时，检查是否曾成功连接
     if (reason == DisconnectReason.unknown && !_hasConnectedSuccessfully) {
-      imLog('从未成功连接且原因未知，不自动重连', tag: 'Reconnect');
+      imLog(
+        '│ ⛔ 决策: 不重连 | 原因: 从未成功连接且原因未知',
+        tag: 'Reconnect',
+      );
+      imLog('└─────────────────────────────────────────────────────────────', tag: 'Reconnect');
       return;
     }
 
@@ -185,21 +215,30 @@ class XmppReconnectManager {
     if (reason == DisconnectReason.appResumed) {
       _reconnectAttempts = 0; // 重置计数
       cancel(); // 取消之前的重连计时器
-      imLog('应用恢复，重置重连计数，立即重连...', tag: 'Reconnect');
+      imLog(
+        '│ ✅ 决策: 立即重连 | '
+        '原因: 应用恢复 (appResumed) | '
+        '动作: 重置计数，无延迟立即重连',
+        tag: 'Reconnect',
+      );
       _reconnectAttempts = 1;
       _onStateChange(_reconnectAttempts, _config.maxReconnectAttempts);
+      imLog('└─────────────────────────────────────────────────────────────', tag: 'Reconnect');
       // 使用 microtask 确保状态更新后再重连
       Future<void>.microtask(() async {
         // Phase R19: 执行前检查手动断开状态
         if (_isManuallyDisconnected) {
-          imLog('手动断开状态，取消 appResumed 重连', tag: 'Reconnect');
+          imLog('[L5:ReconnectManager] 执行前检查: 手动断开状态，取消重连', tag: 'Reconnect');
           return;
         }
+        imLog('[L5:ReconnectManager] 执行 _onReconnect()...', tag: 'Reconnect');
         try {
           await _onReconnect();
+          imLog('[L5:ReconnectManager] _onReconnect() 完成 ✓', tag: 'Reconnect');
         } catch (e) {
-          imLogError('重连失败', tag: 'Reconnect', error: e);
+          imLogError('[L5:ReconnectManager] _onReconnect() 失败', tag: 'Reconnect', error: e);
           final newReason = classifyDisconnectReason(e);
+          imLog('[L5:ReconnectManager] 错误分类为: ${newReason.name}，调度下次重连', tag: 'Reconnect');
           scheduleReconnect(reason: newReason);
         }
       });
@@ -208,8 +247,14 @@ class XmppReconnectManager {
 
     // 网络/服务器错误 - 可以重连
     if (_reconnectAttempts >= _config.maxReconnectAttempts) {
-      imLogError('达到最大重连次数 (${_config.maxReconnectAttempts})', tag: 'Reconnect');
+      imLogError(
+        '│ ⛔ 决策: 停止重连 | '
+        '原因: 达到最大重连次数 ($_reconnectAttempts/${_config.maxReconnectAttempts}) | '
+        '用户需手动重连',
+        tag: 'Reconnect',
+      );
       _onMaxAttemptsReached();
+      imLog('└─────────────────────────────────────────────────────────────', tag: 'Reconnect');
       return;
     }
 
@@ -230,17 +275,28 @@ class XmppReconnectManager {
     final finalDelay = (cappedDelay * (1 + jitter)).toInt();
     final delay = Duration(seconds: finalDelay);
 
-    imLog('将在 ${delay.inSeconds}s 后重连 (原因: ${reason.name}, 尝试 $_reconnectAttempts/${_config.maxReconnectAttempts})', tag: 'Reconnect');
+    imLog(
+      '│ ✅ 决策: 延迟重连 | '
+      'delay=${delay.inSeconds}s | '
+      '尝试 $_reconnectAttempts/${_config.maxReconnectAttempts} | '
+      'baseDelay=${baseDelay}s | '
+      'reason=${reason.name}',
+      tag: 'Reconnect',
+    );
+    imLog('└─────────────────────────────────────────────────────────────', tag: 'Reconnect');
 
     _onStateChange(_reconnectAttempts, _config.maxReconnectAttempts);
 
     _reconnectTimer = Timer(delay, () async {
+      imLog('[L5:ReconnectManager] 定时器触发，执行 _onReconnect()...', tag: 'Reconnect');
       try {
         await _onReconnect();
+        imLog('[L5:ReconnectManager] _onReconnect() 完成 ✓', tag: 'Reconnect');
       } catch (e) {
-        imLogError('重连失败', tag: 'Reconnect', error: e);
+        imLogError('[L5:ReconnectManager] _onReconnect() 失败', tag: 'Reconnect', error: e);
         // 根据新错误分类决定是否继续重连
         final newReason = classifyDisconnectReason(e);
+        imLog('[L5:ReconnectManager] 错误分类为: ${newReason.name}，调度下次重连', tag: 'Reconnect');
         scheduleReconnect(reason: newReason);
       }
     });
