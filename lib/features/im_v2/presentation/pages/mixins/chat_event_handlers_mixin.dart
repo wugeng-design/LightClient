@@ -24,11 +24,13 @@ import '../../../core/im_logger.dart';
 import '../../../data/mappers/message_mapper.dart';
 import '../../../domain/entities/contact_info.dart';
 import '../../../domain/entities/conversation.dart';
+import '../../../domain/entities/im_message.dart';
 import '../../../domain/entities/group_member.dart';
 import '../../widgets/business/message_long_press_menu.dart';
 import '../../widgets/business/forward_message_sheet.dart';
 import '../../widgets/business/message_input_models.dart' show MentionableMember;
 import '../../providers/messages_provider.dart';
+import '../../../domain/usecases/send_message_usecase.dart' show SendMessageResult;
 import '../../providers/im_session_provider.dart' show imUserBareJidProvider;
 import '../../providers/conversation_provider.dart' show conversationRepositoryProvider;
 import '../../providers/group_members_provider.dart';
@@ -152,12 +154,20 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
   /// 转发消息处理
   Future<void> handleForwardMessage(chat_core.Message message) async {
     final l10n = AppLocalizations.of(context);
+
+    imLog('===== 单条转发开始 =====', tag: '转发诊断');
+    imLog('消息类型: ${message.runtimeType}, id=${message.id}', tag: '转发诊断');
+
     // 获取消息预览文本
     String messagePreview;
     if (message is chat_core.TextMessage) {
       messagePreview = message.text;
     } else if (message is chat_core.ImageMessage) {
       messagePreview = l10n.imageMessage;
+    } else if (message is chat_core.VideoMessage) {
+      messagePreview = l10n.videoMessage;
+    } else if (message is chat_core.AudioMessage) {
+      messagePreview = l10n.audioMessage;
     } else if (message is chat_core.FileMessage) {
       messagePreview = l10n.fileMessage;
     } else {
@@ -171,29 +181,113 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
       messagePreview: messagePreview,
     );
 
-    if (targetJid == null || !mounted) return;
+    if (targetJid == null || !mounted) {
+      imLog('用户取消或组件卸载', tag: '转发诊断');
+      return;
+    }
+
+    imLog('目标: $targetJid', tag: '转发诊断');
 
     // 执行转发：发送相同内容到目标会话
     final isTargetGroup = JidHelper.isGroupJid(targetJid);
 
     try {
-      if (message is chat_core.TextMessage) {
-        // 转发文本消息
-        await ref.read(messageActionsProvider).sendMessage(
+      // 查找原始 ImMessage 获取完整信息
+      final imMessage = await _findImMessageById(message.id);
+
+      if (imMessage == null) {
+        imLogWarn('未找到原始消息: ${message.id}', tag: '转发诊断');
+        if (mounted) {
+          showSnackBar(l10n.forwardFailed);
+        }
+        return;
+      }
+
+      imLog(
+        '原始消息: contentType=${imMessage.contentType}, hasMedia=${imMessage.media != null}, body长度=${imMessage.body.length}',
+        tag: '转发诊断',
+      );
+
+      // 统一使用与多选相同的逻辑判断
+      final media = imMessage.media;
+      final hasRemoteMedia = media != null &&
+          media.fileUrl.isNotEmpty &&
+          (media.fileUrl.startsWith('http://') || media.fileUrl.startsWith('https://'));
+      final hasLocalMedia = media != null &&
+          media.fileUrl.isNotEmpty &&
+          !media.fileUrl.startsWith('http://') &&
+          !media.fileUrl.startsWith('https://');
+
+      imLog(
+        '转发分支判断: hasRemoteMedia=$hasRemoteMedia, hasLocalMedia=$hasLocalMedia',
+        tag: '转发诊断',
+      );
+
+      // 判断是否是媒体类型消息
+      final isMediaType = imMessage.contentType != MessageContentType.text &&
+          imMessage.contentType != MessageContentType.system;
+
+      SendMessageResult? result;
+
+      if (hasRemoteMedia) {
+        // 媒体消息：使用 forwardMessage 转发完整消息（含媒体）
+        imLog('走 forwardMessage 分支（媒体消息）', tag: '转发诊断');
+        result = await ref.read(messageActionsProvider).forwardMessage(
+          message: imMessage,
           toBareJid: targetJid,
-          body: message.text,
           isGroupChat: isTargetGroup,
         );
+      } else if (hasLocalMedia) {
+        // 本地媒体消息（未上传完成），无法转发
+        imLogWarn('本地媒体消息未上传完成，无法转发', tag: '转发诊断');
+        if (mounted) {
+          showSnackBar(l10n.forwardFailedMediaNotReady);
+        }
+        return;
+      } else if (isMediaType) {
+        // 媒体类型但无有效媒体 URL，无法转发
+        imLogWarn('媒体消息无有效 URL，无法转发', tag: '转发诊断');
+        if (mounted) {
+          showSnackBar(l10n.forwardFailed);
+        }
+        return;
+      } else if (imMessage.body.isNotEmpty) {
+        // 文本消息：只转发文本
+        imLog('走 sendMessage 分支（文本消息）', tag: '转发诊断');
+        result = await ref.read(messageActionsProvider).sendMessage(
+          toBareJid: targetJid,
+          body: imMessage.body,
+          isGroupChat: isTargetGroup,
+        );
+      } else {
+        // 空消息，无法转发
+        imLogWarn('空消息，无法转发', tag: '转发诊断');
+        if (mounted) {
+          showSnackBar(l10n.forwardFailed);
+        }
+        return;
       }
-      // TODO: 支持转发图片、文件等媒体消息
+
+      imLog('转发结果: ${result.success}, error=${result.errorMessage}', tag: '转发诊断');
 
       // 显示带 "查看" 按钮的 SnackBar
-      if (mounted) {
+      if (mounted && result.success) {
         _showForwardSuccessSnackBar(targetJid);
+      } else if (mounted) {
+        showSnackBar('${l10n.forwardFailed}: ${result.errorMessage}');
       }
     } catch (e) {
+      imLogError('转发异常: $e', tag: '转发诊断');
       showSnackBar('${l10n.forwardFailed}: $e');
     }
+  }
+
+  /// 根据消息 ID 查找原始 ImMessage
+  Future<ImMessage?> _findImMessageById(String messageId) async {
+    final messagesAsync = ref.read(conversationMessagesProvider(conversationId));
+    final messages = messagesAsync.valueOrNull;
+    if (messages == null) return null;
+    return messages.where((m) => m.id == messageId).firstOrNull;
   }
 
   /// 显示转发成功的 SnackBar（带 "查看" 按钮）
