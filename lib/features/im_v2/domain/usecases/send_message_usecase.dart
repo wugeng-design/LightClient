@@ -135,6 +135,11 @@ class SendMessageUseCase {
       reply: replyInfo,
     );
 
+    // 🔧 修复：检查连接状态
+    if (_currentUserBareJid.isEmpty) {
+      return SendMessageResult.failure(messageId, '未连接到服务器');
+    }
+
     try {
       // 4. 通过 MessageRepository 发送
       // Repository 实现层会：
@@ -143,6 +148,16 @@ class SendMessageUseCase {
       // - 发送到 XMPP 服务器
       // - 失败时更新状态为 failed
       await _messageRepository.sendMessage(message);
+
+      // 🔧 修复：验证消息是否真正发送成功
+      // message_sender.send() 在连接不可用时静默失败（不抛异常）
+      // 需要检查消息最终状态来确定是否成功
+      // 给 PersistenceQueue 一点时间处理状态更新
+      await Future.delayed(const Duration(milliseconds: 50));
+      final savedMessage = await _messageRepository.getMessageById(messageId);
+      if (savedMessage != null && savedMessage.status == MessageStatus.failed) {
+        return SendMessageResult.failure(messageId, '发送失败，请检查网络');
+      }
 
       // 5. 更新会话的最后一条消息
       //

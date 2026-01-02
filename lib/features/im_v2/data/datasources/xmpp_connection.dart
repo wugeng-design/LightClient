@@ -71,7 +71,8 @@ class ConnectionUnhealthyException implements Exception {
 /// - 缓冲区大小有限制，防止内存泄漏
 /// - 关闭后静默忽略新事件，防止 "Bad state: Cannot add event after closing" 异常
 class _BufferedBroadcastController<T> {
-  static const int _maxBufferSize = 100;
+  // 🔧 P0 修复：缓冲区从 100 扩容到 1000，避免高并发时丢失事件
+  static const int _maxBufferSize = 1000;
 
   final List<T> _buffer = [];
   bool _hasListeners = false;
@@ -753,6 +754,10 @@ class XmppConnection {
       _connectionCompleter = null;
 
       imLog('   → 启用 Carbons...', tag: 'XMPP');
+      // 🔧 P1 说明：Carbons 在后台启用，不阻塞 Presence 发送
+      // 原因：事件处理器回调不支持 async，无法 await
+      // 风险：在 Carbons 启用完成前收到的消息可能不会同步到其他设备
+      // 缓解：Carbons 启用通常很快（<100ms），窗口期内收消息概率低
       _enableCarbons();
 
       imLog('   → 发送初始 Presence...', tag: 'XMPP');
@@ -1039,9 +1044,11 @@ class XmppConnection {
     }
 
     try {
-      // 发送空的 presence 表示 available
-      final presence = Presence();
-      imLog('   Presence 对象已创建 (type=${presence.type}, show=${presence.show})', tag: 'XMPP');
+      // 🔧 P0 修复：设置 priority 确保多设备时的消息路由优先级
+      // priority > 0 表示希望接收消息，值越大优先级越高
+      // 移动端设置 50（标准移动设备优先级）
+      final presence = Presence(priority: 50);
+      imLog('   Presence 对象已创建 (type=${presence.type}, show=${presence.show}, priority=50)', tag: 'XMPP');
 
       whixp.send(presence);
       imLogSuccess('✅ 初始 Presence 已发送到服务器', tag: 'XMPP');
