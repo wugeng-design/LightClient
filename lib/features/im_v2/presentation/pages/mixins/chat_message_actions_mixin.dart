@@ -159,11 +159,13 @@ mixin ChatMessageActionsMixin<T extends ConsumerStatefulWidget>
   // ===========================================================================
 
   /// 删除消息（仅本地删除，不通知服务器）
+  ///
+  /// 🔧 修复：传入 conversationId 以便删除后更新会话的 lastMessage
   Future<void> onDeleteMessage(String messageId) async {
     final l10n = AppLocalizations.of(context);
     final actions = ref.read(messageActionsProvider);
     try {
-      await actions.deleteMessage(messageId);
+      await actions.deleteMessage(messageId, conversationBareJid: conversationId);
       if (mounted) {
         showSnackBar(l10n.messageDeleted);
       }

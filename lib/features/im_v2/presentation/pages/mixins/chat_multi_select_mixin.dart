@@ -211,12 +211,18 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
     if (confirmed != true || !mounted) return;
 
     // 执行批量删除
+    // 🔧 修复：使用 MessageActions 以便更新会话的 lastMessage
     try {
-      final dao = ref.read(messagesDaoProvider);
+      final actions = ref.read(messageActionsProvider);
       int successCount = 0;
 
       for (final messageId in selectedMessageIds.toList()) {
-        await dao.deleteMessage(messageId);
+        // 最后一条消息时才更新 lastMessage（优化性能）
+        final isLast = messageId == selectedMessageIds.last;
+        await actions.deleteMessage(
+          messageId,
+          conversationBareJid: isLast ? conversationId : null,
+        );
         successCount++;
       }
 
