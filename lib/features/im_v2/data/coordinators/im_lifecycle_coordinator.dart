@@ -50,7 +50,8 @@ class ImLifecycleCoordinator {
   ///
   /// Phase R10: 解决"断开连接后仍有请求"的问题
   /// 在断开连接时调用，停止 DataSyncCoordinator 的后台任务
-  final void Function() _stopDataSync;
+  /// 🔧 P1 修复：改为 async 以等待后台任务完成
+  final Future<void> Function() _stopDataSync;
 
   /// 清理数据库缓存的回调
   ///
@@ -84,7 +85,7 @@ class ImLifecycleCoordinator {
     required EventBus eventBus,
     required void Function() initializeStreamBridge,
     required Future<void> Function() triggerDataSync,
-    required void Function() stopDataSync,
+    required Future<void> Function() stopDataSync,
     required Future<void> Function() closeDatabaseCache,
     Future<void> Function()? retryFailedMessages,
   })  : _eventBus = eventBus,
@@ -196,7 +197,8 @@ class ImLifecycleCoordinator {
   ///
   /// Phase R10: 新增停止数据同步，解决"断开连接后仍有请求"问题
   /// Phase R19: 取消延迟重试消息的定时器
-  void _onDisconnected() {
+  /// 🔧 P1 修复：改为 async 以等待后台任务完成
+  Future<void> _onDisconnected() async {
     if (!_isInitialized) {
       imLog('未初始化，无需清理', tag: 'ImLifecycle');
       return;
@@ -209,8 +211,9 @@ class ImLifecycleCoordinator {
     _retryMessagesTimer = null;
 
     // 2. 停止数据同步（Phase R10）
+    // 🔧 P1 修复：await 等待后台任务完成
     imLog('步骤 1: 停止数据同步...', tag: 'ImLifecycle');
-    _stopDataSync();
+    await _stopDataSync();
 
     // 3. 重置初始化状态
     _isInitialized = false;

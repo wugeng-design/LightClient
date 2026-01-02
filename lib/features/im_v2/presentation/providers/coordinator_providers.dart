@@ -826,11 +826,12 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
         imLogError('触发数据同步失败', tag: 'ImLifecycle', error: e, stackTrace: stack);
       }
     },
-    stopDataSync: () {
+    // 🔧 P1 修复：改为 async 以等待后台任务完成
+    stopDataSync: () async {
       // Phase R10: 停止数据同步（解决"断开连接后仍有请求"问题）
       // 使用缓存的引用，避免断开时数据库已关闭的问题
       if (cachedDataSyncCoordinator != null) {
-        cachedDataSyncCoordinator!.stopSync();
+        await cachedDataSyncCoordinator!.stopSync();
         cachedDataSyncCoordinator = null; // 清理缓存
       } else {
         imLog('DataSyncCoordinator 未缓存，跳过停止', tag: 'ImLifecycle');

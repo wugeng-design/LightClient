@@ -378,7 +378,8 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
       try {
         // v2.7.1: DataSyncCoordinator 现在是同步 Provider
         final syncCoordinator = _ref.read(dataSyncCoordinatorProvider);
-        syncCoordinator.stopSync();
+        // 🔧 P1 修复：await 等待后台任务完成
+        await syncCoordinator.stopSync();
         imLog('      ✅ DataSyncCoordinator 已停止', tag: 'ConnectionProvider');
       } catch (e) {
         // Provider 可能因状态不一致而不可用，忽略错误
