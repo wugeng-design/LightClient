@@ -17,6 +17,9 @@ import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/chat_state_widgets.dart';
 import 'message_bubble_builders.dart';
 
+// 导出 MessageLookup 类型供外部使用
+export 'message_bubble_builders.dart' show MessageLookup;
+
 /// 多选模式接口
 ///
 /// 用于解耦 Builders 和 MultiSelectMixin
@@ -56,8 +59,10 @@ class ChatBuildersFactory {
     this.isGroupChat = false,
     this.onAvatarTap,
     this.onAvatarLongPress,
+    this.messageLookup,
   }) : _bubbleBuilders = MessageBubbleBuilders(
          selectionProvider: selectionProvider,
+         messageLookup: messageLookup,
        );
 
   /// 滚动控制器
@@ -74,6 +79,9 @@ class ChatBuildersFactory {
 
   /// 头像长按回调（显示 debug 信息）
   final OnAvatarLongPress? onAvatarLongPress;
+
+  /// 消息查找回调（用于查找回复消息的原消息）
+  final MessageLookup? messageLookup;
 
   /// 消息气泡构建器
   final MessageBubbleBuilders _bubbleBuilders;
@@ -105,6 +113,7 @@ class ChatBuildersFactory {
   /// [onVisibleMessagesChanged] - 可见消息变化回调（用于标记已读）
   /// [onReEdit] - Phase 24: 重新编辑撤回消息回调
   /// [onRetry] - 消息发送失败后重试回调
+  /// [onReplyTap] - 🔧 P1 修复：点击引用区域跳转到原消息回调
   chat_core.Builders build(
     ImColorScheme colors, {
     required Future<void> Function() loadMoreHistory,
@@ -112,6 +121,7 @@ class ChatBuildersFactory {
     void Function(List<String> visibleMessageIds)? onVisibleMessagesChanged,
     void Function(String messageId)? onReEdit,
     void Function(String messageId)? onRetry,
+    void Function(String replyToId)? onReplyTap,
   }) {
     return chat_core.Builders(
       chatAnimatedListBuilder: (context, itemBuilder) {
@@ -151,6 +161,7 @@ class ChatBuildersFactory {
           onMentionTap,
           onReEdit,
           onRetry,
+          onReplyTap: onReplyTap,
         );
       },
       systemMessageBuilder: _bubbleBuilders.buildSystemMessage,

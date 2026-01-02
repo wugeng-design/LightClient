@@ -13,10 +13,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart' show Chat;
+import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
+
+import 'package:collection/collection.dart';
 
 import '../../../../core/config/app_review_config.dart';
 import '../../core/im_logger.dart';
 import '../../domain/entities/conversation.dart';
+import '../../domain/entities/im_message.dart';
 import '../theme/im_design_tokens.dart';
 import '../widgets/business/chat_app_bar.dart';
 import '../widgets/business/message_input_area.dart';
@@ -24,7 +28,7 @@ import '../widgets/business/message_input_models.dart';
 import '../widgets/business/multi_select_bottom_bar.dart';
 import '../providers/transient_state_provider.dart';
 import '../providers/messages_provider.dart'
-    show currentConversationProvider, messageActionsProvider;
+    show currentConversationProvider, messageActionsProvider, conversationMessagesProvider;
 import '../providers/conversation_provider.dart'
     show conversationUnreadCountProvider;
 import '../providers/im_user_info_provider.dart' show ensureGroupMembersInfoProvider;
@@ -280,6 +284,15 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   // ChatMessageListMixin 实现
   // ===========================================================================
 
+  /// 🔧 优化：根据消息 ID 查找原消息
+  ///
+  /// 用于回复消息实时渲染引用区域（根据原消息类型/状态动态显示）
+  ImMessage? _lookupMessage(String messageId) {
+    final messagesAsync = ref.read(conversationMessagesProvider(conversationId));
+    final messages = messagesAsync.valueOrNull ?? <ImMessage>[];
+    return messages.firstWhereOrNull((m) => m.id == messageId);
+  }
+
   @override
   Widget buildChatWidget(ImColorScheme colors, String currentUserBareJid) {
     if (chatController == null) {
@@ -296,6 +309,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       isGroupChat: isGroupChat,
       onAvatarTap: isGroupChat ? handleAvatarTap : null,
       onAvatarLongPress: (isGroupChat && enableImDebug) ? handleAvatarLongPress : null,
+      messageLookup: _lookupMessage,
     );
 
     return Chat(
@@ -316,6 +330,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
         onVisibleMessagesChanged: _handleVisibleMessagesChanged,
         onReEdit: handleReEdit,
         onRetry: onRetryMessage,
+        onReplyTap: _handleReplyTap,
       ),
       onMessageTap: isSelectionMode
           ? (context, message, {int index = 0, TapUpDetails? details}) {
@@ -343,6 +358,35 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   void onPaginationError(dynamic error) {
     if (mounted) {
       showSnackBar('加载历史消息失败');
+    }
+  }
+
+  // ===========================================================================
+  // 🔧 P1 修复：引用跳转
+  // ===========================================================================
+
+  /// 处理点击引用区域，跳转到原消息
+  ///
+  /// 策略：
+  /// 1. 先尝试在当前已加载的消息列表中查找并滚动
+  /// 2. 如果消息不在当前视图中，需要重新加载消息列表（TODO: 未来优化）
+  void _handleReplyTap(String replyToId) {
+    imLog('点击引用，目标消息: $replyToId', tag: 'ChatDetail');
+
+    final controller = chatController;
+    if (controller is chat_core.InMemoryChatController) {
+      // 尝试滚动到目标消息
+      controller.scrollToMessage(
+        replyToId,
+        alignment: 0.3, // 目标消息显示在屏幕 30% 位置
+      ).catchError((e) {
+        // 消息不在当前加载的列表中，显示提示
+        // TODO: 未来可以实现加载上下文并跳转
+        imLogWarn('无法跳转到引用消息（可能不在当前视图）', tag: 'ChatDetail');
+        if (mounted) {
+          showSnackBar('消息不在当前视图中');
+        }
+      });
     }
   }
 }

@@ -1,6 +1,7 @@
 /// 消息气泡构建器
 ///
 /// Phase 优化: 从 ChatBuildersFactory 拆分 (2025-12-07)
+/// 🔧 优化: 支持查找原消息用于回复预览 (2026-01-02)
 ///
 /// 职责：
 /// - 构建各种类型的消息气泡
@@ -9,11 +10,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../core/im_logger.dart';
+import '../../../domain/entities/im_message.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/message_bubbles/message_bubbles.dart';
 import '../../widgets/business/message_selection_wrapper.dart';
 import '../../widgets/message_widgets/message_widgets.dart';
 import 'chat_builders_factory.dart' show SelectionModeProvider;
+
+/// 消息查找回调类型
+///
+/// 用于根据消息 ID 查找 ImMessage 实体
+typedef MessageLookup = ImMessage? Function(String messageId);
 
 /// 消息气泡构建器
 ///
@@ -21,10 +28,14 @@ import 'chat_builders_factory.dart' show SelectionModeProvider;
 class MessageBubbleBuilders {
   MessageBubbleBuilders({
     required this.selectionProvider,
+    this.messageLookup,
   });
 
   /// 多选模式提供者
   final SelectionModeProvider selectionProvider;
+
+  /// 消息查找回调（用于查找回复消息的原消息）
+  final MessageLookup? messageLookup;
 
   // ===========================================================================
   // 媒体消息构建
@@ -187,15 +198,18 @@ class MessageBubbleBuilders {
   // ===========================================================================
 
   /// 文本消息
+  ///
+  /// [onReplyTap] 🔧 P1 修复：点击引用区域的回调，用于跳转到原消息
   Widget buildTextMessage(
     BuildContext context,
     chat_core.TextMessage message,
     bool isSentByMe,
     void Function(String mentionedBareJid, String displayName) onMentionTap,
     void Function(String messageId)? onReEdit,
-    void Function(String messageId)? onRetry,
-  ) {
-    Widget bubble = _buildTextMessageBubble(message, isSentByMe, onMentionTap, onReEdit, onRetry);
+    void Function(String messageId)? onRetry, {
+    void Function(String replyToId)? onReplyTap,
+  }) {
+    Widget bubble = _buildTextMessageBubble(message, isSentByMe, onMentionTap, onReEdit, onRetry, onReplyTap: onReplyTap);
 
     // 撤回消息显示为系统消息样式，不参与多选
     final isRetracted = message.metadata?['isRetracted'] == true;
@@ -217,8 +231,9 @@ class MessageBubbleBuilders {
     bool isSentByMe,
     void Function(String mentionedBareJid, String displayName) onMentionTap,
     void Function(String messageId)? onReEdit,
-    void Function(String messageId)? onRetry,
-  ) {
+    void Function(String messageId)? onRetry, {
+    void Function(String replyToId)? onReplyTap,
+  }) {
     // 将 onRetry(messageId) 转换为 VoidCallback 供气泡组件使用
     final retryCallback = onRetry != null ? () => onRetry(message.id) : null;
 
@@ -237,12 +252,22 @@ class MessageBubbleBuilders {
     }
 
     // Phase 14.3: 检查是否是回复消息
-    final isReply = message.metadata?['replyToBody'] != null;
-    if (isReply) {
+    // 🔧 修复：使用 message.replyToMessageId（flutter_chat_core 原生字段）
+    final replyToId = message.replyToMessageId;
+    if (replyToId != null) {
+      // 🔧 P1 修复：传递 onReplyTap 回调，允许用户点击引用跳转到原消息
+      // 🔧 优化：查找原消息，根据原消息类型渲染不同样式
+      final originalMessage = messageLookup != null
+          ? messageLookup!(replyToId)
+          : null;
       return ReplyMessageBubble(
         message: message,
         isSentByMe: isSentByMe,
+        originalMessage: originalMessage,
         onRetry: retryCallback,
+        onReplyTap: onReplyTap != null
+            ? () => onReplyTap(replyToId)
+            : null,
       );
     }
 
