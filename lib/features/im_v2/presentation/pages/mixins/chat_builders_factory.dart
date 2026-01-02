@@ -136,11 +136,19 @@ class ChatBuildersFactory {
         return ChatAnimatedList(
           itemBuilder: itemBuilder,
           scrollController: scrollController,
+          // 🔧 修复：使用 reversed 模式解决进入页面时的可见刷新问题
+          //
+          // 原问题：reversed: false 时，列表从顶部渲染，然后跳转到底部
+          //        用户能看到历史消息先渲染出来，再跳转到最新消息
+          //
+          // 解决方案：reversed: true 让列表自然从底部开始渲染
+          //         - index 0 在视觉底部（最新消息）
+          //         - 用户进入时直接看到最新消息，无需跳转
+          reversed: true,
           onEndReached: loadMoreHistory,
           onVisibleMessagesChanged: onVisibleMessagesChanged,
           // 自动滚动行为配置
           shouldScrollToEndWhenSendingMessage: true,  // 发送消息后自动滚动到底部
-          shouldScrollToEndWhenAtBottom: true,        // 已在底部时收到新消息自动滚动
           scrollToBottomAppearanceThreshold: 300.0,   // 滚动按钮出现阈值
         );
       },

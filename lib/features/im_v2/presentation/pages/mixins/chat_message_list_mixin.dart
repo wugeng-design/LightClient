@@ -21,7 +21,6 @@ import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/chat_state_widgets.dart';
 import '../../providers/messages_provider.dart'
     show conversationMessagesProvider, JumpToMessageParams, jumpToMessagesProvider;
-import '../../../core/im_logger.dart';
 import '../../providers/connection_provider.dart' show connectedImJidProvider;
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
 import '../../providers/group_members_provider.dart'
@@ -80,7 +79,6 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
 
     return messagesAsync.when(
       data: (messages) {
-        imLog('Provider 数据更新, 消息数=${messages.length}', tag: 'ChatMessages');
         return _buildMessageListContent(messages, colors, currentUserBareJid);
       },
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -123,6 +121,9 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     // 按时间升序排序（最老的在前，最新的在后）
     messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
+    // 🔧 性能优化：更新消息缓存（用于回复消息 O(1) 查找）
+    messageCache = {for (final m in messages) m.id: m};
+
     // 构建群成员解析器（群聊时使用，用于判断 isSentByMe）
     final groupMemberResolver = _buildGroupMemberResolver();
 
@@ -135,6 +136,15 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
 
     // 插入日期分隔符
     chatMessages = DateSeparatorHelper.insertDateSeparators(chatMessages, currentUserBareJid);
+
+    // 🔧 修复：reversed: true 模式下的数据排序
+    //
+    // 测试发现：reversed: true 时，数据保持 ASC 即可
+    // - index 0 (old) 在视觉顶部
+    // - index N (new) 在视觉底部
+    // - 用户进入时在底部，看到最新消息
+    //
+    // 不需要反转，保持 ASC [old, ..., new]
 
     // 初始化或更新 ChatController
     _updateChatController(chatMessages, messages);
@@ -160,9 +170,7 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     List<chat_core.Message> messages,
     List<ImMessage> originalMessages,
   ) {
-    imLog('updateChatController, 消息数=${messages.length}', tag: 'ChatMessages');
     if (chatController == null) {
-      imLog('创建新的 InMemoryChatController', tag: 'ChatMessages');
       chatController = chat_core.InMemoryChatController(messages: messages);
     } else {
       final controller = chatController as chat_core.InMemoryChatController;
@@ -172,10 +180,8 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       final isContentUpdateOnly = _isContentUpdateOnly(oldMessages, messages);
 
       if (isContentUpdateOnly) {
-        imLog('增量更新 (updateMessage)', tag: 'ChatMessages');
         _applyIncrementalUpdates(controller, oldMessages, messages);
       } else {
-        imLog('全量更新 (setMessages)', tag: 'ChatMessages');
         controller.setMessages(messages, animated: false);
       }
     }
@@ -210,7 +216,6 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       final newMsg = newMessages[i];
 
       if (oldMsg != newMsg) {
-        imLog('更新消息: ${newMsg.id.substring(0, 8)}...', tag: 'ChatMessages');
         controller.updateMessage(oldMsg, newMsg);
       }
     }
