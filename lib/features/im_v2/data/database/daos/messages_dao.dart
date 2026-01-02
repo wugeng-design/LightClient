@@ -570,6 +570,45 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
     return results.isNotEmpty ? results.first : null;
   }
 
+  /// 获取倒数第二条消息（排除指定消息）
+  ///
+  /// 🔧 P0 修复：删除消息后需要查询新的最后一条消息。
+  /// 该方法返回排除 [excludeMessageId] 后的最后一条消息。
+  ///
+  /// [conversationBareJid] 会话 JID
+  /// [excludeMessageId] 要排除的消息 ID（即将被删除的消息）
+  Future<Message?> getSecondLastMessage(
+    String conversationBareJid,
+    String excludeMessageId,
+  ) async {
+    final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
+    final isGroupChat = JidHelper.isGroupJid(bareJid);
+
+    Expression<bool> Function(Messages m) whereCondition;
+
+    if (isGroupChat) {
+      whereCondition = (m) =>
+          m.type.equals('groupchat') &
+          _matchGroupConversation(m, bareJid) &
+          m.isDeleted.equals(false) &
+          m.id.equals(excludeMessageId).not();
+    } else {
+      whereCondition = (m) =>
+          m.type.equals('groupchat').not() &
+          _matchDirectConversation(m, bareJid) &
+          m.isDeleted.equals(false) &
+          m.id.equals(excludeMessageId).not();
+    }
+
+    final query = select(messages)
+      ..where(whereCondition)
+      ..orderBy([(m) => OrderingTerm.desc(m.timestamp)])
+      ..limit(1);
+
+    final results = await query.get();
+    return results.isNotEmpty ? results.first : null;
+  }
+
   /// 获取未读消息数量
   Future<int> getUnreadCount(String conversationBareJid) async {
     // ⭐ 入口规范化：确保 JID 小写化

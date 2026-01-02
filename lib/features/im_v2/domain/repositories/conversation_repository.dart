@@ -42,10 +42,12 @@ abstract class ConversationRepository {
   /// [jid] 会话ID
   /// [lastMessageBody] 最后消息内容
   /// [lastMessageTimestamp] 最后消息时间（UTC毫秒时间戳）
+  /// [force] 是否强制更新（跳过时间戳比较），用于删除消息后更新场景
   Future<void> updateLastMessage({
     required String conversationBareJid,
     required String lastMessageBody,
     required int lastMessageTimestamp,
+    bool force = false,
   });
 
   /// 增加未读数

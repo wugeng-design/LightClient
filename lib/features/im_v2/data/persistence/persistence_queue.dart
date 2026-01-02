@@ -378,6 +378,9 @@ class PersistenceQueue {
         await _updateConversationLastMessageIfNeeded(messageId);
 
       case DeleteMessage(:final messageId):
+        // 🔧 修复：删除消息后需要同步更新会话列表的最后消息预览
+        // 必须在删除前获取消息信息，因为删除后消息不存在了
+        await _updateConversationLastMessageAfterDelete(messageId);
         await _messagesDao.deleteMessage(messageId);
 
       case DeleteConversationMessages(conversationBareJid: final rawBareJid):
@@ -783,15 +786,90 @@ class PersistenceQueue {
       }
 
       // 6. 更新会话的最后消息预览
+      // force=true：撤回/编辑后 body 变了但 timestamp 不变，需要强制更新
       imLogSuccess('更新会话最后消息预览: $conversationBareJid', tag: 'PersistenceQueue');
       await _conversationsDao.updateLastMessage(
         conversationBareJid,
         displayBody,
         lastMessage.timestamp,
+        force: true,
       );
     } catch (e, stack) {
       // 更新失败不应影响主流程，只记录日志
       imLogError('更新会话最后消息预览失败', tag: 'PersistenceQueue', error: e, stackTrace: stack);
+    }
+  }
+
+  /// 删除消息后更新会话的最后消息预览
+  ///
+  /// 🔧 P0 修复：删除消息后需要同步更新会话列表显示的最后消息预览。
+  ///
+  /// 与 [_updateConversationLastMessageIfNeeded] 的区别：
+  /// - 必须在删除前调用（删除后消息不存在了）
+  /// - 需要查询"下一条"消息作为新的 lastMessage
+  ///
+  /// [messageId] 即将被删除的消息 ID
+  Future<void> _updateConversationLastMessageAfterDelete(String messageId) async {
+    try {
+      // 1. 获取即将被删除的消息（必须在删除前获取）
+      final message = await _messagesDao.getById(messageId);
+      if (message == null) {
+        imLogWarn('消息不存在，跳过更新会话: $messageId', tag: 'PersistenceQueue');
+        return;
+      }
+
+      // 2. 计算 conversationBareJid
+      final String rawBareJid;
+      if (message.type == 'groupchat') {
+        rawBareJid = JidHelper.toBareJid(message.fromJid);
+      } else {
+        rawBareJid = message.isSentByMe
+            ? JidHelper.toBareJid(message.toJid)
+            : JidHelper.toBareJid(message.fromJid);
+      }
+      final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+
+      // 3. 获取该会话的最后一条消息
+      final lastMessage = await _messagesDao.getLastMessage(conversationBareJid);
+      if (lastMessage == null) {
+        imLogWarn('会话无消息，跳过更新: $conversationBareJid', tag: 'PersistenceQueue');
+        return;
+      }
+
+      // 4. 只有当被删除的消息是最后一条消息时才需要更新
+      if (lastMessage.id != messageId) {
+        imLog('ℹ️ 被删除的消息不是最后一条，跳过更新 (被删除=$messageId, 最后=${lastMessage.id})', tag: 'PersistenceQueue');
+        return;
+      }
+
+      // 5. 查询新的最后一条消息（排除即将被删除的消息）
+      final newLastMessage = await _messagesDao.getSecondLastMessage(conversationBareJid, messageId);
+
+      if (newLastMessage == null) {
+        // 删除后会话将没有消息，清空 lastMessage
+        imLogSuccess('删除后会话无消息，清空最后消息预览: $conversationBareJid', tag: 'PersistenceQueue');
+        await _conversationsDao.updateLastMessage(conversationBareJid, '', 0, force: true);
+      } else {
+        // 6. 计算显示文本（考虑撤回状态）
+        final String displayBody;
+        if (newLastMessage.isRetracted) {
+          displayBody = newLastMessage.isSentByMe ? '你撤回了一条消息' : '对方撤回了一条消息';
+        } else {
+          displayBody = newLastMessage.body;
+        }
+
+        // 7. 更新会话的最后消息预览（force=true 跳过时间戳比较，因为需要用更旧的消息更新）
+        imLogSuccess('删除后更新会话最后消息预览: $conversationBareJid', tag: 'PersistenceQueue');
+        await _conversationsDao.updateLastMessage(
+          conversationBareJid,
+          displayBody,
+          newLastMessage.timestamp,
+          force: true,
+        );
+      }
+    } catch (e, stack) {
+      // 更新失败不应影响主流程，只记录日志
+      imLogError('删除后更新会话最后消息预览失败', tag: 'PersistenceQueue', error: e, stackTrace: stack);
     }
   }
 
@@ -957,14 +1035,51 @@ class PersistenceQueue {
         JidHelper.parseJid(originalMessage.fromJid).jidLocalpart ??
         originalMessage.fromJid;
 
+    // 🔧 修复：根据消息类型生成友好的预览文本，而不是直接使用原始 body
+    final replyBody = _getReplyPreviewBody(originalMessage);
+
     final enrichedReplyInfo = MessageReplyInfo(
       replyToId: message.reply!.replyToId,
       replyToJid: message.reply!.replyToJid ?? originalMessage.fromJid,
-      replyToBody: originalMessage.body,
+      replyToBody: replyBody,
       replyToSenderName: senderName,
     );
 
     // 返回带有丰富回复信息的新消息
     return message.copyWith(reply: enrichedReplyInfo);
+  }
+
+  /// 根据消息类型生成回复预览文本
+  ///
+  /// 对于媒体消息返回友好的描述（如 [图片]），而不是原始 URL
+  /// 接受 Drift 生成的 Message 类型（数据库模型）
+  String _getReplyPreviewBody(Message message) {
+    // 撤回消息
+    if (message.isRetracted) {
+      return message.isSentByMe ? '你撤回了一条消息' : '对方撤回了一条消息';
+    }
+
+    // 根据内容类型返回友好描述
+    // contentType 在数据库中是 String 类型
+    switch (message.contentType) {
+      case 'image':
+        return '[图片]';
+      case 'file':
+        return '[文件]';
+      case 'audio':
+        return '[语音]';
+      case 'video':
+        return '[视频]';
+      case 'system':
+        return '[系统消息]';
+      case 'text':
+      default:
+        // 文本消息：截断长文本
+        final body = message.body;
+        if (body.length > 100) {
+          return '${body.substring(0, 100)}...';
+        }
+        return body;
+    }
   }
 }
