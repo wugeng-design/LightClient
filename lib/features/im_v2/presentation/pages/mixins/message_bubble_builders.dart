@@ -22,6 +22,12 @@ import 'chat_builders_factory.dart' show SelectionModeProvider;
 /// 用于根据消息 ID 查找 ImMessage 实体
 typedef MessageLookup = ImMessage? Function(String messageId);
 
+/// 发送者名称解析回调类型
+///
+/// 用于将 JID（bareJid 或 occupantJid）解析为业务用户名
+/// 用于回复消息引用区域显示发送者名称
+typedef SenderNameResolver = String? Function(String jid);
+
 /// 消息气泡构建器
 ///
 /// 负责构建各种类型的消息气泡 Widget
@@ -29,6 +35,7 @@ class MessageBubbleBuilders {
   MessageBubbleBuilders({
     required this.selectionProvider,
     this.messageLookup,
+    this.senderNameResolver,
   });
 
   /// 多选模式提供者
@@ -36,6 +43,12 @@ class MessageBubbleBuilders {
 
   /// 消息查找回调（用于查找回复消息的原消息）
   final MessageLookup? messageLookup;
+
+  /// 发送者名称解析回调
+  ///
+  /// 🔧 修复：用于将 JID 解析为业务用户昵称
+  /// 解决回复消息引用区域显示 XMPP 内部 JID（如 user3）而非业务昵称的问题
+  final SenderNameResolver? senderNameResolver;
 
   // ===========================================================================
   // 媒体消息构建
@@ -260,10 +273,19 @@ class MessageBubbleBuilders {
       final originalMessage = messageLookup != null
           ? messageLookup!(replyToId)
           : null;
+
+      // 🔧 修复：解析原消息发送者的业务昵称
+      // 原消息的 senderNickname 是 XMPP 内部 ID（如 user3），需要从 ImUserCache 获取真实昵称
+      String? resolvedSenderName;
+      if (originalMessage != null && senderNameResolver != null) {
+        resolvedSenderName = senderNameResolver!(originalMessage.fromJid);
+      }
+
       return ReplyMessageBubble(
         message: message,
         isSentByMe: isSentByMe,
         originalMessage: originalMessage,
+        resolvedSenderName: resolvedSenderName,
         onRetry: retryCallback,
         onReplyTap: onReplyTap != null
             ? () => onReplyTap(replyToId)

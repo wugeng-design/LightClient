@@ -17,8 +17,8 @@ import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/chat_state_widgets.dart';
 import 'message_bubble_builders.dart';
 
-// 导出 MessageLookup 类型供外部使用
-export 'message_bubble_builders.dart' show MessageLookup;
+// 导出 MessageLookup 和 SenderNameResolver 类型供外部使用
+export 'message_bubble_builders.dart' show MessageLookup, SenderNameResolver;
 
 /// 多选模式接口
 ///
@@ -60,9 +60,11 @@ class ChatBuildersFactory {
     this.onAvatarTap,
     this.onAvatarLongPress,
     this.messageLookup,
+    this.senderNameResolver,
   }) : _bubbleBuilders = MessageBubbleBuilders(
          selectionProvider: selectionProvider,
          messageLookup: messageLookup,
+         senderNameResolver: senderNameResolver,
        );
 
   /// 滚动控制器
@@ -82,6 +84,12 @@ class ChatBuildersFactory {
 
   /// 消息查找回调（用于查找回复消息的原消息）
   final MessageLookup? messageLookup;
+
+  /// 🔧 修复：发送者名称解析回调
+  ///
+  /// 用于将 JID 解析为业务用户昵称（从 ImUserCache 获取）
+  /// 解决回复消息引用区域显示 XMPP 内部 ID 的问题
+  final SenderNameResolver? senderNameResolver;
 
   /// 消息气泡构建器
   final MessageBubbleBuilders _bubbleBuilders;

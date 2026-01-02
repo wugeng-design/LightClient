@@ -414,6 +414,57 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       return JidHelper.normalizeBareJid(member.memberXmppJid);
     };
   }
+
+  /// 🔧 修复：解析发送者的业务昵称
+  ///
+  /// 用于回复消息引用区域显示正确的发送者名称
+  /// 而非 XMPP 内部 ID（如 user3）
+  ///
+  /// [jid] 发送者 JID（bareJid 或 occupantJid）
+  /// 返回：业务昵称，或 null（未找到）
+  String? resolveSenderName(String jid) {
+    // 群聊: 从 occupant JID 解析成员昵称
+    if (isGroupChat) {
+      // 检测是否是 occupant JID（room@conference/nickname）
+      final isOccupantJid = JidHelper.isOccupantFullJid(jid);
+
+      if (isOccupantJid) {
+        // 从 occupant JID 提取 XMPP 昵称
+        final xmppNickname = JidHelper.getJidResource(jid) ?? '';
+
+        // 通过 XMPP 昵称查找群成员，获取业务昵称
+        final member = _findGroupMemberByNickname(xmppNickname);
+        if (member != null && member.nickname.isNotEmpty) {
+          return member.nickname;
+        }
+
+        // 未找到成员或昵称为空，返回 XMPP 昵称作为 fallback
+        return xmppNickname.isNotEmpty ? xmppNickname : null;
+      }
+
+      // 不是 occupant JID，按 bareJid 查找（兼容旧数据）
+      final userCache = ref.read(cachedUserCacheProvider(jid));
+      if (userCache?.nickname?.isNotEmpty == true) {
+        return userCache!.nickname;
+      }
+
+      // 尝试从群成员获取
+      final memberNickname = ref.read(groupMemberNicknameProvider((
+        groupBareJid: conversationId,
+        memberJid: jid,
+      )));
+      return memberNickname.isNotEmpty ? memberNickname : null;
+    }
+
+    // 单聊: 从 ImUserCache 获取业务昵称
+    final userCache = ref.read(cachedUserCacheProvider(jid));
+    if (userCache?.nickname?.isNotEmpty == true) {
+      return userCache!.nickname;
+    }
+
+    // 返回 null，让调用方使用 fallback（如 message.metadata['replyToSenderName']）
+    return null;
+  }
 }
 
 /// 分页更新接口（避免循环依赖）

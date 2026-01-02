@@ -310,6 +310,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       onAvatarTap: isGroupChat ? handleAvatarTap : null,
       onAvatarLongPress: (isGroupChat && enableImDebug) ? handleAvatarLongPress : null,
       messageLookup: _lookupMessage,
+      senderNameResolver: resolveSenderName, // 🔧 修复：传递发送者名称解析器
     );
 
     return Chat(

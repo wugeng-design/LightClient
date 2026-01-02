@@ -25,6 +25,7 @@ class ReplyMessageBubble extends StatelessWidget {
     required this.message,
     required this.isSentByMe,
     this.originalMessage,
+    this.resolvedSenderName,
     this.onReplyTap,
     this.onRetry,
   });
@@ -39,6 +40,12 @@ class ReplyMessageBubble extends StatelessWidget {
   ///
   /// 如果为 null，则使用 metadata 中的 fallback 数据
   final ImMessage? originalMessage;
+
+  /// 🔧 修复：解析后的发送者业务昵称
+  ///
+  /// 从 ImUserCache 获取的真实业务昵称，而非 XMPP 内部 ID
+  /// 优先级：resolvedSenderName > original.senderNickname > fallbackSenderName
+  final String? resolvedSenderName;
 
   /// 点击引用区域的回调（用于跳转到原消息）
   final VoidCallback? onReplyTap;
@@ -142,7 +149,8 @@ class ReplyMessageBubble extends StatelessWidget {
 
     // 原消息已撤回
     if (original.isRetracted) {
-      final senderName = original.senderNickname ?? fallbackSenderName;
+      // 🔧 修复：优先使用解析后的业务昵称
+      final senderName = resolvedSenderName ?? original.senderNickname ?? fallbackSenderName;
       return _buildTextQuote(
         colors,
         senderName: senderName,
@@ -152,7 +160,8 @@ class ReplyMessageBubble extends StatelessWidget {
     }
 
     // 根据消息类型渲染
-    final senderName = original.senderNickname ?? fallbackSenderName;
+    // 🔧 修复：优先使用解析后的业务昵称
+    final senderName = resolvedSenderName ?? original.senderNickname ?? fallbackSenderName;
 
     switch (original.contentType) {
       case MessageContentType.image:
