@@ -18,6 +18,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../../../../../core/i18n/app_localizations.dart';
 import '../../../pages/media/image_preview_page.dart';
 import '../../../theme/im_design_tokens.dart';
+import '../../../theme/message_styles.dart';
 import '../media_upload_overlay.dart';
 
 /// 图片消息气泡
@@ -52,15 +53,6 @@ class ImageMessageBubble extends StatelessWidget {
   /// 重试上传回调
   final VoidCallback? onRetryUpload;
 
-  /// 最大宽度比例（微信约 55%）
-  static const double _maxWidthRatio = 0.55;
-
-  /// 最大高度（微信约 240-280）
-  static const double _maxHeight = 280.0;
-
-  /// 最小尺寸（用于 clamp）
-  static const double _minSize = 100.0;
-
   /// 默认尺寸（当图片没有宽高信息时使用，如 OOB 消息）
   static const double _defaultSize = 180.0;
 
@@ -80,7 +72,7 @@ class ImageMessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
     final screenWidth = MediaQuery.of(context).size.width;
-    final maxWidth = screenWidth * _maxWidthRatio;
+    final maxWidth = screenWidth * MessageStyles.imageMaxWidthRatio;
 
     // 计算显示尺寸（使用缓存）
     final displaySize = _getDisplaySize(maxWidth);
@@ -98,7 +90,7 @@ class ImageMessageBubble extends StatelessWidget {
           children: [
             // 图片容器
             ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: MessageStyles.bubbleRadius,
               child: _buildImage(colors, displaySize),
             ),
             // Phase 20: 上传进度遮罩（乐观更新）
@@ -138,12 +130,12 @@ class ImageMessageBubble extends StatelessWidget {
     }
 
     final scaledHeight = height * scale;
-    if (scaledHeight > _maxHeight) {
-      scale = _maxHeight / height;
+    if (scaledHeight > MessageStyles.imageMaxHeight) {
+      scale = MessageStyles.imageMaxHeight / height;
     }
 
-    final displayWidth = (width * scale).clamp(_minSize, maxWidth);
-    final displayHeight = (height * scale).clamp(_minSize, _maxHeight);
+    final displayWidth = (width * scale).clamp(MessageStyles.imageMinSize, maxWidth);
+    final displayHeight = (height * scale).clamp(MessageStyles.imageMinSize, MessageStyles.imageMaxHeight);
 
     return Size(displayWidth, displayHeight);
   }
@@ -242,10 +234,7 @@ class ImageMessageBubble extends StatelessWidget {
           Builder(
             builder: (context) => Text(
               AppLocalizations.of(context).imageLoadFailed,
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.textTertiary,
-              ),
+              style: MessageStyles.systemText(colors.textTertiary),
             ),
           ),
         ],
@@ -291,11 +280,8 @@ class ImageMessageBubble extends StatelessWidget {
       right: 8,
       bottom: 8,
       child: Container(
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          color: Colors.black26,
-          borderRadius: BorderRadius.circular(4),
-        ),
+        padding: MessageStyles.statusIndicatorPadding,
+        decoration: MessageStyles.statusIndicator(Colors.black26),
         child: Icon(
           icon,
           size: 14,

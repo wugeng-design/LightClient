@@ -24,33 +24,33 @@
   - `chat_message_list_mixin.dart`: 使用 `sessionCache` 替代分散缓存
   - `chat_detail_page.dart`: 使用 `runGuarded()` 和 `getMessage()`
 
-## Phase 2: 样式迁移 (待完成)
+## Phase 2: 样式迁移 (已完成)
 
-- [ ] P2.1 迁移 rich_text_message_bubble.dart
+- [x] P2.1 迁移 rich_text_message_bubble.dart
   - 替换 `EdgeInsets.symmetric()` → `MessageStyles.bubblePadding`
   - 替换 `BoxDecoration()` → `MessageStyles.bubble()`
   - 替换 `TextStyle()` → `MessageStyles.bodyText()`, `timeText()`, `editedText()`
   - 替换 `BorderRadius.circular()` → `MessageStyles.bubbleRadius`
 
-- [ ] P2.2 迁移 reply_message_bubble.dart
+- [x] P2.2 迁移 reply_message_bubble.dart
   - 替换所有内联样式为 MessageStyles
   - 特别注意: quote 装饰使用 `MessageStyles.quote()`
 
-- [ ] P2.3 迁移 image_message_bubble.dart
+- [x] P2.3 迁移 image_message_bubble.dart
   - 替换 `BorderRadius.circular()` → `MessageStyles.bubbleRadius`
   - 替换状态指示器装饰 → `MessageStyles.statusIndicator()`
 
-- [ ] P2.4 迁移 edited_message_bubble.dart
+- [x] P2.4 迁移 edited_message_bubble.dart
   - 使用 MessageStyles 替换内联样式
 
-- [ ] P2.5 迁移 retracted_message_bubble.dart
+- [x] P2.5 迁移 retracted_message_bubble.dart
   - 使用 MessageStyles 替换内联样式
 
-- [ ] P2.6 迁移 message_bubble_builders.dart
+- [x] P2.6 迁移 message_bubble_builders.dart
   - 系统消息样式 → `MessageStyles.systemMessage()`, `systemText()`
   - 不支持消息样式 → MessageStyles
 
-- [ ] P2.7 迁移 chat_builders_factory.dart
+- [x] P2.7 迁移 chat_builders_factory.dart
   - 群聊头像间距 → `MessageStyles.avatarPaddingRight`
   - 群聊昵称样式 → `MessageStyles.senderName()`
   - 使用预计算的 `avatarNamePadding`

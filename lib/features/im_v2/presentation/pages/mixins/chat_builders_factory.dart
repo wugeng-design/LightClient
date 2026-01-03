@@ -14,6 +14,7 @@ import 'package:flutter_chat_ui/flutter_chat_ui.dart'
     show ChatAnimatedList, Avatar, Username, ChatMessage;
 
 import '../../theme/im_design_tokens.dart';
+import '../../theme/message_styles.dart';
 import '../../widgets/business/chat_state_widgets.dart';
 import 'message_bubble_builders.dart';
 
@@ -93,12 +94,6 @@ class ChatBuildersFactory {
 
   /// 消息气泡构建器
   final MessageBubbleBuilders _bubbleBuilders;
-
-  /// 头像尺寸
-  static const double _avatarSize = 36.0;
-
-  /// 头像与消息间距
-  static const double _avatarSpacing = 8.0;
 
   /// 构建聊天主题
   static chat_core.ChatTheme buildTheme(ImColorScheme colors) {
@@ -229,26 +224,20 @@ class ChatBuildersFactory {
       // 昵称显示在消息上方
       topWidget: showUsername
           ? Padding(
-              padding: EdgeInsets.only(
-                left: _avatarSize + _avatarSpacing,
-                bottom: 4,
-              ),
+              padding: MessageStyles.avatarNamePadding,
               child: Username(
                 userId: message.authorId,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[600],
-                ),
+                style: MessageStyles.senderName(Colors.grey[600]!),
               ),
             )
           : null,
       // 头像显示在消息左侧
       leadingWidget: showAvatar
           ? Padding(
-              padding: const EdgeInsets.only(right: _avatarSpacing),
+              padding: MessageStyles.avatarPaddingRight,
               child: Avatar(
                 userId: message.authorId,
-                size: _avatarSize,
+                size: MessageStyles.avatarSize,
                 onTap: onAvatarTap != null
                     ? () => onAvatarTap!(message.authorId)
                     : null,
@@ -257,7 +246,7 @@ class ChatBuildersFactory {
                     : null,
               ),
             )
-          : SizedBox(width: _avatarSize + _avatarSpacing), // 占位保持对齐
+          : SizedBox(width: MessageStyles.avatarPlaceholderWidth), // 占位保持对齐
       child: child,
     );
   }

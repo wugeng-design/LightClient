@@ -12,6 +12,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../../domain/entities/im_message.dart';
 import '../../../theme/im_design_tokens.dart';
+import '../../../theme/message_styles.dart';
 import '../../../utils/time_formatter.dart';
 import '../message_failed_indicator.dart';
 
@@ -63,16 +64,18 @@ class ReplyMessageBubble extends StatelessWidget {
     final fallbackSenderName = message.metadata?['replyToSenderName'] as String?;
     final fallbackBody = message.metadata?['replyToBody'] as String?;
 
+    // 回复消息使用 75% 屏幕宽度
+    final maxWidth = MediaQuery.of(context).size.width * MessageStyles.bubbleMaxWidthRatio;
+    final bubbleColor = isSentByMe
+        ? colors.messageBubbleSent
+        : colors.messageBubbleReceived;
+    final quoteBackground = isSentByMe
+        ? colors.messageBubbleSent.withValues(alpha: 0.7)
+        : colors.surfaceVariant;
+
     return Container(
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.of(context).size.width * 0.75,
-      ),
-      decoration: BoxDecoration(
-        color: isSentByMe
-            ? colors.messageBubbleSent
-            : colors.messageBubbleReceived,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      decoration: MessageStyles.bubble(bubbleColor, radius: MessageStyles.bubbleRadiusLarge),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -81,20 +84,9 @@ class ReplyMessageBubble extends StatelessWidget {
           GestureDetector(
             onTap: onReplyTap,
             child: Container(
-              margin: const EdgeInsets.only(left: 8, right: 8, top: 8),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: isSentByMe
-                    ? colors.messageBubbleSent.withValues(alpha: 0.7)
-                    : colors.surfaceVariant,
-                borderRadius: BorderRadius.circular(8),
-                border: Border(
-                  left: BorderSide(
-                    color: colors.primary,
-                    width: 3,
-                  ),
-                ),
-              ),
+              margin: MessageStyles.quoteMargin,
+              padding: MessageStyles.quotePadding,
+              decoration: MessageStyles.quote(quoteBackground, colors.primary),
               child: _buildQuotedContent(
                 colors,
                 fallbackSenderName: fallbackSenderName,
@@ -104,18 +96,15 @@ class ReplyMessageBubble extends StatelessWidget {
           ),
           // 回复内容
           Padding(
-            padding: const EdgeInsets.only(left: 12, right: 12, top: 4, bottom: 4),
+            padding: MessageStyles.replyContentPadding,
             child: Text(
               message.text,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 16,
-              ),
+              style: MessageStyles.bodyText(colors.textPrimary),
             ),
           ),
           // 时间和状态
           Padding(
-            padding: const EdgeInsets.only(left: 12, right: 12, bottom: 8),
+            padding: MessageStyles.timePadding,
             child: _buildTimeAndStatus(colors),
           ),
         ],
@@ -191,9 +180,8 @@ class ReplyMessageBubble extends StatelessWidget {
     bool isDeleted = false,
     bool isRetracted = false,
   }) {
-    final textColor = (isDeleted || isRetracted)
-        ? colors.textTertiary
-        : colors.textSecondary;
+    final isSpecial = isDeleted || isRetracted;
+    final textColor = isSpecial ? colors.textTertiary : colors.textSecondary;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,22 +190,14 @@ class ReplyMessageBubble extends StatelessWidget {
         if (senderName != null)
           Text(
             senderName,
-            style: TextStyle(
-              color: colors.primary,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+            style: MessageStyles.senderName(colors.primary),
           ),
         const SizedBox(height: 2),
         Text(
           body,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: textColor,
-            fontSize: 13,
-            fontStyle: (isDeleted || isRetracted) ? FontStyle.italic : FontStyle.normal,
-          ),
+          style: MessageStyles.quoteBody(textColor, isSpecial: isSpecial),
         ),
       ],
     );
@@ -229,6 +209,10 @@ class ReplyMessageBubble extends StatelessWidget {
     final fileUrl = originalMessage?.media?.fileUrl;
     final imageUrl = thumbnailUrl?.isNotEmpty == true ? thumbnailUrl : fileUrl;
 
+    // 缩略图尺寸常量
+    const thumbnailSize = MessageStyles.quoteThumbnailSize;
+    const cacheSize = 80; // 2x 屏幕
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,27 +220,27 @@ class ReplyMessageBubble extends StatelessWidget {
         // 缩略图
         if (imageUrl != null && imageUrl.isNotEmpty)
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: MessageStyles.smallRadius,
             child: CachedNetworkImage(
               imageUrl: imageUrl,
-              width: 40,
-              height: 40,
+              width: thumbnailSize,
+              height: thumbnailSize,
               fit: BoxFit.cover,
               // 磁盘缓存：存储压缩后的图片（80px 满足 2x 屏幕）
-              maxWidthDiskCache: 80,
-              maxHeightDiskCache: 80,
+              maxWidthDiskCache: cacheSize,
+              maxHeightDiskCache: cacheSize,
               // 内存缓存：进一步限制内存占用
-              memCacheWidth: 80,
-              memCacheHeight: 80,
+              memCacheWidth: cacheSize,
+              memCacheHeight: cacheSize,
               placeholder: (_, __) => Container(
-                width: 40,
-                height: 40,
+                width: thumbnailSize,
+                height: thumbnailSize,
                 color: colors.surfaceVariant,
                 child: Icon(Icons.image, size: 20, color: colors.textTertiary),
               ),
               errorWidget: (_, __, ___) => Container(
-                width: 40,
-                height: 40,
+                width: thumbnailSize,
+                height: thumbnailSize,
                 color: colors.surfaceVariant,
                 child: Icon(Icons.broken_image, size: 20, color: colors.textTertiary),
               ),
@@ -273,19 +257,12 @@ class ReplyMessageBubble extends StatelessWidget {
               if (senderName != null)
                 Text(
                   senderName,
-                  style: TextStyle(
-                    color: colors.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: MessageStyles.senderName(colors.primary),
                 ),
               const SizedBox(height: 2),
               Text(
                 '[图片]',
-                style: TextStyle(
-                  color: colors.textSecondary,
-                  fontSize: 13,
-                ),
+                style: MessageStyles.quoteBody(colors.textSecondary),
               ),
             ],
           ),
@@ -299,6 +276,10 @@ class ReplyMessageBubble extends StatelessWidget {
         ? TimeFormatter.formatTime(message.createdAt!.toLocal())
         : '';
 
+    final secondaryColor = isSentByMe
+        ? colors.onPrimary.withValues(alpha: 0.7)
+        : colors.textSecondary;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,
@@ -306,12 +287,7 @@ class ReplyMessageBubble extends StatelessWidget {
         // 时间
         Text(
           timeText,
-          style: TextStyle(
-            fontSize: 11,
-            color: isSentByMe
-                ? colors.onPrimary.withValues(alpha: 0.7)
-                : colors.textSecondary,
-          ),
+          style: MessageStyles.timeText(secondaryColor),
         ),
         // 状态图标
         if (isSentByMe) ...[

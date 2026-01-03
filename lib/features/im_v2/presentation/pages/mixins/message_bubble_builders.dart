@@ -12,6 +12,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import '../../../core/im_logger.dart';
 import '../../../domain/entities/im_message.dart';
 import '../../theme/im_design_tokens.dart';
+import '../../theme/message_styles.dart';
 import '../../widgets/business/message_bubbles/message_bubbles.dart';
 import '../../widgets/business/message_selection_wrapper.dart';
 import '../../widgets/message_widgets/message_widgets.dart';
@@ -306,20 +307,16 @@ class MessageBubbleBuilders {
   }) {
     final colors = ImDesignTokens.colorSchemeOf(context);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: MessageStyles.systemMessagePadding,
       alignment: Alignment.center,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-          color: colors.surfaceVariant.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(12),
+        padding: MessageStyles.systemMessageInnerPadding,
+        decoration: MessageStyles.systemMessage(
+          colors.surfaceVariant.withValues(alpha: 0.5),
         ),
         child: Text(
           message.text,
-          style: TextStyle(
-            fontSize: 12,
-            color: colors.textSecondary,
-          ),
+          style: MessageStyles.systemText(colors.textSecondary),
         ),
       ),
     );
@@ -339,15 +336,12 @@ class MessageBubbleBuilders {
     );
     final colors = ImDesignTokens.colorSchemeOf(context);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: MessageStyles.bubblePadding,
       margin: EdgeInsets.only(
         left: isSentByMe ? 48 : 12,
         right: isSentByMe ? 12 : 48,
       ),
-      decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: MessageStyles.bubble(colors.surfaceVariant),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -355,7 +349,7 @@ class MessageBubbleBuilders {
           const SizedBox(width: 8),
           Text(
             '暂不支持此消息类型',
-            style: TextStyle(fontSize: 14, color: colors.textSecondary),
+            style: MessageStyles.bodyText(colors.textSecondary),
           ),
         ],
       ),
