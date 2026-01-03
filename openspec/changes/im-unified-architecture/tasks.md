@@ -258,22 +258,9 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
   - [ ] 未命中或过期 → 发送 disco → 更新缓存
 - [ ] 添加缓存命中率统计 (调试用)
 
-### 3.7 会话归档 (中优先级)
+### 3.7 会话归档 ~~(中优先级)~~ → 不需要
 
-> **场景**: 用户可隐藏不需要的会话但保留历史
-
-- [ ] `Conversation` 添加 `status` 字段
-  - [ ] `ConversationStatus.active` (默认)
-  - [ ] `ConversationStatus.archived`
-  - [ ] `ConversationStatus.deleted` (可选)
-- [ ] 数据库添加 `status` 列 + 索引
-- [ ] 会话列表默认过滤 `status = active`
-- [ ] 提供 "归档会话" 入口查看已归档
-- [ ] 收到新消息时自动恢复为 `active`
-- [ ] 添加 UseCase
-  - [ ] `ArchiveConversationUseCase`
-  - [ ] `UnarchiveConversationUseCase`
-  - [ ] `GetArchivedConversationsUseCase`
+> **结论**: 会话列表由后端下发，未下发即代表会话结束，无需客户端归档逻辑
 
 ---
 
