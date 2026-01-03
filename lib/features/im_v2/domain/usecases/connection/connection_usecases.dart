@@ -232,14 +232,22 @@ class HandleNetworkChangeUseCase
         final needsReconnect = currentState == ConnectionState.disconnected ||
             currentState == ConnectionState.error;
 
+        // Phase 2.5: 网络恢复后延迟验证连接（30s）
+        // 让网络稳定后再验证，避免误判
+        if (!needsReconnect) {
+          _repository.scheduleDelayedPing();
+        }
+
         return Result.success(NetworkChangeResult(
           eventEmitted: true,
           needsReconnect: needsReconnect,
         ));
       }
 
-      // 网络断开场景 - 不需要主动处理，XmppConnection 会自动检测
+      // 网络断开场景
       if (!params.isConnected) {
+        // Phase 2.5: 网络断开时取消延迟 Ping
+        _repository.cancelDelayedPing();
         return Result.success(const NetworkChangeResult(
           eventEmitted: false,
           needsReconnect: false,
@@ -337,9 +345,16 @@ class HandleAppLifecycleUseCase
           return _handleResumed(params);
 
         case AppLifecycleState.paused:
+        case AppLifecycleState.hidden:
+          // 进入后台：切换到空闲 Ping 模式（300s 间隔）
+          _repository.setHeartbeatIdleMode();
+          return Result.success(const AppLifecycleResult(
+            eventEmitted: false,
+            connectionVerified: null,
+          ));
+
         case AppLifecycleState.inactive:
         case AppLifecycleState.detached:
-        case AppLifecycleState.hidden:
           // 这些状态不需要主动处理
           return Result.success(const AppLifecycleResult(
             eventEmitted: false,
@@ -354,6 +369,9 @@ class HandleAppLifecycleUseCase
   Future<Result<AppLifecycleResult>> _handleResumed(
     AppLifecycleParams params,
   ) async {
+    // Phase 2.5: 恢复到前台时切换到活跃 Ping 模式（30s 间隔）
+    _repository.setHeartbeatActiveMode();
+
     // 检查后台时间是否超过阈值
     final backgroundDuration = params.backgroundDuration;
     if (backgroundDuration == null ||

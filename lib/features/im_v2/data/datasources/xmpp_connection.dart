@@ -619,6 +619,57 @@ class XmppConnection {
   }
 
   // ===========================================================================
+  // 心跳模式控制（Phase 2.5）
+  // ===========================================================================
+
+  /// 切换到活跃 Ping 模式
+  ///
+  /// 使用较短的 Ping 间隔（30s）确保消息及时性。
+  /// 适用于：用户正在与应用交互时。
+  void setHeartbeatActiveMode() {
+    _heartbeatManager.setActiveMode();
+  }
+
+  /// 切换到空闲 Ping 模式
+  ///
+  /// 使用较长的 Ping 间隔（300s）节省电量。
+  /// 适用于：应用在后台或用户无交互时。
+  void setHeartbeatIdleMode() {
+    _heartbeatManager.setIdleMode();
+  }
+
+  /// 进入低 Ping 超时模式
+  ///
+  /// 使用 1s 超时快速验证连接是否存活。
+  /// 适用于：收到推送通知后快速验证连接。
+  ///
+  /// 会在一个正常 Ping 周期后自动恢复正常超时模式。
+  void enterLowPingTimeoutMode() {
+    _heartbeatManager.enterLowPingTimeoutMode();
+  }
+
+  /// 调度延迟 Ping
+  ///
+  /// 网络恢复后延迟验证连接，避免网络刚恢复时的误判。
+  /// 适用于：网络状态变化后延迟验证。
+  void scheduleDelayedPing() {
+    _heartbeatManager.scheduleDelayedPing();
+  }
+
+  /// 取消延迟 Ping
+  ///
+  /// 如果有正在等待的延迟 Ping，取消它。
+  void cancelDelayedPing() {
+    _heartbeatManager.cancelDelayedPing();
+  }
+
+  /// 获取当前心跳模式
+  PingMode get heartbeatMode => _heartbeatManager.pingMode;
+
+  /// 是否处于低超时模式
+  bool get isLowPingTimeoutMode => _heartbeatManager.isLowPingTimeoutMode;
+
+  // ===========================================================================
   // 私有方法 - 事件处理
   // ===========================================================================
 

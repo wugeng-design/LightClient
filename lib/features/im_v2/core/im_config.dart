@@ -71,13 +71,45 @@ class ImConfig {
   /// 是否启用 XMPP Ping 心跳检测
   final bool pingEnabled;
 
-  /// Ping 间隔（秒）
-  /// 默认 60 秒，建议 30-120 秒
+  /// Ping 间隔（秒）- 默认值（兼容旧代码）
+  /// 默认 30 秒，建议 30-120 秒
   final int pingIntervalSec;
 
-  /// Ping 超时时间（秒）
+  /// Ping 最小间隔（秒）- UI 活跃时使用
+  ///
+  /// 当用户正在与应用交互时，使用较短的心跳间隔
+  /// 确保消息能及时送达
+  ///
+  /// 参考：Conversations PING_MIN_INTERVAL = 30
+  final int pingMinIntervalSec;
+
+  /// Ping 最大间隔（秒）- 后台空闲时使用
+  ///
+  /// 当应用在后台或用户无交互时，使用较长的心跳间隔
+  /// 减少电量消耗
+  ///
+  /// 参考：Conversations PING_MAX_INTERVAL = 300
+  final int pingMaxIntervalSec;
+
+  /// Ping 超时时间（秒）- 正常模式
   /// 超过此时间未收到响应则认为连接断开
   final int pingTimeoutSec;
+
+  /// Ping 低超时时间（秒）- 推送唤醒后使用
+  ///
+  /// 收到推送通知后，需要快速验证 XMPP 连接是否存活
+  /// 使用更短的超时时间以快速失败并触发重连
+  ///
+  /// 参考：Conversations LOW_PING_TIMEOUT = 1
+  final int lowPingTimeoutSec;
+
+  /// 网络恢复后延迟 Ping 时间（秒）
+  ///
+  /// 网络连接恢复后，不立即发送 Ping，而是等待一段时间
+  /// 让网络稳定后再验证连接，避免误判
+  ///
+  /// 参考：Conversations POST_CONNECTIVITY_CHANGE_PING_INTERVAL = 30
+  final int postConnectivityChangePingDelaySec;
 
   // === 持久化相关 ===
 
@@ -335,10 +367,14 @@ class ImConfig {
     this.maxReconnectAttempts = 5, // 拍照等短时前后台切换需要足够重连次数
     this.reconnectBaseDelaySec = 2,
     this.connectionTimeoutSec = 30,
-    // 心跳检测 (XEP-0199)
+    // 心跳检测 (XEP-0199) - 参考 Conversations Config.java
     this.pingEnabled = true,
-    this.pingIntervalSec = 30, // 30s 防止 NAT 超时断开
-    this.pingTimeoutSec = 15,
+    this.pingIntervalSec = 30, // 默认值（兼容旧代码）
+    this.pingMinIntervalSec = 30, // UI 活跃时：30s，防止 NAT 超时
+    this.pingMaxIntervalSec = 300, // 后台空闲时：5 分钟，节省电量
+    this.pingTimeoutSec = 15, // 正常模式：15s 超时
+    this.lowPingTimeoutSec = 1, // 推送唤醒后：1s 快速验证
+    this.postConnectivityChangePingDelaySec = 30, // 网络恢复后延迟 30s
     // 持久化
     this.persistenceQueueMaxSize = 100,
     this.enqueueTimeoutSec = 30,
@@ -500,7 +536,11 @@ class ImConfig {
     int? connectionTimeoutSec,
     bool? pingEnabled,
     int? pingIntervalSec,
+    int? pingMinIntervalSec,
+    int? pingMaxIntervalSec,
     int? pingTimeoutSec,
+    int? lowPingTimeoutSec,
+    int? postConnectivityChangePingDelaySec,
     int? persistenceQueueMaxSize,
     int? enqueueTimeoutSec,
     int? flushPollIntervalMs,
@@ -553,7 +593,12 @@ class ImConfig {
       connectionTimeoutSec: connectionTimeoutSec ?? this.connectionTimeoutSec,
       pingEnabled: pingEnabled ?? this.pingEnabled,
       pingIntervalSec: pingIntervalSec ?? this.pingIntervalSec,
+      pingMinIntervalSec: pingMinIntervalSec ?? this.pingMinIntervalSec,
+      pingMaxIntervalSec: pingMaxIntervalSec ?? this.pingMaxIntervalSec,
       pingTimeoutSec: pingTimeoutSec ?? this.pingTimeoutSec,
+      lowPingTimeoutSec: lowPingTimeoutSec ?? this.lowPingTimeoutSec,
+      postConnectivityChangePingDelaySec: postConnectivityChangePingDelaySec ??
+          this.postConnectivityChangePingDelaySec,
       persistenceQueueMaxSize:
           persistenceQueueMaxSize ?? this.persistenceQueueMaxSize,
       enqueueTimeoutSec: enqueueTimeoutSec ?? this.enqueueTimeoutSec,

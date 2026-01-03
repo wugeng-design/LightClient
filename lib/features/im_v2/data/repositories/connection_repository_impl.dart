@@ -140,6 +140,35 @@ class ConnectionRepositoryImpl implements ConnectionRepository {
   }
 
   // ===========================================================================
+  // 心跳模式控制（Phase 2.5）
+  // ===========================================================================
+
+  @override
+  void setHeartbeatActiveMode() {
+    _xmppConnection.setHeartbeatActiveMode();
+  }
+
+  @override
+  void setHeartbeatIdleMode() {
+    _xmppConnection.setHeartbeatIdleMode();
+  }
+
+  @override
+  void enterLowPingTimeoutMode() {
+    _xmppConnection.enterLowPingTimeoutMode();
+  }
+
+  @override
+  void scheduleDelayedPing() {
+    _xmppConnection.scheduleDelayedPing();
+  }
+
+  @override
+  void cancelDelayedPing() {
+    _xmppConnection.cancelDelayedPing();
+  }
+
+  // ===========================================================================
   // 私有辅助方法
   // ===========================================================================
 
