@@ -1,6 +1,6 @@
 # AriseEdx 功能状态表
 
-> 更新时间: 2025-12-22
+> 更新时间: 2026-01-03
 > 目的: 全面记录已完成和未完成功能，为新开发阶段提供清点
 
 ---
@@ -24,6 +24,9 @@
 | MAM 完整性同步 | 2025-12-05 | `mam_sync_manager.dart` |
 | IM 初始化性能优化 (8s→3.5s) | 2025-12-22 | `init_performance_collector.dart` |
 | 业务数据层重构 | 2025-12-08 | `data/coordinators/` |
+| **Phase 3: MAM 同步优化** | 2026-01-03 | `mam_sync_manager.dart`, `mam_task_executor.dart`, `mam_gap_detector.dart` |
+| **消息三重去重策略** | 2026-01-03 | `messages_dao.dart` (stanzaId/messageId/时间窗口) |
+| **MUC 能力缓存** | 2026-01-03 | `group_invitation_provider.dart` |
 
 ### 消息功能
 | 功能 | 归档日期 | 关键文件 |
@@ -141,6 +144,11 @@
 ---
 
 ## 📝 变更日志
+
+### 2026-01-03
+- 归档: `Phase 3: MAM 同步优化`, `消息三重去重策略`, `MUC 能力缓存`
+- 重构: MamSyncManager 拆分为三组件 (各<550行)
+- 优化: 消息去重策略 (stanzaId → messageId → 时间窗口)
 
 ### 2025-12-22
 - 归档: `optimize-im-init-performance`, `pre-release-disable-debug-mode`

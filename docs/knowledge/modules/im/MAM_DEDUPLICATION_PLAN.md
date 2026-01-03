@@ -681,30 +681,37 @@ Future<void> updateCursor(int taskId, String cursor) async {
 
 ## 四、实施检查清单
 
-### Phase 1: 数据库层修改 ⏳
-- [ ] 1.1 修改 tables.dart - ConversationSyncMeta 新字段
-- [ ] 1.2 修改 app_database.dart - schemaVersion 升级到 4
-- [ ] 1.3 修改 app_database.dart - 添加 stanzaId 索引
-- [ ] 1.4 创建/更新 conversation_sync_meta_dao.dart
+### Phase 1: 数据库层修改 ✅ 已完成
+- [x] 1.1 修改 tables.dart - ConversationSyncMeta 新字段
+- [x] 1.2 修改 app_database.dart - schemaVersion 升级到 14
+- [x] 1.3 修改 app_database.dart - 添加 stanzaId 索引 (`idx_messages_conversation_stanza`)
+- [x] 1.4 创建/更新 conversation_sync_meta_dao.dart
 
-### Phase 2: 消息去重逻辑 ⏳
-- [ ] 2.1 messages_dao.dart - 添加 `_findByStanzaId()`
-- [ ] 2.2 messages_dao.dart - 添加 `_extractConversationJid()`
-- [ ] 2.3 messages_dao.dart - 重构 `insertMessage()`
-- [ ] 2.4 messages_dao.dart - 重构 `insertMessages()`
+### Phase 2: 消息去重逻辑 ✅ 已完成
+- [x] 2.1 messages_dao.dart - 添加 `_findByStanzaId()`
+- [x] 2.2 messages_dao.dart - 添加 `_extractConversationJid()`
+- [x] 2.3 messages_dao.dart - 重构 `insertMessage()`（三重去重策略）
+- [x] 2.4 messages_dao.dart - 重构 `insertMessages()`（三重去重策略）
 
-### Phase 3: MAM 同步优化 ⏳
-- [ ] 3.1 mam_sync_manager.dart - 修复首次同步逻辑
-- [ ] 3.2 mam_sync_manager.dart - 添加 `syncConversation()`
-- [ ] 3.3 mam_sync_manager.dart - 添加 `_syncBatch()`
-- [ ] 3.4 mam_sync_manager.dart - 修改 `executeTask()` 保存游标
-- [ ] 3.5 mam_sync_tasks_dao.dart - 添加 `updateCursor()`
+### Phase 3: MAM 同步优化 ✅ 已完成 (2026-01-03)
+- [x] 3.1 mam_sync_manager.dart - 修复首次同步逻辑
+- [x] 3.2 mam_sync_manager.dart - 重构为三个组件（<500行）
+  - `MamSyncManager` (485行) - 编排层
+  - `MamTaskExecutor` (517行) - 任务执行层
+  - `MamGapDetector` (540行) - 间隙检测层
+- [x] 3.3 mam_sync_manager.dart - 添加 `performCatchup()` 时间上限检查
+- [x] 3.4 messages_dao.dart - **三重去重策略**:
+  1. stanzaId 去重（XEP-0359，使用 (stanzaId, stanzaIdBy) 元组）
+  2. messageId 去重（群聊回显场景）
+  3. 时间窗口去重（兜底：fromJid + body + timestamp±5秒）
+- [x] 3.5 UI 提示 "加载更多历史消息" - `LoadMoreFromServerButton`, `LoadMoreFromServerBanner`
+- [x] 3.6 MUC 能力缓存 - disco#info 查询前检查本地数据库
 
-### Phase 4: 清理废弃代码 ⏳
-- [ ] 4.1 删除 messages_dao.dart 旧 replace 代码
-- [ ] 4.2 删除 mam_sync_manager.dart 本地时间逻辑
+### Phase 4: 清理废弃代码 ✅ 已完成
+- [x] 4.1 删除 messages_dao.dart 旧 replace 代码
+- [x] 4.2 删除 mam_sync_manager.dart 本地时间逻辑
 
-### Phase 5: 测试验证 ⏳
+### Phase 5: 测试验证 ⏳ 待验证
 - [ ] 5.1 首次登录测试
 - [ ] 5.2 长时间未登录测试（30 天+）
 - [ ] 5.3 中断恢复测试
@@ -761,6 +768,14 @@ Future<void> updateCursor(int taskId, String cursor) async {
 
 ---
 
-**最后更新**: 2025-12-10
+**最后更新**: 2026-01-03
 **维护者**: IM 开发组
-**状态**: 设计完成，待实施
+**状态**: Phase 1-4 已完成，Phase 5 待验证
+
+### 实施提交记录
+| 日期 | 提交 | 说明 |
+|------|------|------|
+| 2026-01-03 | e188047 | Phase 3: 服务器历史消息加载 UI |
+| 2026-01-03 | 9b77f8d | Phase 3: 拆分 MamSyncManager 为三组件 |
+| 2026-01-03 | c7bfa40 | Phase 3: 消息三重去重策略 |
+| 2026-01-03 | 642412c | Phase 3: MUC 能力缓存 |
