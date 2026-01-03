@@ -128,27 +128,28 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 - [ ] 网络断开 → 标记离线 + 暂停发送 → 需验证
 - [ ] WiFi ↔ 蜂窝切换处理 → 需验证
 
-### 2.5 Ping 策略增强 ⭐ (基于 Conversations 分析)
+### 2.5 Ping 策略增强 ✅ (基于 Conversations 分析)
 
 > **参考**: Conversations `Config.java` Ping 相关常量
 > **目标**: 优化电池消耗 + 提升重连速度
+> **实现**: `xmpp_heartbeat_manager.dart`, `im_config.dart`
 
-#### 2.5.1 动态 Ping 间隔 (高优先级)
-- [ ] ImConfig 添加 `pingMinIntervalSec` (默认 30s，UI 活跃)
-- [ ] ImConfig 添加 `pingMaxIntervalSec` (默认 300s，后台空闲)
-- [ ] XmppHeartbeatManager 根据 UI 活跃状态调整间隔
-- [ ] 监听 AppLifecycleState 切换间隔模式
+#### 2.5.1 动态 Ping 间隔 ✅
+- [x] ImConfig 添加 `pingMinIntervalSec` (默认 30s，UI 活跃)
+- [x] ImConfig 添加 `pingMaxIntervalSec` (默认 300s，后台空闲)
+- [x] XmppHeartbeatManager 根据 UI 活跃状态调整间隔 → `PingMode` 枚举
+- [x] 监听 AppLifecycleState 切换间隔模式 → `HandleAppLifecycleUseCase`
 
-#### 2.5.2 低 Ping 超时模式 (高优先级)
-- [ ] ImConfig 添加 `lowPingTimeoutSec` (默认 1s)
-- [ ] 收到推送通知后进入低超时模式
-- [ ] 超时后恢复正常模式 (15s)
-- [ ] `mLowPingTimeoutMode` 状态管理
+#### 2.5.2 低 Ping 超时模式 ✅
+- [x] ImConfig 添加 `lowPingTimeoutSec` (默认 1s)
+- [x] 收到推送通知后进入低超时模式 → `enterLowPingTimeoutMode()`
+- [x] 超时后恢复正常模式 (15s) → 自动恢复定时器
+- [x] `_lowPingTimeoutMode` 状态管理
 
-#### 2.5.3 网络恢复延迟 Ping (中优先级)
-- [ ] ImConfig 添加 `postConnectivityChangePingDelaySec` (默认 30s)
-- [ ] HandleNetworkChangeUseCase 延迟验证连接
-- [ ] 避免网络切换时误判连接断开
+#### 2.5.3 网络恢复延迟 Ping ✅
+- [x] ImConfig 添加 `postConnectivityChangePingDelaySec` (默认 30s)
+- [x] HandleNetworkChangeUseCase 延迟验证连接 → `scheduleDelayedPing()`
+- [x] 避免网络切换时误判连接断开 → `cancelDelayedPing()` 处理
 
 ### 2.6 Android 后台保活 (中优先级)
 
