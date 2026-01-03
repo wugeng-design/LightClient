@@ -103,30 +103,63 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 
 ## Phase 2: Lifecycle Layer (Layer 2)
 
-### 2.1 连接状态机
-- [ ] 定义 `ConnectionState` 枚举 (5 状态)
-- [ ] 实现 `ConnectionStateMachine`
-- [ ] 状态转换事件通知
-- [ ] 重连策略: 指数退避 + 最大重试
-- [ ] 用户可触发重连
+### 2.1 连接状态机 ✅
+- [x] 定义 `ConnectionState` 枚举 (5 状态) → `connection_events.dart`
+- [x] 实现 `ConnectionStateMachine` → `XmppConnection` + `XmppReconnectManager`
+- [x] 状态转换事件通知 → `ConnectionStateChanged` 事件
+- [x] 重连策略: 指数退避 + 最大重试 → `XmppReconnectManager`
+- [x] 用户可触发重连 → `ReconnectUseCase`
 
-### 2.2 应用生命周期
-- [ ] 前后台检测 (`WidgetsBindingObserver`)
-- [ ] 后台降级策略 (iOS/Android 差异)
-- [ ] 前台恢复策略 (快速重连)
-- [ ] 短时后台快速检测 (<30s 不断开)
+### 2.2 应用生命周期 ✅
+- [x] 前后台检测 (`WidgetsBindingObserver`) → `ImConnectionBanner`
+- [x] 前台恢复策略 (快速重连) → `HandleAppLifecycleUseCase`
+- [x] 短时后台快速检测 (<30s 不断开) → `backgroundThreshold = 30s`
+- [ ] 后台降级策略 (iOS/Android 差异) → 见 2.6
 
-### 2.3 用户生命周期
-- [ ] 登录 → 建立 XMPP 连接
-- [ ] 登出 → 断开连接 + 清理数据
-- [ ] 用户切换 → 数据隔离 + 状态重置
-- [ ] Token 过期处理
+### 2.3 用户生命周期 ✅
+- [x] 登录 → 建立 XMPP 连接 → `ConnectUseCase`
+- [x] 登出 → 断开连接 + 清理数据 → `DisconnectUseCase`
+- [x] 用户切换 → 数据隔离 + 状态重置 → `connectedJid` 参数
+- [ ] Token 过期处理 → 需补充
 
-### 2.4 网络生命周期
-- [ ] 网络状态监听 (`connectivity_plus`)
-- [ ] 网络断开 → 标记离线 + 暂停发送
-- [ ] 网络恢复 → 重连 + MAM 补齐 + 重发队列
-- [ ] WiFi ↔ 蜂窝切换处理
+### 2.4 网络生命周期 ✅
+- [x] 网络状态监听 → `NetworkRestoredEvent`
+- [x] 网络恢复 → 重连 + MAM 补齐 + 重发队列 → `ImLifecycleCoordinator`
+- [ ] 网络断开 → 标记离线 + 暂停发送 → 需验证
+- [ ] WiFi ↔ 蜂窝切换处理 → 需验证
+
+### 2.5 Ping 策略增强 ⭐ (基于 Conversations 分析)
+
+> **参考**: Conversations `Config.java` Ping 相关常量
+> **目标**: 优化电池消耗 + 提升重连速度
+
+#### 2.5.1 动态 Ping 间隔 (高优先级)
+- [ ] ImConfig 添加 `pingMinIntervalSec` (默认 30s，UI 活跃)
+- [ ] ImConfig 添加 `pingMaxIntervalSec` (默认 300s，后台空闲)
+- [ ] XmppHeartbeatManager 根据 UI 活跃状态调整间隔
+- [ ] 监听 AppLifecycleState 切换间隔模式
+
+#### 2.5.2 低 Ping 超时模式 (高优先级)
+- [ ] ImConfig 添加 `lowPingTimeoutSec` (默认 1s)
+- [ ] 收到推送通知后进入低超时模式
+- [ ] 超时后恢复正常模式 (15s)
+- [ ] `mLowPingTimeoutMode` 状态管理
+
+#### 2.5.3 网络恢复延迟 Ping (中优先级)
+- [ ] ImConfig 添加 `postConnectivityChangePingDelaySec` (默认 30s)
+- [ ] HandleNetworkChangeUseCase 延迟验证连接
+- [ ] 避免网络切换时误判连接断开
+
+### 2.6 Android 后台保活 (中优先级)
+
+> **场景**: Android 8+ 后台限制，IM 应用需要前台服务保持连接
+
+- [ ] 创建 `ImForegroundService` (Kotlin)
+- [ ] 连接成功时启动前台服务
+- [ ] 断开连接时停止前台服务
+- [ ] 显示通知 "AriseEdx 消息服务运行中"
+- [ ] 处理 WakeLock (保持 CPU 唤醒)
+- [ ] 处理用户点击通知跳转
 
 ---
 
@@ -332,10 +365,10 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 
 | Phase | 总数 | 完成 | 进度 | 备注 |
 |-------|------|------|------|------|
-| Phase 1.1 (WebSocket) | 30 | 0 | 0% | ⭐ P0 关键路径 |
+| Phase 1.1 (WebSocket) | 30 | 0 | 0% | ⭐ P0 关键路径 (whixp) |
 | Phase 1.2-1.3 (验证) | 11 | 0 | 0% | 可并行 |
-| Phase 2 (Lifecycle) | 16 | 0 | 0% | 依赖 P1 完成 |
-| Phase 3 (Data) | 43 | 0 | 0% | 含 MAM 增强 +21 ⭐ |
+| Phase 2 (Lifecycle) | 16 | 0 | 0% | ✅ 可并行 (传输无关) |
+| Phase 3 (Data) | 43 | 0 | 0% | ✅ 可并行，含 MAM 增强 ⭐ |
 | Phase 4 (Business) | 17 | 0 | 0% | 依赖 P3 完成 |
 | Phase 5 (UI) | 12 | 3 | 25% | 可并行 |
 | Phase 6 (Test) | 9 | 0 | 0% | 最后阶段 |
