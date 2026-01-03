@@ -25,6 +25,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'im_design_tokens.dart';
+
 /// 消息样式常量
 ///
 /// 包含三部分：
@@ -349,6 +351,63 @@ class MessageStyles {
   // 9. 缓存管理
   // ===========================================================================
 
+  /// 是否已预热（避免重复调用）
+  static bool _isPrewarmed = false;
+
+  /// 预热样式缓存
+  ///
+  /// 在进入聊天页面前调用，避免首次滑动卡顿
+  /// 预创建所有常用颜色组合的样式对象
+  ///
+  /// [colors] 当前主题的颜色方案
+  /// [force] 强制重新预热（主题切换时使用）
+  static void prewarm(ImColorScheme colors, {bool force = false}) {
+    if (_isPrewarmed && !force) return;
+    _isPrewarmed = true;
+    // 预热消息正文样式（发送/接收）
+    bodyText(colors.onPrimary);
+    bodyText(colors.textPrimary);
+
+    // 预热时间戳样式
+    final sentSecondary = colors.onPrimary.withValues(alpha: 0.7);
+    timeText(sentSecondary);
+    timeText(colors.textSecondary);
+
+    // 预热已编辑标记样式
+    editedText(sentSecondary);
+    editedText(colors.textSecondary);
+
+    // 预热发送者名称样式
+    senderName(colors.primary);
+    senderName(Colors.grey[600]!);
+
+    // 预热引用正文样式
+    quoteBody(colors.textSecondary);
+    quoteBody(colors.textTertiary, isSpecial: true);
+
+    // 预热系统消息样式
+    systemText(colors.textSecondary);
+    systemText(colors.textTertiary);
+    systemText(colors.primary);
+
+    // 预热消息气泡装饰
+    bubble(colors.messageBubbleSent);
+    bubble(colors.messageBubbleReceived);
+    bubble(colors.messageBubbleSent, radius: bubbleRadiusLarge);
+    bubble(colors.messageBubbleReceived, radius: bubbleRadiusLarge);
+    bubble(colors.surfaceVariant);
+
+    // 预热引用区域装饰
+    quote(colors.messageBubbleSent.withValues(alpha: 0.7), colors.primary);
+    quote(colors.surfaceVariant, colors.primary);
+
+    // 预热系统消息装饰
+    systemMessage(colors.surfaceVariant.withValues(alpha: 0.5));
+
+    // 预热状态指示器装饰
+    statusIndicator(Colors.black26);
+  }
+
   /// 清除所有样式缓存
   ///
   /// 在以下情况调用：
@@ -356,6 +415,9 @@ class MessageStyles {
   /// - 退出聊天页面时
   /// - 收到内存警告时
   static void clearAllCaches() {
+    // 重置预热标记
+    _isPrewarmed = false;
+
     // TextStyle 缓存
     _bodyTextCache.clear();
     _timeTextCache.clear();

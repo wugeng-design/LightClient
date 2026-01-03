@@ -145,6 +145,10 @@ class ChatBuildersFactory {
           // 自动滚动行为配置
           shouldScrollToEndWhenSendingMessage: true,  // 发送消息后自动滚动到底部
           scrollToBottomAppearanceThreshold: 300.0,   // 滚动按钮出现阈值
+          // 🚀 性能优化：增加缓存区域，提前构建屏幕外的消息
+          // 默认 250px 太小，滑动时频繁创建新 widget 导致卡顿
+          // 800px ≈ 提前构建 4-6 条消息，减少滚动时的 widget 创建
+          cacheExtent: 800.0,
         );
       },
       composerBuilder: (context) => const SizedBox.shrink(),
