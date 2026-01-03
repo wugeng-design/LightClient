@@ -328,15 +328,19 @@ class XmppConnection {
 
       imLog('🗄️ 数据库路径 - $dbPath', tag: 'XMPP');
 
-      // 解析连接参数
-      final params = XmppUtils.parseConnectionParams(websocketUrl, fullJid);
+      // 构建连接参数（统一处理 TCP/WebSocket、完整URL/纯域名）
+      final params = XmppConnectionParams.build(
+        serverUrl: websocketUrl,
+        bareJid: fullJid,
+        config: _config,
+      );
 
-      imLog('🔌 连接参数: host=${params.host}, port=${params.port}, useTLS=${params.useTLS}', tag: 'XMPP');
+      imLog('🔌 连接参数: $params', tag: 'XMPP');
       imLog('🔐 allowSelfSignedCert=${_config.allowSelfSignedCert}', tag: 'XMPP');
 
       // 创建 whixp 实例
       imLog(
-        '[L4] 🆕 创建新 Whixp 实例 | host=${params.host}:${params.port} | useTLS=${params.useTLS}',
+        '[L4] 🆕 创建新 Whixp 实例 | $params',
         tag: 'XMPP-Layer',
       );
 
@@ -357,53 +361,23 @@ class XmppConnection {
             }
           : null;
 
-      // 根据传输类型选择 TCP 或 WebSocket
-      if (_config.transportType == TransportType.websocket) {
-        // WebSocket 传输 (RFC 7395)
-        // 特点：可穿透防火墙、国内访问海外服务器更稳定
-        final wsUrl = 'wss://${params.host}:${_config.xmppWssPort}/ws';
-        imLog(
-          '[L4] 🌐 使用 WebSocket 传输 | $wsUrl',
-          tag: 'XMPP-Layer',
-        );
-
-        _whixp = Whixp(
-          jabberID: fullJid,
-          password: password,
-          host: params.host,
-          port: _config.xmppWssPort,
-          internalDatabasePath: dbPath,
-          logger: whixpLogger,
-          onBadCertificateCallback: badCertCallback,
-          // WebSocket 配置
-          websocketUrl: wsUrl,
-          // WebSocket 不使用 STARTTLS（通过 WSS 加密）
-          disableStartTLS: true,
-          // Keepalive 配置
-          pingKeepAlive: true,
-          pingKeepAliveInterval: 60,
-        );
-      } else {
-        // TCP 传输（默认）
-        imLog(
-          '[L4] 🔌 使用 TCP 传输 | ${params.host}:${params.port}',
-          tag: 'XMPP-Layer',
-        );
-
-        _whixp = Whixp(
-          jabberID: fullJid,
-          password: password,
-          host: params.host,
-          port: params.port,
-          useTLS: params.useTLS,
-          internalDatabasePath: dbPath,
-          logger: whixpLogger,
-          onBadCertificateCallback: badCertCallback,
-          // Keepalive 配置
-          pingKeepAlive: true,
-          pingKeepAliveInterval: 60,
-        );
-      }
+      // 使用构建器参数创建 Whixp 实例
+      _whixp = Whixp(
+        jabberID: fullJid,
+        password: password,
+        host: params.host,
+        port: params.port,
+        useTLS: params.useTLS,
+        internalDatabasePath: dbPath,
+        logger: whixpLogger,
+        onBadCertificateCallback: badCertCallback,
+        // WebSocket 配置（仅 WebSocket 模式有效）
+        websocketUrl: params.websocketUrl,
+        disableStartTLS: params.disableStartTLS,
+        // Keepalive 配置
+        pingKeepAlive: true,
+        pingKeepAliveInterval: 60,
+      );
       imLog('[L4] Whixp 实例创建完成 | hashCode=${_whixp.hashCode}', tag: 'XMPP-Layer');
 
       // 注册事件处理器
