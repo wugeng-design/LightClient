@@ -35,7 +35,9 @@ import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart
 import 'package:arise_edx/features/im_v2/data/coordinators/receive_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/send_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/data_sync_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/data_sync_orchestrator.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/mam_sync_manager.dart';
+import 'package:arise_edx/features/im_v2/data/managers/managers.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/muc_rejoin_handler.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/xmpp_stream_bridge.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/receipt_handler.dart';
@@ -425,6 +427,316 @@ final mucRejoinHandlerProvider = Provider<MucRejoinHandler>((ref) {
 });
 
 // ===========================================================================
+// Manager 层 Providers - 按 XMPP 协议能力划分
+// ===========================================================================
+// 架构位置：
+// ```
+// DataSyncOrchestrator (编排层)
+//        ↓ delegates
+// Manager Layer (能力层)
+//  ├─ RosterManager  (XEP-0144)
+//  ├─ MucManager     (XEP-0045)
+//  ├─ MamManager     (XEP-0313)
+//  ├─ ClassSyncManager (业务)
+//  └─ RetryManager   (本地)
+// ```
+// ===========================================================================
+
+/// RosterManager Provider
+///
+/// Roster（联系人）管理器，处理 XEP-0144 Roster 协议：
+/// - Roster 同步
+/// - 联系人 CRUD
+/// - 订阅关系管理
+final rosterManagerProvider = Provider<RosterManager>((ref) {
+  final sendCoordinator = ref.watch(sendCoordinatorProvider);
+  final eventBus = ref.watch(eventBusProvider);
+  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
+
+  final manager = RosterManagerImpl(
+    sendCoordinator: sendCoordinator,
+    eventBus: eventBus,
+    imRosterDao: imRosterDao,
+    flushCallback: receiveCoordinator.flush,
+  );
+
+  ref.onDispose(() {
+    manager.dispose();
+  });
+
+  return manager;
+});
+
+/// MucManager Provider
+///
+/// MUC（群聊）管理器，处理 XEP-0045 MUC 和 Bookmarks：
+/// - Bookmarks 同步
+/// - 群组数据库管理
+/// - MUC 房间加入/离开
+final mucManagerProvider = Provider<MucManager>((ref) {
+  final sendCoordinator = ref.watch(sendCoordinatorProvider);
+  final eventBus = ref.watch(eventBusProvider);
+  final groupsDao = ref.watch(groupsDaoProvider);
+  final conversationsDao = ref.watch(conversationsDaoProvider);
+  final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
+
+  final manager = MucManagerImpl(
+    sendCoordinator: sendCoordinator,
+    eventBus: eventBus,
+    groupsDao: groupsDao,
+    conversationsDao: conversationsDao,
+    flushCallback: receiveCoordinator.flush,
+  );
+
+  ref.onDispose(() {
+    manager.dispose();
+  });
+
+  return manager;
+});
+
+/// MamManager Provider
+///
+/// MAM（消息归档）管理器，处理 XEP-0313 MAM：
+/// - MAM 历史请求
+/// - 首屏消息加载
+/// - 批量并发控制
+final mamManagerProvider = Provider<MamManager>((ref) {
+  final sendCoordinator = ref.watch(sendCoordinatorProvider);
+  final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
+  final config = ref.watch(imConfigProvider);
+  final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
+
+  final manager = MamManagerImpl(
+    sendCoordinator: sendCoordinator,
+    syncMetaDao: syncMetaDao,
+    config: config,
+    flushCallback: receiveCoordinator.flush,
+  );
+
+  ref.onDispose(() {
+    manager.dispose();
+  });
+
+  return manager;
+});
+
+/// RetryManager Provider
+///
+/// 失败消息重试管理器：
+/// - 查询可重试的失败消息
+/// - 自动重试调度
+/// - 重试次数和过期控制
+final retryManagerProvider = Provider<RetryManager>((ref) {
+  final messagesDao = ref.watch(messagesDaoProvider);
+  final sendCoordinator = ref.watch(sendCoordinatorProvider);
+  final config = ref.watch(imConfigProvider);
+
+  final manager = RetryManagerImpl(
+    messagesDao: messagesDao,
+    sendCoordinator: sendCoordinator,
+    config: config,
+  );
+
+  ref.onDispose(() {
+    manager.dispose();
+  });
+
+  return manager;
+});
+
+/// ClassSyncManager Provider
+///
+/// 班级同步管理器（业务逻辑）：
+/// - 班级发现和书签补全
+/// - classId 映射管理
+/// - 班级成员同步
+final classSyncManagerProvider = Provider<ClassSyncManager>((ref) {
+  final groupsDao = ref.watch(groupsDaoProvider);
+  final conversationsDao = ref.watch(conversationsDaoProvider);
+  final imUserCacheDao = ref.watch(imUserCacheDaoProvider);
+  final config = ref.watch(imConfigProvider);
+  final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
+  final classRemoteDatasource = ref.watch(classRemoteDatasourceProvider);
+  final classRepository = ref.watch(classRepositoryProvider);
+
+  final manager = ClassSyncManagerImpl(
+    groupsDao: groupsDao,
+    conversationsDao: conversationsDao,
+    imUserCacheDao: imUserCacheDao,
+    config: config,
+    flushCallback: receiveCoordinator.flush,
+    // 班级列表获取器
+    classListFetcher: () async {
+      try {
+        final classes = await classRemoteDatasource.getClasses();
+        return classes
+            .where((c) => c.classBareJid != null)
+            .map((c) => (
+                  classId: c.id,
+                  classBareJid: c.classBareJid!,
+                  name: c.name ?? '',
+                ))
+            .toList();
+      } catch (e) {
+        imLogWarn('获取班级列表失败: $e', tag: 'ClassSyncManager');
+        return [];
+      }
+    },
+    // 班级成员获取器
+    membersFetcher: (int classId) async {
+      try {
+        final members = await classRemoteDatasource.getClassMembers(
+          classId: classId,
+        );
+        final result = <ClassMemberInfo>[];
+
+        void addMembers(List<MemberInfoDto>? memberList, String role) {
+          if (memberList == null) return;
+          for (final member in memberList) {
+            if (member.bareJid == null) continue;
+            result.add((
+              memberBareJid: member.bareJid!,
+              uid: member.id,
+              nickname: member.nickname ?? '',
+              avatar: (member.avatar?.isEmpty ?? true) ? null : member.avatar,
+              role: role,
+            ));
+          }
+        }
+
+        addMembers(members.seniorTeacher, 'seniorTeacher');
+        addMembers(members.teacher, 'teacher');
+        addMembers(members.classMonitor, 'classMonitor');
+        addMembers(members.student, 'student');
+
+        return result;
+      } catch (e) {
+        imLogWarn('获取班级成员失败 (classId=$classId): $e',
+            tag: 'ClassSyncManager');
+        return [];
+      }
+    },
+    classRepository: classRepository,
+  );
+
+  ref.onDispose(() {
+    manager.dispose();
+  });
+
+  return manager;
+});
+
+// ===========================================================================
+// DataSyncOrchestrator - 数据同步编排器（新架构）
+// ===========================================================================
+
+/// DataSyncOrchestrator Provider
+///
+/// 数据同步编排器，协调各 Manager 完成数据同步流程：
+/// - 编排同步流程（首屏优先 → Roster/Bookmarks → 新会话 MAM → 后台任务）
+/// - 管理同步进度
+/// - 支持取消操作
+///
+/// 与 DataSyncCoordinator 的关系：
+/// - DataSyncOrchestrator: 新架构，薄编排层，委托给各 Manager
+/// - DataSyncCoordinator: 旧架构 God Class（待废弃）
+///
+/// 迁移指南：
+/// 1. 新代码使用 dataSyncOrchestratorProvider
+/// 2. 旧代码逐步迁移到新 Provider
+/// 3. 确认无调用后删除 dataSyncCoordinatorProvider
+final dataSyncOrchestratorProvider = Provider<DataSyncOrchestrator>((ref) {
+  // Manager 依赖
+  final rosterManager = ref.watch(rosterManagerProvider);
+  final mucManager = ref.watch(mucManagerProvider);
+  final mamManager = ref.watch(mamManagerProvider);
+  final classSyncManager = ref.watch(classSyncManagerProvider);
+  final retryManager = ref.watch(retryManagerProvider);
+
+  // 基础设施依赖
+  final eventBus = ref.watch(eventBusProvider);
+  final conversationsDao = ref.watch(conversationsDaoProvider);
+  final config = ref.watch(imConfigProvider);
+  final currentUserBareJid = ref.watch(connectedImJidProvider);
+  final retractedOriginalsDao = ref.watch(retractedOriginalsDaoProvider);
+  final perfCollector = ref.watch(initPerformanceProvider);
+  final apiDeps = ref.watch(apiDependencyProvider);
+  final imUserCacheDao = ref.watch(imUserCacheDaoProvider);
+
+  final orchestrator = DataSyncOrchestrator(
+    rosterManager: rosterManager,
+    mucManager: mucManager,
+    mamManager: mamManager,
+    classSyncManager: classSyncManager,
+    retryManager: retryManager,
+    eventBus: eventBus,
+    conversationsDao: conversationsDao,
+    config: config,
+    currentUserBareJid: currentUserBareJid,
+    retractedOriginalsDao: retractedOriginalsDao,
+    perfCollector: perfCollector,
+    // 批量用户信息获取
+    batchEnsureUsersInfo: apiDeps?.batchUsersByJidsFetcher != null
+        ? (List<String> bareJids) async {
+            try {
+              if (bareJids.isEmpty) return;
+
+              final normalizedJids = bareJids
+                  .map((jid) => JidHelper.normalizeBareJid(jid))
+                  .toSet()
+                  .toList();
+
+              final fetcher = apiDeps!.batchUsersByJidsFetcher!;
+              final users = await fetcher(normalizedJids);
+
+              if (users.isEmpty) return;
+
+              for (final user in users) {
+                await imUserCacheDao.upsert(
+                  ImUserCacheCompanion.insert(
+                    bareJid: JidHelper.normalizeBareJid(user.bareJid),
+                    uid: Value(user.uid),
+                    nickname: Value(user.nickname),
+                    avatar: Value(user.avatar),
+                    gender: Value(user.gender),
+                  ),
+                );
+              }
+            } catch (e) {
+              imLogWarn('批量用户信息同步失败: $e', tag: 'DataSyncOrchestrator');
+            }
+          }
+        : null,
+  );
+
+  ref.onDispose(() {
+    orchestrator.dispose();
+  });
+
+  return orchestrator;
+});
+
+/// 同步进度 Provider（新架构）
+///
+/// 提供数据同步进度供 UI 展示
+/// 使用新的 DataSyncOrchestrator
+final syncProgressOrchestratorProvider = StreamProvider<SyncProgress>((ref) {
+  final orchestrator = ref.watch(dataSyncOrchestratorProvider);
+  return orchestrator.progressStream;
+});
+
+/// 触发数据同步 Provider（新架构）
+///
+/// 在 XmppStreamBridge 建立后自动触发数据同步
+final triggerDataSyncOrchestratorProvider = FutureProvider<void>((ref) async {
+  ref.watch(xmppStreamBridgeProvider);
+  final orchestrator = ref.read(dataSyncOrchestratorProvider);
+  await orchestrator.startSync();
+});
+
+// ===========================================================================
 // API 依赖 Provider - 统一管理 API Fetcher
 // ===========================================================================
 
@@ -550,25 +862,30 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
 });
 
 // ===========================================================================
-// DataSyncCoordinator - 数据同步协调器
+// DataSyncCoordinator - 数据同步协调器（已废弃，保留供兼容）
 // ===========================================================================
 
-/// DataSyncCoordinator Provider (v2.7.1: ProviderScope Override 模式)
+/// DataSyncCoordinator Provider
 ///
-/// 数据同步协调器，管理连接成功后的数据同步流程：
-/// - Roster 同步（联系人列表）
-/// - Bookmarks 同步（群聊列表）
-/// - 班级发现（从业务 API 补全缺失的班级群聊书签）
-/// - MAM 同步（历史消息）- 委托给 MamSyncManager
+/// @deprecated 使用 dataSyncOrchestratorProvider 替代
 ///
-/// Phase 17: 连接后数据初始化
-/// Phase 24: 添加撤回原文清理
-/// Phase: MAM 完整性同步（委托给 MamSyncManager）
-/// Phase 5: 初始化性能测量
-/// Phase R13: 添加 syncMetaDao 支持增量 MAM 同步
-/// Phase: 班级发现 - 从 /api/v1/classes 补全缺失的班级群聊书签
-/// v7: 使用 ImRosterDao 替代 ContactsDao，移除 ImUserProfilesDao
-/// v2.7.1: SharedPreferences 通过 ProviderScope Override 注入，避免竞态条件
+/// 此 Provider 是旧的 God Class 实现（1691 行），已被新的
+/// DataSyncOrchestrator + Manager 层架构替代。
+///
+/// 迁移指南：
+/// - 新代码请使用 dataSyncOrchestratorProvider
+/// - 旧代码逐步迁移后删除此 Provider
+/// - 同步进度使用 syncProgressOrchestratorProvider
+///
+/// 注意：当前此 Provider 仍被 SyncRepositoryImpl 使用，
+/// 待迁移完成后将删除。
+///
+/// 历史记录：
+/// - Phase 17: 连接后数据初始化
+/// - Phase 24: 添加撤回原文清理
+/// - v7: 使用 ImRosterDao 替代 ContactsDao
+/// - v2.7.1: SharedPreferences Override 模式
+/// - v3.0: 标记为废弃，功能迁移到 DataSyncOrchestrator
 final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
   final eventBus = ref.watch(eventBusProvider);
@@ -734,22 +1051,29 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
 /// 同步进度 Provider
 ///
 /// 提供数据同步进度供 UI 展示
+///
+/// @deprecated 使用 syncProgressOrchestratorProvider 替代
+/// 此 Provider 使用旧的 DataSyncCoordinator，将在后续版本中移除
 final syncProgressProvider = StreamProvider<SyncProgress>((ref) {
-  final coordinator = ref.watch(dataSyncCoordinatorProvider);
-  return coordinator.progressStream;
+  // v3.0: 重定向到新的 Orchestrator
+  final orchestrator = ref.watch(dataSyncOrchestratorProvider);
+  return orchestrator.progressStream;
 });
 
 /// 触发数据同步 Provider
 ///
 /// 在 XmppStreamBridge 建立后自动触发数据同步
 /// 使用方式：在连接成功后 watch 此 Provider
+///
+/// @deprecated 使用 triggerDataSyncOrchestratorProvider 替代
+/// 此 Provider 使用旧的 DataSyncCoordinator，将在后续版本中移除
 final triggerDataSyncProvider = FutureProvider<void>((ref) async {
   // 确保 XmppStreamBridge 已建立
   ref.watch(xmppStreamBridgeProvider);
 
-  // v2.7.1: DataSyncCoordinator 现在是同步 Provider
-  final coordinator = ref.read(dataSyncCoordinatorProvider);
-  await coordinator.startSync();
+  // v3.0: 重定向到新的 Orchestrator
+  final orchestrator = ref.read(dataSyncOrchestratorProvider);
+  await orchestrator.startSync();
 });
 
 // ===========================================================================
@@ -770,19 +1094,21 @@ final triggerDataSyncProvider = FutureProvider<void>((ref) async {
 ///              ↓
 ///     ImLifecycleCoordinator._onConnected()
 ///              ↓
-///     XmppStreamBridge + DataSyncCoordinator
+///     XmppStreamBridge + DataSyncOrchestrator (新架构)
 /// ```
 ///
 /// 设计优势：
 /// - 初始化逻辑从 UI 层移到 Data 层
 /// - 通过事件驱动，解耦连接管理和模块初始化
 /// - 显式的初始化/清理顺序，易于调试
+///
+/// v3.0: 已迁移到 DataSyncOrchestrator（新架构）
 final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
   final eventBus = ref.watch(eventBusProvider);
 
-  // Phase R10: 缓存 DataSyncCoordinator 引用
+  // v3.0: 缓存 DataSyncOrchestrator 引用（替代旧的 DataSyncCoordinator）
   // 因为断开连接时数据库已关闭，无法再通过 Provider 获取
-  DataSyncCoordinator? cachedDataSyncCoordinator;
+  DataSyncOrchestrator? cachedDataSyncOrchestrator;
 
   // Phase R18: 防止在 Provider dispose 后访问 ref
   // EventBus 回调可能在 dispose 过程中触发，此时 ref.read 会抛出异常
@@ -819,22 +1145,22 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
       }
 
       try {
-        // v2.7.1: DataSyncCoordinator 现在是同步 Provider（SharedPreferences 已通过 Override 注入）
-        cachedDataSyncCoordinator = ref.read(dataSyncCoordinatorProvider);
-        await cachedDataSyncCoordinator!.startSync();
+        // v3.0: 使用新的 DataSyncOrchestrator（替代旧的 DataSyncCoordinator）
+        cachedDataSyncOrchestrator = ref.read(dataSyncOrchestratorProvider);
+        await cachedDataSyncOrchestrator!.startSync();
       } catch (e, stack) {
         imLogError('触发数据同步失败', tag: 'ImLifecycle', error: e, stackTrace: stack);
       }
     },
     // 🔧 P1 修复：改为 async 以等待后台任务完成
     stopDataSync: () async {
-      // Phase R10: 停止数据同步（解决"断开连接后仍有请求"问题）
+      // v3.0: 停止数据同步（使用新的 DataSyncOrchestrator）
       // 使用缓存的引用，避免断开时数据库已关闭的问题
-      if (cachedDataSyncCoordinator != null) {
-        await cachedDataSyncCoordinator!.stopSync();
-        cachedDataSyncCoordinator = null; // 清理缓存
+      if (cachedDataSyncOrchestrator != null) {
+        await cachedDataSyncOrchestrator!.stopSync();
+        cachedDataSyncOrchestrator = null; // 清理缓存
       } else {
-        imLog('DataSyncCoordinator 未缓存，跳过停止', tag: 'ImLifecycle');
+        imLog('DataSyncOrchestrator 未缓存，跳过停止', tag: 'ImLifecycle');
       }
     },
     closeDatabaseCache: () async {
