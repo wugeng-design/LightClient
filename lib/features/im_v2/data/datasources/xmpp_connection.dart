@@ -340,56 +340,70 @@ class XmppConnection {
         tag: 'XMPP-Layer',
       );
 
-      // 🔒 TCP 路径：保持原有代码不变，确保向后兼容
-      // WebSocket 路径：待 whixp 实现后启用
+      // 创建日志配置（TCP 和 WebSocket 共用）
+      final whixpLogger = Log(
+        enableDebug: AppReviewConfig.shouldShowDebugFeatures,
+        enableInfo: AppReviewConfig.shouldShowDebugFeatures,
+        enableWarning: AppReviewConfig.shouldShowDebugFeatures,
+        enableError: AppReviewConfig.shouldShowDebugFeatures,
+        includeTimestamp: AppReviewConfig.shouldShowDebugFeatures,
+      );
+
+      // 证书验证回调（TCP 和 WebSocket 共用）
+      bool Function(dynamic cert)? badCertCallback = _config.allowSelfSignedCert
+          ? (cert) {
+              imLogWarn('接受自签名证书 - ${cert.subject}', tag: 'XMPP');
+              return true;
+            }
+          : null;
+
+      // 根据传输类型选择 TCP 或 WebSocket
       if (_config.transportType == TransportType.websocket) {
-        // TODO: 待 whixp 实现 Whixp.websocket() 构造函数后启用
-        imLogWarn(
-          '[L4] ⚠️ WebSocket 传输尚未实现，回退到 TCP | '
-          '请等待 whixp feature/websocket-transport 分支完成',
+        // WebSocket 传输 (RFC 7395)
+        // 特点：可穿透防火墙、国内访问海外服务器更稳定
+        final wsUrl = 'wss://${params.host}:${_config.xmppWssPort}/ws';
+        imLog(
+          '[L4] 🌐 使用 WebSocket 传输 | $wsUrl',
           tag: 'XMPP-Layer',
         );
-        // 回退到下方的 TCP 代码
-        // TODO: 替换为:
-        // final wsUrl = 'wss://${params.host}:${_config.xmppWssPort}/ws';
-        // _whixp = Whixp.websocket(
-        //   jabberID: fullJid,
-        //   password: password,
-        //   websocketUrl: wsUrl,
-        //   internalDatabasePath: dbPath,
-        //   logger: Log(...),
-        //   onBadCertificateCallback: ...,
-        // );
-      }
 
-      // TCP 传输（默认，原有代码不变）
-      _whixp = Whixp(
-        jabberID: fullJid,
-        password: password,
-        host: params.host,
-        port: params.port,
-        useTLS: params.useTLS,
-        internalDatabasePath: dbPath,
-        // 日志配置：Release 或审核模式下禁用敏感日志
-        // Whixp 日志包含 JID、IP、消息内容等敏感信息
-        logger: Log(
-          enableDebug: AppReviewConfig.shouldShowDebugFeatures,
-          enableInfo: AppReviewConfig.shouldShowDebugFeatures,
-          enableWarning: AppReviewConfig.shouldShowDebugFeatures,
-          enableError: AppReviewConfig.shouldShowDebugFeatures,
-          includeTimestamp: AppReviewConfig.shouldShowDebugFeatures,
-        ),
-        // 证书验证策略
-        onBadCertificateCallback: _config.allowSelfSignedCert
-            ? (cert) {
-                imLogWarn('接受自签名证书 - ${cert.subject}', tag: 'XMPP');
-                return true;
-              }
-            : null,
-        // Whitespace Keepalive 配置
-        pingKeepAlive: true,
-        pingKeepAliveInterval: 60,
-      );
+        _whixp = Whixp(
+          jabberID: fullJid,
+          password: password,
+          host: params.host,
+          port: _config.xmppWssPort,
+          internalDatabasePath: dbPath,
+          logger: whixpLogger,
+          onBadCertificateCallback: badCertCallback,
+          // WebSocket 配置
+          websocketUrl: wsUrl,
+          // WebSocket 不使用 STARTTLS（通过 WSS 加密）
+          disableStartTLS: true,
+          // Keepalive 配置
+          pingKeepAlive: true,
+          pingKeepAliveInterval: 60,
+        );
+      } else {
+        // TCP 传输（默认）
+        imLog(
+          '[L4] 🔌 使用 TCP 传输 | ${params.host}:${params.port}',
+          tag: 'XMPP-Layer',
+        );
+
+        _whixp = Whixp(
+          jabberID: fullJid,
+          password: password,
+          host: params.host,
+          port: params.port,
+          useTLS: params.useTLS,
+          internalDatabasePath: dbPath,
+          logger: whixpLogger,
+          onBadCertificateCallback: badCertCallback,
+          // Keepalive 配置
+          pingKeepAlive: true,
+          pingKeepAliveInterval: 60,
+        );
+      }
       imLog('[L4] Whixp 实例创建完成 | hashCode=${_whixp.hashCode}', tag: 'XMPP-Layer');
 
       // 注册事件处理器

@@ -637,6 +637,64 @@ void main() {
 3. **Phase 3**: 在 arise_edx 中集成，Web 平台自动使用 WebSocket
 4. **Phase 4**: 移除 Strophe.js 依赖（可选，后续阶段）
 
+## Implementation Dependency Graph
+
+任务间的依赖关系（实现顺序约束）：
+
+```
+Phase 1 (传输层)                 Phase 2 (协议层)
+    ┌─────┐                         ┌─────┐
+    │ 1.1 │ TransportAdapter        │ 2.1 │ XmppProtocol
+    └──┬──┘                         └──┬──┘
+       │                               │
+   ┌───┴───┐                       ┌───┴───┐
+   ↓       ↓                       ↓       ↓
+┌─────┐ ┌─────┐                 ┌─────┐ ┌─────┐
+│ 1.2 │ │ 1.3 │                 │ 2.2 │ │ 2.3 │
+│ TCP │ │ WS  │                 │ TCP │ │ WS  │
+└──┬──┘ └──┬──┘                 └──┬──┘ └──┬──┘
+   │       │                       │       │
+   └───┬───┘                       │    ┌──┴──┐
+       ↓                           │    │ 2.4 │ WebSocketStreamParser
+    ┌─────┐                        │    └──┬──┘
+    │ 1.4 │ Connection 重构        │       │
+    └──┬──┘                        └───┬───┘
+       │                               ↓
+       │                            ┌─────┐
+       │                            │ 2.5 │ Transport 重构
+       │                            └──┬──┘
+       │                               │
+       └───────────────┬───────────────┘
+                       ↓
+                    ┌─────┐
+                    │ 3.x │ Client API
+                    └──┬──┘
+                       ↓
+                    ┌─────┐
+                    │ 4.x │ arise_edx 集成
+                    └──┬──┘
+                       ↓
+                    ┌─────┐
+                    │ 5.x │ 测试与验证
+                    └─────┘
+```
+
+### 可并行任务
+
+- **1.2 和 1.3** 可并行：两者仅依赖 1.1 接口定义
+- **2.2 和 2.3** 可并行：两者仅依赖 2.1 接口定义
+- **Phase 1 和 Phase 2** 可并行：两个分支独立
+
+### 关键里程碑
+
+| 阶段完成 | 可验证点 |
+|----------|----------|
+| Phase 1 | TCP 连接回归测试通过 |
+| Phase 2 | WebSocket 协议格式与 Strophe.js 一致 |
+| Phase 3 | `Whixp(websocketUrl: ...)` 能建立连接 |
+| Phase 4 | arise_edx Native 用 TCP，参数配置后可用 WebSocket |
+| Phase 5 | 完整测试套件通过 |
+
 ## References
 
 - [RFC 7395: XMPP over WebSocket](https://www.rfc-editor.org/rfc/rfc7395.html)
