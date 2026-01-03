@@ -165,6 +165,73 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 - [ ] Carbons 处理优化
 - [ ] 消息去重 (stanzaId/originId/时间窗口)
 
+### 3.5 MAM 同步增强 ⭐ (基于 Conversations 分析)
+
+> **参考**: `docs/architecture/ARCHITECTURE-IMPROVEMENTS.md`
+> **来源**: Conversations 项目最佳实践
+
+#### 3.5.1 MamReference 双锚点 (高优先级)
+- [ ] 创建 `MamReference` 值对象
+  - [ ] `timestamp: DateTime` (必须)
+  - [ ] `stanzaId: String?` (可选)
+  - [ ] `max(a, b)` 静态方法 (取更晚的锚点)
+- [ ] 修改 `ConversationSyncMeta` 使用 `MamReference`
+  - [ ] `mamReferenceCatchup` (Catchup 位置)
+  - [ ] `mamReferenceAlways` (最新消息位置)
+- [ ] 更新 `MamManager` 使用双锚点逻辑
+  - [ ] 优先使用 stanzaId 查询
+  - [ ] 降级到 timestamp 查询
+- [ ] 添加单元测试
+
+#### 3.5.2 MAM Catchup 上限 (高优先级)
+- [ ] 在 `ImConfig` 添加配置项
+  - [ ] `mamCatchupDays: int = 3`
+  - [ ] `mamCatchupMaxMessages: int = 750`
+- [ ] 修改 `MamManager.performCatchup()`
+  - [ ] 检查时间上限 (超过 3 天不 catchup)
+  - [ ] 检查消息数上限 (超过 750 条标记 hasMessagesLeftOnServer)
+- [ ] 添加 UI 提示 "更多历史消息请点击加载"
+
+#### 3.5.3 hasMessagesLeftOnServer (中优先级)
+- [ ] `ConversationSyncMeta` 添加 `hasMessagesLeftOnServer: bool`
+- [ ] 完成 MAM 页后更新状态
+  - [ ] 达到上限 → `true`
+  - [ ] 收到空页 → `false`
+- [ ] UI 层读取状态决定是否显示 "加载更多"
+- [ ] 添加单元测试
+
+### 3.6 MUC 能力缓存 (中优先级)
+
+> **场景**: 避免每次加入群时重复发送 disco#info
+
+- [ ] 创建 `MucCapabilities` 实体
+  - [ ] `roomJid: String`
+  - [ ] `features: Set<String>` (mam, members-only 等)
+  - [ ] `fetchedAt: DateTime`
+  - [ ] `isExpired()` 方法 (TTL 24 小时)
+- [ ] 数据库持久化 `muc_capabilities` 表
+- [ ] 修改 `MucManager.joinRoom()`
+  - [ ] 先查缓存 → 命中且未过期则跳过 disco
+  - [ ] 未命中或过期 → 发送 disco → 更新缓存
+- [ ] 添加缓存命中率统计 (调试用)
+
+### 3.7 会话归档 (中优先级)
+
+> **场景**: 用户可隐藏不需要的会话但保留历史
+
+- [ ] `Conversation` 添加 `status` 字段
+  - [ ] `ConversationStatus.active` (默认)
+  - [ ] `ConversationStatus.archived`
+  - [ ] `ConversationStatus.deleted` (可选)
+- [ ] 数据库添加 `status` 列 + 索引
+- [ ] 会话列表默认过滤 `status = active`
+- [ ] 提供 "归档会话" 入口查看已归档
+- [ ] 收到新消息时自动恢复为 `active`
+- [ ] 添加 UseCase
+  - [ ] `ArchiveConversationUseCase`
+  - [ ] `UnarchiveConversationUseCase`
+  - [ ] `GetArchivedConversationsUseCase`
+
 ---
 
 ## Phase 4: Business Layer (Layer 4)
@@ -268,12 +335,12 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 | Phase 1.1 (WebSocket) | 30 | 0 | 0% | ⭐ P0 关键路径 |
 | Phase 1.2-1.3 (验证) | 11 | 0 | 0% | 可并行 |
 | Phase 2 (Lifecycle) | 16 | 0 | 0% | 依赖 P1 完成 |
-| Phase 3 (Data) | 22 | 0 | 0% | 可与 P2 并行 |
+| Phase 3 (Data) | 43 | 0 | 0% | 含 MAM 增强 +21 ⭐ |
 | Phase 4 (Business) | 17 | 0 | 0% | 依赖 P3 完成 |
 | Phase 5 (UI) | 12 | 3 | 25% | 可并行 |
 | Phase 6 (Test) | 9 | 0 | 0% | 最后阶段 |
 | Phase 7 (Doc) | 9 | 0 | 0% | 最后阶段 |
-| **Total** | **126** | **3** | **2%** | |
+| **Total** | **147** | **3** | **2%** | |
 
 ---
 
