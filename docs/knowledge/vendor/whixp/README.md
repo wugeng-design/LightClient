@@ -6,6 +6,32 @@
 
 ## 📚 文档列表
 
+### 传输层文档
+
+#### [XMPP_TRANSPORT_COMPARISON.md](./XMPP_TRANSPORT_COMPARISON.md)
+XMPP over TCP vs WebSocket 的详细对比：
+- Stream 开启/关闭方式差异
+- TLS 加密流程差异
+- 解析模式差异
+- 防火墙穿透能力
+- whixp 中的实现
+
+**适合阅读对象**: IM 开发者、架构师
+
+---
+
+#### [XMPP_LIBRARY_DECISION.md](./XMPP_LIBRARY_DECISION.md)
+XMPP 库选型决策记录 (whixp vs Strophe.js)：
+- 候选方案对比
+- Mobile 上使用 Strophe.js 的可行性分析
+- 选择 whixp 的核心原因
+- Strophe.js 在项目中的角色定位
+- 风险与缓解措施
+
+**适合阅读对象**: 架构师、技术决策者
+
+---
+
 ### 质量保证
 
 #### [WHIXP_QUALITY_ASSURANCE_PLAN.md](./WHIXP_QUALITY_ASSURANCE_PLAN.md)

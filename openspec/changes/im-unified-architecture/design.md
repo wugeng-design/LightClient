@@ -1146,3 +1146,949 @@ class MessageOperationManager {
   }
 }
 ```
+
+## 7. 实现细节补充
+
+> 补充自: Phase 3.4 拆分设计讨论
+
+### 7.1 flutter_chat_ui 的借鉴
+
+flutter_chat_ui 使用了清晰的操作流模式，值得借鉴：
+
+```dart
+/// 操作类型枚举
+enum ChatOperationType { insert, insertAll, update, remove, set }
+
+/// 操作事件（用于通知 UI）
+class ChatOperation {
+  final ChatOperationType type;
+  final Message? oldMessage;  // update 时使用
+  final Message? message;
+  final int? index;
+  final List<Message>? messages;  // insertAll/set 时使用
+  final bool animated;
+
+  // 工厂方法
+  factory ChatOperation.insert(Message message, int index, {bool animated = true});
+  factory ChatOperation.update(Message oldMessage, Message newMessage, int index);
+  factory ChatOperation.remove(Message message, int index, {bool animated = true});
+  factory ChatOperation.set(List<Message> messages, {bool animated = true});
+}
+
+/// 控制器接口
+abstract class ChatController {
+  Future<void> insertMessage(Message message, {int? index});
+  Future<void> updateMessage(Message oldMessage, Message newMessage);
+  Future<void> removeMessage(Message message);
+  Future<void> setMessages(List<Message> messages);
+
+  List<Message> get messages;
+  Stream<ChatOperation> get operationsStream;  // 关键：操作流
+
+  void dispose();
+}
+```
+
+**核心思想**：
+- **操作流** 而非状态流，UI 收到具体操作类型可以做精确动画
+- **index 信息** 帮助 UI 定位变化位置
+- **oldMessage** 支持 diff 计算
+
+### 7.2 异步任务管理基础设施
+
+#### 7.2.1 取消令牌 (CancellationToken)
+
+用于优雅中断长时间循环，避免 `_isDisposed` 检查散落各处：
+
+```dart
+/// 可取消的异步操作令牌
+class CancellationToken {
+  bool _isCancelled = false;
+  final _completer = Completer<void>();
+
+  /// 是否已取消
+  bool get isCancelled => _isCancelled;
+
+  /// 取消时 complete 的 Future（用于 Future.any 竞争）
+  Future<void> get cancelled => _completer.future;
+
+  /// 执行取消
+  void cancel() {
+    if (!_isCancelled) {
+      _isCancelled = true;
+      _completer.complete();
+    }
+  }
+
+  /// 检查并抛出异常（用于循环中）
+  void throwIfCancelled() {
+    if (_isCancelled) {
+      throw CancelledException();
+    }
+  }
+}
+
+/// 取消异常
+class CancelledException implements Exception {
+  @override
+  String toString() => 'Operation was cancelled';
+}
+
+// 使用示例
+Future<void> _executeTasks(List<Task> tasks, CancellationToken token) async {
+  for (final task in tasks) {
+    token.throwIfCancelled(); // 每次迭代前检查
+    await _executeTask(task);
+  }
+}
+
+// 或用于超时竞争
+Future<T> withCancellation<T>(Future<T> future, CancellationToken token) {
+  return Future.any([
+    future,
+    token.cancelled.then((_) => throw CancelledException()),
+  ]);
+}
+```
+
+#### 7.2.2 Completer 注册表 (CompleterRegistry)
+
+用于 dispose 时统一清理等待中的 Completer，防止调用方永久阻塞：
+
+```dart
+/// Completer 注册表
+class CompleterRegistry<T> {
+  final _completers = <String, Completer<T>>{};
+
+  /// 注册一个 Completer
+  Completer<T> register(String id) {
+    final completer = Completer<T>();
+    _completers[id] = completer;
+    return completer;
+  }
+
+  /// 完成指定 Completer
+  void complete(String id, T value) {
+    final completer = _completers.remove(id);
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(value);
+    }
+  }
+
+  /// 错误完成指定 Completer
+  void completeError(String id, Object error) {
+    final completer = _completers.remove(id);
+    if (completer != null && !completer.isCompleted) {
+      completer.completeError(error);
+    }
+  }
+
+  /// dispose 时取消所有等待中的 Completer
+  void cancelAll([Object? error]) {
+    final err = error ?? StateError('Registry disposed');
+    for (final completer in _completers.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(err);
+      }
+    }
+    _completers.clear();
+  }
+
+  /// 当前等待中的数量
+  int get pendingCount => _completers.length;
+}
+
+// 使用示例（MamSyncManager 中）
+class MamSyncManager {
+  final _mamResponseRegistry = CompleterRegistry<MamPageResult>();
+
+  Future<MamPageResult> _queryMamPage(...) async {
+    final queryId = 'mam_${DateTime.now().millisecondsSinceEpoch}';
+    final completer = _mamResponseRegistry.register(queryId);
+
+    try {
+      await _sendCoordinator.requestMamHistory(...);
+      return await completer.future.timeout(Duration(seconds: 30));
+    } finally {
+      // 确保清理（超时或成功都需要）
+      _mamResponseRegistry.complete(queryId, /* 不会重复完成 */);
+    }
+  }
+
+  void dispose() {
+    _mamResponseRegistry.cancelAll(); // 一行清理所有等待者
+  }
+}
+```
+
+#### 7.2.3 后台任务追踪器 (BackgroundTaskTracker)
+
+用于追踪后台任务，dispose/stop 时可等待完成：
+
+```dart
+/// 后台任务追踪器
+class BackgroundTaskTracker {
+  Future<void>? _currentTask;
+  bool _isDisposed = false;
+
+  /// 运行后台任务（替换当前任务）
+  void run(Future<void> Function() task) {
+    if (_isDisposed) return;
+    _currentTask = Future(() async {
+      try {
+        await task();
+      } catch (e) {
+        // 后台任务错误不抛出，仅记录
+        imLogWarn('后台任务失败: $e');
+      }
+    });
+  }
+
+  /// 等待当前任务完成
+  Future<void> waitForCompletion({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final task = _currentTask;
+    if (task != null) {
+      try {
+        await task.timeout(timeout);
+      } on TimeoutException {
+        imLogWarn('后台任务等待超时');
+      }
+    }
+  }
+
+  /// 标记为已销毁
+  void dispose() {
+    _isDisposed = true;
+  }
+}
+
+// 使用示例（DataSyncCoordinator 中）
+class DataSyncCoordinator {
+  final _bgTracker = BackgroundTaskTracker();
+
+  void startSync() {
+    _bgTracker.run(() async {
+      await _syncRoster();
+      await _syncBookmarks();
+      await _syncMam();
+    });
+  }
+
+  Future<void> stopSync() async {
+    await _bgTracker.waitForCompletion(); // 等待后台任务
+    _bgTracker.dispose();
+  }
+}
+```
+
+### 7.3 Drift 数据库集成模式
+
+#### 7.3.1 DAO 与 Service 分离
+
+```dart
+/// DAO 层：纯数据库操作，无业务逻辑
+@DriftAccessor(tables: [Messages])
+class MessagesDao extends DatabaseAccessor<ImDatabase>
+    with _$MessagesDaoMixin {
+
+  Future<void> insert(MessagesCompanion message) =>
+      into(messages).insert(message);
+
+  Future<void> updateById(String id, MessagesCompanion updates) =>
+      (update(messages)..where((m) => m.id.equals(id))).write(updates);
+
+  Stream<List<Message>> watchByConversation(String bareJid) =>
+      (select(messages)..where((m) => m.conversationBareJid.equals(bareJid)))
+          .watch();
+}
+
+/// Service 层：业务逻辑，调用 DAO
+class MessageService {
+  final MessagesDao _dao;
+  final EventBus _eventBus;
+
+  Future<void> insertMessage(ImMessage message) async {
+    // 1. 转换为数据库模型
+    final companion = MessageMapper.toCompanion(message);
+
+    // 2. 写入数据库
+    await _dao.insert(companion);
+
+    // 3. 发送业务事件
+    _eventBus.emit(MessageInserted(message));
+  }
+}
+```
+
+#### 7.3.2 事务边界
+
+```dart
+/// 涉及多表操作时使用事务
+class ConversationService {
+  final ImDatabase _db;
+
+  Future<void> deleteConversation(String bareJid) async {
+    await _db.transaction(() async {
+      // 1. 删除消息
+      await _db.messagesDao.deleteByConversation(bareJid);
+
+      // 2. 删除同步元数据
+      await _db.syncMetaDao.delete(bareJid);
+
+      // 3. 删除会话
+      await _db.conversationsDao.delete(bareJid);
+
+      // 4. 如果是群聊，删除成员
+      if (JidHelper.isGroupJid(bareJid)) {
+        await _db.groupMembersDao.deleteByRoom(bareJid);
+      }
+    });
+  }
+}
+```
+
+#### 7.3.3 批量写入优化
+
+```dart
+/// 批量插入（避免 N 次单独 insert）
+class MessagesDao {
+  Future<void> insertBatch(List<MessagesCompanion> messages) async {
+    await batch((batch) {
+      batch.insertAll(this.messages, messages, mode: InsertMode.insertOrIgnore);
+    });
+  }
+}
+
+/// 分批写入（避免单次写入过大）
+Future<void> insertLargeBatch(List<Message> messages) async {
+  const batchSize = 100;
+  for (var i = 0; i < messages.length; i += batchSize) {
+    final batch = messages.skip(i).take(batchSize).toList();
+    await _dao.insertBatch(batch.map(MessageMapper.toCompanion).toList());
+
+    // 让出 UI 线程
+    await Future.delayed(Duration.zero);
+  }
+}
+```
+
+### 7.4 IM 场景具体实施
+
+#### 7.4.1 MamSyncManager 拆分后结构
+
+```
+lib/features/im_v2/data/coordinators/mam_sync/
+├── mam_sync_manager.dart          # Facade (200行) - 对外入口
+├── mam_task_scheduler.dart        # 任务调度 - 创建/管理 MamSyncTask
+├── mam_pagination_executor.dart   # 分页执行 - 正向/反向分页
+├── mam_gap_detector.dart          # Gap检测 - 定期检查消息空洞
+├── mam_sync_state.dart            # 状态定义 - SyncState 枚举
+└── mam_query_handler.dart         # 查询处理 - MAM IQ 请求/响应
+```
+
+**对象所有权**：
+```
+MamSyncManager (owner)
+├── owns: MamTaskScheduler
+├── owns: MamPaginationExecutor
+├── owns: MamGapDetector
+├── owns: CompleterRegistry<MamPageResult>
+├── owns: CancellationToken
+└── uses: MamSyncTasksDao (injected)
+      uses: ConversationSyncMetaDao (injected)
+      uses: SendCoordinator (injected)
+```
+
+#### 7.4.2 DataSyncCoordinator 拆分后结构
+
+```
+lib/features/im_v2/data/coordinators/sync/
+├── data_sync_coordinator.dart     # Orchestrator (250行) - 对外入口
+├── services/
+│   ├── roster_sync_service.dart         # Roster同步
+│   ├── bookmarks_sync_service.dart      # Bookmarks同步 + 班级发现
+│   ├── muc_join_service.dart            # 群聊加入
+│   ├── mam_fetch_service.dart           # MAM拉取调度
+│   ├── class_member_sync_service.dart   # 班级成员同步
+│   └── failed_message_retry_service.dart # 失败消息重试
+├── sync_progress_tracker.dart     # 进度追踪
+└── sync_operation.dart            # 操作事件（借鉴 ChatOperation）
+```
+
+**SyncOperation 设计**（借鉴 flutter_chat_ui）：
+```dart
+enum SyncOperationType {
+  rosterStarted,
+  rosterCompleted,
+  bookmarksStarted,
+  bookmarksCompleted,
+  mamStarted,
+  mamProgress,
+  mamCompleted,
+  error,
+}
+
+class SyncOperation {
+  final SyncOperationType type;
+  final String? step;       // 当前步骤描述
+  final int? progress;      // 进度 (0-100)
+  final int? total;         // 总数
+  final Object? error;      // 错误信息
+
+  factory SyncOperation.rosterCompleted(int contactCount);
+  factory SyncOperation.mamProgress(int synced, int total);
+  factory SyncOperation.error(Object error, {bool recoverable = true});
+}
+
+abstract class SyncCoordinator {
+  Stream<SyncOperation> get operationsStream; // 关键：操作流
+  SyncProgress get currentProgress;
+  Future<void> startSync();
+  Future<void> stopSync();
+  void dispose();
+}
+```
+
+#### 7.4.3 生命周期链路
+
+```
+XmppConnection.connect()
+       ↓
+   session_start 事件
+       ↓
+DataSyncCoordinator.startSync()
+       ↓
+┌──────┴──────┐
+↓             ↓
+RosterSync    BookmarksSync → MucJoinService
+       ↓             ↓
+       └──────┬──────┘
+              ↓
+       MamFetchService → MamSyncManager
+              ↓
+       ClassMemberSync (后台)
+              ↓
+       FailedMessageRetry (后台)
+              ↓
+       DataSyncCompleted 事件
+```
+
+**停止链路**（逆序）：
+```
+XmppConnection.disconnect() 或 用户登出
+       ↓
+DataSyncCoordinator.stopSync()
+       ↓
+   等待后台任务完成 (BackgroundTaskTracker)
+       ↓
+   取消所有等待中的请求 (CompleterRegistry)
+       ↓
+   MamSyncManager.stopGapDetection()
+       ↓
+   清理状态，准备下次连接
+```
+
+### 7.5 实施顺序建议
+
+| 阶段 | 内容 | 风险 | 产出 |
+|------|------|------|------|
+| **Phase 1** | 添加基础设施 | 低 | `CancellationToken`, `CompleterRegistry`, `BackgroundTaskTracker` |
+| **Phase 2** | 创建 SyncOperation | 低 | 借鉴 ChatOperation 的事件模式 |
+| **Phase 3** | 拆分 MamSyncManager | 中 | 5个文件，Facade 保持接口兼容 |
+| **Phase 4** | 拆分 DataSyncCoordinator | 中 | 7个文件，Orchestrator 保持接口兼容 |
+| **Phase 5** | 集成测试 | 低 | 确保拆分后功能一致 |
+
+**每个阶段的验证标准**：
+- [ ] 运行现有单元测试通过
+- [ ] 手动测试：登录 → 同步 → 发消息 → 断线重连
+- [ ] 检查日志无异常
+
+---
+
+## 8. MAM 实现对比分析（参考 Conversations）
+
+> 参考项目：[Conversations](https://github.com/siacs/Conversations) - 成熟的 Android XMPP 客户端
+>
+> 分析目的：当前 MAM 实现存在"首次拉不到数据"和"历史数据报错"问题，
+> 对比 Conversations 成熟实现，记录差异，待结构调整完成后进行内部逻辑改造。
+
+### 8.1 架构对比 UML
+
+#### 8.1.1 Conversations MAM 架构（目标参考）
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                      Conversations MAM Architecture                          │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌──────────────────────┐                                                   │
+│  │ MessageArchiveManager │ ◄─────── 单一入口，管理所有 MAM 操作              │
+│  └──────────┬───────────┘                                                   │
+│             │                                                                │
+│             │ 持有                                                           │
+│             ▼                                                                │
+│  ┌──────────────────────┐                                                   │
+│  │  Set<Query> queries  │ ◄─────── 活跃查询集合（synchronized 保护）         │
+│  └──────────┬───────────┘                                                   │
+│             │                                                                │
+│             │ 创建/管理                                                       │
+│             ▼                                                                │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │                            Query (内部类)                             │   │
+│  ├──────────────────────────────────────────────────────────────────────┤   │
+│  │  - id: String (queryId)           ─── 唯一标识，用于匹配响应           │   │
+│  │  - start: long (timestamp)        ─── 起始时间戳                      │   │
+│  │  - end: long (timestamp)          ─── 结束时间戳                      │   │
+│  │  - reference: String              ─── RSM 分页游标                    │   │
+│  │  - conversation: Conversation     ─── 关联会话（null=全账户）          │   │
+│  │  - pagingOrder: PagingOrder       ─── NORMAL(正序) / REVERSE(逆序)    │   │
+│  │  - catchup: boolean               ─── 是否为 catchup 模式             │   │
+│  │  ─────────────────────────────────────────────────────────────────── │   │
+│  │  - totalCount: int                ─── RSM 返回的 count                │   │
+│  │  - actualCount: int               ─── 累计接收消息数                   │   │
+│  │  - actualInThisQuery: int         ─── 本批次接收数                     │   │
+│  │  ─────────────────────────────────────────────────────────────────── │   │
+│  │  + next(lastId): Query            ─── 创建下一页查询（正序）           │   │
+│  │  + prev(firstId): Query           ─── 创建上一页查询（逆序）           │   │
+│  │  + incrementMessageCount()        ─── 接收消息时调用                   │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │                         MamReference (值对象)                         │   │
+│  ├──────────────────────────────────────────────────────────────────────┤   │
+│  │  - timestamp: long                ─── 毫秒时间戳                       │   │
+│  │  - reference: String              ─── stanza ID（可选）               │   │
+│  │  ─────────────────────────────────────────────────────────────────── │   │
+│  │  + max(a, b): MamReference        ─── 取较新的参考点                   │   │
+│  │  + timeOnly(): MamReference       ─── 仅保留时间戳（回退用）            │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │                          RSM Set (分页请求)                           │   │
+│  ├──────────────────────────────────────────────────────────────────────┤   │
+│  │  使用方式：                                                            │   │
+│  │  ┌────────────────────────────────────────────────────────────────┐  │   │
+│  │  │ <set xmlns='http://jabber.org/protocol/rsm'>                   │  │   │
+│  │  │   <after>stanza-id-123</after>  ← 正序分页                      │  │   │
+│  │  │   <max>50</max>                                                │  │   │
+│  │  │ </set>                                                         │  │   │
+│  │  └────────────────────────────────────────────────────────────────┘  │   │
+│  │  或：                                                                 │   │
+│  │  ┌────────────────────────────────────────────────────────────────┐  │   │
+│  │  │ <set xmlns='http://jabber.org/protocol/rsm'>                   │  │   │
+│  │  │   <before>stanza-id-456</before>  ← 逆序分页                    │  │   │
+│  │  │   <max>50</max>                                                │  │   │
+│  │  │ </set>                                                         │  │   │
+│  │  └────────────────────────────────────────────────────────────────┘  │   │
+│  │  或（从最新开始）：                                                    │   │
+│  │  ┌────────────────────────────────────────────────────────────────┐  │   │
+│  │  │ <set xmlns='http://jabber.org/protocol/rsm'>                   │  │   │
+│  │  │   <before/>  ← 空元素（不是空字符串！）                          │  │   │
+│  │  │   <max>50</max>                                                │  │   │
+│  │  │ </set>                                                         │  │   │
+│  │  └────────────────────────────────────────────────────────────────┘  │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### 8.1.2 当前实现架构（问题所在）
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                      Current MAM Architecture (Problems)                     │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌────────────────────────┐    ┌─────────────────────────┐                  │
+│  │ DataSyncCoordinator    │    │    MamSyncManager       │                  │
+│  │ (首次同步 MAM 请求)     │    │ (Gap Detection + 分页)   │                  │
+│  └───────────┬────────────┘    └───────────┬─────────────┘                  │
+│              │                              │                                │
+│              │ ❌ 两处发 MAM 请求，逻辑分散                                   │
+│              ▼                              ▼                                │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │                      SendCoordinator (发送层)                         │   │
+│  │  requestMamHistory() / requestMucMamHistory()                        │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+│  ❌ 问题 1: 无 Query 对象                                                    │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │  当前：直接调用 sendCoordinator，无状态追踪                            │   │
+│  │  ─────────────────────────────────────────────────────────────────── │   │
+│  │  await _sendCoordinator.requestMamHistory(                           │   │
+│  │    with_: bareJid,                                                   │   │
+│  │    max: 20,                                                          │   │
+│  │    beforeId: '',  ← ❌ 空字符串不是有效的 RSM 分页                     │   │
+│  │  );                                                                  │   │
+│  │  // Fire-and-forget，无法追踪响应                                      │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+│  ❌ 问题 2: 无 MamReference                                                  │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │  当前：仅用 lastOnlineStanzaId 或空字符串                             │   │
+│  │  ─────────────────────────────────────────────────────────────────── │   │
+│  │  final lastStanzaId = meta?.lastOnlineStanzaId;                      │   │
+│  │  if (lastStanzaId != null) {                                         │   │
+│  │    afterId: lastStanzaId                                             │   │
+│  │  } else {                                                            │   │
+│  │    beforeId: ''  ← ❌ 无时间戳回退机制                                 │   │
+│  │  }                                                                   │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+│  ❌ 问题 3: 时间范围 + RSM 混用                                              │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │  MamSyncManager._queryMamPage():                                     │   │
+│  │  ─────────────────────────────────────────────────────────────────── │   │
+│  │  await _sendCoordinator.requestMamHistory(                           │   │
+│  │    with_: conversationBareJid,                                       │   │
+│  │    after: rangeStart,    ← 时间过滤                                   │   │
+│  │    before: rangeEnd,     ← 时间过滤                                   │   │
+│  │    max: 20,                                                          │   │
+│  │    beforeId: beforeId ?? '',  ← ❌ RSM 分页（与时间冲突）              │   │
+│  │    afterId: afterId,          ← ❌ RSM 分页（与时间冲突）              │   │
+│  │  );                                                                  │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 8.2 核心流程对比
+
+#### 8.2.1 Catchup（首次/重连同步）流程
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│               Conversations catchup() 流程（正确）                           │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  1. 确定起始点                                                               │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  MamReference start = MamReference.max(                             │    │
+│  │      db.getLastMessageReceived(account),    // 最后收到的消息        │    │
+│  │      db.getLastClearDate(account)           // 用户清除历史的时间    │    │
+│  │  );                                                                 │    │
+│  │  start = MamReference.max(start,                                    │    │
+│  │      getAutomaticMessageDeletionDate()      // 自动删除策略时间      │    │
+│  │  );                                                                 │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                           ↓                                                  │
+│  2. 判断时间跨度                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  long endCatchup = connection.getLastSessionEstablished();          │    │
+│  │                                                                     │    │
+│  │  if (endCatchup - start.timestamp >= MAM_MAX_CATCHUP) {             │    │
+│  │      // 超过 5 天 → 分段处理                                         │    │
+│  │      long startCatchup = endCatchup - MAM_MAX_CATCHUP;              │    │
+│  │                                                                     │    │
+│  │      // 对每个需要单独查询的单聊发起独立查询                           │    │
+│  │      for (Conversation c : conversations) {                         │    │
+│  │          if (c.isSingleChat() && needsSeparateQuery(c)) {           │    │
+│  │              query(c, startCatchup, true);                          │    │
+│  │          }                                                          │    │
+│  │      }                                                              │    │
+│  │      // 主查询使用分段起点                                            │    │
+│  │      query = new Query(new MamReference(startCatchup), 0);          │    │
+│  │  } else {                                                           │    │
+│  │      // 5 天内 → 直接查询                                            │    │
+│  │      query = new Query(start, 0);                                   │    │
+│  │  }                                                                  │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                           ↓                                                  │
+│  3. 执行查询（带状态追踪）                                                    │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  synchronized (queries) {                                           │    │
+│  │      queries.add(query);   // 加入活跃查询集合                        │    │
+│  │  }                                                                  │    │
+│  │  execute(query);           // 发送 IQ，等待响应                       │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│               当前实现 startSync() 流程（问题）                              │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  1. DataSyncCoordinator._requestSingleMam()                                  │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  final meta = await _syncMetaDao.get(bareJid);                      │    │
+│  │  final lastStanzaId = meta?.lastOnlineStanzaId;                     │    │
+│  │                                                                     │    │
+│  │  if (lastStanzaId != null) {                                        │    │
+│  │      // ✅ 增量同步（正确）                                          │    │
+│  │      await sendCoordinator.requestMamHistory(                       │    │
+│  │          afterId: lastStanzaId                                      │    │
+│  │      );                                                             │    │
+│  │  } else {                                                           │    │
+│  │      // ❌ 首次同步（问题）                                          │    │
+│  │      await sendCoordinator.requestMamHistory(                       │    │
+│  │          beforeId: ''   // 空字符串 ≠ 空元素 <before/>              │    │
+│  │      );                                                             │    │
+│  │  }                                                                  │    │
+│  │  // ❌ Fire-and-forget，不等待响应                                   │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+│  问题链：                                                                    │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  beforeId: '' (空字符串)                                             │    │
+│  │       ↓                                                              │    │
+│  │  可能被序列化为 <before></before> 或被忽略                            │    │
+│  │       ↓                                                              │    │
+│  │  服务器行为不可预测（可能返回空结果或错误）                            │    │
+│  │       ↓                                                              │    │
+│  │  "首次拉不到数据"                                                    │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### 8.2.2 分页处理流程
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│               Conversations processFin() 分页逻辑（正确）                    │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  收到 <fin> 响应                                                             │
+│       ↓                                                                      │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  1. 解析响应                                                         │    │
+│  │  boolean complete = fin.getAttributeAsBoolean("complete");          │    │
+│  │  Element set = fin.findChild("set", RSM_NS);                        │    │
+│  │  String last = set.findChildContent("last");    // 最后一条的 ID     │    │
+│  │  String first = set.findChildContent("first");  // 第一条的 ID       │    │
+│  │  String count = set.findChildContent("count");  // 服务器总消息数    │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│       ↓                                                                      │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  2. 判断是否继续分页                                                  │    │
+│  │                                                                     │    │
+│  │  // 根据分页方向选择参考点                                            │    │
+│  │  String relevant = (pagingOrder == NORMAL) ? last : first;          │    │
+│  │                                                                     │    │
+│  │  // 检查停止条件                                                      │    │
+│  │  boolean abort = (!catchup && totalCount >= PAGE_SIZE)              │    │
+│  │               || totalCount >= MAM_MAX_MESSAGES;  // 750 条上限     │    │
+│  │                                                                     │    │
+│  │  if (complete || relevant == null || abort) {                       │    │
+│  │      // 同步完成                                                     │    │
+│  │      finalizeQuery(query, done);                                    │    │
+│  │  } else {                                                           │    │
+│  │      // 继续分页                                                     │    │
+│  │      Query nextQuery = (pagingOrder == NORMAL)                      │    │
+│  │          ? query.next(last)                                         │    │
+│  │          : query.prev(first);                                       │    │
+│  │      execute(nextQuery);                                            │    │
+│  │  }                                                                  │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│       ↓                                                                      │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  3. 完成判断逻辑                                                      │    │
+│  │                                                                     │    │
+│  │  boolean done;                                                      │    │
+│  │  if (catchup) {                                                     │    │
+│  │      done = false;  // catchup 永远返回 false（可能有更多历史）      │    │
+│  │  } else {                                                           │    │
+│  │      if (count != null) {                                           │    │
+│  │          done = Integer.parseInt(count) <= totalCount;              │    │
+│  │      } else {                                                       │    │
+│  │          done = totalCount == 0;                                    │    │
+│  │      }                                                              │    │
+│  │  }                                                                  │    │
+│  │  // 额外检查：本批返回 0 条且不是 catchup → done                      │    │
+│  │  done = done || (actualInThisQuery == 0 && !catchup);               │    │
+│  │                                                                     │    │
+│  │  conversation.setHasMessagesLeftOnServer(!done);                    │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│               当前实现分页逻辑（问题）                                        │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  MamSyncManager._executeTask() 分页逻辑                                      │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  while (!complete) {                                                │    │
+│  │      final result = await _queryMamPage(...);  // 带超时             │    │
+│  │                                                                     │    │
+│  │      if (result.complete) {                                         │    │
+│  │          complete = true;                                           │    │
+│  │      } else {                                                       │    │
+│  │          cursor = result.firstStanzaId;  // ❌ 用 firstStanzaId     │    │
+│  │      }                                                              │    │
+│  │  }                                                                  │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+│  问题：                                                                      │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │  1. 无 count 对比校验                                                │    │
+│  │     - Conversations: count vs totalCount 验证完整性                  │    │
+│  │     - 当前: 仅依赖 complete flag                                     │    │
+│  │                                                                     │    │
+│  │  2. 无消息上限保护                                                    │    │
+│  │     - Conversations: MAM_MAX_MESSAGES = 750                         │    │
+│  │     - 当前: 无限制，可能拉取过多                                      │    │
+│  │                                                                     │    │
+│  │  3. 超时处理差异                                                      │    │
+│  │     - Conversations: Timeout 移除查询，其他异常 finalizeQuery        │    │
+│  │     - 当前: 超时抛异常，触发重试                                      │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 8.3 关键差异总结表
+
+| 维度 | Conversations（参考） | 当前实现（问题） | 影响 |
+|------|----------------------|-----------------|------|
+| **起点标识** | `MamReference(timestamp, stanzaId)` 双重保障 | 仅 `lastOnlineStanzaId` 或空字符串 | 首次同步无有效起点 |
+| **空分页** | `<before/>` 空元素 | `beforeId: ''` 空字符串 | 服务器可能无法识别 |
+| **查询状态** | `Query` 对象追踪生命周期 | 无状态 fire-and-forget | 无法取消、无法追踪 |
+| **响应匹配** | `queryId` 匹配响应 | 依赖事件总线广播 | 可能错配响应 |
+| **分页参数** | 纯 RSM（after/before ID） | 时间范围 + RSM ID 混用 | 语义冲突 |
+| **完成判断** | `complete` + `count` + `actualCount` | 仅 `complete` flag | 可能遗漏消息 |
+| **消息上限** | `MAM_MAX_MESSAGES = 750` | 无上限 | 可能拉取过多 |
+| **时间上限** | `MAM_MAX_CATCHUP = 5天` | 7天分段 | 单次压力大 |
+| **错误处理** | 区分 Timeout vs 其他异常 | 统一重试 | 可能无限重试 |
+| **查询取消** | `kill(query)` 优雅终止 | 无取消机制 | 资源浪费 |
+
+### 8.4 改进方案（待实施）
+
+#### 8.4.1 引入 MamReference
+
+```dart
+/// MAM 参考点（时间戳 + stanzaId 双重标识）
+///
+/// 借鉴 Conversations 的设计：
+/// - timestamp: 始终有值，作为时间过滤条件
+/// - stanzaId: 可选，优先用于精确的 RSM 分页
+class MamReference {
+  final int timestamp;      // 毫秒时间戳
+  final String? stanzaId;   // 可选的 stanza ID
+
+  const MamReference(this.timestamp, [this.stanzaId]);
+
+  /// 比较两个参考点，取较新的
+  static MamReference max(MamReference a, MamReference b) {
+    return a.timestamp > b.timestamp ? a : b;
+  }
+
+  /// 移除 stanzaId，仅保留时间戳（用于回退）
+  MamReference timeOnly() => MamReference(timestamp);
+
+  /// 是否有效
+  bool get isValid => timestamp > 0;
+}
+```
+
+#### 8.4.2 引入 MamQuery
+
+```dart
+/// MAM 查询状态追踪
+///
+/// 借鉴 Conversations 的 Query 内部类
+class MamQuery {
+  final String id;
+  final MamReference start;
+  final String? conversationBareJid;  // null = 全账户查询
+  final PagingOrder pagingOrder;
+  final bool isCatchup;
+
+  // 状态追踪
+  int totalCount = 0;      // RSM 返回的 count
+  int actualCount = 0;     // 累计接收消息数
+  int actualInThisQuery = 0; // 本批次接收数
+  String? currentCursor;   // 当前分页游标
+
+  // 完成回调
+  void Function(bool done)? callback;
+
+  /// 创建下一页查询（正序）
+  MamQuery next(String lastId) {
+    return MamQuery(
+      id: '${id}_next',
+      start: start,
+      conversationBareJid: conversationBareJid,
+      pagingOrder: PagingOrder.normal,
+      isCatchup: isCatchup,
+    )..currentCursor = lastId;
+  }
+
+  /// 创建上一页查询（逆序）
+  MamQuery prev(String firstId) {
+    return MamQuery(
+      id: '${id}_prev',
+      start: start,
+      conversationBareJid: conversationBareJid,
+      pagingOrder: PagingOrder.reverse,
+      isCatchup: isCatchup,
+    )..currentCursor = firstId;
+  }
+}
+
+enum PagingOrder { normal, reverse }
+```
+
+#### 8.4.3 修复 RSM 分页请求
+
+```dart
+/// 正确的 RSM 分页构造
+///
+/// XEP-0059 规范：
+/// - <before/> 空元素 = 从最新开始（逆序）
+/// - <after>id</after> = 该 ID 之后（正序）
+/// - <before>id</before> = 该 ID 之前（逆序）
+class RsmSet {
+  final String? after;   // 正序分页游标
+  final String? before;  // 逆序分页游标（null = 最新）
+  final int max;         // 页面大小
+
+  /// 从最新开始（用于首次同步）
+  factory RsmSet.fromLatest({required int max}) {
+    return RsmSet(after: null, before: null, max: max);
+    // 生成: <set><before/><max>50</max></set>
+  }
+
+  /// 正序分页
+  factory RsmSet.after(String id, {required int max}) {
+    return RsmSet(after: id, before: null, max: max);
+    // 生成: <set><after>id</after><max>50</max></set>
+  }
+
+  /// 逆序分页
+  factory RsmSet.before(String id, {required int max}) {
+    return RsmSet(after: null, before: id, max: max);
+    // 生成: <set><before>id</before><max>50</max></set>
+  }
+}
+```
+
+### 8.5 实施计划
+
+| 阶段 | 内容 | 依赖 | 产出 |
+|------|------|------|------|
+| **Phase A** | 结构调整（当前进行中） | - | 拆分 MamSyncManager/DataSyncCoordinator |
+| **Phase B** | 引入 MamReference | Phase A | `mam_reference.dart` |
+| **Phase C** | 引入 MamQuery | Phase A, B | `mam_query.dart` |
+| **Phase D** | 修复 RSM 分页 | Phase A | 修改 whixp 的 MAM 请求构造 |
+| **Phase E** | 统一 MAM 入口 | Phase A, B, C, D | 合并两处 MAM 请求逻辑到 MamSyncManager |
+| **Phase F** | 添加完成判断逻辑 | Phase E | count 对比 + 消息上限 |
+
+### 8.6 参考文件
+
+Conversations 源码位置：
+```
+/Users/ange/workspace/shine/ariseEdxWorkplace/github codes/conversations/
+├── src/main/java/eu/siacs/conversations/xmpp/manager/
+│   └── MessageArchiveManager.java    # 核心 MAM 管理器
+├── src/main/java/eu/siacs/conversations/xmpp/mam/
+│   └── MamReference.java             # 参考点值对象
+├── src/main/java/im/conversations/android/xmpp/model/mam/
+│   ├── Query.java                    # MAM 查询 stanza
+│   ├── Fin.java                      # 完成响应
+│   └── Result.java                   # 消息结果
+└── src/main/java/im/conversations/android/xmpp/model/rsm/
+    └── Set.java                      # RSM 分页集合
+```
