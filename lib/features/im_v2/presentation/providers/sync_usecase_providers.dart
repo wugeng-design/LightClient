@@ -320,3 +320,78 @@ final conversationSyncProgressProvider =
   final repository = ref.watch(syncRepositoryProvider);
   return repository.watchTaskProgress(conversationJid);
 });
+
+// ===========================================================================
+// Phase 3: 服务器历史消息状态 Provider
+// ===========================================================================
+
+/// 服务器是否还有更多历史消息 Provider（Family）
+///
+/// Phase 3 MAM Catchup 增强：
+/// 读取 ConversationSyncMeta.hasMessagesLeftOnServer 状态
+///
+/// 使用场景：
+/// - 用户滚动到本地消息顶部时，显示"加载更多历史"按钮
+/// - 按钮点击后触发 MAM 同步加载更多服务器消息
+///
+/// 返回值：
+/// - true: 服务器还有更多历史消息可加载
+/// - false: 本地已有所有历史消息（或未知状态默认 false）
+///
+/// 使用示例：
+/// ```dart
+/// final hasMore = ref.watch(hasMessagesLeftOnServerProvider(conversationId));
+/// hasMore.when(
+///   data: (value) => value ? showLoadMoreButton() : null,
+///   loading: () => null,
+///   error: (_, __) => null,
+/// );
+/// ```
+final hasMessagesLeftOnServerProvider =
+    FutureProvider.family<bool, String>((ref, conversationBareJid) async {
+  final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
+  final meta = await syncMetaDao.get(conversationBareJid);
+  return meta?.hasMessagesLeftOnServer ?? false;
+});
+
+/// 触发加载更多服务器历史消息
+///
+/// Phase 3 MAM Catchup 增强：
+/// 当用户点击"加载更多历史"按钮时调用
+///
+/// 工作流程：
+/// 1. 查询 ConversationSyncMeta 获取最后同步时间
+/// 2. 调用 RequestConversationHistoryUseCase 创建 MAM 同步任务
+/// 3. 同步完成后，hasMessagesLeftOnServer 会被更新
+///
+/// 使用示例：
+/// ```dart
+/// final loadMore = ref.read(loadMoreServerHistoryProvider(conversationId));
+/// await loadMore();
+/// // 刷新消息列表...
+/// ```
+final loadMoreServerHistoryProvider =
+    Provider.family<Future<int> Function(), String>((ref, conversationBareJid) {
+  return () async {
+    final useCase = ref.read(requestConversationHistoryUseCaseProvider);
+    final syncMetaDao = ref.read(conversationSyncMetaDaoProvider);
+
+    // 获取当前同步元数据
+    final meta = await syncMetaDao.get(conversationBareJid);
+    final beforeTime = meta?.lastSyncedUntil;
+
+    // 请求更多历史消息
+    final result = await useCase.execute(
+      RequestHistoryParams(
+        conversationBareJid: conversationBareJid,
+        beforeTime: beforeTime,
+      ),
+    );
+
+    // 返回创建的任务 ID（失败返回 -1）
+    return result.fold(
+      onSuccess: (taskId) => taskId,
+      onFailure: (_) => -1,
+    );
+  };
+});

@@ -126,3 +126,227 @@ class ScrollToBottomButton extends StatelessWidget {
     );
   }
 }
+
+// ===========================================================================
+// Phase 3: 服务器历史消息加载
+// ===========================================================================
+
+/// 加载更多服务器历史消息按钮
+///
+/// Phase 3 MAM Catchup 增强：
+/// 当本地消息耗尽但服务器还有更多历史消息时显示
+///
+/// 显示在消息列表顶部，点击后触发 MAM 同步加载更多历史
+///
+/// 使用示例：
+/// ```dart
+/// if (shouldShowLoadMoreFromServer) {
+///   LoadMoreFromServerButton(
+///     isLoading: isLoadingFromServer,
+///     onPressed: loadMoreFromServer,
+///     colors: ImDesignTokens.colorSchemeOf(context),
+///   );
+/// }
+/// ```
+class LoadMoreFromServerButton extends StatelessWidget {
+  const LoadMoreFromServerButton({
+    super.key,
+    required this.isLoading,
+    required this.onPressed,
+    required this.colors,
+  });
+
+  /// 是否正在加载
+  final bool isLoading;
+
+  /// 点击回调
+  final VoidCallback? onPressed;
+
+  /// 颜色方案
+  final ImColorScheme colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      child: Center(
+        child: isLoading
+            ? _buildLoadingState()
+            : _buildIdleState(),
+      ),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '正在加载历史消息...',
+          style: TextStyle(
+            color: colors.textSecondary,
+            fontSize: 13,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildIdleState() {
+    return TextButton.icon(
+      onPressed: onPressed,
+      icon: Icon(
+        Icons.history,
+        size: 18,
+        color: colors.primary,
+      ),
+      label: Text(
+        '加载更多历史消息',
+        style: TextStyle(
+          color: colors.primary,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: colors.primary.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+        backgroundColor: colors.primary.withValues(alpha: 0.05),
+      ),
+    );
+  }
+}
+
+/// 服务器历史消息提示横幅
+///
+/// Phase 3 MAM Catchup 增强：
+/// 显示在消息列表顶部的横幅提示，告知用户服务器还有更多历史
+///
+/// 相比按钮更醒目，适合首次提示场景
+class LoadMoreFromServerBanner extends StatelessWidget {
+  const LoadMoreFromServerBanner({
+    super.key,
+    required this.isLoading,
+    required this.onPressed,
+    required this.onDismiss,
+    required this.colors,
+  });
+
+  /// 是否正在加载
+  final bool isLoading;
+
+  /// 点击加载回调
+  final VoidCallback? onPressed;
+
+  /// 点击关闭回调（可为 null 表示不显示关闭按钮）
+  final VoidCallback? onDismiss;
+
+  /// 颜色方案
+  final ImColorScheme colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: colors.primary.withValues(alpha: 0.2),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.cloud_download_outlined,
+            size: 20,
+            color: colors.primary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '服务器还有更多历史消息',
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '点击加载更早的聊天记录',
+                  style: TextStyle(
+                    color: colors.textTertiary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (isLoading)
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
+              ),
+            )
+          else ...[
+            TextButton(
+              onPressed: onPressed,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                '加载',
+                style: TextStyle(
+                  color: colors.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (onDismiss != null)
+              IconButton(
+                onPressed: onDismiss,
+                icon: Icon(
+                  Icons.close,
+                  size: 18,
+                  color: colors.textTertiary,
+                ),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(
+                  minWidth: 24,
+                  minHeight: 24,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}

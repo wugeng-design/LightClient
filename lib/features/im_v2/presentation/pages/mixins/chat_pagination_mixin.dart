@@ -1,12 +1,15 @@
 /// 聊天历史消息分页 Mixin
 ///
 /// Phase 12.1.6: 下拉加载更多（历史消息分页）
+/// Phase 3 MAM Catchup: 服务器历史消息加载
 ///
 /// 功能：
 /// - 跟踪最旧消息 ID
 /// - 实现 onEndReached 回调
 /// - 分页查询历史消息
 /// - 插入到列表顶部（无动画）
+/// - Phase 3: 检测服务器是否有更多历史消息
+/// - Phase 3: 支持从服务器加载更多历史
 import 'package:flutter/foundation.dart' show protected;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,6 +21,8 @@ import '../../../domain/entities/im_message.dart';
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
 import '../../providers/usecase_providers.dart';
 import '../../providers/group_members_provider.dart' show groupMemberMapProvider;
+import '../../providers/sync_usecase_providers.dart'
+    show hasMessagesLeftOnServerProvider, loadMoreServerHistoryProvider;
 import '../../mappers/message_mapper.dart' show MessageMapper, GroupMemberResolver;
 import '../../utils/date_separator_helper.dart';
 import '../../providers/connection_provider.dart' show connectedImJidProvider;
@@ -38,7 +43,7 @@ mixin ChatPaginationMixin<T extends ConsumerStatefulWidget>
   // 分页状态
   // ===========================================================================
 
-  /// 是否还有更多历史消息
+  /// 是否还有更多本地历史消息
   bool _hasMoreHistory = true;
 
   /// 是否正在加载历史消息
@@ -51,14 +56,49 @@ mixin ChatPaginationMixin<T extends ConsumerStatefulWidget>
   static const int _pageSize = 20;
 
   // ===========================================================================
+  // Phase 3: 服务器历史消息状态
+  // ===========================================================================
+
+  /// 服务器是否还有更多历史消息
+  ///
+  /// 当本地消息耗尽但服务器还有更多消息时为 true
+  /// UI 应显示"加载更多历史"按钮
+  bool _hasMoreOnServer = false;
+
+  /// 是否正在从服务器加载历史消息
+  bool _isLoadingFromServer = false;
+
+  // ===========================================================================
   // 公开方法
   // ===========================================================================
 
-  /// 是否还有更多历史消息
+  /// 是否还有更多本地历史消息
   bool get hasMoreHistory => _hasMoreHistory;
 
   /// 是否正在加载历史消息
   bool get isLoadingHistory => _isLoadingHistory;
+
+  // ===========================================================================
+  // Phase 3: 服务器历史消息公开属性
+  // ===========================================================================
+
+  /// 服务器是否还有更多历史消息
+  ///
+  /// 当本地消息耗尽但服务器还有更多消息时为 true
+  /// UI 应在此时显示"加载更多历史"按钮
+  bool get hasMoreOnServer => _hasMoreOnServer;
+
+  /// 是否正在从服务器加载历史消息
+  bool get isLoadingFromServer => _isLoadingFromServer;
+
+  /// 是否需要显示"加载更多历史"按钮
+  ///
+  /// 条件：
+  /// 1. 本地消息已全部加载（!hasMoreHistory）
+  /// 2. 服务器还有更多消息（hasMoreOnServer）
+  /// 3. 当前没有正在加载（!isLoadingFromServer）
+  bool get shouldShowLoadMoreFromServer =>
+      !_hasMoreHistory && _hasMoreOnServer && !_isLoadingFromServer;
 
   /// 更新最旧消息 ID（从消息列表中）
   ///
@@ -100,12 +140,17 @@ mixin ChatPaginationMixin<T extends ConsumerStatefulWidget>
       if (olderMessages.isEmpty) {
         _hasMoreHistory = false;
         _isLoadingHistory = false;
+
+        // Phase 3: 本地消息耗尽，检查服务器是否有更多
+        await _checkServerHasMoreHistory();
         return;
       }
 
       // 如果返回数量少于请求数量，说明没有更多了
       if (olderMessages.length < _pageSize) {
         _hasMoreHistory = false;
+        // Phase 3: 本地消息耗尽，检查服务器是否有更多
+        await _checkServerHasMoreHistory();
       }
 
       // 4. 更新最旧消息 ID（列表已按时间倒序，最后一条是最旧的）
@@ -157,6 +202,127 @@ mixin ChatPaginationMixin<T extends ConsumerStatefulWidget>
   @protected
   void onPaginationError(dynamic error) {
     // 默认空实现，子类可覆盖显示 SnackBar 等
+  }
+
+  // ===========================================================================
+  // Phase 3: 服务器历史消息加载
+  // ===========================================================================
+
+  /// 检查服务器是否还有更多历史消息
+  ///
+  /// 当本地消息耗尽时调用，读取 hasMessagesLeftOnServer 状态
+  Future<void> _checkServerHasMoreHistory() async {
+    try {
+      final hasMoreAsync = ref.read(hasMessagesLeftOnServerProvider(conversationId));
+
+      // FutureProvider 可能还在加载中，需要等待结果
+      final hasMore = await hasMoreAsync.when(
+        data: (value) async => value,
+        loading: () async {
+          // 等待 Provider 加载完成
+          final result = await ref
+              .read(hasMessagesLeftOnServerProvider(conversationId).future);
+          return result;
+        },
+        error: (_, __) async => false,
+      );
+
+      if (hasMore != _hasMoreOnServer) {
+        _hasMoreOnServer = hasMore;
+        // 通知 UI 更新（如果需要）
+        if (mounted) {
+          onServerHistoryStateChanged(hasMore);
+        }
+        imLog(
+          'Phase 3: 服务器历史状态更新 hasMoreOnServer=$hasMore',
+          tag: 'Pagination',
+        );
+      }
+    } catch (e) {
+      imLogWarn('检查服务器历史状态失败', tag: 'Pagination', error: e);
+      // 失败时保持原状态
+    }
+  }
+
+  /// 从服务器加载更多历史消息
+  ///
+  /// 当用户点击"加载更多历史"按钮时调用
+  ///
+  /// 流程：
+  /// 1. 调用 loadMoreServerHistoryProvider 触发 MAM 同步
+  /// 2. 同步完成后，新消息会通过 EventBus 通知
+  /// 3. UI 需要监听消息变化或刷新消息列表
+  ///
+  /// 返回：创建的任务 ID，失败返回 -1
+  Future<int> loadMoreFromServer() async {
+    if (_isLoadingFromServer) {
+      imLogWarn('已在加载服务器历史，跳过', tag: 'Pagination');
+      return -1;
+    }
+
+    _isLoadingFromServer = true;
+    onServerHistoryLoadingChanged(true);
+
+    try {
+      imLog('Phase 3: 开始从服务器加载更多历史...', tag: 'Pagination');
+
+      final loadMore = ref.read(loadMoreServerHistoryProvider(conversationId));
+      final taskId = await loadMore();
+
+      if (taskId > 0) {
+        imLogSuccess('Phase 3: MAM 同步任务已创建 taskId=$taskId', tag: 'Pagination');
+
+        // 同步任务创建成功后，重置状态让 UI 可以再次加载
+        // 注意：实际消息会通过 EventBus 异步到达
+        _hasMoreHistory = true; // 重置本地分页状态，允许继续分页
+      } else {
+        imLogWarn('Phase 3: 创建 MAM 同步任务失败', tag: 'Pagination');
+      }
+
+      return taskId;
+    } catch (e) {
+      imLogError('从服务器加载历史失败', tag: 'Pagination', error: e);
+      onServerHistoryLoadError(e);
+      return -1;
+    } finally {
+      _isLoadingFromServer = false;
+      onServerHistoryLoadingChanged(false);
+
+      // 重新检查服务器状态（同步完成后可能已更新）
+      await _refreshServerHistoryState();
+    }
+  }
+
+  /// 刷新服务器历史状态
+  ///
+  /// 同步完成后调用，更新 hasMessagesLeftOnServer 状态
+  Future<void> _refreshServerHistoryState() async {
+    // 使 Provider 失效，强制重新获取
+    ref.invalidate(hasMessagesLeftOnServerProvider(conversationId));
+    await _checkServerHasMoreHistory();
+  }
+
+  /// 服务器历史状态变化回调（子类可覆盖）
+  ///
+  /// 当 hasMoreOnServer 状态变化时调用
+  /// 子类可覆盖此方法来触发 setState 更新 UI
+  @protected
+  void onServerHistoryStateChanged(bool hasMore) {
+    // 默认空实现，子类可覆盖
+  }
+
+  /// 服务器历史加载状态变化回调（子类可覆盖）
+  ///
+  /// 当 isLoadingFromServer 状态变化时调用
+  @protected
+  void onServerHistoryLoadingChanged(bool isLoading) {
+    // 默认空实现，子类可覆盖
+  }
+
+  /// 服务器历史加载错误回调（子类可覆盖）
+  @protected
+  void onServerHistoryLoadError(dynamic error) {
+    // 默认空实现，子类可覆盖显示错误提示
   }
 
   // ===========================================================================
