@@ -1,0 +1,517 @@
+/// MAM 任务执行器
+///
+/// 从 MamSyncManager 提取，负责执行 MAM 同步任务：
+/// - 正向分页（增量同步）
+/// - 反向分页（首次同步）
+/// - 任务失败处理
+/// - MAM 查询封装
+///
+/// Phase 3 重构：职责分离，降低 MamSyncManager 复杂度
+library;
+
+import 'dart:async';
+import 'dart:math' show min;
+
+import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/domain/models/mam_reference.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/mam_sync_tasks_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show MamSyncTask;
+import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+import 'send_coordinator.dart';
+
+// ============================================================================
+// 数据类
+// ============================================================================
+
+/// MAM 分页查询结果
+class MamPageResult {
+  /// 第一条消息的 stanzaId
+  final String? firstStanzaId;
+
+  /// 最后一条消息的 stanzaId
+  final String? lastStanzaId;
+
+  /// 消息数量
+  final int messageCount;
+
+  /// 是否完成（无更多消息）
+  final bool complete;
+
+  const MamPageResult({
+    this.firstStanzaId,
+    this.lastStanzaId,
+    required this.messageCount,
+    required this.complete,
+  });
+
+  @override
+  String toString() =>
+      'MamPageResult(first: $firstStanzaId, last: $lastStanzaId, count: $messageCount, complete: $complete)';
+}
+
+/// MAM Metadata 查询结果
+class MamMetadataResult {
+  /// 服务器最新消息的 stanzaId
+  final String? latestStanzaId;
+
+  /// 服务器最新消息的时间戳
+  final DateTime? latestTimestamp;
+
+  /// 是否成功
+  final bool success;
+
+  /// 错误信息
+  final String? error;
+
+  const MamMetadataResult({
+    this.latestStanzaId,
+    this.latestTimestamp,
+    this.success = true,
+    this.error,
+  });
+
+  factory MamMetadataResult.failure(String error) {
+    return MamMetadataResult(success: false, error: error);
+  }
+
+  @override
+  String toString() =>
+      'MamMetadataResult(latest: $latestStanzaId, time: $latestTimestamp, success: $success)';
+}
+
+// ============================================================================
+// MAM 任务执行器
+// ============================================================================
+
+/// MAM 任务执行器
+///
+/// 负责执行单个 MAM 同步任务的完整流程
+class MamTaskExecutor {
+  final SendCoordinator _sendCoordinator;
+  final EventBus _eventBus;
+  final MamSyncTasksDao _tasksDao;
+  final ConversationSyncMetaDao _syncMetaDao;
+  final ImConfig _config;
+  final Future<void> Function()? _flushCallback;
+
+  /// 网络检查回调
+  final Future<bool> Function() _checkNetworkAvailable;
+
+  /// 网络暂停回调
+  final void Function(bool) _onNetworkPaused;
+
+  /// MAM 响应等待器
+  final _mamResponseCompleters = <String, Completer<MamPageResult>>{};
+
+  /// MAM 事件订阅
+  StreamSubscription<IMEvent>? _mamEventSubscription;
+
+  /// 最大重试次数
+  static const _maxRetryCount = 3;
+
+  /// 基础重试延迟（毫秒）
+  static const _baseRetryDelayMs = 1000;
+
+  /// 任务重试计数
+  final _retryCountMap = <int, int>{};
+
+  /// 日志标签
+  static const String _tag = 'MAM';
+
+  MamTaskExecutor({
+    required SendCoordinator sendCoordinator,
+    required EventBus eventBus,
+    required MamSyncTasksDao tasksDao,
+    required ConversationSyncMetaDao syncMetaDao,
+    required ImConfig config,
+    required Future<bool> Function() checkNetworkAvailable,
+    required void Function(bool) onNetworkPaused,
+    Future<void> Function()? flushCallback,
+  })  : _sendCoordinator = sendCoordinator,
+        _eventBus = eventBus,
+        _tasksDao = tasksDao,
+        _syncMetaDao = syncMetaDao,
+        _config = config,
+        _checkNetworkAvailable = checkNetworkAvailable,
+        _onNetworkPaused = onNetworkPaused,
+        _flushCallback = flushCallback {
+    _subscribeToMamEvents();
+  }
+
+  /// 订阅 MAM 事件
+  void _subscribeToMamEvents() {
+    _mamEventSubscription = _eventBus.on<MamResultReceived>().listen((event) {
+      final completer = _mamResponseCompleters.remove(event.queryId);
+      if (completer != null && !completer.isCompleted) {
+        completer.complete(MamPageResult(
+          firstStanzaId: event.firstStanzaId,
+          lastStanzaId: event.lastStanzaId,
+          messageCount: event.messageCount,
+          complete: event.complete,
+        ));
+      }
+    });
+  }
+
+  /// 执行任务列表
+  Future<void> executeTasks(List<MamSyncTask> tasks) async {
+    for (final task in tasks) {
+      try {
+        await executeTask(task);
+      } catch (e) {
+        imLogError('执行任务 ${task.id} 失败', tag: _tag, error: e);
+      }
+    }
+  }
+
+  /// 执行单个任务
+  Future<void> executeTask(MamSyncTask task) async {
+    imLog('🔄 执行任务: id=${task.id}, jid=${task.conversationBareJid}');
+
+    // 更新任务状态为进行中
+    await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.inProgress);
+
+    // ⭐ Phase 3: 标记 SyncMeta 开始同步
+    await _syncMetaDao.startSegmentedSync(
+      task.conversationBareJid,
+      rangeStart: task.rangeStartTime,
+      rangeEnd: task.rangeEndTime,
+    );
+
+    try {
+      // 选择分页策略
+      // Phase R12: 优先使用 currentCursor，startStanzaId 作为 afterId 的默认值
+      final cursorOrStartId = task.currentCursor ?? task.startStanzaId;
+
+      if (cursorOrStartId != null && cursorOrStartId.isNotEmpty) {
+        // 增量同步：正向分页
+        await _executeForwardPaginationWithCursor(task, cursorOrStartId);
+      } else {
+        // 首次同步：反向分页
+        await _executeBackwardPagination(task);
+      }
+
+      // 刷新数据库写入
+      await _flushCallback?.call();
+    } catch (e, stack) {
+      imLogError('任务 ${task.id} 执行出错', tag: _tag, error: e, stackTrace: stack);
+      await _handleTaskFailure(task, e);
+    }
+  }
+
+  /// 正向分页（增量同步）
+  Future<void> _executeForwardPaginationWithCursor(
+      MamSyncTask task, String afterId) async {
+    imLog('🔄 正向增量同步 (afterId: $afterId)', tag: _tag);
+
+    String? currentAfterId = afterId;
+    String? latestStanzaId;
+    DateTime? latestTimestamp;
+    bool complete = false;
+    bool reachedMessageLimit = false;
+    int totalSynced = task.syncedCount;
+
+    while (!complete) {
+      // 网络检查
+      if (!await _checkNetworkAvailable()) {
+        imLogWarn('⏸ 网络断开，暂停任务 ${task.id}');
+        _onNetworkPaused(true);
+        await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.pending);
+        await _syncMetaDao.updateSyncProgress(
+          task.conversationBareJid,
+          cursor: currentAfterId,
+          syncedCount: totalSynced,
+        );
+        return;
+      }
+
+      // MAM 查询
+      final result = await _queryMamPage(
+        conversationBareJid: task.conversationBareJid,
+        afterId: currentAfterId,
+        rangeStart: task.rangeStartTime,
+        rangeEnd: task.rangeEndTime,
+      );
+
+      totalSynced += result.messageCount;
+
+      if (result.lastStanzaId != null) {
+        currentAfterId = result.lastStanzaId;
+        latestStanzaId = result.lastStanzaId;
+        latestTimestamp = DateTime.now().toUtc();
+      }
+
+      // 更新进度
+      await _tasksDao.updateProgress(
+        task.id,
+        currentCursor: currentAfterId,
+        syncedCount: totalSynced,
+      );
+      await _syncMetaDao.updateSyncProgress(
+        task.conversationBareJid,
+        cursor: currentAfterId,
+        syncedCount: totalSynced,
+      );
+
+      // 检查上限
+      if (totalSynced >= _config.mamCatchupMaxMessages) {
+        reachedMessageLimit = true;
+        imLog('⚠️ 任务 ${task.id} 达到消息数上限 '
+            '(${_config.mamCatchupMaxMessages} 条)，停止同步', tag: _tag);
+        complete = true;
+      } else if (task.endStanzaId != null &&
+          currentAfterId == task.endStanzaId) {
+        complete = true;
+        imLog('🔄 到达任务 endStanzaId: ${task.endStanzaId}', tag: _tag);
+      } else {
+        complete = result.complete || result.messageCount == 0;
+      }
+
+      imLog('🔄 任务 ${task.id} 进度: $totalSynced 条, complete=$complete');
+    }
+
+    // 任务完成
+    _retryCountMap.remove(task.id);
+    await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.completed);
+
+    // 更新 Catchup 状态
+    final catchupRef = latestStanzaId != null
+        ? MamReference(
+            timestamp: latestTimestamp?.millisecondsSinceEpoch ??
+                DateTime.now().toUtc().millisecondsSinceEpoch,
+            stanzaId: latestStanzaId,
+          )
+        : null;
+
+    await _syncMetaDao.completeCatchup(
+      task.conversationBareJid,
+      hasMessagesLeft: reachedMessageLimit,
+      catchupReference: catchupRef?.toAttribute(),
+      syncedUntil: task.rangeEndTime,
+    );
+
+    if (latestStanzaId != null) {
+      await _syncMetaDao.updateOnlineStanzaId(
+        task.conversationBareJid,
+        latestStanzaId,
+        task.rangeEndTime,
+      );
+      imLog('📌 更新 lastOnlineStanzaId: $latestStanzaId', tag: _tag);
+    }
+
+    if (reachedMessageLimit) {
+      imLogSuccess('✅ 任务 ${task.id} 达到上限停止, 共 $totalSynced 条消息 '
+          '(hasMessagesLeftOnServer=true)');
+    } else {
+      imLogSuccess('✅ 任务 ${task.id} 完成 (增量), 共 $totalSynced 条新消息');
+    }
+  }
+
+  /// 反向分页（首次同步）
+  Future<void> _executeBackwardPagination(MamSyncTask task) async {
+    imLog('🔄 反向全量同步 (首次)', tag: _tag);
+
+    String? beforeId = task.currentCursor ?? task.pagingBeforeId;
+    String? firstPageLastStanzaId;
+    DateTime? firstPageTimestamp;
+    bool isFirstPage = (beforeId == null || beforeId.isEmpty);
+    bool complete = false;
+    bool reachedMessageLimit = false;
+    int totalSynced = task.syncedCount;
+
+    while (!complete) {
+      // 网络检查
+      if (!await _checkNetworkAvailable()) {
+        imLogWarn('⏸ 网络断开，暂停任务 ${task.id}');
+        _onNetworkPaused(true);
+        await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.pending);
+        await _syncMetaDao.updateSyncProgress(
+          task.conversationBareJid,
+          cursor: beforeId,
+          syncedCount: totalSynced,
+        );
+        return;
+      }
+
+      // MAM 查询
+      final result = await _queryMamPage(
+        conversationBareJid: task.conversationBareJid,
+        beforeId: beforeId,
+        rangeStart: task.rangeStartTime,
+        rangeEnd: task.rangeEndTime,
+      );
+
+      totalSynced += result.messageCount;
+      beforeId = result.lastStanzaId;
+
+      // 记录第一页的最新消息
+      if (isFirstPage && result.firstStanzaId != null) {
+        firstPageLastStanzaId = result.firstStanzaId;
+        firstPageTimestamp = DateTime.now().toUtc();
+        isFirstPage = false;
+      }
+
+      // 更新进度
+      await _tasksDao.updateProgress(
+        task.id,
+        currentCursor: beforeId,
+        syncedCount: totalSynced,
+      );
+      await _syncMetaDao.updateSyncProgress(
+        task.conversationBareJid,
+        cursor: beforeId,
+        syncedCount: totalSynced,
+      );
+
+      // 检查上限
+      if (totalSynced >= _config.mamCatchupMaxMessages) {
+        reachedMessageLimit = true;
+        imLog('⚠️ 任务 ${task.id} 达到消息数上限 '
+            '(${_config.mamCatchupMaxMessages} 条)，停止同步', tag: _tag);
+        complete = true;
+      } else if (task.endStanzaId != null && beforeId == task.endStanzaId) {
+        complete = true;
+        imLog('🔄 到达任务 endStanzaId: ${task.endStanzaId}', tag: _tag);
+      } else {
+        complete = result.complete || result.messageCount == 0;
+      }
+
+      imLog('🔄 任务 ${task.id} 进度: $totalSynced 条, complete=$complete');
+    }
+
+    // 任务完成
+    _retryCountMap.remove(task.id);
+    await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.completed);
+
+    // 更新 Catchup 状态
+    final catchupRef = firstPageLastStanzaId != null
+        ? MamReference(
+            timestamp: firstPageTimestamp?.millisecondsSinceEpoch ??
+                DateTime.now().toUtc().millisecondsSinceEpoch,
+            stanzaId: firstPageLastStanzaId,
+          )
+        : null;
+
+    await _syncMetaDao.completeCatchup(
+      task.conversationBareJid,
+      hasMessagesLeft: reachedMessageLimit,
+      catchupReference: catchupRef?.toAttribute(),
+      syncedUntil: task.rangeEndTime,
+    );
+
+    if (firstPageLastStanzaId != null) {
+      await _syncMetaDao.updateOnlineStanzaId(
+        task.conversationBareJid,
+        firstPageLastStanzaId,
+        task.rangeEndTime,
+      );
+      imLog('📌 更新 lastOnlineStanzaId: $firstPageLastStanzaId', tag: _tag);
+    }
+
+    if (reachedMessageLimit) {
+      imLogSuccess('✅ 任务 ${task.id} 达到上限停止, 共 $totalSynced 条消息 '
+          '(hasMessagesLeftOnServer=true)');
+    } else {
+      imLogSuccess('✅ 任务 ${task.id} 完成 (反向), 共 $totalSynced 条消息');
+    }
+  }
+
+  /// 处理任务失败
+  Future<void> _handleTaskFailure(MamSyncTask task, Object error) async {
+    final retryCount = _retryCountMap[task.id] ?? 0;
+
+    if (retryCount < _maxRetryCount) {
+      _retryCountMap[task.id] = retryCount + 1;
+
+      // 指数退避
+      final delayMs = _baseRetryDelayMs * (1 << retryCount);
+      imLogWarn('任务 ${task.id} 失败，将在 ${delayMs}ms 后重试 '
+          '(${retryCount + 1}/$_maxRetryCount)');
+
+      await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.pending);
+      // 实际重试由调用方调度
+    } else {
+      _retryCountMap.remove(task.id);
+      await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.failed);
+      await _syncMetaDao.resetSyncProgress(task.conversationBareJid);
+      imLogError('任务 ${task.id} 达到最大重试次数，标记为失败', tag: _tag);
+    }
+  }
+
+  /// 查询 MAM 分页
+  Future<MamPageResult> _queryMamPage({
+    required String conversationBareJid,
+    String? afterId,
+    String? beforeId,
+    DateTime? rangeStart,
+    DateTime? rangeEnd,
+  }) async {
+    final queryId = 'mam_${DateTime.now().millisecondsSinceEpoch}';
+    final completer = Completer<MamPageResult>();
+    _mamResponseCompleters[queryId] = completer;
+
+    try {
+      final isGroupChat = JidHelper.isGroupJid(conversationBareJid);
+
+      if (isGroupChat) {
+        await _sendCoordinator.requestMucMamHistory(
+          mucBareJid: conversationBareJid,
+          max: _config.mamPageSize,
+          afterId: afterId,
+          beforeId: beforeId ?? '',
+          start: rangeStart,
+          end: rangeEnd,
+          queryId: queryId,
+        );
+      } else {
+        await _sendCoordinator.requestMamHistory(
+          with_: conversationBareJid,
+          max: _config.mamPageSize,
+          afterId: afterId,
+          beforeId: beforeId ?? '',
+          start: rangeStart,
+          end: rangeEnd,
+          queryId: queryId,
+        );
+      }
+
+      return await completer.future
+          .timeout(Duration(seconds: _config.mamTimeoutSeconds));
+    } on TimeoutException {
+      _mamResponseCompleters.remove(queryId);
+      throw Exception('MAM 请求超时 (${_config.mamTimeoutSeconds}s)');
+    } catch (e) {
+      _mamResponseCompleters.remove(queryId);
+      rethrow;
+    }
+  }
+
+  /// 获取重试延迟（毫秒）
+  int getRetryDelayMs(int taskId) {
+    final retryCount = _retryCountMap[taskId] ?? 0;
+    return _baseRetryDelayMs * (1 << min(retryCount, 5));
+  }
+
+  /// 清除重试计数
+  void clearRetryCount(int taskId) {
+    _retryCountMap.remove(taskId);
+  }
+
+  /// 释放资源
+  void dispose() {
+    _mamEventSubscription?.cancel();
+    _mamEventSubscription = null;
+    for (final completer in _mamResponseCompleters.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(Exception('Executor disposed'));
+      }
+    }
+    _mamResponseCompleters.clear();
+    _retryCountMap.clear();
+    imLog('MamTaskExecutor disposed', tag: _tag);
+  }
+}

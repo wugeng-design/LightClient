@@ -1,0 +1,540 @@
+/// MAM Gap 检测器
+///
+/// 从 MamSyncManager 提取，负责检测和修复消息间隙（Gap）：
+/// - Gap Detection 定时器管理
+/// - 会话消息完整性检查
+/// - MAM Metadata 查询
+/// - Gap 修复任务创建
+///
+/// Phase 3 重构：职责分离，降低 MamSyncManager 复杂度
+library;
+
+import 'dart:async';
+
+import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/mam_sync_tasks_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
+import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+import 'send_coordinator.dart';
+
+// ============================================================================
+// 数据类
+// ============================================================================
+
+/// MAM Metadata 查询结果
+class MamMetadataResult {
+  /// 服务器最新消息的 stanzaId
+  final String? latestStanzaId;
+
+  /// 服务器最新消息的时间戳
+  final DateTime? latestTimestamp;
+
+  /// archive 是否为空
+  final bool isEmpty;
+
+  /// 是否成功
+  final bool success;
+
+  /// 错误信息
+  final String? error;
+
+  const MamMetadataResult({
+    this.latestStanzaId,
+    this.latestTimestamp,
+    this.isEmpty = false,
+    this.success = true,
+    this.error,
+  });
+
+  factory MamMetadataResult.failure(String error) {
+    return MamMetadataResult(success: false, error: error);
+  }
+
+  factory MamMetadataResult.empty() {
+    return const MamMetadataResult(isEmpty: true);
+  }
+
+  @override
+  String toString() =>
+      'MamMetadataResult(latest: $latestStanzaId, time: $latestTimestamp, '
+      'isEmpty: $isEmpty, success: $success)';
+}
+
+/// Gap 检测结果
+class GapDetectionResult {
+  /// 检查的会话数量
+  final int conversationsChecked;
+
+  /// 发现的 Gap 数量
+  final int gapsFound;
+
+  /// 创建的修复任务数量
+  final int repairTasksCreated;
+
+  /// 失败的检查数量
+  final int failedChecks;
+
+  const GapDetectionResult({
+    required this.conversationsChecked,
+    required this.gapsFound,
+    required this.repairTasksCreated,
+    required this.failedChecks,
+  });
+
+  @override
+  String toString() =>
+      'GapDetectionResult(checked: $conversationsChecked, gaps: $gapsFound, '
+      'tasks: $repairTasksCreated, failed: $failedChecks)';
+}
+
+// ============================================================================
+// MAM Gap 检测器
+// ============================================================================
+
+/// MAM Gap 检测器
+///
+/// 负责检测和修复消息间隙（Gap）
+///
+/// 工作原理：
+/// 1. 定时检查所有会话的消息完整性
+/// 2. 对每个会话查询 MAM Metadata 获取服务器最新消息
+/// 3. 比较本地 lastOnlineStanzaId 与服务器最新消息
+/// 4. 如果不匹配，创建 Gap 修复任务
+///
+/// 限流机制：
+/// - 批量并发控制（默认 5 个会话同时检查）
+/// - 批次间延迟（默认 200ms）
+/// - Circuit Breaker：连续失败 5 次后停止检查
+class MamGapDetector {
+  final SendCoordinator _sendCoordinator;
+  final EventBus _eventBus;
+  final MamSyncTasksDao _tasksDao;
+  final ConversationSyncMetaDao _syncMetaDao;
+  final ImConfig _config;
+
+  /// 执行待处理任务的回调
+  final Future<void> Function() _executePendingTasksCallback;
+
+  /// Gap Detection 定时器
+  Timer? _gapCheckTimer;
+
+  /// Gap Detection 间隔（前台时每 5 分钟）
+  static const _gapCheckInterval = Duration(minutes: 5);
+
+  /// 是否正在进行 Gap Detection（防止并发调用）
+  bool _isCheckingGaps = false;
+
+  /// 初始同步是否已完成
+  bool _initialSyncCompleted = false;
+
+  /// 是否正在同步（外部状态）
+  bool Function() _isSyncRunning;
+
+  /// 是否已 dispose
+  bool _isDisposed = false;
+
+  /// MAM Metadata 响应等待器
+  final _metadataCompleters = <String?, Completer<MamMetadataResult>>{};
+
+  /// 事件订阅
+  StreamSubscription<IMEvent>? _metadataEventSubscription;
+  StreamSubscription<IMEvent>? _dataSyncCompletedSubscription;
+
+  /// 日志标签
+  static const String _tag = 'GapDetector';
+
+  MamGapDetector({
+    required SendCoordinator sendCoordinator,
+    required EventBus eventBus,
+    required MamSyncTasksDao tasksDao,
+    required ConversationSyncMetaDao syncMetaDao,
+    required ImConfig config,
+    required Future<void> Function() executePendingTasksCallback,
+    required bool Function() isSyncRunning,
+  })  : _sendCoordinator = sendCoordinator,
+        _eventBus = eventBus,
+        _tasksDao = tasksDao,
+        _syncMetaDao = syncMetaDao,
+        _config = config,
+        _executePendingTasksCallback = executePendingTasksCallback,
+        _isSyncRunning = isSyncRunning {
+    _subscribeToEvents();
+  }
+
+  // ===========================================================================
+  // 事件订阅
+  // ===========================================================================
+
+  /// 订阅相关事件
+  void _subscribeToEvents() {
+    // 订阅 MAM Metadata 响应
+    _metadataEventSubscription =
+        _eventBus.on<MamMetadataReceived>().listen((event) {
+      final completer = _metadataCompleters.remove(event.conversationBareJid);
+      if (completer != null && !completer.isCompleted) {
+        completer.complete(MamMetadataResult(
+          latestStanzaId: event.latestStanzaId,
+          latestTimestamp: event.latestTimestamp,
+          isEmpty: event.isEmpty,
+        ));
+      }
+    });
+
+    // 订阅 DataSyncCompleted 事件（初始同步完成后才允许 Gap Detection）
+    _dataSyncCompletedSubscription =
+        _eventBus.on<DataSyncCompleted>().listen((event) {
+      if (!event.mamPending) {
+        _initialSyncCompleted = true;
+        imLog('🔍 初始同步完成，Gap Detection 已就绪', tag: _tag);
+      }
+    });
+  }
+
+  // ===========================================================================
+  // Gap Detection 定时器
+  // ===========================================================================
+
+  /// 启动 Gap Detection 定时器
+  ///
+  /// 在初始同步完成后调用，定期检查消息空洞
+  void startGapDetection() {
+    _gapCheckTimer?.cancel();
+    _gapCheckTimer = Timer.periodic(_gapCheckInterval, (_) {
+      checkForGaps();
+    });
+    imLog('🔍 Gap Detection 已启动 (每 ${_gapCheckInterval.inMinutes} 分钟)',
+        tag: _tag);
+  }
+
+  /// 停止 Gap Detection 定时器
+  ///
+  /// 断开连接时调用，重置状态以便重连后重新同步
+  void stopGapDetection() {
+    _gapCheckTimer?.cancel();
+    _gapCheckTimer = null;
+    _initialSyncCompleted = false;
+    imLog('🔍 Gap Detection 已停止', tag: _tag);
+  }
+
+  /// 应用切到前台时触发 Gap Detection
+  ///
+  /// 由 AppLifecycleObserver 调用
+  Future<void> onAppResumed() async {
+    imLog('🔍 应用切到前台，检查消息空洞...', tag: _tag);
+    await checkForGaps();
+  }
+
+  /// 标记初始同步完成
+  void markInitialSyncCompleted() {
+    _initialSyncCompleted = true;
+  }
+
+  /// 重置初始同步状态
+  void resetInitialSyncState() {
+    _initialSyncCompleted = false;
+  }
+
+  // ===========================================================================
+  // Gap 检测逻辑
+  // ===========================================================================
+
+  /// 检查消息空洞
+  ///
+  /// 流程：
+  /// 1. 获取所有会话的同步元数据
+  /// 2. 对每个会话查询服务器 MAM Metadata（批量限流）
+  /// 3. 比较 lastOnlineStanzaId 与服务器最新 stanzaId
+  /// 4. 如果不匹配，创建补全任务
+  ///
+  /// 返回 [GapDetectionResult] 包含检测统计
+  Future<GapDetectionResult> checkForGaps() async {
+    // 防止并发调用
+    if (_isCheckingGaps) {
+      imLogWarn('⚠️ Gap Detection 正在进行中，跳过重复调用', tag: _tag);
+      return const GapDetectionResult(
+        conversationsChecked: 0,
+        gapsFound: 0,
+        repairTasksCreated: 0,
+        failedChecks: 0,
+      );
+    }
+
+    if (_isSyncRunning()) {
+      imLogWarn('⚠️ 同步正在进行中，跳过 Gap Detection', tag: _tag);
+      return const GapDetectionResult(
+        conversationsChecked: 0,
+        gapsFound: 0,
+        repairTasksCreated: 0,
+        failedChecks: 0,
+      );
+    }
+
+    // 等待初始同步完成
+    if (!_initialSyncCompleted) {
+      imLogWarn('⚠️ 初始同步未完成，跳过 Gap Detection', tag: _tag);
+      return const GapDetectionResult(
+        conversationsChecked: 0,
+        gapsFound: 0,
+        repairTasksCreated: 0,
+        failedChecks: 0,
+      );
+    }
+
+    _isCheckingGaps = true;
+    imLog('🔍 开始检查消息空洞...', tag: _tag);
+
+    int gapsFound = 0;
+    int failedChecks = 0;
+    int checkedCount = 0;
+
+    try {
+      // 获取所有需要检查的会话
+      final metaList = await _syncMetaDao.getAllEnabled();
+      if (metaList.isEmpty) {
+        imLog('🔍 没有需要检查的会话', tag: _tag);
+        return const GapDetectionResult(
+          conversationsChecked: 0,
+          gapsFound: 0,
+          repairTasksCreated: 0,
+          failedChecks: 0,
+        );
+      }
+
+      int consecutiveFailures = 0;
+      const maxConsecutiveFailures = 5;
+
+      // 使用配置的限流参数
+      final batchSize = _config.mamBatchConcurrency;
+      final delayMs = _config.mamBatchDelayMs;
+
+      imLog(
+          '🔍 检查 ${metaList.length} 个会话 '
+          '(batch=$batchSize, delay=${delayMs}ms)',
+          tag: _tag);
+
+      // 批量处理
+      for (var i = 0; i < metaList.length; i += batchSize) {
+        if (_isDisposed) break;
+
+        // Circuit breaker 检查
+        if (consecutiveFailures >= maxConsecutiveFailures) {
+          imLogWarn('⚠️ 连续失败 $maxConsecutiveFailures 次，停止 Gap Detection',
+              tag: _tag);
+          break;
+        }
+
+        final batch = metaList.skip(i).take(batchSize).toList();
+        checkedCount += batch.length;
+
+        // 并发执行当前批次
+        final results = await Future.wait(
+          batch.map(
+              (meta) => _checkConversationGapSafe(meta.conversationBareJid)),
+        );
+
+        // 统计结果
+        for (final result in results) {
+          if (result == true) {
+            gapsFound++;
+            consecutiveFailures = 0;
+          } else if (result == null) {
+            failedChecks++;
+            consecutiveFailures++;
+          } else {
+            consecutiveFailures = 0;
+          }
+        }
+
+        // 批次间延迟
+        if (i + batchSize < metaList.length) {
+          await Future.delayed(Duration(milliseconds: delayMs));
+        }
+      }
+
+      if (gapsFound > 0) {
+        imLog('🔍 发现 $gapsFound 个会话有消息空洞，触发补全同步', tag: _tag);
+        await _executePendingTasksCallback();
+      } else {
+        imLog('🔍 没有发现消息空洞', tag: _tag);
+      }
+
+      return GapDetectionResult(
+        conversationsChecked: checkedCount,
+        gapsFound: gapsFound,
+        repairTasksCreated: gapsFound,
+        failedChecks: failedChecks,
+      );
+    } catch (e) {
+      imLogError('❌ Gap Detection 失败', tag: _tag, error: e);
+      return GapDetectionResult(
+        conversationsChecked: checkedCount,
+        gapsFound: gapsFound,
+        repairTasksCreated: gapsFound,
+        failedChecks: failedChecks + 1,
+      );
+    } finally {
+      _isCheckingGaps = false;
+    }
+  }
+
+  /// 检查单个会话空洞（安全版本）
+  ///
+  /// 返回值：
+  /// - `true`: 发现空洞
+  /// - `false`: 无空洞
+  /// - `null`: 查询失败
+  Future<bool?> _checkConversationGapSafe(String conversationBareJid) async {
+    try {
+      return await _checkConversationGap(conversationBareJid);
+    } catch (e) {
+      imLogWarn('⚠️ Gap 检查失败 ($conversationBareJid): $e', tag: _tag);
+      return null;
+    }
+  }
+
+  /// 检查单个会话是否有空洞
+  ///
+  /// 返回 true 表示有空洞（已创建补全任务）
+  ///
+  /// 注意：MUC 房间跳过 MAM Metadata 查询
+  /// - ejabberd 的 mod_muc_mam 不支持 MAM Metadata
+  Future<bool> _checkConversationGap(String conversationBareJid) async {
+    try {
+      // 跳过 MUC 房间的 MAM Metadata 查询
+      if (JidHelper.isGroupJid(conversationBareJid)) {
+        return false;
+      }
+
+      // 获取本地最后在线 stanzaId
+      final meta = await _syncMetaDao.get(conversationBareJid);
+      final localStanzaId = meta?.lastOnlineStanzaId;
+
+      // 查询服务器 MAM Metadata
+      final serverMetadata = await _queryMamMetadata(conversationBareJid);
+      if (serverMetadata.isEmpty) {
+        return false;
+      }
+
+      final serverStanzaId = serverMetadata.latestStanzaId;
+      if (serverStanzaId == null) {
+        return false;
+      }
+
+      // 比较
+      if (localStanzaId == null || localStanzaId != serverStanzaId) {
+        imLog(
+            '🔍 会话 $conversationBareJid 有空洞 '
+            '(本地: $localStanzaId, 服务器: $serverStanzaId)',
+            tag: _tag);
+
+        await _createGapFillTask(
+          conversationBareJid,
+          serverMetadata.latestTimestamp ?? DateTime.now().toUtc(),
+        );
+        return true;
+      }
+
+      return false;
+    } catch (e) {
+      imLogWarn('⚠️ 检查会话 $conversationBareJid 空洞失败 - $e', tag: _tag);
+      return false;
+    }
+  }
+
+  // ===========================================================================
+  // MAM Metadata 查询
+  // ===========================================================================
+
+  /// 查询 MAM Metadata
+  Future<MamMetadataResult> _queryMamMetadata(
+      String conversationBareJid) async {
+    final completer = Completer<MamMetadataResult>();
+    final isMuc = JidHelper.isGroupJid(conversationBareJid);
+
+    final key = isMuc ? conversationBareJid : null;
+    _metadataCompleters[key] = completer;
+
+    try {
+      if (isMuc) {
+        await _sendCoordinator.requestMucMamMetadata(
+            mucBareJid: conversationBareJid);
+      } else {
+        await _sendCoordinator.requestMamMetadata();
+      }
+
+      final result = await completer.future.timeout(
+        Duration(milliseconds: _config.mamMetadataTimeoutMs),
+        onTimeout: () {
+          imLogWarn(
+              '⚠️ MAM Metadata 查询超时 ($conversationBareJid) '
+              '[timeout=${_config.mamMetadataTimeoutMs}ms]',
+              tag: _tag);
+          return MamMetadataResult.empty();
+        },
+      );
+
+      return result;
+    } finally {
+      _metadataCompleters.remove(key);
+    }
+  }
+
+  // ===========================================================================
+  // Gap 修复任务创建
+  // ===========================================================================
+
+  /// 创建 Gap 补全任务
+  Future<void> _createGapFillTask(
+      String rawBareJid, DateTime serverLatestTime) async {
+    final conversationBareJid = JidHelper.normalizeBareJid(rawBareJid);
+
+    // 检查是否已有未完成的任务
+    final existingTask = await _tasksDao.getPendingTask(conversationBareJid);
+    if (existingTask != null) {
+      imLog('🔍 会话 $conversationBareJid 已有未完成任务', tag: _tag);
+      return;
+    }
+
+    // 获取同步起点
+    final meta = await _syncMetaDao.get(conversationBareJid);
+    final lastSyncedUntil = meta?.lastSyncedUntil ??
+        serverLatestTime.subtract(const Duration(days: 1));
+
+    // 创建任务
+    await _tasksDao.createTask(
+      conversationBareJid: conversationBareJid,
+      rangeStartTime: lastSyncedUntil,
+      rangeEndTime: serverLatestTime,
+    );
+
+    imLog(
+        '🔍 创建补全任务 $conversationBareJid '
+        '($lastSyncedUntil → $serverLatestTime)',
+        tag: _tag);
+  }
+
+  // ===========================================================================
+  // 资源清理
+  // ===========================================================================
+
+  /// 释放资源
+  void dispose() {
+    _isDisposed = true;
+    _gapCheckTimer?.cancel();
+    _gapCheckTimer = null;
+    _metadataEventSubscription?.cancel();
+    _dataSyncCompletedSubscription?.cancel();
+
+    for (final completer in _metadataCompleters.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(StateError('MamGapDetector disposed'));
+      }
+    }
+    _metadataCompleters.clear();
+
+    imLog('MamGapDetector disposed', tag: _tag);
+  }
+}
