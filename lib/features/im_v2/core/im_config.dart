@@ -172,6 +172,24 @@ class ImConfig {
   /// 默认 5000ms，比 syncResponseWaitMs 更长，因为 MAM Metadata 查询较慢
   final int mamMetadataTimeoutMs;
 
+  // === MAM Catchup 上限（Phase 3）===
+
+  /// MAM Catchup 天数上限
+  ///
+  /// 离线超过此天数后，只同步最近 N 天的消息
+  /// 超出部分标记 hasMessagesLeftOnServer = true，用户可手动加载
+  ///
+  /// 参考：Conversations 项目 Config.MAM_MAX_CATCHUP（3 天）
+  final int mamCatchupDays;
+
+  /// MAM Catchup 消息数上限
+  ///
+  /// 单次 Catchup 同步的最大消息数
+  /// 超过此数量后停止同步，标记 hasMessagesLeftOnServer = true
+  ///
+  /// 参考：Conversations 项目 Config.MAM_MAX_MESSAGES（750 条）
+  final int mamCatchupMaxMessages;
+
   /// 成员同步缓存过期天数
   ///
   /// 超过此天数未同步的班级群将在后台自动重新同步成员信息
@@ -347,6 +365,8 @@ class ImConfig {
     this.mamBatchConcurrency = 5,
     this.mamBatchDelayMs = 200,
     this.mamMetadataTimeoutMs = 5000, // MAM Metadata 查询 5 秒超时
+    this.mamCatchupDays = 3, // Catchup 最多同步 3 天（参考 Conversations）
+    this.mamCatchupMaxMessages = 750, // Catchup 最多 750 条消息（参考 Conversations）
     this.memberSyncExpiryDays = 30, // 成员同步缓存 30 天
     // MUC 群组发现
     this.discoverAffiliatedGroups = true, // 启用客户端回退方案
@@ -501,6 +521,8 @@ class ImConfig {
     int? mamBatchConcurrency,
     int? mamBatchDelayMs,
     int? mamMetadataTimeoutMs,
+    int? mamCatchupDays,
+    int? mamCatchupMaxMessages,
     int? memberSyncExpiryDays,
     bool? discoverAffiliatedGroups,
     String? httpUploadDomain,
@@ -561,6 +583,8 @@ class ImConfig {
       mamBatchConcurrency: mamBatchConcurrency ?? this.mamBatchConcurrency,
       mamBatchDelayMs: mamBatchDelayMs ?? this.mamBatchDelayMs,
       mamMetadataTimeoutMs: mamMetadataTimeoutMs ?? this.mamMetadataTimeoutMs,
+      mamCatchupDays: mamCatchupDays ?? this.mamCatchupDays,
+      mamCatchupMaxMessages: mamCatchupMaxMessages ?? this.mamCatchupMaxMessages,
       memberSyncExpiryDays: memberSyncExpiryDays ?? this.memberSyncExpiryDays,
       discoverAffiliatedGroups:
           discoverAffiliatedGroups ?? this.discoverAffiliatedGroups,
@@ -622,6 +646,8 @@ class ImConfig {
       'mamBatchConcurrency': mamBatchConcurrency,
       'mamBatchDelayMs': mamBatchDelayMs,
       'mamMetadataTimeoutMs': mamMetadataTimeoutMs,
+      'mamCatchupDays': mamCatchupDays,
+      'mamCatchupMaxMessages': mamCatchupMaxMessages,
       'memberSyncExpiryDays': memberSyncExpiryDays,
       'discoverAffiliatedGroups': discoverAffiliatedGroups,
     },

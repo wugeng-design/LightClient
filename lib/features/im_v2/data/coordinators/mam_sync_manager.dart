@@ -22,6 +22,7 @@ import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/domain/models/mam_reference.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/mam_sync_tasks_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
@@ -432,9 +433,74 @@ class MamSyncManager {
 
   /// Phase 3: 判断是否需要分段同步
   ///
-  /// 策略：离线时间 > 7 天，使用分段同步
+  /// 策略：离线时间 > mamCatchupDays，使用分段同步
   bool _shouldUseSegmentedSync(Duration offlineDuration) {
-    return offlineDuration.inDays > 7;
+    return offlineDuration.inDays > _config.mamCatchupDays;
+  }
+
+  /// Phase 3: 获取 Catchup 起始时间（考虑 Catchup 天数上限）
+  ///
+  /// 返回 [MamReference] 包含调整后的时间和可能的 stanzaId
+  ///
+  /// 策略参考 Conversations:
+  /// ```java
+  /// final MamReference relevant = MamReference.max(
+  ///     mamReferenceCatchup,
+  ///     MamReference.max(
+  ///         conversation.getLastClearHistory(),
+  ///         conversation.getLastMessageReceived()
+  ///     )
+  /// );
+  /// long startCatchup = Math.max(
+  ///     relevant.getTimestamp(),
+  ///     System.currentTimeMillis() - Config.MAM_MAX_CATCHUP
+  /// );
+  /// ```
+  Future<MamReference> _getCatchupStartReference(
+    String conversationBareJid,
+    DateTime lastSyncedUntil,
+  ) async {
+    final now = DateTime.now().toUtc();
+
+    // 计算最远可 Catchup 的时间（Catchup 天数上限）
+    final maxCatchupStart = now.subtract(Duration(days: _config.mamCatchupDays));
+
+    // 获取会话元数据中的 Catchup 锚点
+    final meta = await _syncMetaDao.get(conversationBareJid);
+    final catchupAttr = meta?.mamReferenceCatchup;
+    final catchupRef = MamReference.fromAttribute(catchupAttr);
+
+    // 获取本地最后消息时间
+    final lastMessage = await _messagesDao.getLastMessage(conversationBareJid);
+    final lastMessageRef = lastMessage != null
+        ? MamReference(
+            timestamp: lastMessage.timestamp,
+            stanzaId: lastMessage.stanzaId,
+          )
+        : null;
+
+    // 合并多个锚点，取最新的
+    MamReference? relevantRef = MamReference.max(
+      catchupRef.isZero ? null : catchupRef,
+      lastMessageRef,
+    );
+
+    // 如果有 lastSyncedUntil，也加入比较
+    relevantRef = MamReference.max(
+      relevantRef,
+      MamReference.fromDateTime(lastSyncedUntil),
+    );
+
+    // 应用 Catchup 天数上限
+    final maxCatchupMs = maxCatchupStart.millisecondsSinceEpoch;
+    if (relevantRef == null || relevantRef.timestamp < maxCatchupMs) {
+      // 超出 Catchup 上限，使用上限时间（丢弃 stanzaId）
+      imLog('⚠️ 会话 $conversationBareJid 超出 Catchup 上限 '
+          '(${_config.mamCatchupDays} 天)，截断到 $maxCatchupStart');
+      return MamReference(timestamp: maxCatchupMs);
+    }
+
+    return relevantRef;
   }
 
   /// Phase 3: 创建分段同步任务
@@ -634,13 +700,18 @@ class MamSyncManager {
   /// 正向分页（Phase R12 + Phase 3）
   ///
   /// 使用 currentCursor 作为 afterId，支持 stanzaId 范围限制
-  /// Phase 3: 更新 ConversationSyncMeta 进度
+  /// Phase 3 增强:
+  /// - 更新 ConversationSyncMeta 进度
+  /// - 检查 Catchup 消息数上限
+  /// - 更新 hasMessagesLeftOnServer 状态
   Future<void> _executeForwardPaginationWithCursor(MamSyncTask task, String afterId) async {
     imLog('🔄 正向增量同步 (afterId: $afterId)', tag: 'MAM');
 
     String? currentAfterId = afterId;
     String? latestStanzaId; // 记录最新的 stanzaId
+    DateTime? latestTimestamp; // 记录最新的时间戳
     bool complete = false;
+    bool reachedMessageLimit = false; // Phase 3: 是否达到消息数上限
     int totalSynced = task.syncedCount;
 
     while (!complete) {
@@ -673,6 +744,7 @@ class MamSyncManager {
       if (result.lastStanzaId != null) {
         currentAfterId = result.lastStanzaId;
         latestStanzaId = result.lastStanzaId; // 记录最新的
+        latestTimestamp = DateTime.now().toUtc(); // 使用当前时间（消息可能没有时间戳）
       }
 
       // Phase R12: 更新任务进度
@@ -689,8 +761,15 @@ class MamSyncManager {
         syncedCount: totalSynced,
       );
 
+      // ⭐ Phase 3: 检查消息数上限
+      if (totalSynced >= _config.mamCatchupMaxMessages) {
+        reachedMessageLimit = true;
+        imLog('⚠️ 任务 ${task.id} 达到消息数上限 '
+            '(${_config.mamCatchupMaxMessages} 条)，停止同步', tag: 'MAM');
+        complete = true;
+      }
       // Phase R12: 检查是否到达 endStanzaId
-      if (task.endStanzaId != null && currentAfterId == task.endStanzaId) {
+      else if (task.endStanzaId != null && currentAfterId == task.endStanzaId) {
         complete = true;
         imLog('🔄 到达任务 endStanzaId: ${task.endStanzaId}', tag: 'MAM');
       } else {
@@ -705,11 +784,21 @@ class MamSyncManager {
     _retryCountMap.remove(task.id);
     await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.completed);
 
-    // ⭐ Phase 3: 使用新方法完成当前段同步
-    // 更新 lastSyncedUntil，重置进度字段
-    await _syncMetaDao.completeCurrentSegment(
+    // ⭐ Phase 3: 更新 Catchup 完成状态
+    // 使用 MamReference 记录锚点
+    final catchupRef = latestStanzaId != null
+        ? MamReference(
+            timestamp: latestTimestamp?.millisecondsSinceEpoch ??
+                       DateTime.now().toUtc().millisecondsSinceEpoch,
+            stanzaId: latestStanzaId,
+          )
+        : null;
+
+    await _syncMetaDao.completeCatchup(
       task.conversationBareJid,
-      task.rangeEndTime,
+      hasMessagesLeft: reachedMessageLimit, // 达到上限表示还有更多
+      catchupReference: catchupRef?.toAttribute(),
+      syncedUntil: task.rangeEndTime,
     );
 
     // Phase R11: 更新 lastOnlineStanzaId 到最新同步的消息
@@ -722,22 +811,32 @@ class MamSyncManager {
       imLog('📌 更新 lastOnlineStanzaId: $latestStanzaId', tag: 'MAM');
     }
 
-    imLogSuccess(' 任务 ${task.id} 完成 (增量), 共 $totalSynced 条新消息');
+    if (reachedMessageLimit) {
+      imLogSuccess(' 任务 ${task.id} 达到上限停止, 共 $totalSynced 条消息 '
+          '(hasMessagesLeftOnServer=true)');
+    } else {
+      imLogSuccess(' 任务 ${task.id} 完成 (增量), 共 $totalSynced 条新消息');
+    }
   }
 
   /// 反向分页（首次同步 + Phase 3）
   ///
   /// 使用 beforeId 从最新消息开始，向历史分页
   /// Phase R12: 支持 stanzaId 范围限制
-  /// Phase 3: 更新 ConversationSyncMeta 进度
+  /// Phase 3 增强:
+  /// - 更新 ConversationSyncMeta 进度
+  /// - 检查 Catchup 消息数上限
+  /// - 更新 hasMessagesLeftOnServer 状态
   Future<void> _executeBackwardPagination(MamSyncTask task) async {
     imLog('🔄 反向全量同步 (首次)', tag: 'MAM');
 
     // Phase R12: 优先使用 currentCursor，兼容旧的 pagingBeforeId
     String? beforeId = task.currentCursor ?? task.pagingBeforeId;
     String? firstPageLastStanzaId; // 记录第一页的最新消息 stanzaId
+    DateTime? firstPageTimestamp; // 记录第一页的时间戳
     bool isFirstPage = (beforeId == null || beforeId.isEmpty);
     bool complete = false;
+    bool reachedMessageLimit = false; // Phase 3: 是否达到消息数上限
     int totalSynced = task.syncedCount;
 
     while (!complete) {
@@ -770,6 +869,7 @@ class MamSyncManager {
       // Phase R11: 记录第一页的第一条消息（即服务器最新消息）的 stanzaId
       if (isFirstPage && result.firstStanzaId != null) {
         firstPageLastStanzaId = result.firstStanzaId;
+        firstPageTimestamp = DateTime.now().toUtc();
         isFirstPage = false;
       }
 
@@ -787,8 +887,15 @@ class MamSyncManager {
         syncedCount: totalSynced,
       );
 
+      // ⭐ Phase 3: 检查消息数上限
+      if (totalSynced >= _config.mamCatchupMaxMessages) {
+        reachedMessageLimit = true;
+        imLog('⚠️ 任务 ${task.id} 达到消息数上限 '
+            '(${_config.mamCatchupMaxMessages} 条)，停止同步', tag: 'MAM');
+        complete = true;
+      }
       // Phase R12: 检查是否到达 startStanzaId（反向分页的终点）
-      if (task.startStanzaId != null && beforeId == task.startStanzaId) {
+      else if (task.startStanzaId != null && beforeId == task.startStanzaId) {
         complete = true;
         imLog('🔄 到达任务 startStanzaId: ${task.startStanzaId}', tag: 'MAM');
       } else {
@@ -803,10 +910,21 @@ class MamSyncManager {
     _retryCountMap.remove(task.id);
     await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.completed);
 
-    // ⭐ Phase 3: 使用新方法完成当前段同步
-    await _syncMetaDao.completeCurrentSegment(
+    // ⭐ Phase 3: 更新 Catchup 完成状态
+    // 使用 MamReference 记录锚点（第一页的最新消息）
+    final catchupRef = firstPageLastStanzaId != null
+        ? MamReference(
+            timestamp: firstPageTimestamp?.millisecondsSinceEpoch ??
+                       DateTime.now().toUtc().millisecondsSinceEpoch,
+            stanzaId: firstPageLastStanzaId,
+          )
+        : null;
+
+    await _syncMetaDao.completeCatchup(
       task.conversationBareJid,
-      task.rangeEndTime,
+      hasMessagesLeft: reachedMessageLimit, // 达到上限表示还有更多
+      catchupReference: catchupRef?.toAttribute(),
+      syncedUntil: task.rangeEndTime,
     );
 
     // Phase R11: 首次同步完成后，设置 lastOnlineStanzaId
@@ -819,7 +937,12 @@ class MamSyncManager {
       imLog('📌 设置初始 lastOnlineStanzaId: $firstPageLastStanzaId', tag: 'MAM');
     }
 
-    imLogSuccess(' 任务 ${task.id} 完成 (全量), 共 $totalSynced 条消息');
+    if (reachedMessageLimit) {
+      imLogSuccess(' 任务 ${task.id} 达到上限停止, 共 $totalSynced 条消息 '
+          '(hasMessagesLeftOnServer=true)');
+    } else {
+      imLogSuccess(' 任务 ${task.id} 完成 (全量), 共 $totalSynced 条消息');
+    }
   }
 
   /// 处理任务失败（带重试逻辑）

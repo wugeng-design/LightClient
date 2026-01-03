@@ -589,6 +589,49 @@ class ConversationSyncMeta extends Table {
   BoolColumn get isSyncInProgress => boolean().withDefault(const Constant(false))();
 
   // ═══════════════════════════════════════════════════════════════════════════
+  // ⭐ Phase 3: MAM Catchup 增强
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// 服务器是否还有更多历史消息
+  ///
+  /// 场景：MAM Catchup 达到上限时设为 true
+  /// - true: 还有更多消息在服务器，UI 显示 "加载更多"
+  /// - false: 已同步完所有消息
+  ///
+  /// 更新时机：
+  /// - MAM 页返回 complete=true 且消息数为 0 → false
+  /// - 达到 Catchup 上限（天数或消息数）→ true
+  ///
+  /// 参考：Conversations 项目 conversation.setHasMessagesLeftOnServer()
+  BoolColumn get hasMessagesLeftOnServer => boolean().withDefault(const Constant(false))();
+
+  /// Catchup 锚点（MamReference 序列化）
+  ///
+  /// 格式："{timestamp}" 或 "{timestamp}:{stanzaId}"
+  ///
+  /// 用于 Catchup 同步的起始位置，表示：
+  /// - 本地已同步到的位置
+  /// - 下次 Catchup 的 afterId/start
+  ///
+  /// 与 lastOnlineStanzaId 区别：
+  /// - mamReferenceCatchup: Catchup 同步锚点（用于离线后补齐）
+  /// - lastOnlineStanzaId: 实时消息锚点（用于 Gap Detection）
+  ///
+  /// 参考：Conversations 项目 mamReferenceCatchup
+  TextColumn get mamReferenceCatchup => text().nullable()();
+
+  /// Always 锚点（MamReference 序列化）
+  ///
+  /// 格式："{timestamp}" 或 "{timestamp}:{stanzaId}"
+  ///
+  /// 记录服务器最新消息位置，用于：
+  /// - 判断是否有新消息需要同步
+  /// - 计算同步范围
+  ///
+  /// 参考：Conversations 项目 mamReferenceAlways
+  TextColumn get mamReferenceAlways => text().nullable()();
+
+  // ═══════════════════════════════════════════════════════════════════════════
   // 其他
   // ═══════════════════════════════════════════════════════════════════════════
 

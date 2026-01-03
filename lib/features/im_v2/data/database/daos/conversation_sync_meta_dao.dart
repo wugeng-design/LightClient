@@ -208,4 +208,99 @@ class ConversationSyncMetaDao extends DatabaseAccessor<AppDatabase>
       ),
     );
   }
+
+  // ===========================================================================
+  // ⭐ Phase 3: MAM Catchup 增强
+  // ===========================================================================
+
+  /// 更新 hasMessagesLeftOnServer 状态
+  ///
+  /// 当 MAM Catchup 达到上限时设为 true
+  /// 当完全同步完成时设为 false
+  Future<void> updateHasMessagesLeftOnServer(
+    String conversationBareJid,
+    bool hasMore,
+  ) async {
+    await ensureExists(conversationBareJid);
+    await (update(conversationSyncMeta)
+          ..where((m) => m.conversationBareJid.equals(JidHelper.normalizeBareJid(conversationBareJid))))
+        .write(
+      ConversationSyncMetaCompanion(
+        hasMessagesLeftOnServer: Value(hasMore),
+      ),
+    );
+  }
+
+  /// 更新 MAM 锚点（Catchup 锚点）
+  ///
+  /// [reference] MamReference 序列化字符串
+  Future<void> updateMamReferenceCatchup(
+    String conversationBareJid,
+    String? reference,
+  ) async {
+    await ensureExists(conversationBareJid);
+    await (update(conversationSyncMeta)
+          ..where((m) => m.conversationBareJid.equals(JidHelper.normalizeBareJid(conversationBareJid))))
+        .write(
+      ConversationSyncMetaCompanion(
+        mamReferenceCatchup: Value(reference),
+      ),
+    );
+  }
+
+  /// 更新 MAM 锚点（Always 锚点）
+  ///
+  /// [reference] MamReference 序列化字符串
+  Future<void> updateMamReferenceAlways(
+    String conversationBareJid,
+    String? reference,
+  ) async {
+    await ensureExists(conversationBareJid);
+    await (update(conversationSyncMeta)
+          ..where((m) => m.conversationBareJid.equals(JidHelper.normalizeBareJid(conversationBareJid))))
+        .write(
+      ConversationSyncMetaCompanion(
+        mamReferenceAlways: Value(reference),
+      ),
+    );
+  }
+
+  /// 完成 MAM Catchup
+  ///
+  /// 原子更新多个字段：
+  /// - hasMessagesLeftOnServer: 是否还有更多消息
+  /// - mamReferenceCatchup: 更新 Catchup 锚点
+  /// - lastSyncedUntil: 更新同步完成时间
+  Future<void> completeCatchup(
+    String conversationBareJid, {
+    required bool hasMessagesLeft,
+    required String? catchupReference,
+    required DateTime syncedUntil,
+  }) async {
+    await ensureExists(conversationBareJid);
+    await (update(conversationSyncMeta)
+          ..where((m) => m.conversationBareJid.equals(JidHelper.normalizeBareJid(conversationBareJid))))
+        .write(
+      ConversationSyncMetaCompanion(
+        hasMessagesLeftOnServer: Value(hasMessagesLeft),
+        mamReferenceCatchup: Value(catchupReference),
+        lastSyncedUntil: Value(syncedUntil),
+        isSyncInProgress: const Value(false),
+        currentSyncCursor: const Value(null),
+        currentSyncRangeStart: const Value(null),
+        currentSyncRangeEnd: const Value(null),
+        currentSyncedCount: const Value(0),
+      ),
+    );
+  }
+
+  /// 获取有更多服务器消息的会话列表
+  ///
+  /// 用于 UI 显示 "加载更多" 提示
+  Future<List<String>> getConversationsWithMoreMessages() async {
+    final query = select(conversationSyncMeta)
+      ..where((m) => m.hasMessagesLeftOnServer.equals(true));
+    final results = await query.get();
+    return results.map((m) => m.conversationBareJid).toList();
+  }
 }
