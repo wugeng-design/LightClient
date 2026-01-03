@@ -204,6 +204,20 @@ class ImConfig {
   /// 默认 5000ms，比 syncResponseWaitMs 更长，因为 MAM Metadata 查询较慢
   final int mamMetadataTimeoutMs;
 
+  /// MAM 分页大小
+  ///
+  /// 每次 MAM 查询请求的最大消息数
+  /// 参考：XEP-0313 RSM (Result Set Management)
+  /// 默认 50 条，与 defaultMessageLoadLimit 保持一致
+  final int mamPageSize;
+
+  /// MAM 请求超时（秒）
+  ///
+  /// 单次 MAM 分页请求的超时时间
+  /// 比 messageSendTimeoutSec 更长，因为 MAM 查询涉及服务器历史检索
+  /// 默认 30 秒
+  final int mamTimeoutSeconds;
+
   // === MAM Catchup 上限（Phase 3）===
 
   /// MAM Catchup 天数上限
@@ -401,6 +415,8 @@ class ImConfig {
     this.mamBatchConcurrency = 5,
     this.mamBatchDelayMs = 200,
     this.mamMetadataTimeoutMs = 5000, // MAM Metadata 查询 5 秒超时
+    this.mamPageSize = 50, // MAM 分页大小，与 defaultMessageLoadLimit 一致
+    this.mamTimeoutSeconds = 30, // MAM 分页请求超时 30 秒
     this.mamCatchupDays = 3, // Catchup 最多同步 3 天（参考 Conversations）
     this.mamCatchupMaxMessages = 750, // Catchup 最多 750 条消息（参考 Conversations）
     this.memberSyncExpiryDays = 30, // 成员同步缓存 30 天
@@ -561,6 +577,8 @@ class ImConfig {
     int? mamBatchConcurrency,
     int? mamBatchDelayMs,
     int? mamMetadataTimeoutMs,
+    int? mamPageSize,
+    int? mamTimeoutSeconds,
     int? mamCatchupDays,
     int? mamCatchupMaxMessages,
     int? memberSyncExpiryDays,
@@ -628,6 +646,8 @@ class ImConfig {
       mamBatchConcurrency: mamBatchConcurrency ?? this.mamBatchConcurrency,
       mamBatchDelayMs: mamBatchDelayMs ?? this.mamBatchDelayMs,
       mamMetadataTimeoutMs: mamMetadataTimeoutMs ?? this.mamMetadataTimeoutMs,
+      mamPageSize: mamPageSize ?? this.mamPageSize,
+      mamTimeoutSeconds: mamTimeoutSeconds ?? this.mamTimeoutSeconds,
       mamCatchupDays: mamCatchupDays ?? this.mamCatchupDays,
       mamCatchupMaxMessages: mamCatchupMaxMessages ?? this.mamCatchupMaxMessages,
       memberSyncExpiryDays: memberSyncExpiryDays ?? this.memberSyncExpiryDays,
@@ -691,6 +711,8 @@ class ImConfig {
       'mamBatchConcurrency': mamBatchConcurrency,
       'mamBatchDelayMs': mamBatchDelayMs,
       'mamMetadataTimeoutMs': mamMetadataTimeoutMs,
+      'mamPageSize': mamPageSize,
+      'mamTimeoutSeconds': mamTimeoutSeconds,
       'mamCatchupDays': mamCatchupDays,
       'mamCatchupMaxMessages': mamCatchupMaxMessages,
       'memberSyncExpiryDays': memberSyncExpiryDays,
