@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>WebSocket XMPP Connect Test</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 800px;
+      margin: 40px auto;
+      padding: 20px;
+      background: #1a1a2e;
+      color: #eee;
+    }
+    h1 { color: #4fc3f7; }
+    .section {
+      background: #16213e;
+      padding: 20px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+    .row { display: flex; gap: 15px; margin-bottom: 15px; }
+    .field { flex: 1; }
+    label { display: block; color: #aaa; font-size: 12px; margin-bottom: 5px; }
+    input, textarea {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #333;
+      border-radius: 4px;
+      background: #0f0f23;
+      color: #fff;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    textarea { height: 80px; font-family: monospace; font-size: 12px; }
+    button {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 4px;
+      font-size: 14px;
+      cursor: pointer;
+      margin-right: 10px;
+    }
+    .btn-primary { background: #4fc3f7; color: #000; }
+    .btn-primary:hover { background: #29b6f6; }
+    .btn-primary:disabled { background: #333; color: #666; }
+    .btn-secondary { background: #333; color: #fff; }
+    .log {
+      background: #0f0f23;
+      border-radius: 4px;
+      padding: 15px;
+      max-height: 400px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    .log-entry { margin: 3px 0; white-space: pre-wrap; }
+    .info { color: #4fc3f7; }
+    .success { color: #4caf50; }
+    .error { color: #f44336; }
+    .dim { color: #666; }
+    .result-box {
+      background: #1a3a5c;
+      padding: 20px;
+      border-radius: 8px;
+      text-align: center;
+      margin-top: 20px;
+    }
+    .result-value { font-size: 48px; font-weight: bold; color: #4caf50; }
+    .result-label { color: #aaa; }
+    .help { color: #888; font-size: 12px; margin-top: 10px; }
+    code { background: #0f0f23; padding: 2px 6px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <h1>WebSocket XMPP Connect Test</h1>
+  <p style="color:#888;">纯 WebSocket 连接测试（跳过业务登录 CORS 限制）</p>
+
+  <div class="section">
+    <h3 style="margin-top:0;color:#4fc3f7;">Step 1: 获取 Token (CLI)</h3>
+    <p class="help">先在终端运行以下命令获取 bareJid 和 token：</p>
+    <code style="display:block;padding:10px;margin:10px 0;">dart run tool/whixp/get_token.dart</code>
+  </div>
+
+  <div class="section">
+    <h3 style="margin-top:0;color:#4fc3f7;">Step 2: 输入凭证</h3>
+    <div class="row">
+      <div class="field">
+        <label>WebSocket URL</label>
+        <select id="wsUrlPreset" onchange="onPresetChange()" style="width:100%;padding:10px;border:1px solid #333;border-radius:4px;background:#0f0f23;color:#fff;font-size:14px;margin-bottom:8px;">
+          <option value="wss://light.walkinlight.ai/im/ws">Prod - Nginx Proxy (新)</option>
+          <option value="wss://lightim.walkinlight.ai:6443/ws">Prod - 直连 6443</option>
+          <option value="wss://114.55.60.47:6443/ws">Staging - 6443</option>
+          <option value="wss://114.55.60.47:5443/ws">Dev - 5443</option>
+          <option value="custom">自定义...</option>
+        </select>
+        <input type="text" id="wsUrl" value="wss://light.walkinlight.ai/im/ws" style="display:none;">
+      </div>
+      <div class="field">
+        <label>Iterations</label>
+        <input type="number" id="iterations" value="5" min="1" max="10">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>BareJID</label>
+        <input type="text" id="bareJid" placeholder="user8@lightim.walkinlight.ai">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>IM Token</label>
+        <textarea id="token" placeholder="token_eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <button class="btn-primary" id="runBtn" onclick="runTest()">Run WebSocket Test</button>
+    <button class="btn-secondary" onclick="clearLog()">Clear</button>
+  </div>
+
+  <div class="result-box" id="resultBox" style="display:none;">
+    <div class="result-value" id="avgTime">-</div>
+    <div class="result-label">WebSocket Connect + Auth (avg)</div>
+    <div style="margin-top:15px;color:#888;">
+      TCP Reference: ~5200ms | Diff: <span id="diffTime">-</span>
+    </div>
+  </div>
+
+  <div class="log" id="logOutput"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/strophe.js@3.1.1/dist/strophe.umd.min.js"></script>
+  <script>
+    let connection = null;
+    let results = [];
+
+    function onPresetChange() {
+      const preset = document.getElementById('wsUrlPreset');
+      const input = document.getElementById('wsUrl');
+      if (preset.value === 'custom') {
+        input.style.display = 'block';
+        input.focus();
+      } else {
+        input.style.display = 'none';
+        input.value = preset.value;
+      }
+    }
+
+    function getWsUrl() {
+      const preset = document.getElementById('wsUrlPreset');
+      return preset.value === 'custom'
+        ? document.getElementById('wsUrl').value
+        : preset.value;
+    }
+
+    function log(msg, type) {
+      type = type || 'info';
+      const output = document.getElementById('logOutput');
+      const entry = document.createElement('div');
+      entry.className = 'log-entry ' + type;
+      const time = new Date().toLocaleTimeString('en-US', { hour12: false });
+      entry.textContent = '[' + time + '] ' + msg;
+      output.appendChild(entry);
+      output.scrollTop = output.scrollHeight;
+    }
+
+    function clearLog() {
+      var el = document.getElementById('logOutput');
+      while (el.firstChild) el.removeChild(el.firstChild);
+      document.getElementById('resultBox').style.display = 'none';
+      results = [];
+    }
+
+    function connectXmpp(wsUrl, bareJid, token) {
+      return new Promise(function(resolve, reject) {
+        const start = performance.now();
+        let connectTime = 0;
+        let connected = false;
+
+        connection = new Strophe.Connection(wsUrl);
+
+        connection.connect(bareJid, token, function(status, error) {
+          const now = performance.now();
+
+          if (status === Strophe.Status.CONNECTING) {
+            log('Connecting to WebSocket...');
+          } else if (status === Strophe.Status.CONNFAIL) {
+            log('Connection failed: ' + error, 'error');
+            reject(new Error('Connection failed: ' + error));
+          } else if (status === Strophe.Status.AUTHENTICATING) {
+            connectTime = now - start;
+            log('WebSocket connected (' + connectTime.toFixed(0) + 'ms), authenticating...');
+          } else if (status === Strophe.Status.AUTHFAIL) {
+            log('Auth failed: ' + error, 'error');
+            reject(new Error('Auth failed: ' + error));
+          } else if (status === Strophe.Status.CONNECTED) {
+            const authTime = now - start - connectTime;
+            const total = now - start;
+            log('Connected! WS=' + connectTime.toFixed(0) + 'ms, Auth=' + authTime.toFixed(0) + 'ms, Total=' + total.toFixed(0) + 'ms', 'success');
+            connected = true;
+            setTimeout(function() { if (connection) connection.disconnect(); }, 100);
+            resolve({ connectTime: connectTime, authTime: authTime, total: total });
+          } else if (status === Strophe.Status.DISCONNECTED) {
+            if (!connected) reject(new Error('Disconnected'));
+            log('Disconnected', 'dim');
+          }
+        });
+      });
+    }
+
+    async function runTest() {
+      const btn = document.getElementById('runBtn');
+      btn.disabled = true;
+      clearLog();
+
+      const wsUrl = getWsUrl();
+      const bareJid = document.getElementById('bareJid').value;
+      const token = document.getElementById('token').value;
+      const iterations = parseInt(document.getElementById('iterations').value);
+
+      if (!bareJid || !token) {
+        log('Please enter bareJid and token!', 'error');
+        btn.disabled = false;
+        return;
+      }
+
+      log('Starting WebSocket benchmark (' + iterations + ' iterations)...');
+      log('URL: ' + wsUrl);
+      log('JID: ' + bareJid);
+      log('');
+
+      results = [];
+
+      for (var i = 0; i < iterations; i++) {
+        log('--- Run ' + (i + 1) + '/' + iterations + ' ---', 'info');
+        try {
+          var result = await connectXmpp(wsUrl, bareJid, token);
+          results.push(result);
+        } catch (e) {
+          log('Error: ' + e.message, 'error');
+          results.push({ error: e.message });
+        }
+        if (i < iterations - 1) {
+          await new Promise(function(r) { setTimeout(r, 1500); });
+        }
+      }
+
+      showResults();
+      btn.disabled = false;
+    }
+
+    function showResults() {
+      const successRuns = results.filter(function(r) { return !r.error; });
+      if (successRuns.length === 0) {
+        log('All tests failed!', 'error');
+        return;
+      }
+
+      var sum = 0;
+      for (var i = 0; i < successRuns.length; i++) {
+        sum += successRuns[i].total;
+      }
+      var avg = sum / successRuns.length;
+
+      log('');
+      log('=== Results ===', 'info');
+      log('Success: ' + successRuns.length + '/' + results.length);
+      log('Average: ' + avg.toFixed(0) + 'ms');
+
+      document.getElementById('resultBox').style.display = 'block';
+      document.getElementById('avgTime').textContent = avg.toFixed(0) + 'ms';
+
+      var tcpRef = 5200;
+      var diff = avg - tcpRef;
+      var diffEl = document.getElementById('diffTime');
+      if (diff > 0) {
+        diffEl.textContent = '+' + diff.toFixed(0) + 'ms slower';
+        diffEl.style.color = '#f44336';
+      } else {
+        diffEl.textContent = diff.toFixed(0) + 'ms faster';
+        diffEl.style.color = '#4caf50';
+      }
+    }
+
+    window.addEventListener('load', function() {
+      if (typeof Strophe !== 'undefined') {
+        log('Strophe.js v' + Strophe.VERSION + ' loaded', 'success');
+      } else {
+        log('Strophe.js not loaded!', 'error');
+        document.getElementById('runBtn').disabled = true;
+      }
+    });
+  </script>
+</body>
+</html>

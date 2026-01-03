@@ -7,10 +7,16 @@
 
 ## Phase 1: Transport Layer (Layer 1) - whixp
 
-### 1.1 WebSocket 支持
+### 1.1 WebSocket 支持 ⚠️ P0 关键
+
+> **2025-01-03 测试结论**: 国内访问海外 prod 必须使用 WSS
+> - TCP/XMPP (端口 6222): 超时失败 (30s+)
+> - WSS (端口 443): 成功 (~4s)
+> 详见: `tool/whixp/BENCHMARK_RESULTS.md`
+
 - [ ] 定义 `TransportAdapter` 抽象接口
 - [ ] 实现 `TcpTransport` (重构现有 Connecta)
-- [ ] 实现 `WebSocketTransport` (RFC 7395)
+- [ ] 实现 `WebSocketTransport` (RFC 7395) ⭐ 必须优先
 - [ ] 实现 `XmppProtocol` 接口 (TCP vs WS 格式差异)
 - [ ] 添加 `Whixp.websocket()` 构造函数
 - [ ] 自动重连逻辑迁移到 Transport 层
