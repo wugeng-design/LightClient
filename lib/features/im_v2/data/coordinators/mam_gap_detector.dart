@@ -1,10 +1,17 @@
 /// MAM Gap 检测器
 ///
 /// 从 MamSyncManager 提取，负责检测和修复消息间隙（Gap）：
-/// - Gap Detection 定时器管理
+/// - 事件驱动的 Gap 检测（前台恢复、网络恢复）
 /// - 会话消息完整性检查
 /// - MAM Metadata 查询
 /// - Gap 修复任务创建
+///
+/// 设计说明：
+/// 不使用定时轮询，因为消息完整性已由以下机制保证：
+/// - SM (XEP-0198) 确保实时消息送达
+/// - Ping 心跳检测连接状态
+/// - session_start 时的 catchup 同步
+/// 只在特定事件（前台恢复、网络恢复）时触发检测即可
 ///
 /// Phase 3 重构：职责分离，降低 MamSyncManager 复杂度
 library;
@@ -94,12 +101,16 @@ class GapDetectionResult {
 // MAM Gap 检测器
 // ============================================================================
 
-/// MAM Gap 检测器
+/// MAM Gap 检测器（事件驱动模式）
 ///
 /// 负责检测和修复消息间隙（Gap）
 ///
+/// 触发时机（事件驱动，不使用定时器）：
+/// - 应用从后台恢复 (onAppResumed)
+/// - 网络恢复后
+///
 /// 工作原理：
-/// 1. 定时检查所有会话的消息完整性
+/// 1. 事件触发后检查所有会话的消息完整性
 /// 2. 对每个会话查询 MAM Metadata 获取服务器最新消息
 /// 3. 比较本地 lastOnlineStanzaId 与服务器最新消息
 /// 4. 如果不匹配，创建 Gap 修复任务
@@ -108,6 +119,12 @@ class GapDetectionResult {
 /// - 批量并发控制（默认 5 个会话同时检查）
 /// - 批次间延迟（默认 200ms）
 /// - Circuit Breaker：连续失败 5 次后停止检查
+///
+/// 设计说明：
+/// 不使用定时轮询是因为消息完整性已由以下机制保证：
+/// - SM (XEP-0198) 确保实时消息送达
+/// - Ping 心跳检测连接状态
+/// - session_start 时的 catchup 同步
 class MamGapDetector {
   final SendCoordinator _sendCoordinator;
   final EventBus _eventBus;
@@ -117,12 +134,6 @@ class MamGapDetector {
 
   /// 执行待处理任务的回调
   final Future<void> Function() _executePendingTasksCallback;
-
-  /// Gap Detection 定时器
-  Timer? _gapCheckTimer;
-
-  /// Gap Detection 间隔（前台时每 5 分钟）
-  static const _gapCheckInterval = Duration(minutes: 5);
 
   /// 是否正在进行 Gap Detection（防止并发调用）
   bool _isCheckingGaps = false;
@@ -194,27 +205,26 @@ class MamGapDetector {
   }
 
   // ===========================================================================
-  // Gap Detection 定时器
+  // Gap Detection 生命周期
   // ===========================================================================
 
-  /// 启动 Gap Detection 定时器
+  /// 标记 Gap Detection 就绪
   ///
-  /// 在初始同步完成后调用，定期检查消息空洞
+  /// 在初始同步完成后调用，之后可响应事件触发检测
+  ///
+  /// 事件驱动：不使用定时轮询，消息完整性由以下机制保证：
+  /// - SM (XEP-0198) 确保实时消息送达
+  /// - Ping 心跳检测连接状态
+  /// - session_start 时的 catchup 同步
   void startGapDetection() {
-    _gapCheckTimer?.cancel();
-    _gapCheckTimer = Timer.periodic(_gapCheckInterval, (_) {
-      checkForGaps();
-    });
-    imLog('🔍 Gap Detection 已启动 (每 ${_gapCheckInterval.inMinutes} 分钟)',
-        tag: _tag);
+    _initialSyncCompleted = true;
+    imLog('🔍 Gap Detection 已就绪（事件驱动模式）', tag: _tag);
   }
 
-  /// 停止 Gap Detection 定时器
+  /// 停止 Gap Detection
   ///
   /// 断开连接时调用，重置状态以便重连后重新同步
   void stopGapDetection() {
-    _gapCheckTimer?.cancel();
-    _gapCheckTimer = null;
     _initialSyncCompleted = false;
     imLog('🔍 Gap Detection 已停止', tag: _tag);
   }
@@ -523,8 +533,6 @@ class MamGapDetector {
   /// 释放资源
   void dispose() {
     _isDisposed = true;
-    _gapCheckTimer?.cancel();
-    _gapCheckTimer = null;
     _metadataEventSubscription?.cancel();
     _dataSyncCompletedSubscription?.cancel();
 
