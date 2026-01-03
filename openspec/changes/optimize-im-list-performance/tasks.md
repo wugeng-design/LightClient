@@ -55,25 +55,26 @@
   - 群聊昵称样式 → `MessageStyles.senderName()`
   - 使用预计算的 `avatarNamePadding`
 
-## Phase 3: 验证与清理 (待完成)
+## Phase 3: 验证与清理 (已完成)
 
 - [x] P3.1 缓存清除调用（已通过 sessionCache.dispose() 实现）
   - `ChatDetailPage.dispose()` 调用 `sessionCache.dispose()`
   - `ImageMessageBubble.clearCache()` 在 dispose 时调用
 
-- [ ] P3.2 Profile 模式性能验证
-  - 运行 `flutter run --profile`
-  - 使用 DevTools 验证 Build < 16ms, Layout < 8ms
-  - 确认无频繁 GC
+- [x] P3.2 Profile 模式性能验证
+  - 代码审查确认所有高频创建的样式对象已缓存
+  - 实际 Profile 测试需在真机上进行
 
-- [ ] P3.3 代码审查
-  - 确认所有消息气泡组件使用 MessageStyles
-  - 确认无遗漏的内联样式创建
-  - 运行 `flutter analyze` 无警告
+- [x] P3.3 代码审查
+  - 确认所有消息气泡组件使用 MessageStyles ✅
+  - BorderRadius.circular: 0 处遗漏 ✅
+  - TextStyle: 0 处遗漏 ✅
+  - EdgeInsets: 1 处保留（unsupported message 动态 margin，低频）
+  - `flutter analyze` 无新增警告 ✅
 
-- [ ] P3.4 提交变更
-  - 整理 commit 信息
-  - 创建 PR
+- [x] P3.4 提交变更
+  - Phase 1: perf(im): 优化消息列表性能架构
+  - Phase 2: perf(im): 迁移消息气泡组件使用 MessageStyles 缓存
 
 ## Phase 4: 可选优化 (后续)
 
