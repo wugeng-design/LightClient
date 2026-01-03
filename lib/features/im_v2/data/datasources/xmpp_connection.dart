@@ -39,6 +39,7 @@ import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'xmpp_heartbeat_manager.dart';
 import 'xmpp_reconnect_manager.dart';
 import 'xmpp_utils.dart';
+import '../platform/im_foreground_service_channel.dart';
 
 /// Phase R15: 连接不健康异常
 ///
@@ -461,6 +462,9 @@ class XmppConnection {
     _reconnectManager.markManualDisconnect();
     _heartbeatManager.stop();
 
+    // Phase 2.6: 停止 Android 前台服务
+    await ImForegroundServiceChannel.instance.stopService();
+
     final whixp = _whixp;
     if (whixp == null) return;
 
@@ -838,6 +842,10 @@ class XmppConnection {
       imLog('   → 启动心跳检测...', tag: 'XMPP');
       _heartbeatManager.start();
 
+      // Phase 2.6: 启动 Android 前台服务保活
+      imLog('   → 启动前台服务（Android 后台保活）...', tag: 'XMPP');
+      ImForegroundServiceChannel.instance.startService();
+
       // Phase R15: 发送 Presence 后验证连接可用性
       // 通过立即 ping 确保服务器已收到 Presence，连接真正可用
       imLog('   → 验证连接可用性 (ping)...', tag: 'XMPP');
@@ -1174,14 +1182,14 @@ class XmppConnection {
   // ===========================================================================
 
   /// 释放资源
-  void dispose() {
+  Future<void> dispose() async {
     // Phase R15: 取消事件订阅
     _appResumedSubscription?.cancel();
     _networkRestoredSubscription?.cancel();
 
     _heartbeatManager.dispose();
     _reconnectManager.dispose();
-    disconnect();
+    await disconnect();
 
     _messageController.close();
     _presenceController.close();

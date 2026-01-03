@@ -151,16 +151,25 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 - [x] HandleNetworkChangeUseCase 延迟验证连接 → `scheduleDelayedPing()`
 - [x] 避免网络切换时误判连接断开 → `cancelDelayedPing()` 处理
 
-### 2.6 Android 后台保活 (中优先级)
+### 2.6 Android 后台保活 ✅
 
 > **场景**: Android 8+ 后台限制，IM 应用需要前台服务保持连接
+> **实现**: `ImForegroundService.kt`, `ImForegroundServiceChannel.dart`
 
-- [ ] 创建 `ImForegroundService` (Kotlin)
-- [ ] 连接成功时启动前台服务
-- [ ] 断开连接时停止前台服务
-- [ ] 显示通知 "AriseEdx 消息服务运行中"
-- [ ] 处理 WakeLock (保持 CPU 唤醒)
-- [ ] 处理用户点击通知跳转
+- [x] 创建 `ImForegroundService` (Kotlin)
+  - [x] WakeLock (10 分钟超时防止永久持有)
+  - [x] START_STICKY (系统重启后自动恢复)
+  - [x] FOREGROUND_SERVICE_DATA_SYNC 类型 (Android 14+ 兼容)
+- [x] 连接成功时启动前台服务 → `XmppConnection.startSession` 回调
+- [x] 断开连接时停止前台服务 → `XmppConnection.disconnect()`
+- [x] 显示通知 "消息服务运行中"
+  - [x] 低优先级通知 (不打扰用户)
+  - [x] 点击通知跳转应用 (SINGLE_TOP)
+- [x] 处理 WakeLock (PARTIAL_WAKE_LOCK)
+- [x] 处理用户点击通知跳转 (PendingIntent + FLAG_IMMUTABLE)
+- [x] 创建 Dart 平台通道 `ImForegroundServiceChannel`
+  - [x] 非 Android 平台安全返回
+  - [x] 单例模式避免重复创建
 
 ---
 
