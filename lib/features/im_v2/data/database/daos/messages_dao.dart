@@ -39,8 +39,69 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
   }
 
   // ===========================================================================
-  // 辅助方法 - stanzaId 查询（Phase 2: MAM 去重）
+  // 辅助方法 - 消息去重（Phase 3: 三重去重策略）
   // ===========================================================================
+
+  /// 去重策略常量
+  ///
+  /// 时间窗口去重：相同发送者、相同内容、时间差 < 阈值 视为重复
+  static const _timeWindowDedupMs = 5000; // 5秒时间窗口
+
+  /// 时间窗口去重：查找相同发送者、相同内容、时间接近的消息
+  ///
+  /// Phase 3 三重去重策略的第三层：
+  /// 当消息没有 stanzaId（如某些旧客户端发送的消息）时，
+  /// 使用 (fromJid, body, timestamp±5秒) 作为去重依据
+  ///
+  /// 注意：这是模糊匹配，可能误判不同消息为重复，仅作为兜底策略
+  Future<Message?> _findByTimeWindow({
+    required String conversationBareJid,
+    required String fromJid,
+    required String body,
+    required int timestamp,
+  }) async {
+    try {
+      // 空消息体不参与时间窗口去重（避免误判）
+      if (body.isEmpty) return null;
+
+      final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
+      final isGroupChat = JidHelper.isGroupJid(bareJid);
+
+      // 计算时间窗口范围
+      final minTime = timestamp - _timeWindowDedupMs;
+      final maxTime = timestamp + _timeWindowDedupMs;
+
+      Expression<bool> Function(Messages m) whereCondition;
+
+      if (isGroupChat) {
+        whereCondition = (m) =>
+            m.fromJid.equals(fromJid) &
+            m.body.equals(body) &
+            m.timestamp.isBiggerOrEqualValue(minTime) &
+            m.timestamp.isSmallerOrEqualValue(maxTime) &
+            m.type.equals('groupchat') &
+            _matchGroupConversation(m, bareJid);
+      } else {
+        whereCondition = (m) =>
+            m.fromJid.equals(fromJid) &
+            m.body.equals(body) &
+            m.timestamp.isBiggerOrEqualValue(minTime) &
+            m.timestamp.isSmallerOrEqualValue(maxTime) &
+            m.type.equals('groupchat').not() &
+            _matchDirectConversation(m, bareJid);
+      }
+
+      final query = select(messages)
+        ..where(whereCondition)
+        ..limit(1);
+
+      final results = await query.get();
+      return results.isNotEmpty ? results.first : null;
+    } catch (e, stack) {
+      imLogError('📝 MessagesDao: 时间窗口去重查询失败', tag: 'MessagesDao', error: e, stackTrace: stack);
+      return null;
+    }
+  }
 
   /// 通过 stanzaId 查找消息（用于去重）
   ///
@@ -121,10 +182,10 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
 
   /// 插入消息（幂等操作，自动去重）
   ///
-  /// Phase 2: MAM 去重逻辑
-  /// - 如果有 stanzaId，先检查是否已存在（基于 stanzaId 去重）
-  /// - 已存在 → 更新状态（幂等，防止重复插入）
-  /// - 不存在 → 插入新消息
+  /// Phase 3: 三重去重策略
+  /// 1. stanzaId 去重（XEP-0359）：使用 (stanzaId, stanzaIdBy) 元组
+  /// 2. messageId 去重：处理群聊回显场景
+  /// 3. 时间窗口去重（兜底）：(fromJid, body, timestamp±5秒)
   ///
   /// Phase 6: 返回是否插入了新消息
   /// - 返回 true: 消息是新插入的（用于增加未读计数）
@@ -191,15 +252,45 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
       }
     }
 
-    // 4. 消息不存在，插入新消息
+    // 4. Phase 3: 时间窗口去重（兜底策略）
+    //
+    // 当消息没有 stanzaId 时，使用 (fromJid, body, timestamp±5秒) 作为去重依据
+    // 这可以处理某些旧客户端发送的没有 stanzaId 的消息
+    if (stanzaId == null || stanzaId.isEmpty) {
+      final conversationJid = _extractConversationJid(message);
+      final fromJid = message.fromJid.value;
+      final body = message.body.value;
+      final timestamp = message.timestamp.value;
+
+      if (conversationJid != null && fromJid.isNotEmpty && timestamp != null) {
+        final existingByTime = await _findByTimeWindow(
+          conversationBareJid: conversationJid,
+          fromJid: fromJid,
+          body: body,
+          timestamp: timestamp,
+        );
+
+        if (existingByTime != null) {
+          imLogInfo(
+            '📝 MessagesDao: 消息已存在 (时间窗口去重: from=$fromJid, ts=$timestamp)',
+            tag: 'MessagesDao',
+          );
+          return false; // 消息已存在，返回 false
+        }
+      }
+    }
+
+    // 5. 消息不存在，插入新消息
     await into(messages).insert(message, mode: InsertMode.insertOrIgnore);
     return true; // 消息是新插入的，返回 true
   }
 
   /// 批量插入消息（幂等操作，自动去重）
   ///
-  /// Phase 2: MAM 去重逻辑（批量版本）
-  /// - 遍历消息列表，检查 stanzaId 是否已存在
+  /// Phase 3: 三重去重策略（批量版本）
+  /// 1. stanzaId 去重（XEP-0359）：使用 (stanzaId, stanzaIdBy) 元组
+  /// 2. 时间窗口去重（兜底）：无 stanzaId 时使用 (fromJid, body, timestamp±5秒)
+  ///
   /// - 跳过重复消息，只插入新消息
   /// - 统计插入和跳过数量，用于调试
   /// Phase 5: 添加单条失败隔离，确保批量操作不会因单条失败而中断
@@ -211,21 +302,42 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
     for (final message in messageList) {
       try {
         final stanzaId = message.stanzaId.value;
+        final stanzaIdBy = message.stanzaIdBy.value; // Phase 3: 提取 'by' 属性
+        final conversationJid = _extractConversationJid(message);
 
-        if (stanzaId != null && stanzaId.isNotEmpty) {
-          final conversationJid = _extractConversationJid(message);
+        // Phase 3 三重去重策略
+        bool isDuplicate = false;
 
-          if (conversationJid != null) {
-            final existing = await _findByStanzaId(
+        // 第一层：stanzaId 去重（XEP-0359）
+        if (stanzaId != null && stanzaId.isNotEmpty && conversationJid != null) {
+          final existing = await _findByStanzaId(
+            conversationBareJid: conversationJid,
+            stanzaId: stanzaId,
+            stanzaIdBy: stanzaIdBy, // Phase 3: 传递 'by' 属性
+          );
+          isDuplicate = existing != null;
+        }
+
+        // 第二层：时间窗口去重（无 stanzaId 时的兜底）
+        if (!isDuplicate && (stanzaId == null || stanzaId.isEmpty)) {
+          final fromJid = message.fromJid.value;
+          final body = message.body.value;
+          final timestamp = message.timestamp.value;
+
+          if (conversationJid != null && fromJid.isNotEmpty && timestamp != null) {
+            final existing = await _findByTimeWindow(
               conversationBareJid: conversationJid,
-              stanzaId: stanzaId,
+              fromJid: fromJid,
+              body: body,
+              timestamp: timestamp,
             );
-
-            if (existing != null) {
-              duplicateCount++;
-              continue; // 跳过重复消息
-            }
+            isDuplicate = existing != null;
           }
+        }
+
+        if (isDuplicate) {
+          duplicateCount++;
+          continue; // 跳过重复消息
         }
 
         await into(messages).insert(message, mode: InsertMode.insertOrIgnore);
