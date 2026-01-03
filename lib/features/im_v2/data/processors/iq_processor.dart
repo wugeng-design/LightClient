@@ -353,7 +353,7 @@ class IQProcessor extends StanzaProcessor<ParsedIQ> {
   /// 处理 MAM Fin 响应（消息历史分页完成）
   ///
   /// 当收到 MAM 查询的 Fin 响应时，发送 MamPageCompleted 事件。
-  /// MamSyncManager 等待此事件来判断是否继续分页。
+  /// MamManager 等待此事件来判断是否继续分页。
   ///
   /// ⭐ 反向分页注意：使用 resultSet.first 作为下一次查询的 beforeId
   /// XEP-0059 RSM: <before>first_id</before> 获取上一页（更旧的消息）
@@ -381,7 +381,7 @@ class IQProcessor extends StanzaProcessor<ParsedIQ> {
   /// 处理 MAM Metadata 响应（Gap Detection）
   ///
   /// 当收到 MAM Metadata 响应时，发送 MamMetadataReceived 事件。
-  /// MamSyncManager 使用此事件进行 Gap Detection。
+  /// MamManager 使用此事件进行 Gap Detection。
   ProcessResult _processMAMMetadata(ParsedMAMMetadataIQ stanza) {
     if (!stanza.isSuccess) {
       return const ProcessResult.empty();

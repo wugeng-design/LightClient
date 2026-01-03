@@ -4,7 +4,7 @@
 ///
 /// 职责：
 /// - 实现 Domain 层定义的同步管理契约
-/// - 协调 MamSyncManager 和 DataSyncOrchestrator
+/// - 协调 MamManager 和 DataSyncOrchestrator
 /// - 提供统一的同步任务管理接口
 ///
 /// 架构位置：
@@ -287,7 +287,7 @@ class SyncRepositoryImpl implements SyncRepository {
   @override
   Future<void> resumeMamSyncTask(int taskId) async {
     imLog('恢复 MAM 同步任务 - $taskId', tag: 'SyncRepo');
-    // 重置任务状态为 pending，让 MamSyncManager 重新拾取
+    // 重置任务状态为 pending，让 MamManager 重新拾取
     await _tasksDao.resetTaskForRetry(taskId);
     _emitStatusUpdate();
   }

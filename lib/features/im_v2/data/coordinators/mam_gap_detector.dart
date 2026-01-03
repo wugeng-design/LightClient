@@ -1,6 +1,6 @@
 /// MAM Gap 检测器
 ///
-/// 从 MamSyncManager 提取，负责检测和修复消息间隙（Gap）：
+/// MamManager 的内部组件，负责检测和修复消息间隙（Gap）：
 /// - 事件驱动的 Gap 检测（前台恢复、网络恢复）
 /// - 会话消息完整性检查
 /// - MAM Metadata 查询
@@ -13,7 +13,7 @@
 /// - session_start 时的 catchup 同步
 /// 只在特定事件（前台恢复、网络恢复）时触发检测即可
 ///
-/// Phase 3 重构：职责分离，降低 MamSyncManager 复杂度
+/// 架构：MamManager 内部组合 MamGapDetector + MamTaskExecutor
 library;
 
 import 'dart:async';

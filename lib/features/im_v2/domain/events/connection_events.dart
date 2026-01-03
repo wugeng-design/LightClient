@@ -310,7 +310,7 @@ class BookmarksSyncCompleted extends IMEvent {
 /// MAM 分页完成事件
 ///
 /// IQProcessor 处理完 MAM Fin 响应后发送
-/// MamSyncManager 等待此事件来判断是否继续分页
+/// MamManager 等待此事件来判断是否继续分页
 class MamPageCompleted extends IMEvent {
   /// 查询 ID（用于关联请求和响应）
   final String queryId;
@@ -353,7 +353,7 @@ class MamPageCompleted extends IMEvent {
 /// MAM Metadata 接收事件
 ///
 /// IQProcessor 处理完 MAM Metadata 响应后发送
-/// MamSyncManager 使用此事件进行 Gap Detection
+/// MamManager 使用此事件进行 Gap Detection
 class MamMetadataReceived extends IMEvent {
   /// 会话 JID（群聊为 roomBareJid，单聊为 null）
   ///

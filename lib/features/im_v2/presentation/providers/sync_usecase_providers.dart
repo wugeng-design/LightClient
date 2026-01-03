@@ -4,7 +4,7 @@
 ///
 /// 架构位置：
 /// ```
-/// UI → ref.read(usecaseProvider) → UseCase → SyncRepository → MamSyncManager
+/// UI → ref.read(usecaseProvider) → UseCase → SyncRepository → MamManager
 /// ```
 ///
 /// 提供的 UseCase:

@@ -244,6 +244,9 @@ class DataSyncOrchestrator {
     _rosterManager.resetSyncState();
     _mucManager.resetSyncState();
 
+    // 停止 MAM 完整性同步
+    _mamManager.stopFullSync();
+
     // 重置进度状态
     _updateProgress(const SyncProgress(
       status: SyncStatus.idle,
@@ -501,6 +504,13 @@ class DataSyncOrchestrator {
       }
     }).catchError((e) {
       imLogWarn('📨 重试失败: $e', tag: _tag);
+    });
+
+    // MAM 完整性同步（时间片分段补全 + Gap Detection）
+    _mamManager.startFullSync().then((_) {
+      imLog('📚 MAM 完整性同步已启动', tag: _tag);
+    }).catchError((e) {
+      imLogWarn('📚 MAM 完整性同步启动失败: $e', tag: _tag);
     });
   }
 

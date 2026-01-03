@@ -10,7 +10,7 @@
 ///
 /// 架构位置：
 /// ```
-/// UseCase → SyncRepository (interface) ← DataSyncCoordinator + MamSyncManager
+/// UseCase → SyncRepository (interface) ← DataSyncOrchestrator + MamManager
 /// ```
 library;
 

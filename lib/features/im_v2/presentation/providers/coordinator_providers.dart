@@ -36,7 +36,6 @@ import 'package:arise_edx/features/im_v2/data/coordinators/receive_coordinator.d
 import 'package:arise_edx/features/im_v2/data/coordinators/send_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/data_sync_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/data_sync_orchestrator.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/mam_sync_manager.dart';
 import 'package:arise_edx/features/im_v2/data/managers/managers.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/muc_rejoin_handler.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/xmpp_stream_bridge.dart';
@@ -348,72 +347,22 @@ final receiptHandlerProvider = Provider<ReceiptHandler>((ref) {
 });
 
 // ===========================================================================
-// MamSyncManager - MAM 完整性同步管理器
-// ===========================================================================
-
-/// MamSyncManager Provider
-///
-/// MAM 完整性同步管理器，实现时间片隔离的 MAM 同步：
-/// - 创建和管理时间片同步任务
-/// - 执行反向分页同步
-/// - 处理任务队列和并发控制
-/// - 支持中断恢复
-/// - 失败任务重试（指数退避）
-/// - 网络状态感知（断网暂停）
-///
-/// Phase: MAM 完整性同步系统
-/// v7: 使用 ImRosterDao 替代 ContactsDao
-final mamSyncManagerProvider = Provider<MamSyncManager>((ref) {
-  final sendCoordinator = ref.watch(sendCoordinatorProvider);
-  final eventBus = ref.watch(eventBusProvider);
-  final tasksDao = ref.watch(mamSyncTasksDaoProvider);
-  final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
-  final conversationsDao = ref.watch(conversationsDaoProvider);
-  final messagesDao = ref.watch(messagesDaoProvider);
-  final groupsDao = ref.watch(groupsDaoProvider);
-  final imRosterDao = ref.watch(imRosterDaoProvider);
-  final config = ref.watch(imConfigProvider);
-  final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
-  final networkInfo = ref.watch(networkInfoProvider);
-
-  final manager = MamSyncManager(
-    sendCoordinator: sendCoordinator,
-    eventBus: eventBus,
-    tasksDao: tasksDao,
-    syncMetaDao: syncMetaDao,
-    conversationsDao: conversationsDao,
-    messagesDao: messagesDao,
-    groupsDao: groupsDao,
-    imRosterDao: imRosterDao,
-    config: config,
-    networkInfo: networkInfo,
-    flushCallback: receiveCoordinator.flush,
-  );
-
-  ref.onDispose(() {
-    manager.dispose();
-  });
-
-  return manager;
-});
-
-// ===========================================================================
 // MucRejoinHandler - MUC 重入处理器
 // ===========================================================================
 
 /// MucRejoinHandler Provider
 ///
 /// MUC 重入处理器，监听自己加入群聊的事件
-/// 调用 MamSyncManager.onRejoinedRoom 重置同步起点
+/// 调用 MamManager.onRejoinedRoom 重置同步起点
 ///
 /// Phase: MAM 完整性同步系统 - 群聊重入处理
 final mucRejoinHandlerProvider = Provider<MucRejoinHandler>((ref) {
   final eventBus = ref.watch(eventBusProvider);
-  final mamSyncManager = ref.watch(mamSyncManagerProvider);
+  final mamManager = ref.watch(mamManagerProvider);
 
   final handler = MucRejoinHandler(
     eventBus: eventBus,
-    mamSyncManager: mamSyncManager,
+    mamManager: mamManager,
   );
 
   // 启动处理器
@@ -502,16 +451,35 @@ final mucManagerProvider = Provider<MucManager>((ref) {
 /// - MAM 历史请求
 /// - 首屏消息加载
 /// - 批量并发控制
+/// - 完整性同步（时间片分段）
+/// - Gap Detection（事件驱动）
+/// - 会话同步管理（群聊重入、会话删除）
+///
+/// 合并了原 MamSyncManager 的功能，提供统一的 MAM 操作入口
 final mamManagerProvider = Provider<MamManager>((ref) {
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
   final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
   final config = ref.watch(imConfigProvider);
+  final eventBus = ref.watch(eventBusProvider);
+  final tasksDao = ref.watch(mamSyncTasksDaoProvider);
+  final conversationsDao = ref.watch(conversationsDaoProvider);
+  final messagesDao = ref.watch(messagesDaoProvider);
+  final groupsDao = ref.watch(groupsDaoProvider);
+  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final networkInfo = ref.watch(networkInfoProvider);
   final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
 
   final manager = MamManagerImpl(
     sendCoordinator: sendCoordinator,
     syncMetaDao: syncMetaDao,
     config: config,
+    eventBus: eventBus,
+    tasksDao: tasksDao,
+    conversationsDao: conversationsDao,
+    messagesDao: messagesDao,
+    groupsDao: groupsDao,
+    imRosterDao: imRosterDao,
+    networkInfo: networkInfo,
     flushCallback: receiveCoordinator.flush,
   );
 
@@ -902,8 +870,6 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
   final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
   // Phase 17.5: 获取当前用户 JID，用于自动加入 MUC 房间时的昵称
   final currentUserBareJid = ref.watch(connectedImJidProvider);
-  // MAM 完整性同步管理器
-  final mamSyncManager = ref.watch(mamSyncManagerProvider);
   // Phase 5: 初始化性能收集器
   final perfCollector = ref.watch(initPerformanceProvider);
   // 班级发现：获取 ClassRemoteDatasource
@@ -931,8 +897,6 @@ final dataSyncCoordinatorProvider = Provider<DataSyncCoordinator>((ref) {
     retractedOriginalsDao: retractedOriginalsDao,
     // v7: 用户缓存 DAO
     imUserCacheDao: imUserCacheDao,
-    // MAM 完整性同步
-    mamSyncManager: mamSyncManager,
     // Phase 5: 性能收集
     perfCollector: perfCollector,
     // 班级发现：从业务 API 获取班级列表，补全缺失的书签

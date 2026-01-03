@@ -27,7 +27,7 @@ import '../../../../shared/domain/repositories/class_repository.dart';
 import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
 import '../../data/coordinators/data_sync_coordinator.dart';
-import '../../data/coordinators/mam_sync_manager.dart';
+import '../../data/managers/mam_manager.dart';
 import '../../data/database/daos/conversations_dao.dart';
 import '../../domain/repositories/group_repository.dart';
 import '../../domain/usecases/join_group_usecase.dart';
@@ -52,14 +52,14 @@ class ClassGroupSyncService {
   /// [force] 是否强制同步（忽略时间间隔检查）
   /// [conversationsDao] 会话 DAO（可选，用于创建会话条目）
   /// [dataSyncCoordinator] 数据同步协调器（可选，用于同步班级成员）
-  /// [mamSyncManager] MAM 同步管理器（可选，用于同步历史消息）
+  /// [mamManager] MAM 管理器（可选，用于同步历史消息）
   ///
   /// 返回同步结果（成功加入的群数量）
   ///
   /// 注意：
   /// - nickname 使用 bareJid 的 localpart，不是业务昵称
   /// - 因为群聊不下发真实 JID 时，需要通过 nickname 识别成员身份
-  /// - 提供 conversationsDao/dataSyncCoordinator/mamSyncManager 可确保：
+  /// - 提供 conversationsDao/dataSyncCoordinator/mamManager 可确保：
   ///   - 会话列表能正确显示新加入的群
   ///   - 班级群成员能正确同步
   ///   - 历史消息能正确加载
@@ -72,7 +72,7 @@ class ClassGroupSyncService {
     bool force = false,
     ConversationsDao? conversationsDao,
     DataSyncCoordinator? dataSyncCoordinator,
-    MamSyncManager? mamSyncManager,
+    MamManager? mamManager,
   }) async {
     // 防止重复触发
     if (_isSyncing) {
@@ -174,7 +174,7 @@ class ClassGroupSyncService {
             classId: classInfo.id, // v11: 直接传 int
             conversationsDao: conversationsDao,
             dataSyncCoordinator: dataSyncCoordinator,
-            mamSyncManager: mamSyncManager,
+            mamManager: mamManager,
             groupRepository: groupRepository,
           );
         } else {
@@ -266,7 +266,7 @@ class ClassGroupSyncService {
   /// 确保：
   /// 1. 会话列表能正确显示（创建 Conversations 条目）
   /// 2. 班级成员能正确同步（调用 DataSyncCoordinator）
-  /// 3. 历史消息能正确加载（调用 MamSyncManager）
+  /// 3. 历史消息能正确加载（调用 MamManager）
   ///
   /// 优化策略：
   /// - 有成员缓存 → 异步更新（快速响应）
@@ -279,7 +279,7 @@ class ClassGroupSyncService {
     required int classId,
     ConversationsDao? conversationsDao,
     DataSyncCoordinator? dataSyncCoordinator,
-    MamSyncManager? mamSyncManager,
+    MamManager? mamManager,
     GroupRepository? groupRepository,
   }) async {
     final normalizedJid = JidHelper.normalizeBareJid(roomBareJid);
@@ -350,17 +350,17 @@ class ClassGroupSyncService {
 
     // 3. 触发历史消息同步（异步执行，不阻塞）
     // 调用 checkForGaps() 来检测新会话并创建同步任务
-    if (mamSyncManager != null) {
+    if (mamManager != null) {
       Future(() async {
         try {
-          await mamSyncManager.checkForGaps();
+          await mamManager.checkForGaps();
           imLog('✅ 触发历史消息检查: $normalizedJid', tag: 'ClassGroupSync');
         } catch (e) {
           imLogWarn('触发历史消息检查失败: $e', tag: 'ClassGroupSync');
         }
       });
     } else {
-      imLogWarn('⚠️ 未提供 mamSyncManager，历史消息可能延迟加载', tag: 'ClassGroupSync');
+      imLogWarn('⚠️ 未提供 mamManager，历史消息可能延迟加载', tag: 'ClassGroupSync');
     }
   }
 
@@ -432,7 +432,7 @@ class ClassGroupSyncService {
   /// - [currentUserBareJid]: 当前用户 JID
   /// - [conversationsDao]: 会话 DAO
   /// - [dataSyncCoordinator]: 数据同步协调器
-  /// - [mamSyncManager]: MAM 同步管理器
+  /// - [mamManager]: MAM 同步管理器
   ///
   /// **示例**：
   /// ```dart
@@ -454,7 +454,7 @@ class ClassGroupSyncService {
     required String currentUserBareJid,
     ConversationsDao? conversationsDao,
     DataSyncCoordinator? dataSyncCoordinator,
-    MamSyncManager? mamSyncManager,
+    MamManager? mamManager,
   }) async {
     // 1. 立即返回，不阻塞 UI ⭐
     imLog('🚀 直接进入群聊: $identifier (非阻塞)', tag: 'ClassGroupSync');
@@ -573,10 +573,10 @@ class ClassGroupSyncService {
         }
 
         // 2.9 触发历史消息同步（Fire-and-forget）⭐
-        if (mamSyncManager != null) {
+        if (mamManager != null) {
           Future(() async {
             try {
-              await mamSyncManager.checkForGaps();
+              await mamManager.checkForGaps();
               imLog('✅ 触发历史消息检查: $finalRoomBareJid', tag: 'ClassGroupSync');
             } catch (e) {
               imLogWarn('触发历史消息检查失败: $e', tag: 'ClassGroupSync');

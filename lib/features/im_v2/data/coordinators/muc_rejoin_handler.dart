@@ -4,7 +4,7 @@
 ///
 /// 职责：
 /// - 监听自己加入群聊的事件
-/// - 调用 MamSyncManager.onRejoinedRoom 重置同步起点
+/// - 调用 MamManager.onRejoinedRoom 重置同步起点
 ///
 /// 场景：
 /// - 被踢后重新加入群聊
@@ -17,7 +17,7 @@ import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
-import 'mam_sync_manager.dart';
+import 'package:arise_edx/features/im_v2/data/managers/mam_manager.dart';
 
 /// MUC 重入处理器
 ///
@@ -25,15 +25,15 @@ import 'mam_sync_manager.dart';
 /// 检测是否为当前用户加入群聊，若是则调用 onRejoinedRoom
 class MucRejoinHandler {
   final EventBus _eventBus;
-  final MamSyncManager _mamSyncManager;
+  final MamManager _mamManager;
 
   StreamSubscription<IMEvent>? _subscription;
 
   MucRejoinHandler({
     required EventBus eventBus,
-    required MamSyncManager mamSyncManager,
+    required MamManager mamManager,
   })  : _eventBus = eventBus,
-        _mamSyncManager = mamSyncManager;
+        _mamManager = mamManager;
 
   /// 启动处理器
   void start() {
@@ -61,7 +61,7 @@ class MucRejoinHandler {
   Future<void> _handleSelfJoined(String roomJid) async {
     try {
       final roomBareJid = JidHelper.normalizeBareJid(roomJid);
-      await _mamSyncManager.onRejoinedRoom(roomBareJid);
+      await _mamManager.onRejoinedRoom(roomBareJid);
       imLogSuccess('已重置群聊同步起点 - $roomBareJid', tag: 'MucRejoinHandler');
     } catch (e) {
       imLogError('重置同步起点失败', tag: 'MucRejoinHandler', error: e);

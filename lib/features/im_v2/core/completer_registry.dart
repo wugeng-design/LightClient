@@ -9,7 +9,7 @@
 ///
 /// 设计参考：
 /// - Conversations Query.callback 机制
-/// - 当前 MamSyncManager 的 completer 管理
+/// - 当前 MamManager 的 completer 管理
 ///
 /// 示例：
 /// ```dart

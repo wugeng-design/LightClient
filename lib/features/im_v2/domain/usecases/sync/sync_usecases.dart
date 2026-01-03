@@ -14,7 +14,7 @@
 ///
 /// 架构位置：
 /// ```
-/// UI → UseCase → SyncRepository → DataSyncCoordinator + MamSyncManager
+/// UI → UseCase → SyncRepository → DataSyncOrchestrator + MamManager
 /// ```
 library;
 

@@ -14,7 +14,7 @@ import '../../../../shared/di/shared_dependency_injection.dart';
 import '../services/class_group_sync_service.dart';
 import 'connection_provider.dart' show connectedImJidProvider;
 import 'conversation_provider.dart' show conversationsDaoProvider;
-import 'coordinator_providers.dart' show dataSyncCoordinatorProvider, mamSyncManagerProvider;
+import 'coordinator_providers.dart' show dataSyncCoordinatorProvider, mamManagerProvider;
 import 'group_usecase_providers.dart' show joinGroupUseCaseProvider;
 import 'repository_providers.dart' show groupRepositoryProvider;
 
@@ -44,7 +44,7 @@ final classGroupSyncTriggerProvider = FutureProvider<ClassGroupSyncResult>((ref)
   // 获取后处理依赖（确保会话显示、成员同步、历史消息加载）
   final conversationsDao = ref.watch(conversationsDaoProvider);
   final dataSyncCoordinator = ref.watch(dataSyncCoordinatorProvider);
-  final mamSyncManager = ref.watch(mamSyncManagerProvider);
+  final mamManager = ref.watch(mamManagerProvider);
 
   // 执行同步检查
   return ClassGroupSyncService.checkAndSync(
@@ -54,7 +54,7 @@ final classGroupSyncTriggerProvider = FutureProvider<ClassGroupSyncResult>((ref)
     currentUserBareJid: currentUserBareJid,
     conversationsDao: conversationsDao,
     dataSyncCoordinator: dataSyncCoordinator,
-    mamSyncManager: mamSyncManager,
+    mamManager: mamManager,
   );
 });
 
@@ -82,7 +82,7 @@ final forceClassGroupSyncProvider = FutureProvider<ClassGroupSyncResult>((ref) a
   // 获取后处理依赖（确保会话显示、成员同步、历史消息加载）
   final conversationsDao = ref.watch(conversationsDaoProvider);
   final dataSyncCoordinator = ref.watch(dataSyncCoordinatorProvider);
-  final mamSyncManager = ref.watch(mamSyncManagerProvider);
+  final mamManager = ref.watch(mamManagerProvider);
 
   return ClassGroupSyncService.checkAndSync(
     classRepository: classRepository,
@@ -92,7 +92,7 @@ final forceClassGroupSyncProvider = FutureProvider<ClassGroupSyncResult>((ref) a
     force: true,
     conversationsDao: conversationsDao,
     dataSyncCoordinator: dataSyncCoordinator,
-    mamSyncManager: mamSyncManager,
+    mamManager: mamManager,
   );
 });
 

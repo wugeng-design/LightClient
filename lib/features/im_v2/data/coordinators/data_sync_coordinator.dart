@@ -40,7 +40,6 @@ import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:whixp/whixp.dart' show BookmarksManager, ConferenceBookmark;
 import 'package:arise_edx/shared/domain/repositories/class_repository.dart';
 import 'send_coordinator.dart';
-import 'mam_sync_manager.dart';
 import '../mappers/message_mapper.dart';
 
 /// 同步状态
@@ -113,12 +112,6 @@ class DataSyncCoordinator {
   /// v2.8: 消息 DAO（用于查询失败消息进行自动重试）
   final MessagesDao? _messagesDao;
 
-  /// MAM 完整性同步管理器
-  ///
-  /// 负责实现时间片隔离的 MAM 同步
-  /// 如果为 null，则使用旧的简单同步逻辑
-  final MamSyncManager? _mamSyncManager;
-
   /// Phase 5: 初始化性能收集器
   final InitPerformanceCollector? _perfCollector;
 
@@ -190,7 +183,6 @@ class DataSyncCoordinator {
     RetractedOriginalsDao? retractedOriginalsDao,
     // v2.8: 消息 DAO（用于自动重试失败消息）
     MessagesDao? messagesDao,
-    MamSyncManager? mamSyncManager,
     InitPerformanceCollector? perfCollector,
     // v11: classId 改为 int 类型
     Future<List<({int classId, String classBareJid, String name})>> Function()? classJidsFetcher,
@@ -211,7 +203,6 @@ class DataSyncCoordinator {
         _currentUserBareJid = currentUserBareJid,
         _retractedOriginalsDao = retractedOriginalsDao,
         _messagesDao = messagesDao,
-        _mamSyncManager = mamSyncManager,
         _perfCollector = perfCollector,
         _classJidsFetcher = classJidsFetcher,
         _classMembersFetcher = classMembersFetcher,

@@ -1,12 +1,12 @@
 /// MAM 任务执行器
 ///
-/// 从 MamSyncManager 提取，负责执行 MAM 同步任务：
+/// MamManager 的内部组件，负责执行 MAM 同步任务：
 /// - 正向分页（增量同步）
 /// - 反向分页（首次同步）
 /// - 任务失败处理
 /// - MAM 查询封装
 ///
-/// Phase 3 重构：职责分离，降低 MamSyncManager 复杂度
+/// 架构：MamManager 内部组合 MamGapDetector + MamTaskExecutor
 library;
 
 import 'dart:async';
