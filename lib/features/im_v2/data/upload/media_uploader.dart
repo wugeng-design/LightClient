@@ -81,7 +81,7 @@ class MediaUploader {
       final thumbnail = await _imageProcessor.generateThumbnailBytes(
         data: imageData,
         filename: fileName,
-        maxSize: _config.thumbnailMaxSize,
+        maxSize: _config.imThumbnailMaxSize,
       );
 
       // 3. 上传原图

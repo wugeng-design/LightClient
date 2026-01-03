@@ -111,9 +111,9 @@ class HttpUploadService {
     required String contentType,
   }) async {
     // 检查文件大小
-    final maxBytes = _config.maxFileSizeMb * 1024 * 1024;
+    final maxBytes = _config.imMaxFileSizeMb * 1024 * 1024;
     if (size > maxBytes) {
-      throw ArgumentError('文件大小超过限制 (${_config.maxFileSizeMb}MB)');
+      throw ArgumentError('文件大小超过限制 (${_config.imMaxFileSizeMb}MB)');
     }
 
     // 生成请求 ID

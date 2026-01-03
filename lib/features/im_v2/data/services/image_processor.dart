@@ -104,7 +104,7 @@ class ImageProcessor {
     int? maxHeight,
   }) async {
     try {
-      final effectiveQuality = quality ?? _config.imageCompressionQuality;
+      final effectiveQuality = quality ?? _config.imImageCompressionQuality;
       final format = _getCompressFormat(filename);
       final mimeType = _getMimeType(format);
 
@@ -171,7 +171,7 @@ class ImageProcessor {
     int? maxSize,
   }) async {
     try {
-      final effectiveMaxSize = maxSize ?? _config.thumbnailMaxSize;
+      final effectiveMaxSize = maxSize ?? _config.imThumbnailMaxSize;
       final format = _getCompressFormat(filename);
       final mimeType = _getMimeType(format);
 

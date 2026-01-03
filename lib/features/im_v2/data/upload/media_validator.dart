@@ -61,7 +61,7 @@ class MediaValidator {
   Future<MediaValidationResult> validateImage(String localFilePath) {
     return _validateFile(
       localFilePath: localFilePath,
-      maxSizeMb: _config.maxImageSizeMb,
+      maxSizeMb: _config.imMaxImageSizeMb,
       supportedExtensions: imageExtensions,
       mediaType: 'image',
     );
@@ -71,7 +71,7 @@ class MediaValidator {
   Future<MediaValidationResult> validateVideo(String localFilePath) {
     return _validateFile(
       localFilePath: localFilePath,
-      maxSizeMb: _config.maxVideoSizeMb,
+      maxSizeMb: _config.imMaxVideoSizeMb,
       supportedExtensions: videoExtensions,
       mediaType: 'video',
     );
@@ -81,7 +81,7 @@ class MediaValidator {
   Future<MediaValidationResult> validateFile(String localFilePath) {
     return _validateFile(
       localFilePath: localFilePath,
-      maxSizeMb: _config.maxFileSizeMb,
+      maxSizeMb: _config.imMaxFileSizeMb,
       supportedExtensions: null,
       mediaType: 'file',
     );

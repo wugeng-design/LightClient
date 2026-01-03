@@ -295,26 +295,31 @@ class ImConfig {
   /// 文件上传超时（秒）
   final int fileUploadTimeoutSec;
 
-  /// 最大文件大小（MB）
-  final int maxFileSizeMb;
+  /// IM 最大文件大小（MB）
+  ///
+  /// IM 聊天中发送文件的大小限制
+  /// 与 AppConfig.maxFileSizeMB 保持一致
+  final int imMaxFileSizeMb;
 
-  /// 最大图片大小（MB）
+  /// IM 最大图片大小（MB）
   ///
   /// 图片会经过压缩处理，此限制应用于压缩后的大小
   /// 超过此大小会拒绝发送
-  final int maxImageSizeMb;
+  final int imMaxImageSizeMb;
 
-  /// 最大视频大小（MB）
+  /// IM 最大视频大小（MB）
   ///
   /// 视频不压缩，直接上传原文件
   /// 超过此大小会拒绝发送
-  final int maxVideoSizeMb;
+  final int imMaxVideoSizeMb;
 
-  /// 图片压缩质量 (0-100)
-  final int imageCompressionQuality;
+  /// IM 图片压缩质量 (0-100)
+  ///
+  /// 85 约等于 AppConfig 的 'medium' 质量
+  final int imImageCompressionQuality;
 
-  /// 缩略图最大尺寸（像素）
-  final int thumbnailMaxSize;
+  /// IM 缩略图最大尺寸（像素）
+  final int imThumbnailMaxSize;
 
   /// 是否允许自签名证书
   ///
@@ -425,11 +430,11 @@ class ImConfig {
     // 文件上传 (XEP-0363)
     this.httpUploadDomain = 'upload.114.55.60.47',
     this.fileUploadTimeoutSec = 120,
-    this.maxFileSizeMb = 20,
-    this.maxImageSizeMb = 15, // 图片压缩后限制 15MB（适应高端手机大图）
-    this.maxVideoSizeMb = 50, // 视频不压缩，限制 50MB
-    this.imageCompressionQuality = 85,
-    this.thumbnailMaxSize = 200,
+    this.imMaxFileSizeMb = 50, // 与 AppConfig.maxFileSizeMB 一致
+    this.imMaxImageSizeMb = 15, // 图片压缩后限制 15MB（适应高端手机大图）
+    this.imMaxVideoSizeMb = 50, // 视频不压缩，限制 50MB
+    this.imImageCompressionQuality = 85, // 约等于 AppConfig 的 'medium'
+    this.imThumbnailMaxSize = 200,
     this.allowSelfSignedCert = true, // TODO: 正式证书后改为 false
     // Debug - 使用统一的 AppReviewConfig
     this.enableImDebugFeatures = AppReviewConfig.shouldShowDebugFeatures,
@@ -585,11 +590,11 @@ class ImConfig {
     bool? discoverAffiliatedGroups,
     String? httpUploadDomain,
     int? fileUploadTimeoutSec,
-    int? maxFileSizeMb,
-    int? maxImageSizeMb,
-    int? maxVideoSizeMb,
-    int? imageCompressionQuality,
-    int? thumbnailMaxSize,
+    int? imMaxFileSizeMb,
+    int? imMaxImageSizeMb,
+    int? imMaxVideoSizeMb,
+    int? imImageCompressionQuality,
+    int? imThumbnailMaxSize,
     bool? allowSelfSignedCert,
     bool? enableImDebugFeatures,
     Map<String, String>? debugCredentials,
@@ -655,12 +660,12 @@ class ImConfig {
           discoverAffiliatedGroups ?? this.discoverAffiliatedGroups,
       httpUploadDomain: httpUploadDomain ?? this.httpUploadDomain,
       fileUploadTimeoutSec: fileUploadTimeoutSec ?? this.fileUploadTimeoutSec,
-      maxFileSizeMb: maxFileSizeMb ?? this.maxFileSizeMb,
-      maxImageSizeMb: maxImageSizeMb ?? this.maxImageSizeMb,
-      maxVideoSizeMb: maxVideoSizeMb ?? this.maxVideoSizeMb,
-      imageCompressionQuality:
-          imageCompressionQuality ?? this.imageCompressionQuality,
-      thumbnailMaxSize: thumbnailMaxSize ?? this.thumbnailMaxSize,
+      imMaxFileSizeMb: imMaxFileSizeMb ?? this.imMaxFileSizeMb,
+      imMaxImageSizeMb: imMaxImageSizeMb ?? this.imMaxImageSizeMb,
+      imMaxVideoSizeMb: imMaxVideoSizeMb ?? this.imMaxVideoSizeMb,
+      imImageCompressionQuality:
+          imImageCompressionQuality ?? this.imImageCompressionQuality,
+      imThumbnailMaxSize: imThumbnailMaxSize ?? this.imThumbnailMaxSize,
       allowSelfSignedCert: allowSelfSignedCert ?? this.allowSelfSignedCert,
       enableImDebugFeatures:
           enableImDebugFeatures ?? this.enableImDebugFeatures,
@@ -721,11 +726,11 @@ class ImConfig {
     'fileUpload': {
       'httpUploadDomain': httpUploadDomain,
       'fileUploadTimeoutSec': fileUploadTimeoutSec,
-      'maxFileSizeMb': maxFileSizeMb,
-      'maxImageSizeMb': maxImageSizeMb,
-      'maxVideoSizeMb': maxVideoSizeMb,
-      'imageCompressionQuality': imageCompressionQuality,
-      'thumbnailMaxSize': thumbnailMaxSize,
+      'imMaxFileSizeMb': imMaxFileSizeMb,
+      'imMaxImageSizeMb': imMaxImageSizeMb,
+      'imMaxVideoSizeMb': imMaxVideoSizeMb,
+      'imImageCompressionQuality': imImageCompressionQuality,
+      'imThumbnailMaxSize': imThumbnailMaxSize,
       'allowSelfSignedCert': allowSelfSignedCert,
     },
     'thresholds': {
