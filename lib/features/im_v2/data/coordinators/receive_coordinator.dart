@@ -81,6 +81,9 @@ class ReceiveCoordinator {
   /// 是否已初始化
   bool _initialized = false;
 
+  /// 🔧 P1 修复：是否已释放，防止 dispose 后继续操作
+  bool _isDisposed = false;
+
   /// 初始化前的消息缓冲区
   /// 防止在 initialize() 调用前到达的消息丢失
   final List<_StanzaWrapper> _pendingBuffer = [];
@@ -190,6 +193,9 @@ class ReceiveCoordinator {
 
   /// 内部处理方法
   Future<void> _processStanza(_StanzaWrapper wrapper) async {
+    // 🔧 P1 修复：dispose 后不再处理新消息，防止异常
+    if (_isDisposed) return;
+
     final totalWatch = _metrics?.startOperation('message_inbound');
 
     // 🔍 MessageJourney: 追踪消息处理链路
@@ -311,8 +317,10 @@ class ReceiveCoordinator {
 
   /// 关闭协调器
   ///
+  /// 🔧 P1 修复：设置 _isDisposed 标志，防止 dispose 后继续操作
   /// 释放资源
   void dispose() {
+    _isDisposed = true;
     _subscription?.cancel();
     _stanzaController.close();
     _pendingBuffer.clear();

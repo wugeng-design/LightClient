@@ -23,6 +23,7 @@ import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.
 import 'package:arise_edx/features/im_v2/domain/repositories/conversation_repository.dart';
 import 'package:arise_edx/features/im_v2/core/message_id_generator.dart';
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'conversation_provider.dart' show appDatabaseRequiredProvider, conversationRepositoryProvider;
 import 'coordinator_providers.dart';
 import 'usecase_providers.dart';
@@ -156,9 +157,11 @@ class MessageActions {
   /// Phase R19: 转发消息到新的目标，保留原始媒体信息
   ///
   /// 流程：
-  /// 1. 创建新消息（新 ID、新目标、保留媒体）
-  /// 2. 使用 MessageRepository.sendMessage() 保存并发送
-  /// 3. 更新目标会话的最后消息
+  /// 1. 检查连接状态（currentUserBareJid 不为空）
+  /// 2. 创建新消息（新 ID、新目标、保留媒体）
+  /// 3. 使用 MessageRepository.sendMessage() 保存并发送
+  /// 4. 验证消息状态（确保真正发送成功）
+  /// 5. 更新目标会话的最后消息
   ///
   /// [message] 原消息
   /// [toBareJid] 目标 JID
@@ -168,9 +171,28 @@ class MessageActions {
     required String toBareJid,
     required bool isGroupChat,
   }) async {
+    const tag = '转发消息';
+
+    // 🔧 修复：检查连接状态
+    if (_currentUserBareJid.isEmpty) {
+      imLogWarn('连接断开，无法转发', tag: tag);
+      return SendMessageResult.failure('', '未连接到服务器');
+    }
+
     // 创建新消息 ID
     final newMessageId = MessageIdGenerator.generate();
     final now = DateTime.now().toUtc();
+
+    // 🔍 诊断日志：打印原始消息信息
+    final media = message.media;
+    final fileUrlPreview = media != null && media.fileUrl.isNotEmpty
+        ? media.fileUrl.substring(0, media.fileUrl.length.clamp(0, 50))
+        : 'null';
+    imLog(
+      '开始转发: id=${message.id}, contentType=${message.contentType}, '
+      'hasMedia=${media != null}, fileUrl=$fileUrlPreview...',
+      tag: tag,
+    );
 
     // 构建转发消息（新 ID、新目标、保留媒体）
     final forwardedMessage = ImMessage(
@@ -188,7 +210,20 @@ class MessageActions {
 
     try {
       // Phase R19: 使用 sendMessage（新消息），不是 resendMessage（已有消息）
+      imLog('发送转发消息: newId=$newMessageId, to=$toBareJid', tag: tag);
       await _messageRepository.sendMessage(forwardedMessage);
+
+      // 🔧 修复：验证消息是否真正发送成功
+      // message_sender.send() 在连接不可用时静默失败（不抛异常）
+      // 需要检查消息最终状态来确定是否成功
+      // 给 PersistenceQueue 一点时间处理状态更新
+      await Future.delayed(const Duration(milliseconds: 50));
+      final savedMessage = await _dao.getById(newMessageId);
+      if (savedMessage != null && savedMessage.status == 'failed') {
+        final error = savedMessage.errorMessage ?? '发送失败';
+        imLogError('转发失败: status=failed, error=$error', tag: tag);
+        return SendMessageResult.failure(newMessageId, error);
+      }
 
       // 更新目标会话的最后消息
       final conversationBareJid = JidHelper.toBareJid(toBareJid);
@@ -198,8 +233,10 @@ class MessageActions {
         lastMessageTimestamp: now.millisecondsSinceEpoch,
       );
 
+      imLogSuccess('转发成功: newId=$newMessageId', tag: tag);
       return SendMessageResult.success(newMessageId);
-    } catch (e) {
+    } catch (e, stack) {
+      imLogError('转发异常', tag: tag, error: e, stackTrace: stack);
       return SendMessageResult.failure(newMessageId, e.toString());
     }
   }
@@ -228,9 +265,61 @@ class MessageActions {
     return await _markAsReadUseCase.execute(request);
   }
 
-  /// 删除消息（直接使用 DAO，无业务逻辑）
-  Future<void> deleteMessage(String messageId) async {
+  /// 删除消息并更新会话最后消息（仅在删除的是 lastMessage 时）
+  ///
+  /// 🔧 修复：删除后同步更新会话的 lastMessage
+  /// [conversationBareJid] 可选，如果提供则检查并更新该会话的最后消息
+  Future<void> deleteMessage(String messageId, {String? conversationBareJid}) async {
+    // 1. 如果提供了会话 JID，先检查被删除的是否是 lastMessage
+    bool needRefreshLastMessage = false;
+    if (conversationBareJid != null && conversationBareJid.isNotEmpty) {
+      final normalizedJid = JidHelper.normalizeBareJid(conversationBareJid);
+      final currentLastMessage = await _dao.getLastMessage(normalizedJid);
+      // 只有当被删除的消息是 lastMessage 时才需要刷新
+      needRefreshLastMessage = currentLastMessage?.id == messageId;
+    }
+
+    // 2. 删除消息
     await _dao.deleteMessage(messageId);
+
+    // 3. 如果删除的是 lastMessage，刷新会话预览
+    if (needRefreshLastMessage) {
+      await _refreshConversationLastMessage(conversationBareJid!);
+    }
+  }
+
+  /// 刷新会话的最后消息
+  ///
+  /// 从数据库重新获取该会话的最新消息，更新会话预览。
+  /// 使用 force=true 强制更新，因为删除消息后需要用更旧的时间戳覆盖。
+  Future<void> _refreshConversationLastMessage(String conversationBareJid) async {
+    try {
+      final normalizedJid = JidHelper.normalizeBareJid(conversationBareJid);
+      final lastMessage = await _dao.getLastMessage(normalizedJid);
+
+      if (lastMessage == null) {
+        // 会话没有消息了，清空预览
+        await _conversationRepository.updateLastMessage(
+          conversationBareJid: normalizedJid,
+          lastMessageBody: '',
+          lastMessageTimestamp: 0,
+          force: true, // 强制更新，跳过时间戳比较
+        );
+      } else {
+        // 使用最新消息更新预览
+        final displayBody = lastMessage.isRetracted
+            ? (lastMessage.isSentByMe ? '你撤回了一条消息' : '对方撤回了一条消息')
+            : lastMessage.body;
+        await _conversationRepository.updateLastMessage(
+          conversationBareJid: normalizedJid,
+          lastMessageBody: displayBody,
+          lastMessageTimestamp: lastMessage.timestamp,
+          force: true, // 强制更新，跳过时间戳比较
+        );
+      }
+    } catch (e) {
+      imLogError('刷新会话最后消息失败', tag: 'MessageActions', error: e);
+    }
   }
 
   /// 删除会话所有消息（直接使用 DAO，无业务逻辑）

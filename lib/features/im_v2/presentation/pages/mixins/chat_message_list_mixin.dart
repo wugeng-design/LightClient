@@ -21,7 +21,6 @@ import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/chat_state_widgets.dart';
 import '../../providers/messages_provider.dart'
     show conversationMessagesProvider, JumpToMessageParams, jumpToMessagesProvider;
-import '../../../core/im_logger.dart';
 import '../../providers/connection_provider.dart' show connectedImJidProvider;
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
 import '../../providers/group_members_provider.dart'
@@ -29,6 +28,7 @@ import '../../providers/group_members_provider.dart'
 import '../../mappers/message_mapper.dart' show MessageMapper, GroupMemberResolver;
 import '../../utils/date_separator_helper.dart';
 import 'chat_detail_base.dart';
+import 'chat_session_cache.dart';
 import 'chat_scroll_mode_mixin.dart';
 import 'chat_builders_factory.dart';
 
@@ -80,7 +80,6 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
 
     return messagesAsync.when(
       data: (messages) {
-        imLog('Provider 数据更新, 消息数=${messages.length}', tag: 'ChatMessages');
         return _buildMessageListContent(messages, colors, currentUserBareJid);
       },
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -111,6 +110,8 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
   }
 
   /// 构建消息列表内容（公共逻辑）
+  ///
+  /// 🔧 性能优化：使用 sessionCache 避免重复计算
   Widget _buildMessageListContent(
     List<ImMessage> messages,
     ImColorScheme colors,
@@ -120,24 +121,32 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       return ChatEmptyState(colors: colors);
     }
 
-    // 按时间升序排序（最老的在前，最新的在后）
-    messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    // 🔧 性能优化：计算缓存 key，判断消息是否真正变化
+    final cacheKey = ChatSessionCache.buildCacheKey(messages);
 
-    // 构建群成员解析器（群聊时使用，用于判断 isSentByMe）
-    final groupMemberResolver = _buildGroupMemberResolver();
+    if (sessionCache.needsRecompute(cacheKey)) {
+      // 按时间升序排序（最老的在前，最新的在后）
+      messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
-    // 转换为 flutter_chat_core 消息格式
-    var chatMessages = MessageMapper.toChatCoreMessages(
-      messages,
-      currentUserBareJid,
-      groupMemberResolver: groupMemberResolver,
-    );
+      // 🔧 性能优化：更新消息缓存（用于回复消息 O(1) 查找）
+      sessionCache.updateMessages(messages);
 
-    // 插入日期分隔符
-    chatMessages = DateSeparatorHelper.insertDateSeparators(chatMessages, currentUserBareJid);
+      // 构建群成员解析器（群聊时使用，用于判断 isSentByMe）
+      final groupMemberResolver = _buildGroupMemberResolver();
 
-    // 初始化或更新 ChatController
-    _updateChatController(chatMessages, messages);
+      // 转换为 flutter_chat_core 消息格式
+      var chatMessages = MessageMapper.toChatCoreMessages(
+        messages,
+        currentUserBareJid,
+        groupMemberResolver: groupMemberResolver,
+      );
+
+      // 插入日期分隔符
+      chatMessages = DateSeparatorHelper.insertDateSeparators(chatMessages, currentUserBareJid);
+
+      // 初始化或更新 ChatController
+      _updateChatController(chatMessages, messages);
+    }
 
     // 跳转模式：首次加载后滚动到目标消息
     if (chatController != null) {
@@ -160,9 +169,7 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     List<chat_core.Message> messages,
     List<ImMessage> originalMessages,
   ) {
-    imLog('updateChatController, 消息数=${messages.length}', tag: 'ChatMessages');
     if (chatController == null) {
-      imLog('创建新的 InMemoryChatController', tag: 'ChatMessages');
       chatController = chat_core.InMemoryChatController(messages: messages);
     } else {
       final controller = chatController as chat_core.InMemoryChatController;
@@ -172,10 +179,8 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       final isContentUpdateOnly = _isContentUpdateOnly(oldMessages, messages);
 
       if (isContentUpdateOnly) {
-        imLog('增量更新 (updateMessage)', tag: 'ChatMessages');
         _applyIncrementalUpdates(controller, oldMessages, messages);
       } else {
-        imLog('全量更新 (setMessages)', tag: 'ChatMessages');
         controller.setMessages(messages, animated: false);
       }
     }
@@ -210,7 +215,6 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       final newMsg = newMessages[i];
 
       if (oldMsg != newMsg) {
-        imLog('更新消息: ${newMsg.id.substring(0, 8)}...', tag: 'ChatMessages');
         controller.updateMessage(oldMsg, newMsg);
       }
     }
@@ -413,6 +417,57 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       // 非匿名成员：返回真实 bare JID
       return JidHelper.normalizeBareJid(member.memberXmppJid);
     };
+  }
+
+  /// 🔧 修复：解析发送者的业务昵称
+  ///
+  /// 用于回复消息引用区域显示正确的发送者名称
+  /// 而非 XMPP 内部 ID（如 user3）
+  ///
+  /// [jid] 发送者 JID（bareJid 或 occupantJid）
+  /// 返回：业务昵称，或 null（未找到）
+  String? resolveSenderName(String jid) {
+    // 群聊: 从 occupant JID 解析成员昵称
+    if (isGroupChat) {
+      // 检测是否是 occupant JID（room@conference/nickname）
+      final isOccupantJid = JidHelper.isOccupantFullJid(jid);
+
+      if (isOccupantJid) {
+        // 从 occupant JID 提取 XMPP 昵称
+        final xmppNickname = JidHelper.getJidResource(jid) ?? '';
+
+        // 通过 XMPP 昵称查找群成员，获取业务昵称
+        final member = _findGroupMemberByNickname(xmppNickname);
+        if (member != null && member.nickname.isNotEmpty) {
+          return member.nickname;
+        }
+
+        // 未找到成员或昵称为空，返回 XMPP 昵称作为 fallback
+        return xmppNickname.isNotEmpty ? xmppNickname : null;
+      }
+
+      // 不是 occupant JID，按 bareJid 查找（兼容旧数据）
+      final userCache = ref.read(cachedUserCacheProvider(jid));
+      if (userCache?.nickname?.isNotEmpty == true) {
+        return userCache!.nickname;
+      }
+
+      // 尝试从群成员获取
+      final memberNickname = ref.read(groupMemberNicknameProvider((
+        groupBareJid: conversationId,
+        memberJid: jid,
+      )));
+      return memberNickname.isNotEmpty ? memberNickname : null;
+    }
+
+    // 单聊: 从 ImUserCache 获取业务昵称
+    final userCache = ref.read(cachedUserCacheProvider(jid));
+    if (userCache?.nickname?.isNotEmpty == true) {
+      return userCache!.nickname;
+    }
+
+    // 返回 null，让调用方使用 fallback（如 message.metadata['replyToSenderName']）
+    return null;
   }
 }
 

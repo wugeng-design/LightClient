@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../core/im_logger.dart';
+import 'chat_session_cache.dart';
 
 /// ChatDetailPage widget 需要实现的接口
 ///
@@ -94,6 +95,21 @@ abstract class ChatDetailStateBase<T extends ConsumerStatefulWidget>
 
   /// 已选中的消息 ID 集合
   Set<String> selectedMessageIds = {};
+
+  // ===========================================================================
+  // 🔧 性能优化：会话级缓存
+  // ===========================================================================
+
+  /// 会话级缓存管理器
+  ///
+  /// 统一管理：
+  /// - 消息 ID -> ImMessage 映射（O(1) 查找）
+  /// - 消息列表缓存 key（避免重复计算）
+  /// - 图片尺寸缓存
+  /// - 操作防重入保护
+  ///
+  /// 在 dispose 时自动清理
+  final ChatSessionCache sessionCache = ChatSessionCache();
 
   // ===========================================================================
   // 生命周期钩子（供 Mixin 覆盖）

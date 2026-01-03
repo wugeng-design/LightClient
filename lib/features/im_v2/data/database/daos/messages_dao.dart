@@ -280,8 +280,6 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
   /// 用于 V2 Provider 层的 Drift watch 模式。
   Stream<List<Message>> watchConversationMessages(String conversationBareJid, {int limit = 50, int offset = 0}) {
     final query = _buildConversationMessagesQuery(conversationBareJid, limit: limit, offset: offset);
-    final bareJid = conversationBareJid.split('/').first;
-    imLogInfo('👁️ MessagesDao: 开始监听会话消息 (JID: $bareJid)', tag: 'MessagesDao');
     return query.watch();
   }
 
@@ -306,14 +304,12 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
           _matchGroupConversation(m, bareJid) &
           (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false);
-      imLogInfo('📜 MessagesDao: 构建群聊消息查询 (Room: $bareJid)', tag: 'MessagesDao');
     } else {
       whereCondition = (m) =>
           m.type.equals('groupchat').not() &
           _matchDirectConversation(m, bareJid) &
           (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false);
-      imLogInfo('📜 MessagesDao: 构建单聊消息查询 (User: $bareJid)', tag: 'MessagesDao');
     }
 
     return select(messages)
@@ -559,6 +555,45 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
           m.type.equals('groupchat').not() &
           _matchDirectConversation(m, bareJid) &
           m.isDeleted.equals(false);
+    }
+
+    final query = select(messages)
+      ..where(whereCondition)
+      ..orderBy([(m) => OrderingTerm.desc(m.timestamp)])
+      ..limit(1);
+
+    final results = await query.get();
+    return results.isNotEmpty ? results.first : null;
+  }
+
+  /// 获取倒数第二条消息（排除指定消息）
+  ///
+  /// 🔧 P0 修复：删除消息后需要查询新的最后一条消息。
+  /// 该方法返回排除 [excludeMessageId] 后的最后一条消息。
+  ///
+  /// [conversationBareJid] 会话 JID
+  /// [excludeMessageId] 要排除的消息 ID（即将被删除的消息）
+  Future<Message?> getSecondLastMessage(
+    String conversationBareJid,
+    String excludeMessageId,
+  ) async {
+    final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
+    final isGroupChat = JidHelper.isGroupJid(bareJid);
+
+    Expression<bool> Function(Messages m) whereCondition;
+
+    if (isGroupChat) {
+      whereCondition = (m) =>
+          m.type.equals('groupchat') &
+          _matchGroupConversation(m, bareJid) &
+          m.isDeleted.equals(false) &
+          m.id.equals(excludeMessageId).not();
+    } else {
+      whereCondition = (m) =>
+          m.type.equals('groupchat').not() &
+          _matchDirectConversation(m, bareJid) &
+          m.isDeleted.equals(false) &
+          m.id.equals(excludeMessageId).not();
     }
 
     final query = select(messages)

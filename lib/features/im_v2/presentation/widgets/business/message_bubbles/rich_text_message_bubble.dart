@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../theme/im_design_tokens.dart';
+import '../../../theme/message_styles.dart';
 import '../../../utils/message_text_renderer.dart';
 import '../../../utils/time_formatter.dart';
 import '../message_failed_indicator.dart';
@@ -50,17 +51,16 @@ class RichTextMessageBubble extends StatelessWidget {
     final colors = ImDesignTokens.colorSchemeOf(context);
 
     return Container(
-      constraints: const BoxConstraints(maxWidth: 280),
+      constraints: MessageStyles.bubbleConstraints,
       padding: _isOnlyEmoji
-          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
-          : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ? MessageStyles.bubblePaddingEmoji
+          : MessageStyles.bubblePadding,
       decoration: _isOnlyEmoji
           ? null
-          : BoxDecoration(
-              color: isSentByMe
+          : MessageStyles.bubble(
+              isSentByMe
                   ? colors.messageBubbleSent
                   : colors.messageBubbleReceived,
-              borderRadius: BorderRadius.circular(12),
             ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,20 +81,17 @@ class RichTextMessageBubble extends StatelessWidget {
     if (_isOnlyEmoji) {
       return Text(
         message.text,
-        style: const TextStyle(fontSize: 48),
+        style: MessageStyles.emojiText,
       );
     }
 
     // 富文本消息
+    final textColor = isSentByMe ? colors.onPrimary : colors.textPrimary;
     return MessageTextRenderer.build(
       text: message.text,
       context: context,
       isSentByMe: isSentByMe,
-      baseTextStyle: TextStyle(
-        fontSize: 15,
-        color: isSentByMe ? colors.onPrimary : colors.textPrimary,
-        height: 1.4,
-      ),
+      baseTextStyle: MessageStyles.bodyText(textColor),
       onMentionTap: onMentionTap,
     );
   }
@@ -104,6 +101,11 @@ class RichTextMessageBubble extends StatelessWidget {
         ? TimeFormatter.formatTime(message.createdAt!.toLocal())
         : '';
 
+    // 时间和已编辑标记使用相同颜色
+    final secondaryColor = isSentByMe
+        ? colors.onPrimary.withValues(alpha: 0.7)
+        : colors.textSecondary;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,
@@ -112,25 +114,14 @@ class RichTextMessageBubble extends StatelessWidget {
         if (_isEdited) ...[
           Text(
             '已编辑',
-            style: TextStyle(
-              fontSize: 11,
-              fontStyle: FontStyle.italic,
-              color: isSentByMe
-                  ? colors.onPrimary.withValues(alpha: 0.7)
-                  : colors.textSecondary,
-            ),
+            style: MessageStyles.editedText(secondaryColor),
           ),
           const SizedBox(width: 4),
         ],
         // 时间
         Text(
           timeText,
-          style: TextStyle(
-            fontSize: 11,
-            color: isSentByMe
-                ? colors.onPrimary.withValues(alpha: 0.7)
-                : colors.textSecondary,
-          ),
+          style: MessageStyles.timeText(secondaryColor),
         ),
         // 状态图标
         if (isSentByMe) ...[

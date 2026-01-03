@@ -1,16 +1,32 @@
 #!/usr/bin/env dart
 
-/// 端到端 IM 连接耗时测试
+/// 端到端 IM 连接耗时测试 (XMPP over TCP)
 ///
 /// 测试完整流程：
 /// 1. 业务登录 → 获取 accessToken + bareJid
 /// 2. 获取 IM Token
-/// 3. XMPP 连接 + 认证
+/// 3. XMPP 连接 + 认证 (TCP with STARTTLS)
+///
+/// 环境配置：
+/// ┌──────────┬─────────────────────────┬───────────────────────┬──────┐
+/// │ 环境     │ API                     │ XMPP                  │ 端口 │
+/// ├──────────┼─────────────────────────┼───────────────────────┼──────┤
+/// │ dev      │ 114.55.60.47:7799       │ 114.55.60.47          │ 5222 │
+/// │ staging  │ 114.55.60.47:9933       │ 114.55.60.47          │ 6222 │
+/// │ prod     │ light.walkinlight.ai    │ lightim.walkinlight.ai│ 6222 │
+/// └──────────┴─────────────────────────┴───────────────────────┴──────┘
 ///
 /// 使用方法:
+///   # 正式环境（默认）
 ///   dart run tool/whixp/e2e_connection_benchmark.dart
-///   dart run tool/whixp/e2e_connection_benchmark.dart --email 1@a.com --password 999999
-///   dart run tool/whixp/e2e_connection_benchmark.dart --direct-ip  # IP直连XMPP
+///
+///   # 指定环境
+///   dart run tool/whixp/e2e_connection_benchmark.dart --env=dev
+///   dart run tool/whixp/e2e_connection_benchmark.dart --env=staging
+///   dart run tool/whixp/e2e_connection_benchmark.dart --env=prod
+///
+///   # 自定义参数
+///   dart run tool/whixp/e2e_connection_benchmark.dart --email 1@a.com --password 999999 --iterations 5
 
 import 'dart:async';
 import 'dart:convert';
@@ -37,6 +53,8 @@ class Config {
   final String email;
   final String password;
   final int iterations;
+  final bool stripTokenPrefix; // true = 去掉 token_ 前缀（预发环境）
+  final bool usePasswordAsToken; // true = 跳过 IM Token，直接用密码登录 XMPP（staging 环境）
 
   const Config({
     required this.apiBaseUrl,
@@ -45,6 +63,8 @@ class Config {
     required this.email,
     required this.password,
     this.iterations = 3,
+    this.stripTokenPrefix = false,
+    this.usePasswordAsToken = false,
   });
 }
 
@@ -83,7 +103,11 @@ Future<void> main(List<String> args) async {
   print('');
   print('${C.bold}测试流程:${C.reset}');
   print('  1. 业务登录 → accessToken + bareJid');
-  print('  2. 获取 IM Token');
+  if (config.usePasswordAsToken) {
+    print('  2. ${C.yellow}跳过 IM Token${C.reset} (使用密码直接认证)');
+  } else {
+    print('  2. 获取 IM Token');
+  }
   print('  3. TCP 连接');
   print('  4. TLS 握手');
   print('  5. SASL 认证');
@@ -127,22 +151,110 @@ Future<void> main(List<String> args) async {
   exit(runs.every((r) => r.success) ? 0 : 1);
 }
 
-// 服务器常量
-const _xmppDomain = 'lightim.walkinlight.ai';
-const _xmppDirectIp = '172.236.157.193';
-const _xmppPort = 6222;
+// ═══════════════════════════════════════════════════════════════════════════
+// 环境配置 - 与 EnvironmentConfig 保持同步
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// 开发环境 (dev)
+const _devApi = 'https://114.55.60.47:7799';
+const _devXmpp = '114.55.60.47';
+const _devTcpPort = 5222;
+const _devWsPort = 5280;
+const _devWssPort = 5443;
+
+/// 预发环境 (staging)
+const _stagingApi = 'https://114.55.60.47:9933';
+const _stagingXmpp = '114.55.60.47';
+const _stagingTcpPort = 6222;
+const _stagingWsPort = 6280;
+const _stagingWssPort = 6443;
+
+/// 正式环境 (prod)
+const _prodApi = 'https://light.walkinlight.ai';
+const _prodXmpp = 'lightim.walkinlight.ai';
+const _prodTcpPort = 6222;
+const _prodWsPort = 6280;
+const _prodWssPort = 6443;
+
+/// 新的 WSS 地址 (通过 nginx 反向代理)
+const _prodWssProxyUrl = 'wss://light.walkinlight.ai/im/ws';
 
 Config parseArgs(List<String> args) {
-  String apiBaseUrl = 'https://light.walkinlight.ai';
-  String xmppServer = _xmppDomain;
-  int xmppPort = _xmppPort;
+  // 默认使用 prod 环境
+  String apiBaseUrl = _prodApi;
+  String xmppServer = _prodXmpp;
+  int xmppPort = _prodTcpPort;
   String email = '1@a.com';
   String password = '999999';
   int iterations = 3;
+  bool stripTokenPrefix = false;
+  bool usePasswordAsToken = false;
 
-  // 检查 --direct-ip
-  if (args.contains('--direct-ip')) {
-    xmppServer = _xmppDirectIp;
+  // 环境选择 --env=dev|staging|prod
+  for (var i = 0; i < args.length; i++) {
+    if (args[i].startsWith('--env=')) {
+      final env = args[i].substring(6).toLowerCase();
+      switch (env) {
+        case 'dev':
+        case 'development':
+          apiBaseUrl = _devApi;
+          xmppServer = _devXmpp;
+          xmppPort = _devTcpPort;
+          stripTokenPrefix = true; // dev 环境去掉 token_ 前缀
+          usePasswordAsToken = true; // dev 环境直接用密码
+          break;
+        case 'staging':
+        case 'stage':
+        case 'pre':
+          apiBaseUrl = _stagingApi;
+          xmppServer = _stagingXmpp;
+          xmppPort = _stagingTcpPort;
+          stripTokenPrefix = false;
+          usePasswordAsToken = true; // staging 环境直接用密码（IM Token 未支持）
+          break;
+        case 'prod':
+        case 'production':
+          apiBaseUrl = _prodApi;
+          xmppServer = _prodXmpp;
+          xmppPort = _prodTcpPort;
+          stripTokenPrefix = false;
+          usePasswordAsToken = false; // prod 环境使用 IM Token
+          break;
+      }
+    }
+  }
+
+  // 兼容旧的 --staging 参数
+  if (args.contains('--staging')) {
+    apiBaseUrl = _stagingApi;
+    xmppServer = _stagingXmpp;
+    xmppPort = _stagingTcpPort;
+    stripTokenPrefix = false;
+    usePasswordAsToken = true;
+  }
+
+  // 兼容旧的 --dev 参数
+  if (args.contains('--dev')) {
+    apiBaseUrl = _devApi;
+    xmppServer = _devXmpp;
+    xmppPort = _devTcpPort;
+    stripTokenPrefix = true;
+    usePasswordAsToken = true;
+  }
+
+  // 检查 --strip-token-prefix（强制去掉前缀）
+  if (args.contains('--strip-token-prefix')) {
+    stripTokenPrefix = true;
+  }
+
+  // 检查 --use-password-as-token（强制使用密码作为 token）
+  if (args.contains('--use-password-as-token')) {
+    usePasswordAsToken = true;
+  }
+
+  // 检查 --use-im-token（强制使用 IM Token，覆盖环境默认）
+  if (args.contains('--use-im-token')) {
+    usePasswordAsToken = false;
   }
 
   for (var i = 0; i < args.length; i++) {
@@ -175,6 +287,8 @@ Config parseArgs(List<String> args) {
     email: email,
     password: password,
     iterations: iterations,
+    stripTokenPrefix: stripTokenPrefix,
+    usePasswordAsToken: usePasswordAsToken,
   );
 }
 
@@ -201,17 +315,28 @@ Future<TestRun> runFullTest(Config config, int runIndex) async {
     return TestRun(timings, totalSw.elapsed, false);
   }
 
-  // Phase 2: 获取 IM Token
-  final imTokenSw = Stopwatch()..start();
-  try {
-    imToken = await getImToken(config.apiBaseUrl, accessToken!);
-    imTokenSw.stop();
-    timings.add(TimingResult('获取 IM Token', imTokenSw.elapsed));
-  } catch (e) {
-    imTokenSw.stop();
-    timings.add(TimingResult('获取 IM Token', imTokenSw.elapsed, success: false, error: e.toString()));
-    totalSw.stop();
-    return TestRun(timings, totalSw.elapsed, false);
+  // Phase 2: 获取 IM Token (或直接使用密码)
+  if (config.usePasswordAsToken) {
+    // staging/dev 环境：直接使用密码作为 XMPP 认证凭据
+    imToken = config.password;
+    timings.add(TimingResult('跳过 IM Token', Duration.zero));
+  } else {
+    // prod 环境：正常获取 IM Token
+    final imTokenSw = Stopwatch()..start();
+    try {
+      imToken = await getImToken(config.apiBaseUrl, accessToken!);
+      // 预发环境：去掉 token_ 前缀
+      if (config.stripTokenPrefix && imToken!.startsWith('token_')) {
+        imToken = imToken.substring(6); // 去掉 "token_"
+      }
+      imTokenSw.stop();
+      timings.add(TimingResult('获取 IM Token', imTokenSw.elapsed));
+    } catch (e) {
+      imTokenSw.stop();
+      timings.add(TimingResult('获取 IM Token', imTokenSw.elapsed, success: false, error: e.toString()));
+      totalSw.stop();
+      return TestRun(timings, totalSw.elapsed, false);
+    }
   }
 
   // Phase 3: XMPP 连接
@@ -336,7 +461,14 @@ Future<void> connectXmpp(String server, int port, String bareJid, String imToken
   try {
     await completer.future.timeout(Duration(seconds: 30));
   } finally {
-    whixp.disconnect();
+    // 安全断开连接 - 处理连接超时后 socket 未初始化的情况
+    try {
+      whixp.disconnect();
+    } on LateInitializationError {
+      // 连接超时时 socket 可能未初始化，忽略此错误
+    } catch (e) {
+      // 忽略其他 disconnect 错误 (如已断开)
+    }
   }
 }
 

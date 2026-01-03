@@ -1,0 +1,222 @@
+# Tasks: IM 统一架构重构
+
+> 更新: 2025-01-03
+> 预估: 8 周
+
+---
+
+## Phase 1: Transport Layer (Layer 1) - whixp
+
+### 1.1 WebSocket 支持 ⚠️ P0 关键
+
+> **2025-01-03 测试结论**: 国内访问海外 prod 必须使用 WSS
+> - TCP/XMPP (端口 6222): 超时失败 (30s+)
+> - WSS (端口 443): 成功 (~4s)
+> 详见: `tool/whixp/BENCHMARK_RESULTS.md`
+
+- [ ] 定义 `TransportAdapter` 抽象接口
+- [ ] 实现 `TcpTransport` (重构现有 Connecta)
+- [ ] 实现 `WebSocketTransport` (RFC 7395) ⭐ 必须优先
+- [ ] 实现 `XmppProtocol` 接口 (TCP vs WS 格式差异)
+- [ ] 添加 `Whixp.websocket()` 构造函数
+- [ ] 自动重连逻辑迁移到 Transport 层
+
+### 1.2 协议验证框架
+- [ ] 创建 Strophe.js 对比测试工具
+- [ ] Stream 解析一致性验证
+- [ ] Stanza 解析一致性验证
+- [ ] 错误处理一致性验证
+- [ ] 如发现差异，对比 Conversations 实现
+- [ ] 生成协议一致性报告
+
+### 1.3 插件健壮性检查
+- [ ] MAM 插件验证 (XEP-0313)
+- [ ] MUC 插件验证 (XEP-0045)
+- [ ] Carbons 插件验证 (XEP-0280)
+- [ ] SM 插件验证 (XEP-0198)
+- [ ] Roster 插件验证 (XEP-0083)
+
+---
+
+## Phase 2: Lifecycle Layer (Layer 2)
+
+### 2.1 连接状态机
+- [ ] 定义 `ConnectionState` 枚举 (5 状态)
+- [ ] 实现 `ConnectionStateMachine`
+- [ ] 状态转换事件通知
+- [ ] 重连策略: 指数退避 + 最大重试
+- [ ] 用户可触发重连
+
+### 2.2 应用生命周期
+- [ ] 前后台检测 (`WidgetsBindingObserver`)
+- [ ] 后台降级策略 (iOS/Android 差异)
+- [ ] 前台恢复策略 (快速重连)
+- [ ] 短时后台快速检测 (<30s 不断开)
+
+### 2.3 用户生命周期
+- [ ] 登录 → 建立 XMPP 连接
+- [ ] 登出 → 断开连接 + 清理数据
+- [ ] 用户切换 → 数据隔离 + 状态重置
+- [ ] Token 过期处理
+
+### 2.4 网络生命周期
+- [ ] 网络状态监听 (`connectivity_plus`)
+- [ ] 网络断开 → 标记离线 + 暂停发送
+- [ ] 网络恢复 → 重连 + MAM 补齐 + 重发队列
+- [ ] WiFi ↔ 蜂窝切换处理
+
+---
+
+## Phase 3: Data Layer (Layer 3)
+
+### 3.1 数据库分离
+- [ ] 设计 ImDatabase schema (消息/会话/成员)
+- [ ] 设计 BusinessDatabase schema (班级/课程)
+- [ ] 数据库迁移脚本
+- [ ] 用户级数据隔离 (userId 分区)
+- [ ] 登出数据清理策略
+
+### 3.2 DataSource 抽象
+- [ ] 定义 `MessageDataSource` 接口
+- [ ] 定义 `ConversationDataSource` 接口
+- [ ] 定义 `GroupAdminDataSource` 接口
+- [ ] 实现 `XmppMessageDataSource`
+- [ ] 实现 `XmppConversationDataSource`
+- [ ] 实现 `XmppGroupAdminDataSource`
+- [ ] (二期) 实现 `ApiMessageDataSource`
+- [ ] (二期) 实现 `ApiConversationDataSource`
+- [ ] (二期) 实现 `ApiGroupAdminDataSource`
+
+### 3.3 缓存层
+- [ ] 定义 `CachePolicy` 枚举 (persistent/session/volatile)
+- [ ] 实现持久缓存 (群列表/班级/成员)
+- [ ] 实现会话缓存 (当前聊天消息)
+- [ ] 实现临时缓存 (在线状态 TTL)
+- [ ] UI 意图驱动刷新机制
+- [ ] 缓存统计 + 调试工具
+
+### 3.4 协议处理器
+- [ ] 重构 `MamSyncManager` (拆分 <500 行)
+- [ ] 重构 `DataSyncCoordinator` (拆分 <500 行)
+- [ ] 启动流程顺序化 (解决竞态)
+- [ ] Carbons 处理优化
+- [ ] 消息去重 (stanzaId/originId/时间窗口)
+
+---
+
+## Phase 4: Business Layer (Layer 4)
+
+### 4.1 UseCase 补全 (继承 im-refactoring)
+- [ ] 会话管理 UseCase (6个)
+- [ ] 同步管理 UseCase (8个)
+- [ ] 媒体上传 UseCase (6个)
+- [ ] 连接管理 UseCase (4个)
+- [ ] 通知管理 UseCase (4个)
+- [ ] 用户信息 UseCase (4个)
+
+### 4.2 统一错误处理
+- [ ] 定义 `Result<T, E>` 类型
+- [ ] 定义 IM 错误码枚举
+- [ ] UseCase 全部返回 `Result<T>`
+- [ ] Provider 统一错误展示
+
+### 4.3 消息发送流水线
+- [ ] 消息创建 → 入库 (乐观更新)
+- [ ] 发送队列管理
+- [ ] 发送状态追踪 (sending → sent → delivered → read)
+- [ ] 失败重试机制
+- [ ] 断网排队 + 恢复发送
+
+### 4.4 多业务协同
+- [ ] 拆分 Coordinator 职责
+- [ ] Manager 注册表 (类型安全)
+- [ ] 减少 EventBus 广播
+- [ ] 直接调用替代事件
+
+---
+
+## Phase 5: UI Layer (Layer 5)
+
+### 5.1 性能优化 (继承 optimize-im-list-performance)
+- [x] MessageStyles 样式缓存
+- [x] ShaderWarmupWidget 预编译
+- [x] cacheExtent 配置
+- [ ] RepaintBoundary 隔离 (可选)
+- [ ] 消息 Stream 节流 (可选)
+
+### 5.2 乐观更新
+- [ ] 发送消息立即显示 (不等网络)
+- [ ] 操作立即响应 + 后台同步
+- [ ] 冲突解决策略
+
+### 5.3 状态可见性
+- [ ] ImConnectionBanner 完善
+- [ ] 同步进度提示
+- [ ] 未完成功能 Toast + TODO
+
+### 5.4 可配置性
+- [ ] ImConfig 扩展 (动态开关)
+- [ ] Feature Flags 集成
+- [ ] 调试工具入口
+
+---
+
+## Phase 6: 测试
+
+### 6.1 单元测试
+- [ ] Layer 1: Transport 测试
+- [ ] Layer 2: Lifecycle 测试
+- [ ] Layer 3: DataSource 测试
+- [ ] Layer 4: UseCase 测试
+- [ ] 覆盖率 >90%
+
+### 6.2 集成测试
+- [ ] 登录 → 同步 → 发消息 → 登出
+- [ ] 断网 → 排队 → 恢复 → 补发
+- [ ] 前后台切换 → 重连 → 补齐
+
+### 6.3 手工测试
+- [ ] 关键场景清单
+- [ ] 回归测试通过
+
+---
+
+## Phase 7: 文档 + 归档
+
+### 7.1 文档
+- [ ] 架构文档更新 (docs/knowledge/architecture/)
+- [ ] 模块文档更新 (docs/knowledge/modules/im/)
+- [ ] 迁移指南
+
+### 7.2 归档
+- [ ] 归档 im-refactoring
+- [ ] 归档 im-lifecycle
+- [ ] 归档 im-connectivity
+- [ ] 归档 refactor-im-messaging
+- [ ] 归档 optimize-im-list-performance
+- [ ] 归档 add-whixp-websocket
+
+---
+
+## 进度统计
+
+| Phase | 总数 | 完成 | 进度 |
+|-------|------|------|------|
+| Phase 1 (Transport) | 16 | 0 | 0% |
+| Phase 2 (Lifecycle) | 16 | 0 | 0% |
+| Phase 3 (Data) | 22 | 0 | 0% |
+| Phase 4 (Business) | 17 | 0 | 0% |
+| Phase 5 (UI) | 12 | 3 | 25% |
+| Phase 6 (Test) | 9 | 0 | 0% |
+| Phase 7 (Doc) | 9 | 0 | 0% |
+| **Total** | **101** | **3** | **3%** |
+
+---
+
+## Dependencies
+
+| 依赖项 | 负责方 | 状态 | 阻塞 |
+|--------|--------|------|------|
+| Community API 定义 | 后端 | 待开发 | Phase 3.2 (二期) |
+| 群消息起点 API | 后端 | 待开发 | im-community |
+| 公告群配置 | 后端 | 待开发 | im-community |

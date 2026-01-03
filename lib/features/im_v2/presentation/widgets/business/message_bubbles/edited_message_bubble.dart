@@ -6,6 +6,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../../../../core/i18n/app_localizations.dart';
 import '../../../theme/im_design_tokens.dart';
+import '../../../theme/message_styles.dart';
 import '../../../utils/time_formatter.dart';
 import '../message_failed_indicator.dart';
 
@@ -35,18 +36,17 @@ class EditedMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
+    final textColor = isSentByMe ? colors.onPrimary : colors.textPrimary;
+    final bubbleColor = isSentByMe
+        ? colors.messageBubbleSent
+        : colors.messageBubbleReceived;
 
     // 注意：不要在这里设置 margin 和 alignment
     // flutter_chat_ui 的 ChatMessage 组件已经处理了消息的对齐和间距
     return Container(
-      constraints: const BoxConstraints(maxWidth: 280),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: isSentByMe
-            ? colors.messageBubbleSent
-            : colors.messageBubbleReceived,
-        borderRadius: BorderRadius.circular(12),
-      ),
+      constraints: MessageStyles.bubbleConstraints,
+      padding: MessageStyles.bubblePadding,
+      decoration: MessageStyles.bubble(bubbleColor),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -54,11 +54,7 @@ class EditedMessageBubble extends StatelessWidget {
           // 消息内容
           Text(
             message.text,
-            style: TextStyle(
-              color: isSentByMe ? colors.onPrimary : colors.textPrimary,
-              fontSize: 15,
-              height: 1.4,
-            ),
+            style: MessageStyles.bodyText(textColor),
           ),
           const SizedBox(height: 4),
           // 时间和状态
@@ -73,6 +69,10 @@ class EditedMessageBubble extends StatelessWidget {
         ? TimeFormatter.formatTime(message.createdAt!.toLocal())
         : '';
 
+    final secondaryColor = isSentByMe
+        ? colors.onPrimary.withValues(alpha: 0.7)
+        : colors.textSecondary;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,
@@ -80,24 +80,13 @@ class EditedMessageBubble extends StatelessWidget {
         // 已编辑标记
         Text(
           AppLocalizations.of(context).edited,
-          style: TextStyle(
-            fontSize: 11,
-            fontStyle: FontStyle.italic,
-            color: isSentByMe
-                ? colors.onPrimary.withValues(alpha: 0.7)
-                : colors.textSecondary,
-          ),
+          style: MessageStyles.editedText(secondaryColor),
         ),
         const SizedBox(width: 4),
         // 时间
         Text(
           timeText,
-          style: TextStyle(
-            fontSize: 11,
-            color: isSentByMe
-                ? colors.onPrimary.withValues(alpha: 0.7)
-                : colors.textSecondary,
-          ),
+          style: MessageStyles.timeText(secondaryColor),
         ),
         // 状态图标
         if (isSentByMe) ...[

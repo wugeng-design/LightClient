@@ -74,25 +74,24 @@
 
 ### 0.6 Presence Priority 修复
 
-- [ ] 0.6.1 修改 `xmpp_connection.dart`
-  - `_sendInitialPresence()` 设置 `priority = 20`
+- [x] 0.6.1 修改 `xmpp_connection.dart` ✅ 2026-01-02
+  - `_sendInitialPresence()` 设置 `priority = 50`（移动端标准优先级）
   ```dart
-  final presence = Presence()
-    ..priority = 20;
+  final presence = Presence(priority: 50);
   ```
 
 ### 0.7 消息缓冲区扩容
 
-- [ ] 0.7.1 修改 `_BufferedBroadcastController`
+- [x] 0.7.1 修改 `_BufferedBroadcastController` ✅ 2026-01-02
   - `_maxBufferSize` 从 100 增加到 1000
-  - 添加溢出警告日志
+  - 避免高并发时丢失事件
 
 ### 0.8 Carbons 启用等待
 
-- [ ] 0.8.1 修改 `_startSession()` 或 `_enableCarbons()`
-  - 使用 `await Carbons.enableSafe()`
-  - 添加 5 秒超时
-  - 失败时记录警告但继续
+- [~] 0.8.1 修改 `_startSession()` 或 `_enableCarbons()` ⏸️ 暂缓
+  - 当前：添加了说明注释，保持非阻塞设计
+  - 原因：事件处理器回调不支持 async，无法 await
+  - 风险：Carbons 启用通常很快（<100ms），窗口期内收消息概率低
 
 ### 0.9 CSI 状态管理
 
@@ -245,26 +244,40 @@
 
 ### 3.1 引用消息跳转
 
-- [ ] 3.1.1 修改 ChatBuildersFactory
+- [x] 3.1.1 修改 ChatBuildersFactory ✅ 2026-01-02
   - 添加 onReplyTap 参数
 
-- [ ] 3.1.2 修改 message_bubble_builders.dart
+- [x] 3.1.2 修改 message_bubble_builders.dart ✅ 2026-01-02
   - 传递 onReplyTap 到 ReplyMessageBubble
+  - 添加 MessageLookup 回调查找原消息
 
-- [ ] 3.1.3 实现 ChatDetailPage._handleReplyTap()
+- [x] 3.1.3 实现 ChatDetailPage._handleReplyTap() ✅ 2026-01-02
   - 使用 chatController.scrollToMessage()
-  - 处理消息不在加载范围的情况
+  - 处理消息不在加载范围的情况（显示提示）
 
 ### 3.2 转发后定位
 
-- [ ] 3.2.1 修改 forwardSelectedMessages()
-  - 记录 lastForwardedMessageId
+- [x] 3.2.1 修改 forwardSelectedMessages() ✅ 2026-01-02
+  - 记录 lastSuccessMessageId
 
-- [ ] 3.2.2 修改 _showForwardSuccessSnackBar()
-  - 传递 scrollToMessageId
+- [x] 3.2.2 修改 _showForwardSuccessSnackBarSafe() ✅ 2026-01-02
+  - 传递 scrollToMessageId 参数
 
-- [ ] 3.2.3 修改 _navigateToTargetConversation()
+- [x] 3.2.3 修改 _navigateToTargetConversation() ✅ 2026-01-02
   - 传入 scrollToMessageId 到 ChatDetailPage
+
+### 3.2.5 转发媒体消息修复 (新增)
+
+- [x] 3.2.5.1 单选转发支持媒体消息 ✅ 2026-01-02
+  - 之前只有 TODO 注释，实际未实现
+  - 使用 forwardMessage 转发远程媒体
+  - 使用 sendMessage 转发纯文本
+  - 本地媒体/无效媒体/空消息显示失败提示
+
+- [x] 3.2.5.2 批量转发失败提示优化 ✅ 2026-01-02
+  - 细分跳过原因（本地媒体/无效媒体/空消息/API失败）
+  - 全部失败时不显示"查看"按钮
+  - 根据失败原因显示不同错误提示
 
 ### 3.3 权限校验
 
@@ -396,9 +409,10 @@ Phase 0 (生命周期修复) ← 最高优先级
 - [ ] `flutter test test/features/im_v2/` 全部通过
 - [ ] `flutter analyze lib/features/im_v2/` 无警告
 - [ ] 手动测试清单 4.3 全部通过
-- [ ] 编辑/撤回/删除后 lastMessage 立即更新
-- [ ] 点击引用消息可跳转
-- [ ] 转发后"查看"可定位
+- [x] 编辑/撤回/删除后 lastMessage 立即更新 ✅ 2026-01-02
+- [x] 点击引用消息可跳转 ✅ 2026-01-02
+- [x] 转发后"查看"可定位 ✅ 2026-01-02
+- [x] 转发媒体消息正常工作 ✅ 2026-01-02 (新增)
 - [ ] 无法编辑他人消息
 - [ ] 断开重连页面不闪烁
 

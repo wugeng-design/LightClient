@@ -14,8 +14,12 @@ import 'package:flutter_chat_ui/flutter_chat_ui.dart'
     show ChatAnimatedList, Avatar, Username, ChatMessage;
 
 import '../../theme/im_design_tokens.dart';
+import '../../theme/message_styles.dart';
 import '../../widgets/business/chat_state_widgets.dart';
 import 'message_bubble_builders.dart';
+
+// 导出 MessageLookup 和 SenderNameResolver 类型供外部使用
+export 'message_bubble_builders.dart' show MessageLookup, SenderNameResolver;
 
 /// 多选模式接口
 ///
@@ -56,8 +60,12 @@ class ChatBuildersFactory {
     this.isGroupChat = false,
     this.onAvatarTap,
     this.onAvatarLongPress,
+    this.messageLookup,
+    this.senderNameResolver,
   }) : _bubbleBuilders = MessageBubbleBuilders(
          selectionProvider: selectionProvider,
+         messageLookup: messageLookup,
+         senderNameResolver: senderNameResolver,
        );
 
   /// 滚动控制器
@@ -75,14 +83,17 @@ class ChatBuildersFactory {
   /// 头像长按回调（显示 debug 信息）
   final OnAvatarLongPress? onAvatarLongPress;
 
+  /// 消息查找回调（用于查找回复消息的原消息）
+  final MessageLookup? messageLookup;
+
+  /// 🔧 修复：发送者名称解析回调
+  ///
+  /// 用于将 JID 解析为业务用户昵称（从 ImUserCache 获取）
+  /// 解决回复消息引用区域显示 XMPP 内部 ID 的问题
+  final SenderNameResolver? senderNameResolver;
+
   /// 消息气泡构建器
   final MessageBubbleBuilders _bubbleBuilders;
-
-  /// 头像尺寸
-  static const double _avatarSize = 36.0;
-
-  /// 头像与消息间距
-  static const double _avatarSpacing = 8.0;
 
   /// 构建聊天主题
   static chat_core.ChatTheme buildTheme(ImColorScheme colors) {
@@ -105,6 +116,7 @@ class ChatBuildersFactory {
   /// [onVisibleMessagesChanged] - 可见消息变化回调（用于标记已读）
   /// [onReEdit] - Phase 24: 重新编辑撤回消息回调
   /// [onRetry] - 消息发送失败后重试回调
+  /// [onReplyTap] - 🔧 P1 修复：点击引用区域跳转到原消息回调
   chat_core.Builders build(
     ImColorScheme colors, {
     required Future<void> Function() loadMoreHistory,
@@ -112,18 +124,31 @@ class ChatBuildersFactory {
     void Function(List<String> visibleMessageIds)? onVisibleMessagesChanged,
     void Function(String messageId)? onReEdit,
     void Function(String messageId)? onRetry,
+    void Function(String replyToId)? onReplyTap,
   }) {
     return chat_core.Builders(
       chatAnimatedListBuilder: (context, itemBuilder) {
         return ChatAnimatedList(
           itemBuilder: itemBuilder,
           scrollController: scrollController,
+          // 🔧 修复：使用 reversed 模式解决进入页面时的可见刷新问题
+          //
+          // 原问题：reversed: false 时，列表从顶部渲染，然后跳转到底部
+          //        用户能看到历史消息先渲染出来，再跳转到最新消息
+          //
+          // 解决方案：reversed: true 让列表自然从底部开始渲染
+          //         - index 0 在视觉底部（最新消息）
+          //         - 用户进入时直接看到最新消息，无需跳转
+          reversed: true,
           onEndReached: loadMoreHistory,
           onVisibleMessagesChanged: onVisibleMessagesChanged,
           // 自动滚动行为配置
           shouldScrollToEndWhenSendingMessage: true,  // 发送消息后自动滚动到底部
-          shouldScrollToEndWhenAtBottom: true,        // 已在底部时收到新消息自动滚动
           scrollToBottomAppearanceThreshold: 300.0,   // 滚动按钮出现阈值
+          // 🚀 性能优化：增加缓存区域，提前构建屏幕外的消息
+          // 默认 250px 太小，滑动时频繁创建新 widget 导致卡顿
+          // 800px ≈ 提前构建 4-6 条消息，减少滚动时的 widget 创建
+          cacheExtent: 800.0,
         );
       },
       composerBuilder: (context) => const SizedBox.shrink(),
@@ -151,6 +176,7 @@ class ChatBuildersFactory {
           onMentionTap,
           onReEdit,
           onRetry,
+          onReplyTap: onReplyTap,
         );
       },
       systemMessageBuilder: _bubbleBuilders.buildSystemMessage,
@@ -202,26 +228,20 @@ class ChatBuildersFactory {
       // 昵称显示在消息上方
       topWidget: showUsername
           ? Padding(
-              padding: EdgeInsets.only(
-                left: _avatarSize + _avatarSpacing,
-                bottom: 4,
-              ),
+              padding: MessageStyles.avatarNamePadding,
               child: Username(
                 userId: message.authorId,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[600],
-                ),
+                style: MessageStyles.senderName(Colors.grey[600]!),
               ),
             )
           : null,
       // 头像显示在消息左侧
       leadingWidget: showAvatar
           ? Padding(
-              padding: const EdgeInsets.only(right: _avatarSpacing),
+              padding: MessageStyles.avatarPaddingRight,
               child: Avatar(
                 userId: message.authorId,
-                size: _avatarSize,
+                size: MessageStyles.avatarSize,
                 onTap: onAvatarTap != null
                     ? () => onAvatarTap!(message.authorId)
                     : null,
@@ -230,7 +250,7 @@ class ChatBuildersFactory {
                     : null,
               ),
             )
-          : SizedBox(width: _avatarSize + _avatarSpacing), // 占位保持对齐
+          : SizedBox(width: MessageStyles.avatarPlaceholderWidth), // 占位保持对齐
       child: child,
     );
   }

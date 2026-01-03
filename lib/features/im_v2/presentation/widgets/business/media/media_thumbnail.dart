@@ -44,6 +44,12 @@ class MediaThumbnail extends StatelessWidget {
                 child: CachedNetworkImage(
                   imageUrl: thumbnailUrl ?? fileUrl,
                   fit: BoxFit.cover,
+                  // 磁盘缓存：存储压缩后的图片（性能优化）
+                  maxWidthDiskCache: 200,
+                  maxHeightDiskCache: 200,
+                  // 内存缓存：进一步限制内存占用
+                  memCacheWidth: 200,
+                  memCacheHeight: 200,
                   placeholder: (context, url) => Container(
                     color: colors.background,
                     child: Center(

@@ -238,10 +238,7 @@ class MessageRepositoryImpl implements MessageRepository {
     // 规范化 JID（小写化）确保与存储一致
     final conversationBareJid = JidHelper.normalizeBareJid(rawConversationBareJid);
     return _messagesDao.watchConversationMessages(conversationBareJid).map(
-          (driftMessages) {
-            imLog('Stream 触发, 消息数=${driftMessages.length}', tag: 'MessageRepo');
-            return MessageMapper.toDomainList(driftMessages);
-          },
+          (driftMessages) => MessageMapper.toDomainList(driftMessages),
         );
   }
 

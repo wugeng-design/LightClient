@@ -101,40 +101,62 @@ class ConversationsDao extends DatabaseAccessor<AppDatabase> with _$Conversation
   ///
   /// ⭐ Phase 24: 时间戳比较逻辑，防止 MAM 历史消息导致 lastMessage 跳动
   /// ⭐ Phase 25: 优化通知逻辑，只在实际更新时才 notifyUpdates（防止 UI 抖动）
-  Future<void> updateLastMessage(String conversationBareJid, String lastMessageBody, int lastMessageTimestamp) async {
+  ///
+  /// [force] 是否强制更新（跳过时间戳比较）。
+  /// 用于删除消息后需要用更旧的消息更新 lastMessage 的场景。
+  Future<void> updateLastMessage(String conversationBareJid, String lastMessageBody, int lastMessageTimestamp, {bool force = false}) async {
     // ⭐ 入口规范化：确保 JID 小写化
     final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
 
     // ⭐ 先检查是否需要更新（避免不必要的 notifyUpdates 导致 UI 抖动）
-    final existing = await getConversationByJid(bareJid);
-    if (existing != null && existing.lastMessageTimestamp >= lastMessageTimestamp) {
-      // 本地已有更新的消息，无需更新
-      imLog('updateLastMessage 跳过（本地更新）: jid=$bareJid, local=${existing.lastMessageTimestamp}, new=$lastMessageTimestamp', tag: 'ConversationsDao');
-      return;
+    // force=true 时跳过时间戳比较（用于删除消息后更新场景）
+    if (!force) {
+      final existing = await getConversationByJid(bareJid);
+      if (existing != null && existing.lastMessageTimestamp >= lastMessageTimestamp) {
+        // 本地已有更新的消息，无需更新
+        imLog('updateLastMessage 跳过（本地更新）: jid=$bareJid, local=${existing.lastMessageTimestamp}, new=$lastMessageTimestamp', tag: 'ConversationsDao');
+        return;
+      }
     }
 
-    imLog('updateLastMessage (UPSERT): jid=$bareJid, body=$lastMessageBody, timestamp=$lastMessageTimestamp', tag: 'ConversationsDao');
-    await customStatement(
-      // UPSERT: 插入或更新，但只在新时间戳更大时才更新
-      // 使用 CASE WHEN 实现条件更新：
-      // - 如果新时间戳 > 旧时间戳：更新 body 和 timestamp
-      // - 否则：保持原值不变
-      '''
-      INSERT INTO conversations (bare_jid, last_message_body, last_message_timestamp) VALUES (?, ?, ?)
-      ON CONFLICT (bare_jid) DO UPDATE SET
-        last_message_body = CASE
-          WHEN excluded.last_message_timestamp > conversations.last_message_timestamp
-          THEN excluded.last_message_body
-          ELSE conversations.last_message_body
-        END,
-        last_message_timestamp = CASE
-          WHEN excluded.last_message_timestamp > conversations.last_message_timestamp
-          THEN excluded.last_message_timestamp
-          ELSE conversations.last_message_timestamp
-        END
-      ''',
-      [bareJid, lastMessageBody, lastMessageTimestamp],
-    );
+    imLog('updateLastMessage (UPSERT): jid=$bareJid, body=$lastMessageBody, timestamp=$lastMessageTimestamp, force=$force', tag: 'ConversationsDao');
+
+    if (force) {
+      // 强制更新模式：直接设置值，不检查时间戳
+      // 用于删除消息后需要用更旧的消息更新 lastMessage 的场景
+      await customStatement(
+        '''
+        INSERT INTO conversations (bare_jid, last_message_body, last_message_timestamp) VALUES (?, ?, ?)
+        ON CONFLICT (bare_jid) DO UPDATE SET
+          last_message_body = excluded.last_message_body,
+          last_message_timestamp = excluded.last_message_timestamp
+        ''',
+        [bareJid, lastMessageBody, lastMessageTimestamp],
+      );
+    } else {
+      // 正常模式：只在新时间戳更大时才更新（防止 MAM 历史消息覆盖）
+      await customStatement(
+        // UPSERT: 插入或更新，但只在新时间戳更大时才更新
+        // 使用 CASE WHEN 实现条件更新：
+        // - 如果新时间戳 > 旧时间戳：更新 body 和 timestamp
+        // - 否则：保持原值不变
+        '''
+        INSERT INTO conversations (bare_jid, last_message_body, last_message_timestamp) VALUES (?, ?, ?)
+        ON CONFLICT (bare_jid) DO UPDATE SET
+          last_message_body = CASE
+            WHEN excluded.last_message_timestamp > conversations.last_message_timestamp
+            THEN excluded.last_message_body
+            ELSE conversations.last_message_body
+          END,
+          last_message_timestamp = CASE
+            WHEN excluded.last_message_timestamp > conversations.last_message_timestamp
+            THEN excluded.last_message_timestamp
+            ELSE conversations.last_message_timestamp
+          END
+        ''',
+        [bareJid, lastMessageBody, lastMessageTimestamp],
+      );
+    }
     // ⭐ 手动通知 Drift：customStatement 不会自动触发 watch 更新
     // 只在确认需要更新时才通知，避免不必要的 UI 刷新
     db.notifyUpdates({TableUpdate.onTable(conversations)});

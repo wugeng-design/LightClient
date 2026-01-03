@@ -133,13 +133,14 @@ mixin ChatPaginationMixin<T extends ConsumerStatefulWidget>
         currentUserBareJid,
       );
 
-      // 6. 插入到列表顶部（不带动画，分页逻辑需要即时插入）
+      // 🔧 修复：reversed: true 模式下保持 ASC 排序
+      // 不需要反转，历史消息插入到列表开头（= 视觉顶部）
       if (chatController != null && chatMessages.isNotEmpty) {
         // 转换为 InMemoryChatController 以使用 animated 参数
         final controller = chatController as chat_core.InMemoryChatController;
         await controller.insertAllMessages(
           chatMessages,
-          index: 0,
+          index: 0, // 插入到列表开头 = 视觉顶部（reversed: true 时）
           animated: false, // 重要：分页加载不需要动画
         );
       }

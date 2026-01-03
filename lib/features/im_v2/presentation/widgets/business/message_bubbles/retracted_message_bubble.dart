@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../theme/im_design_tokens.dart';
+import '../../../theme/message_styles.dart';
 
 /// 撤回消息气泡
 ///
@@ -49,7 +50,7 @@ class RetractedMessageBubble extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: MessageStyles.systemMessagePadding,
       child: Center(
         child: isSentByMe && onReEdit != null
             ? _buildWithReEdit(colors, displayText)
@@ -62,10 +63,7 @@ class RetractedMessageBubble extends StatelessWidget {
   Widget _buildTextOnly(ImColorScheme colors, String displayText) {
     return Text(
       displayText,
-      style: TextStyle(
-        color: colors.textTertiary,
-        fontSize: 12,
-      ),
+      style: MessageStyles.systemText(colors.textTertiary),
     );
   }
 
@@ -76,10 +74,7 @@ class RetractedMessageBubble extends StatelessWidget {
         children: [
           TextSpan(
             text: displayText,
-            style: TextStyle(
-              color: colors.textTertiary,
-              fontSize: 12,
-            ),
+            style: MessageStyles.systemText(colors.textTertiary),
           ),
           const TextSpan(text: ' '),
           WidgetSpan(
@@ -88,10 +83,7 @@ class RetractedMessageBubble extends StatelessWidget {
               onTap: () => onReEdit?.call(message.id),
               child: Text(
                 '重新编辑',
-                style: TextStyle(
-                  color: colors.primary,
-                  fontSize: 12,
-                ),
+                style: MessageStyles.systemText(colors.primary),
               ),
             ),
           ),

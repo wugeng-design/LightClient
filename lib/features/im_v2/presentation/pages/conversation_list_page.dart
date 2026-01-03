@@ -25,6 +25,8 @@ import '../providers/subscription_provider.dart';
 import '../providers/usecase_providers.dart';
 import '../services/im_navigation_service.dart';
 import '../theme/im_design_tokens.dart';
+import '../theme/message_styles.dart';
+import '../theme/shader_warmup_widget.dart';
 import '../widgets/business/conversation_tile.dart';
 import '../widgets/business/im_connection_banner.dart';
 import '../widgets/business/start_chat_by_id_dialog.dart';
@@ -46,14 +48,28 @@ class ConversationListPage extends ConsumerWidget {
     final colors = ImDesignTokens.colorSchemeOf(context);
     final conversationsAsync = ref.watch(conversationProvider);
 
+    // 预热 MessageStyles 缓存，避免首次进入聊天页时滑动卡顿
+    MessageStyles.prewarm(colors);
+
     return Scaffold(
       backgroundColor: colors.background,
       appBar: _buildAppBar(context, ref, colors),
-      body: Column(
+      body: Stack(
         children: [
-          const ImConnectionBanner(),
-          Expanded(
-            child: _buildBody(context, ref, colors, conversationsAsync),
+          // Shader 预热：在 Offstage 中渲染消息气泡，预编译 GPU shader
+          // 避免首次进入聊天页时因 shader 编译导致的卡顿
+          Offstage(
+            offstage: true,
+            child: ShaderWarmupWidget(colors: colors),
+          ),
+          // 原有内容
+          Column(
+            children: [
+              const ImConnectionBanner(),
+              Expanded(
+                child: _buildBody(context, ref, colors, conversationsAsync),
+              ),
+            ],
           ),
         ],
       ),

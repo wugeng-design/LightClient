@@ -228,7 +228,8 @@ class DataSyncCoordinator {
   /// 这样重新连接时可以继续使用
   ///
   /// Phase R10: 解决"断开连接后仍有请求"的问题
-  void stopSync() {
+  /// 🔧 P1 修复：改为 async，等待后台任务完成后再返回
+  Future<void> stopSync() async {
     if (_isDisposed) {
       imLog('已停止，无需再次停止', tag: 'DataSync');
       return;
@@ -236,6 +237,18 @@ class DataSyncCoordinator {
 
     imLog('🛑 停止后台同步...', tag: 'DataSync');
     _isDisposed = true;
+
+    // 🔧 P1 修复：等待后台同步任务完成，避免断开后仍有请求
+    final bgFuture = _backgroundSyncFuture;
+    if (bgFuture != null) {
+      imLog('   等待后台任务完成...', tag: 'DataSync');
+      try {
+        await bgFuture;
+      } catch (e) {
+        // 忽略错误，后台任务可能因为 _isDisposed 提前退出
+        imLogWarn('   后台任务已中断: $e', tag: 'DataSync');
+      }
+    }
 
     // 清理缓存
     _conversationsCache = null;

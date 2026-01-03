@@ -268,8 +268,9 @@ class ConversationRepositoryImpl implements ConversationRepository {
     required String conversationBareJid,
     required String lastMessageBody,
     required int lastMessageTimestamp,
+    bool force = false,
   }) async {
-    await _dao.updateLastMessage(conversationBareJid, lastMessageBody, lastMessageTimestamp);
+    await _dao.updateLastMessage(conversationBareJid, lastMessageBody, lastMessageTimestamp, force: force);
   }
 
   @override

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>WebSocket XMPP Debug</title>
+  <style>
+    body { font-family: monospace; background: #1a1a2e; color: #eee; padding: 20px; }
+    h1 { color: #4fc3f7; }
+    .section { background: #16213e; padding: 15px; border-radius: 8px; margin: 15px 0; }
+    input, textarea { width: 100%; padding: 8px; background: #0f0f23; border: 1px solid #333; color: #fff; margin: 5px 0; box-sizing: border-box; }
+    button { padding: 10px 20px; background: #4fc3f7; border: none; cursor: pointer; margin: 5px; }
+    .log { background: #0f0f23; padding: 10px; max-height: 500px; overflow-y: auto; font-size: 11px; }
+    .send { color: #4caf50; }
+    .recv { color: #2196f3; }
+    .info { color: #ffc107; }
+    .error { color: #f44336; }
+  </style>
+</head>
+<body>
+  <h1>WebSocket XMPP Debug</h1>
+
+  <div class="section">
+    <div>WebSocket URL:</div>
+    <input type="text" id="wsUrl" value="wss://lightim.walkinlight.ai:6443/ws">
+    <div>BareJID:</div>
+    <input type="text" id="bareJid" value="user8@lightim.walkinlight.ai">
+    <div>Token:</div>
+    <textarea id="token" rows="3"></textarea>
+    <div style="margin-top:10px;">
+      <button onclick="connect()">Connect</button>
+      <button onclick="disconnect()">Disconnect</button>
+      <button onclick="clearLog()">Clear Log</button>
+    </div>
+  </div>
+
+  <div class="log" id="log"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/strophe.js@3.1.1/dist/strophe.umd.min.js"></script>
+  <script>
+    var conn = null;
+
+    function log(msg, type) {
+      var el = document.getElementById('log');
+      var div = document.createElement('div');
+      div.className = type || 'info';
+      div.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+      el.appendChild(div);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function clearLog() {
+      document.getElementById('log').textContent = '';
+    }
+
+    function connect() {
+      var wsUrl = document.getElementById('wsUrl').value;
+      var bareJid = document.getElementById('bareJid').value;
+      var token = document.getElementById('token').value;
+
+      log('Creating connection to: ' + wsUrl, 'info');
+
+      conn = new Strophe.Connection(wsUrl);
+
+      // Enable raw XML logging
+      conn.rawInput = function(data) {
+        log('RECV: ' + data, 'recv');
+      };
+      conn.rawOutput = function(data) {
+        log('SEND: ' + data, 'send');
+      };
+
+      log('Connecting with JID: ' + bareJid, 'info');
+      log('Token length: ' + token.length, 'info');
+
+      conn.connect(bareJid, token, function(status, error) {
+        var statusName = Object.keys(Strophe.Status).find(function(k) {
+          return Strophe.Status[k] === status;
+        });
+        log('Status: ' + statusName + (error ? ' - ' + error : ''),
+            status === Strophe.Status.CONNECTED ? 'info' :
+            status === Strophe.Status.AUTHFAIL ? 'error' : 'info');
+      });
+    }
+
+    function disconnect() {
+      if (conn) {
+        conn.disconnect();
+        log('Disconnected', 'info');
+      }
+    }
+
+    log('Strophe.js v' + (typeof Strophe !== 'undefined' ? Strophe.VERSION : 'NOT LOADED'), 'info');
+  </script>
+</body>
+</html>
