@@ -355,6 +355,472 @@ class _BufferedBroadcastController<T> {
 }
 ```
 
+#### 2.1.2 WebSocket 实现详细设计
+
+> 更新: 2025-01-03
+> 设计目标: 对上层透明，配置驱动切换
+
+##### 设计目标
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                              设计目标                                         │
+├──────────────────────────────────────────────────────────────────────────────┤
+│                                                                               │
+│  1. 对上层透明: arise_edx 的 XmppConnection 代码零修改                        │
+│  2. 配置驱动:   通过 ImConfig.transportType 切换 TCP/WebSocket                │
+│  3. 独立分支:   whixp 改动在单独分支，可并行开发                                │
+│  4. 向后兼容:   默认 TCP，WebSocket 作为可选项                                 │
+│                                                                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+##### 架构分层图
+
+```
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                          修改后的架构分层                                     ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║                                                                               ║
+║   ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓   ║
+║   ┃ arise_edx/features/im_v2/ (不修改)                                   ┃   ║
+║   ┃                                                                      ┃   ║
+║   ┃  ┌─────────────────────────────────────────────────────────────┐    ┃   ║
+║   ┃  │ XmppConnection                                              │    ┃   ║
+║   ┃  │  - connect(fullJid, password, websocketUrl)                 │    ┃   ║
+║   ┃  │  - disconnect()                                             │    ┃   ║
+║   ┃  │  - send(Stanza)                                             │    ┃   ║
+║   ┃  │  - onMessage / onPresence / onIQ                            │    ┃   ║
+║   ┃  │                                                             │    ┃   ║
+║   ┃  │  使用 Whixp 类，不关心底层是 TCP 还是 WebSocket               │    ┃   ║
+║   ┃  └─────────────────────────────────────────────────────────────┘    ┃   ║
+║   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛   ║
+║                                      │                                        ║
+║                                      │ 使用                                   ║
+║                                      ▼                                        ║
+║   ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓   ║
+║   ┃ whixp (修改)                                                         ┃   ║
+║   ┃                                                                      ┃   ║
+║   ┃  ┌─────────────────────────────────────────────────────────────┐    ┃   ║
+║   ┃  │ Whixp (client.dart) - 现有入口                               │    ┃   ║
+║   ┃  │  + Whixp.websocket() 构造函数 (新增)                         │    ┃   ║
+║   ┃  │  + transportType 参数 (新增)                                 │    ┃   ║
+║   ┃  └─────────────────────────────────────────────────────────────┘    ┃   ║
+║   ┃                              │                                      ┃   ║
+║   ┃                              ▼                                      ┃   ║
+║   ┃  ┌─────────────────────────────────────────────────────────────┐    ┃   ║
+║   ┃  │ Transport (transport.dart) - 现有                           │    ┃   ║
+║   ┃  │  + 注入 TransportAdapter (新增)                              │    ┃   ║
+║   ┃  └─────────────────────────────────────────────────────────────┘    ┃   ║
+║   ┃                              │                                      ┃   ║
+║   ┃            ┌─────────────────┼─────────────────┐                   ┃   ║
+║   ┃            ▼                 ▼                 ▼                   ┃   ║
+║   ┃  ┌──────────────┐  ┌──────────────────┐  ┌──────────────┐         ┃   ║
+║   ┃  │Connection    │  │ TransportAdapter │  │XmppProtocol  │  (新增) ┃   ║
+║   ┃  │(现有)        │  │ (新增接口)        │  │(新增接口)    │         ┃   ║
+║   ┃  │              │  │                   │  │              │         ┃   ║
+║   ┃  │ 重构为       │  │ ┌───────────────┐ │  │ ┌──────────┐ │         ┃   ║
+║   ┃  │ TcpTransport │  │ │TcpTransport  │ │  │ │TcpXmpp   │ │         ┃   ║
+║   ┃  │              │  │ │(实现)         │ │  │ │Protocol  │ │         ┃   ║
+║   ┃  └──────────────┘  │ └───────────────┘ │  │ └──────────┘ │         ┃   ║
+║   ┃                    │ ┌───────────────┐ │  │ ┌──────────┐ │         ┃   ║
+║   ┃                    │ │WebSocket     │ │  │ │WebSocket │ │         ┃   ║
+║   ┃                    │ │Transport ⭐  │ │  │ │XmppProto │ │         ┃   ║
+║   ┃                    │ │(新增)         │ │  │ │col ⭐    │ │         ┃   ║
+║   ┃                    │ └───────────────┘ │  │ └──────────┘ │         ┃   ║
+║   ┃                    └───────────────────┘  └──────────────┘         ┃   ║
+║   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛   ║
+║                                                                               ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+```
+
+##### 核心接口定义
+
+**TransportAdapter 接口 (新增)**
+
+```dart
+// whixp/lib/src/transport/transport_adapter.dart
+
+/// 传输层适配器接口
+///
+/// 抽象底层网络传输，支持：
+/// - TCP Socket (现有)
+/// - WebSocket (RFC 7395)
+/// - 未来可扩展 BOSH 等
+abstract class TransportAdapter {
+  /// 连接状态流
+  Stream<TransportState> get stateStream;
+
+  /// 数据接收流 (原始字符串)
+  Stream<String> get dataStream;
+
+  /// 当前是否已连接
+  bool get isConnected;
+
+  /// 是否是安全连接 (TLS/WSS)
+  bool get isSecure;
+
+  /// 连接到服务器
+  ///
+  /// [host] 主机地址
+  /// [port] 端口
+  /// [secure] 是否使用 TLS/WSS
+  Future<void> connect({
+    required String host,
+    required int port,
+    bool secure = true,
+  });
+
+  /// 断开连接
+  Future<void> disconnect();
+
+  /// 发送原始数据
+  void send(String data);
+
+  /// 升级到 TLS (仅 TCP 需要，WebSocket 无需实现)
+  Future<void> upgradeToTls() async {}
+
+  /// 释放资源
+  void dispose();
+}
+```
+
+**XmppProtocol 接口 (新增)**
+
+```dart
+// whixp/lib/src/transport/xmpp_protocol.dart
+
+/// XMPP 协议适配器
+///
+/// 处理 TCP 和 WebSocket 的协议差异：
+/// - TCP: <stream:stream> ... </stream:stream>
+/// - WebSocket (RFC 7395): <open> ... <close>
+abstract class XmppProtocol {
+  /// 格式化流开始标签
+  String formatStreamOpen({
+    required String to,
+    String? from,
+    String version = '1.0',
+  });
+
+  /// 格式化流结束标签
+  String formatStreamClose();
+
+  /// 检测是否是流开始响应
+  bool isStreamOpen(String data);
+
+  /// 检测是否是流结束响应
+  bool isStreamClose(String data);
+
+  /// 解析流开始响应，返回 stream id
+  String? parseStreamId(String data);
+}
+
+/// TCP XMPP 协议实现
+class TcpXmppProtocol implements XmppProtocol {
+  @override
+  String formatStreamOpen({
+    required String to,
+    String? from,
+    String version = '1.0',
+  }) {
+    final fromAttr = from != null ? " from='$from'" : '';
+    return "<stream:stream to='$to'$fromAttr "
+           "version='$version' "
+           "xmlns='jabber:client' "
+           "xmlns:stream='http://etherx.jabber.org/streams'>";
+  }
+
+  @override
+  String formatStreamClose() => '</stream:stream>';
+
+  @override
+  bool isStreamOpen(String data) =>
+    data.contains('<stream:stream') || data.contains('<stream:features');
+
+  @override
+  bool isStreamClose(String data) =>
+    data.contains('</stream:stream>');
+
+  @override
+  String? parseStreamId(String data) {
+    final match = RegExp(r"id='([^']+)'").firstMatch(data);
+    return match?.group(1);
+  }
+}
+
+/// WebSocket XMPP 协议实现 (RFC 7395)
+class WebSocketXmppProtocol implements XmppProtocol {
+  @override
+  String formatStreamOpen({
+    required String to,
+    String? from,
+    String version = '1.0',
+  }) {
+    final fromAttr = from != null ? " from='$from'" : '';
+    return "<open to='$to'$fromAttr "
+           "version='$version' "
+           "xmlns='urn:ietf:params:xml:ns:xmpp-framing'/>";
+  }
+
+  @override
+  String formatStreamClose() =>
+    "<close xmlns='urn:ietf:params:xml:ns:xmpp-framing'/>";
+
+  @override
+  bool isStreamOpen(String data) =>
+    data.contains('<open ') || data.contains('<stream:features');
+
+  @override
+  bool isStreamClose(String data) =>
+    data.contains('<close ') || data.contains('<close/>');
+
+  @override
+  String? parseStreamId(String data) {
+    final match = RegExp(r"id='([^']+)'").firstMatch(data);
+    return match?.group(1);
+  }
+}
+```
+
+**WebSocketTransport 实现 (新增)**
+
+```dart
+// whixp/lib/src/transport/websocket_transport.dart
+
+import 'dart:async';
+import 'dart:io';
+
+/// WebSocket 传输层实现 (RFC 7395)
+class WebSocketTransport implements TransportAdapter {
+  WebSocket? _socket;
+
+  final _stateController = StreamController<TransportState>.broadcast();
+  final _dataController = StreamController<String>.broadcast();
+
+  @override
+  Stream<TransportState> get stateStream => _stateController.stream;
+
+  @override
+  Stream<String> get dataStream => _dataController.stream;
+
+  @override
+  bool get isConnected => _socket != null && _socket!.readyState == WebSocket.open;
+
+  @override
+  bool get isSecure => _isSecure;
+  bool _isSecure = false;
+
+  @override
+  Future<void> connect({
+    required String host,
+    required int port,
+    bool secure = true,
+  }) async {
+    _isSecure = secure;
+    final scheme = secure ? 'wss' : 'ws';
+    final url = '$scheme://$host:$port/ws';  // 标准 XMPP WebSocket 路径
+
+    _stateController.add(TransportState.connecting);
+
+    try {
+      _socket = await WebSocket.connect(
+        url,
+        protocols: ['xmpp'],  // RFC 7395 要求
+      );
+
+      _stateController.add(TransportState.connected);
+
+      // 监听数据
+      _socket!.listen(
+        (data) {
+          if (data is String) {
+            _dataController.add(data);
+          }
+        },
+        onError: (error) {
+          _stateController.add(TransportState.connectionFailure);
+        },
+        onDone: () {
+          _stateController.add(TransportState.disconnected);
+        },
+      );
+    } catch (e) {
+      _stateController.add(TransportState.connectionFailure);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> disconnect() async {
+    await _socket?.close();
+    _socket = null;
+    _stateController.add(TransportState.disconnected);
+  }
+
+  @override
+  void send(String data) {
+    if (_socket == null || _socket!.readyState != WebSocket.open) {
+      throw StateError('WebSocket not connected');
+    }
+    // RFC 7395: WebSocket 发送完整 stanza，不需要 framing
+    _socket!.add(data);
+  }
+
+  @override
+  Future<void> upgradeToTls() async {
+    // WebSocket 无需 STARTTLS，WSS 已经是加密的
+    throw UnsupportedError('WebSocket does not support STARTTLS');
+  }
+
+  @override
+  void dispose() {
+    _socket?.close();
+    _stateController.close();
+    _dataController.close();
+  }
+}
+```
+
+**Whixp 构造函数扩展 (修改)**
+
+```dart
+// whixp/lib/src/client.dart (修改)
+
+enum TransportType { tcp, websocket }
+
+class Whixp {
+  // 现有构造函数保持不变
+  Whixp({
+    required String jabberID,
+    required String password,
+    required String host,
+    required int port,
+    // ... 其他参数
+  }) : _transportType = TransportType.tcp {
+    // 现有逻辑
+  }
+
+  /// WebSocket 构造函数 (新增)
+  ///
+  /// 用于通过 WebSocket 连接到 XMPP 服务器
+  /// 国内访问海外服务器时，WSS 更可靠（绕过 GFW 对 TCP 的干扰）
+  ///
+  /// [websocketUrl] WebSocket URL，例如 "wss://xmpp.example.com/ws"
+  Whixp.websocket({
+    required String jabberID,
+    required String password,
+    required String websocketUrl,
+    // ... 其他参数
+  }) : _transportType = TransportType.websocket {
+    // 解析 URL 并使用 WebSocketTransport
+  }
+
+  final TransportType _transportType;
+}
+```
+
+##### 配置驱动切换
+
+**arise_edx 侧配置 (最小改动)**
+
+```dart
+// arise_edx/lib/features/im_v2/core/im_config.dart
+
+enum TransportType { tcp, websocket }
+
+class ImConfig {
+  // 新增配置项
+  final TransportType transportType;
+
+  const ImConfig({
+    // 现有参数...
+    this.transportType = TransportType.tcp,  // 默认 TCP，向后兼容
+  });
+}
+```
+
+**XmppConnection 使用 (约 15 行改动)**
+
+```dart
+// arise_edx/lib/features/im_v2/data/datasources/xmpp_connection.dart
+
+Whixp _createWhixp({...}) {
+  final params = XmppUtils.parseConnectionParams(websocketUrl, fullJid);
+
+  // 根据配置选择构造函数
+  if (_config.transportType == TransportType.websocket) {
+    return Whixp.websocket(
+      jabberID: fullJid,
+      password: password,
+      websocketUrl: websocketUrl,
+      // ... 其他参数
+    );
+  } else {
+    return Whixp(
+      jabberID: fullJid,
+      password: password,
+      host: params.host,
+      port: params.port,
+      // ... 其他参数
+    );
+  }
+}
+```
+
+##### 分支策略
+
+```
+whixp (独立仓库):
+────────────────
+  main ─────────────────────────────────────────────────────────▶
+    │
+    └── feature/websocket-transport ─────────────────────────▶
+             │
+             ├── 1. TransportAdapter 接口
+             ├── 2. TcpTransport 重构
+             ├── 3. WebSocketTransport 实现
+             ├── 4. XmppProtocol 接口
+             ├── 5. Whixp.websocket() 构造函数
+             └── 6. 单元测试
+
+arise_edx:
+──────────
+  main ─────────────────────────────────────────────────────────▶
+    │
+    └── feature/im-websocket-support ────────────────────────▶
+             │
+             ├── 1. ImConfig 添加 transportType
+             ├── 2. XmppConnection 条件判断 (15 行改动)
+             └── 3. 集成测试
+```
+
+##### 改动影响范围
+
+| 项目 | 文件 | 改动类型 | 估计行数 |
+|------|------|---------|---------|
+| **whixp** | `lib/src/transport/transport_adapter.dart` | 新增 | ~50 |
+| **whixp** | `lib/src/transport/tcp_transport.dart` | 重构 | ~200 |
+| **whixp** | `lib/src/transport/websocket_transport.dart` | 新增 | ~150 |
+| **whixp** | `lib/src/transport/xmpp_protocol.dart` | 新增 | ~100 |
+| **whixp** | `lib/src/client.dart` | 修改 | ~30 |
+| **whixp** | `lib/src/transport.dart` | 修改 | ~50 |
+| **arise_edx** | `lib/features/im_v2/core/im_config.dart` | 修改 | ~10 |
+| **arise_edx** | `lib/features/im_v2/data/datasources/xmpp_connection.dart` | 修改 | ~15 |
+
+**总计**: whixp ~580 行，arise_edx ~25 行
+
+##### RFC 7395 关键差异
+
+| 特性 | TCP (XMPP Core) | WebSocket (RFC 7395) |
+|------|-----------------|---------------------|
+| 流开始标签 | `<stream:stream>` | `<open>` |
+| 流结束标签 | `</stream:stream>` | `<close>` |
+| 命名空间 | `http://etherx.jabber.org/streams` | `urn:ietf:params:xml:ns:xmpp-framing` |
+| TLS 升级 | STARTTLS 握手 | 直接使用 WSS |
+| 消息帧 | XML 片段拼接 | 每条消息是完整 stanza |
+| 协议子协议 | N/A | `xmpp` (WebSocket subprotocol) |
+
 ### 2.2 Layer 2: Lifecycle
 
 ```dart

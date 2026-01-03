@@ -5,6 +5,15 @@
 
 ---
 
+## 分支策略
+
+```
+whixp:     feature/websocket-transport  (独立开发)
+arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
+```
+
+---
+
 ## Phase 1: Transport Layer (Layer 1) - whixp
 
 ### 1.1 WebSocket 支持 ⚠️ P0 关键
@@ -14,12 +23,66 @@
 > - WSS (端口 443): 成功 (~4s)
 > 详见: `tool/whixp/BENCHMARK_RESULTS.md`
 
-- [ ] 定义 `TransportAdapter` 抽象接口
-- [ ] 实现 `TcpTransport` (重构现有 Connecta)
-- [ ] 实现 `WebSocketTransport` (RFC 7395) ⭐ 必须优先
-- [ ] 实现 `XmppProtocol` 接口 (TCP vs WS 格式差异)
+**设计文档**: design.md § 2.1.2
+
+#### 1.1.1 TransportAdapter 接口 (Day 1)
+- [ ] 创建 `whixp/lib/src/transport/transport_adapter.dart`
+- [ ] 定义 `TransportAdapter` 抽象类
+  - [ ] `stateStream: Stream<TransportState>`
+  - [ ] `dataStream: Stream<String>`
+  - [ ] `isConnected: bool`
+  - [ ] `isSecure: bool`
+  - [ ] `connect({host, port, secure})`
+  - [ ] `disconnect()`
+  - [ ] `send(String data)`
+  - [ ] `upgradeToTls()` (可选)
+  - [ ] `dispose()`
+
+#### 1.1.2 TcpTransport 重构 (Day 2)
+- [ ] 创建 `whixp/lib/src/transport/tcp_transport.dart`
+- [ ] 从 `Connection` 类提取 TCP 相关逻辑
+- [ ] 实现 `TransportAdapter` 接口
+- [ ] 保持与现有 `Connecta` 的兼容
+- [ ] 验证现有功能不受影响
+
+#### 1.1.3 XmppProtocol 接口 (Day 3)
+- [ ] 创建 `whixp/lib/src/transport/xmpp_protocol.dart`
+- [ ] 定义 `XmppProtocol` 抽象类
+  - [ ] `formatStreamOpen({to, from, version})`
+  - [ ] `formatStreamClose()`
+  - [ ] `isStreamOpen(String data)`
+  - [ ] `isStreamClose(String data)`
+  - [ ] `parseStreamId(String data)`
+- [ ] 实现 `TcpXmppProtocol` (使用 `<stream:stream>`)
+- [ ] 实现 `WebSocketXmppProtocol` (使用 `<open>` RFC 7395)
+
+#### 1.1.4 WebSocketTransport 实现 (Day 3-4)
+- [ ] 创建 `whixp/lib/src/transport/websocket_transport.dart`
+- [ ] 实现 `TransportAdapter` 接口
+- [ ] 使用 `dart:io WebSocket.connect()`
+- [ ] 设置 WebSocket subprotocol 为 `xmpp`
+- [ ] 处理连接状态变化
+- [ ] 处理数据接收和发送
+- [ ] 错误处理和断线检测
+
+#### 1.1.5 Whixp 集成 (Day 5)
+- [ ] 修改 `whixp/lib/src/client.dart`
+- [ ] 添加 `TransportType` 枚举 (`tcp` / `websocket`)
 - [ ] 添加 `Whixp.websocket()` 构造函数
-- [ ] 自动重连逻辑迁移到 Transport 层
+- [ ] 内部自动选择 `TransportAdapter` 和 `XmppProtocol`
+- [ ] 修改 `Transport` 类注入适配器
+
+#### 1.1.6 单元测试 (Day 6-7)
+- [ ] `TransportAdapter` 接口测试
+- [ ] `WebSocketTransport` 单元测试
+- [ ] `XmppProtocol` 解析测试
+- [ ] Mock 服务器连接测试
+- [ ] 国内 → 海外 prod WSS 连接验收
+
+#### 1.1.7 arise_edx 集成 (Day 7+)
+- [ ] `ImConfig` 添加 `transportType` 字段
+- [ ] `XmppConnection._createWhixp()` 条件判断
+- [ ] 集成测试验收
 
 ### 1.2 协议验证框架
 - [ ] 创建 Strophe.js 对比测试工具
@@ -200,16 +263,17 @@
 
 ## 进度统计
 
-| Phase | 总数 | 完成 | 进度 |
-|-------|------|------|------|
-| Phase 1 (Transport) | 16 | 0 | 0% |
-| Phase 2 (Lifecycle) | 16 | 0 | 0% |
-| Phase 3 (Data) | 22 | 0 | 0% |
-| Phase 4 (Business) | 17 | 0 | 0% |
-| Phase 5 (UI) | 12 | 3 | 25% |
-| Phase 6 (Test) | 9 | 0 | 0% |
-| Phase 7 (Doc) | 9 | 0 | 0% |
-| **Total** | **101** | **3** | **3%** |
+| Phase | 总数 | 完成 | 进度 | 备注 |
+|-------|------|------|------|------|
+| Phase 1.1 (WebSocket) | 30 | 0 | 0% | ⭐ P0 关键路径 |
+| Phase 1.2-1.3 (验证) | 11 | 0 | 0% | 可并行 |
+| Phase 2 (Lifecycle) | 16 | 0 | 0% | 依赖 P1 完成 |
+| Phase 3 (Data) | 22 | 0 | 0% | 可与 P2 并行 |
+| Phase 4 (Business) | 17 | 0 | 0% | 依赖 P3 完成 |
+| Phase 5 (UI) | 12 | 3 | 25% | 可并行 |
+| Phase 6 (Test) | 9 | 0 | 0% | 最后阶段 |
+| Phase 7 (Doc) | 9 | 0 | 0% | 最后阶段 |
+| **Total** | **126** | **3** | **2%** | |
 
 ---
 

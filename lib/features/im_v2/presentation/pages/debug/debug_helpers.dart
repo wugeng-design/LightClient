@@ -56,6 +56,9 @@ class MockPersistenceQueue implements PersistenceQueue {
 
   @override
   int get queueLength => 0;
+
+  @override
+  void dispose() {}
 }
 
 /// 事件格式化工具
