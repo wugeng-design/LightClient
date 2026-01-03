@@ -9,7 +9,6 @@
 
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
-import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
 import '../../domain/entities/im_message.dart';
 
@@ -66,7 +65,6 @@ class MessageMapper {
         );
 
       case MessageContentType.video:
-        imLog('转换视频消息: id=${imMessage.id}, fileUrl=${imMessage.media?.fileUrl}', tag: 'MessageMapper');
         return chat_core.VideoMessage(
           id: imMessage.id,
           authorId: authorId,
@@ -309,10 +307,6 @@ class MessageMapper {
     // 获取发送者昵称
     final senderNickname = imMessage.senderNickname;
     if (senderNickname == null || senderNickname.isEmpty) {
-      imLog(
-        'isSentByMe 解析: 无 senderNickname, 使用存储值=${imMessage.isSentByMe}',
-        tag: 'MessageMapper',
-      );
       return imMessage.isSentByMe;
     }
 
@@ -324,52 +318,33 @@ class MessageMapper {
       // fromJid 格式：room@conference/nickname (如 class61@conference.domain/user70)
       // currentUserId 格式：user70@domain
       // 对比：nickname (user70) == localpart (user70)
-      final occupantResource = JidHelper.getJidResource(imMessage.fromJid); // 'user70'
-      final currentUserLocalpart = JidHelper.getJidLocalpart(currentUserId); // 'user70'
+      final occupantResource = JidHelper.getJidResource(imMessage.fromJid);
+      final currentUserLocalpart = JidHelper.getJidLocalpart(currentUserId);
 
       if (occupantResource != null && currentUserLocalpart != null) {
-        final result = occupantResource.toLowerCase() == currentUserLocalpart.toLowerCase();
-        imLog(
-          'isSentByMe 解析: nickname=$senderNickname 无法解析, fallback到fromJid对比: '
-          'occupantResource=$occupantResource, currentUserLocalpart=$currentUserLocalpart, result=$result',
-          tag: 'MessageMapper',
-        );
-        return result;
+        return occupantResource.toLowerCase() == currentUserLocalpart.toLowerCase();
       }
 
       // 如果连 fromJid 都无法解析，使用存储值 fallback
-      imLog(
-        'isSentByMe 解析: nickname=$senderNickname 和 fromJid 都无法解析, 使用存储值=${imMessage.isSentByMe}',
-        tag: 'MessageMapper',
-      );
       return imMessage.isSentByMe;
     }
 
     // 比较真实 JID 与当前用户（忽略大小写）
-    final result = resolvedBareJid.toLowerCase() == currentUserId.toLowerCase();
-    imLog(
-      'isSentByMe 解析: nickname=$senderNickname -> bareJid=$resolvedBareJid, '
-      'currentUser=$currentUserId, result=$result',
-      tag: 'MessageMapper',
-    );
-    return result;
+    return resolvedBareJid.toLowerCase() == currentUserId.toLowerCase();
   }
 
   /// 判断消息是否应该显示在 UI 中
   static bool _shouldDisplayMessage(ImMessage message) {
     // 过滤空消息
     if (message.body.trim().isEmpty && message.media == null) {
-      imLog('过滤消息 ${message.id}: body为空且无media', tag: 'MessageMapper');
       return false;
     }
 
     // 过滤特殊类型消息
     if (message.type == 'headline' || message.type == 'error') {
-      imLog('过滤消息 ${message.id}: type=${message.type}', tag: 'MessageMapper');
       return false;
     }
 
-    imLog('显示消息 ${message.id}: contentType=${message.contentType}, hasMedia=${message.media != null}', tag: 'MessageMapper');
     return true;
   }
 

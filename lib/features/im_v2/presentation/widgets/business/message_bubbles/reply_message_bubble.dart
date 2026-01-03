@@ -242,6 +242,12 @@ class ReplyMessageBubble extends StatelessWidget {
               width: 40,
               height: 40,
               fit: BoxFit.cover,
+              // 磁盘缓存：存储压缩后的图片（80px 满足 2x 屏幕）
+              maxWidthDiskCache: 80,
+              maxHeightDiskCache: 80,
+              // 内存缓存：进一步限制内存占用
+              memCacheWidth: 80,
+              memCacheHeight: 80,
               placeholder: (_, __) => Container(
                 width: 40,
                 height: 40,

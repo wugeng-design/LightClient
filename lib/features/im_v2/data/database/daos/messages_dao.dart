@@ -280,8 +280,6 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
   /// 用于 V2 Provider 层的 Drift watch 模式。
   Stream<List<Message>> watchConversationMessages(String conversationBareJid, {int limit = 50, int offset = 0}) {
     final query = _buildConversationMessagesQuery(conversationBareJid, limit: limit, offset: offset);
-    final bareJid = conversationBareJid.split('/').first;
-    imLogInfo('👁️ MessagesDao: 开始监听会话消息 (JID: $bareJid)', tag: 'MessagesDao');
     return query.watch();
   }
 
@@ -306,14 +304,12 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
           _matchGroupConversation(m, bareJid) &
           (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false);
-      imLogInfo('📜 MessagesDao: 构建群聊消息查询 (Room: $bareJid)', tag: 'MessagesDao');
     } else {
       whereCondition = (m) =>
           m.type.equals('groupchat').not() &
           _matchDirectConversation(m, bareJid) &
           (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false);
-      imLogInfo('📜 MessagesDao: 构建单聊消息查询 (User: $bareJid)', tag: 'MessagesDao');
     }
 
     return select(messages)

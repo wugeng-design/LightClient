@@ -15,8 +15,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart' show Chat;
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
-import 'package:collection/collection.dart';
-
 import '../../../../core/config/app_review_config.dart';
 import '../../core/im_logger.dart';
 import '../../domain/entities/conversation.dart';
@@ -26,9 +24,10 @@ import '../widgets/business/chat_app_bar.dart';
 import '../widgets/business/message_input_area.dart';
 import '../widgets/business/message_input_models.dart';
 import '../widgets/business/multi_select_bottom_bar.dart';
+import '../widgets/business/message_bubbles/image_message_bubble.dart';
 import '../providers/transient_state_provider.dart';
 import '../providers/messages_provider.dart'
-    show currentConversationProvider, messageActionsProvider, conversationMessagesProvider;
+    show currentConversationProvider, messageActionsProvider;
 import '../providers/conversation_provider.dart'
     show conversationUnreadCountProvider;
 import '../providers/im_user_info_provider.dart' show ensureGroupMembersInfoProvider;
@@ -135,9 +134,13 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   }
 
   /// 标记会话已读，清零未读角标
+  ///
+  /// 🔧 性能优化：使用 sessionCache.runGuarded 防止并发调用
   Future<void> _markConversationAsRead() async {
-    final actions = ref.read(messageActionsProvider);
-    await actions.markConversationAsRead(conversationId);
+    await sessionCache.runGuarded('markAsRead', () async {
+      final actions = ref.read(messageActionsProvider);
+      await actions.markConversationAsRead(conversationId);
+    });
   }
 
   /// 确保群成员信息可用
@@ -151,22 +154,21 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     try {
       final syncedCount = await ref.read(ensureGroupMembersInfoProvider(conversationId).future);
       if (syncedCount > 0) {
-        imLogInfo('群成员信息同步完成: $syncedCount 人，刷新消息列表', tag: 'ChatDetail');
-        // 重置 chatController，触发消息列表重建以显示正确的头像
-        // 原因：首次渲染时 ImUserCache 可能还没有数据，头像显示为文字占位符
-        // 同步完成后需要重新构建消息，让 resolveUser 使用新的缓存数据
+        imLogInfo('群成员信息同步完成: $syncedCount 人', tag: 'ChatDetail');
+        // 🔧 优化：不再销毁 chatController，避免可见刷新
         //
-        // 优化：只在 chatController 已创建时才重建
-        // 如果还是 null（API 很快返回，首次 build 还未执行），
-        // 则首次 build 会直接使用新数据，无需重建
-        if (chatController != null && mounted) {
-          imLogInfo('重建 chatController 以应用新的成员信息', tag: 'ChatDetail');
-          chatController?.dispose();
-          chatController = null;
-          setState(() {});
-        } else {
-          imLogInfo('chatController 未创建，首次 build 将使用新数据', tag: 'ChatDetail');
-        }
+        // 原方案问题：
+        // - 销毁 chatController 会导致 UI 先显示 loading，再显示消息列表
+        // - 用户可见明显的"闪烁"
+        //
+        // 新方案：
+        // - 群成员数据已通过 groupMemberMapProvider 响应式更新
+        // - buildMessageList() 中已 watch groupMemberMapProvider
+        // - 数据变化会自动触发 widget 重建，无需手动重置 controller
+        //
+        // 注意：头像缓存更新可能需要下次进入页面才生效，
+        // 但这比每次进入都闪烁更好的用户体验
+        imLogInfo('群成员数据已更新，下次渲染将使用新数据', tag: 'ChatDetail');
       }
     } catch (e) {
       // 同步失败不影响聊天功能，仅记录日志
@@ -183,6 +185,10 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     });
     // 释放滚动定时器
     disposeScrollTimers();
+    // 清除会话级缓存
+    sessionCache.dispose();
+    // 清除图片尺寸缓存（静态缓存，暂未整合到 sessionCache）
+    ImageMessageBubble.clearCache();
     chatController?.dispose();
     super.dispose();
   }
@@ -287,10 +293,9 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   /// 🔧 优化：根据消息 ID 查找原消息
   ///
   /// 用于回复消息实时渲染引用区域（根据原消息类型/状态动态显示）
+  /// 🔧 性能优化：使用 sessionCache.getMessage() 实现 O(1) 查找
   ImMessage? _lookupMessage(String messageId) {
-    final messagesAsync = ref.read(conversationMessagesProvider(conversationId));
-    final messages = messagesAsync.valueOrNull ?? <ImMessage>[];
-    return messages.firstWhereOrNull((m) => m.id == messageId);
+    return sessionCache.getMessage(messageId);
   }
 
   @override

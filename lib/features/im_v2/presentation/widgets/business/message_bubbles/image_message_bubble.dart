@@ -64,14 +64,26 @@ class ImageMessageBubble extends StatelessWidget {
   /// 默认尺寸（当图片没有宽高信息时使用，如 OOB 消息）
   static const double _defaultSize = 180.0;
 
+  // ===========================================================================
+  // 尺寸缓存（会话级别，避免重复计算）
+  // ===========================================================================
+
+  /// 显示尺寸缓存：messageId -> Size
+  ///
+  /// 缓存键包含屏幕宽度，确保横竖屏切换时重新计算
+  static final Map<String, Size> _sizeCache = {};
+
+  /// 清除缓存（退出会话时调用）
+  static void clearCache() => _sizeCache.clear();
+
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
     final screenWidth = MediaQuery.of(context).size.width;
     final maxWidth = screenWidth * _maxWidthRatio;
 
-    // 计算显示尺寸
-    final displaySize = _calculateDisplaySize(maxWidth);
+    // 计算显示尺寸（使用缓存）
+    final displaySize = _getDisplaySize(maxWidth);
 
     // 注意：不要在这里设置 margin 和 alignment
     // flutter_chat_ui 的 ChatMessage 组件已经处理了消息的对齐和间距
@@ -104,7 +116,15 @@ class ImageMessageBubble extends StatelessWidget {
     );
   }
 
-  /// 计算显示尺寸
+  /// 获取显示尺寸（带缓存）
+  ///
+  /// 缓存键：messageId_maxWidth（支持横竖屏切换）
+  Size _getDisplaySize(double maxWidth) {
+    final cacheKey = '${message.id}_${maxWidth.toInt()}';
+    return _sizeCache.putIfAbsent(cacheKey, () => _calculateDisplaySize(maxWidth));
+  }
+
+  /// 计算显示尺寸（实际计算逻辑）
   Size _calculateDisplaySize(double maxWidth) {
     // 没有尺寸信息时使用默认尺寸（如 OOB 消息）
     final width = message.width ?? _defaultSize;
@@ -144,13 +164,21 @@ class ImageMessageBubble extends StatelessWidget {
       return _buildLocalImage(colors, displaySize, imageUrl);
     }
 
-    // 网络图片 - 使用 memCacheWidth/Height 限制内存中图片尺寸
-    // 即使原图很大，内存中也只保留缩略图尺寸，大幅节省内存
+    // 网络图片优化策略：
+    // 1. maxWidthDiskCache/maxHeightDiskCache: 下载后压缩存储到磁盘
+    //    - 只在首次下载时执行压缩
+    //    - 后续读取的是已压缩的小图，避免每次解码大图
+    // 2. memCacheWidth/memCacheHeight: 进一步限制内存中尺寸
+    //    - 在内存中只保留显示所需的尺寸
     return CachedNetworkImage(
       imageUrl: imageUrl,
       width: displaySize.width,
       height: displaySize.height,
       fit: BoxFit.cover,
+      // 磁盘缓存：存储压缩后的图片（关键优化）
+      maxWidthDiskCache: _thumbnailMaxSize,
+      maxHeightDiskCache: _thumbnailMaxSize,
+      // 内存缓存：进一步限制内存占用
       memCacheWidth: _thumbnailMaxSize,
       memCacheHeight: _thumbnailMaxSize,
       placeholder: (context, url) =>

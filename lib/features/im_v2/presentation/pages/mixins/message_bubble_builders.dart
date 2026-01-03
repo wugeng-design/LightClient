@@ -76,10 +76,6 @@ class MessageBubbleBuilders {
     }
 
     final uploadTaskId = message.metadata?['uploadTaskId'] as String?;
-    imLog(
-      '渲染图片消息: id=${message.id}, source=${message.source}, uploadTaskId=$uploadTaskId',
-      tag: 'ChatBuilders',
-    );
 
     final bubble = ImageMessageBubble(
       message: message,
@@ -115,10 +111,6 @@ class MessageBubbleBuilders {
       );
     }
 
-    imLog(
-      '渲染视频消息: id=${message.id}, source=${message.source}',
-      tag: 'ChatBuilders',
-    );
     final bubble = ImVideoMessageWidget(
       message: message,
       isSentByMe: isSentByMe,
@@ -152,10 +144,6 @@ class MessageBubbleBuilders {
       );
     }
 
-    imLog(
-      '渲染音频消息: id=${message.id}, source=${message.source}',
-      tag: 'ChatBuilders',
-    );
     final bubble = ImAudioMessageWidget(
       message: message,
       isSentByMe: isSentByMe,
@@ -189,10 +177,6 @@ class MessageBubbleBuilders {
       );
     }
 
-    imLog(
-      '渲染文件消息: id=${message.id}, name=${message.name}',
-      tag: 'ChatBuilders',
-    );
     final bubble = ImFileMessageWidget(
       message: message,
       isSentByMe: isSentByMe,
@@ -252,10 +236,6 @@ class MessageBubbleBuilders {
 
     // 检查是否是撤回消息
     final isRetracted = message.metadata?['isRetracted'] == true;
-    imLog(
-      'TextBubble: id=${message.id.substring(0, 8)}..., isRetracted=$isRetracted',
-      tag: 'ChatBuilders',
-    );
     if (isRetracted) {
       return RetractedMessageBubble(
         message: message,

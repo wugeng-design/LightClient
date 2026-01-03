@@ -28,6 +28,7 @@ import '../../providers/group_members_provider.dart'
 import '../../mappers/message_mapper.dart' show MessageMapper, GroupMemberResolver;
 import '../../utils/date_separator_helper.dart';
 import 'chat_detail_base.dart';
+import 'chat_session_cache.dart';
 import 'chat_scroll_mode_mixin.dart';
 import 'chat_builders_factory.dart';
 
@@ -109,6 +110,8 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
   }
 
   /// 构建消息列表内容（公共逻辑）
+  ///
+  /// 🔧 性能优化：使用 sessionCache 避免重复计算
   Widget _buildMessageListContent(
     List<ImMessage> messages,
     ImColorScheme colors,
@@ -118,36 +121,32 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       return ChatEmptyState(colors: colors);
     }
 
-    // 按时间升序排序（最老的在前，最新的在后）
-    messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    // 🔧 性能优化：计算缓存 key，判断消息是否真正变化
+    final cacheKey = ChatSessionCache.buildCacheKey(messages);
 
-    // 🔧 性能优化：更新消息缓存（用于回复消息 O(1) 查找）
-    messageCache = {for (final m in messages) m.id: m};
+    if (sessionCache.needsRecompute(cacheKey)) {
+      // 按时间升序排序（最老的在前，最新的在后）
+      messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
-    // 构建群成员解析器（群聊时使用，用于判断 isSentByMe）
-    final groupMemberResolver = _buildGroupMemberResolver();
+      // 🔧 性能优化：更新消息缓存（用于回复消息 O(1) 查找）
+      sessionCache.updateMessages(messages);
 
-    // 转换为 flutter_chat_core 消息格式
-    var chatMessages = MessageMapper.toChatCoreMessages(
-      messages,
-      currentUserBareJid,
-      groupMemberResolver: groupMemberResolver,
-    );
+      // 构建群成员解析器（群聊时使用，用于判断 isSentByMe）
+      final groupMemberResolver = _buildGroupMemberResolver();
 
-    // 插入日期分隔符
-    chatMessages = DateSeparatorHelper.insertDateSeparators(chatMessages, currentUserBareJid);
+      // 转换为 flutter_chat_core 消息格式
+      var chatMessages = MessageMapper.toChatCoreMessages(
+        messages,
+        currentUserBareJid,
+        groupMemberResolver: groupMemberResolver,
+      );
 
-    // 🔧 修复：reversed: true 模式下的数据排序
-    //
-    // 测试发现：reversed: true 时，数据保持 ASC 即可
-    // - index 0 (old) 在视觉顶部
-    // - index N (new) 在视觉底部
-    // - 用户进入时在底部，看到最新消息
-    //
-    // 不需要反转，保持 ASC [old, ..., new]
+      // 插入日期分隔符
+      chatMessages = DateSeparatorHelper.insertDateSeparators(chatMessages, currentUserBareJid);
 
-    // 初始化或更新 ChatController
-    _updateChatController(chatMessages, messages);
+      // 初始化或更新 ChatController
+      _updateChatController(chatMessages, messages);
+    }
 
     // 跳转模式：首次加载后滚动到目标消息
     if (chatController != null) {

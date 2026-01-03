@@ -217,6 +217,9 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
     );
   }
 
+  /// 视频缩略图最大尺寸
+  static const int _thumbnailMaxSize = 400;
+
   /// 构建缩略图（优先网络图片，否则占位符）
   Widget _buildThumbnail(ImColorScheme colors) {
     if (_thumbnailUrl != null && _thumbnailUrl!.isNotEmpty) {
@@ -227,6 +230,12 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
           fit: BoxFit.cover,
           width: double.infinity,
           height: double.infinity,
+          // 磁盘缓存：存储压缩后的缩略图（性能优化）
+          maxWidthDiskCache: _thumbnailMaxSize,
+          maxHeightDiskCache: _thumbnailMaxSize,
+          // 内存缓存：进一步限制内存占用
+          memCacheWidth: _thumbnailMaxSize,
+          memCacheHeight: _thumbnailMaxSize,
           placeholder: (context, url) => _buildThumbnailPlaceholder(colors),
           errorWidget: (context, url, error) => _buildThumbnailPlaceholder(colors),
         ),
