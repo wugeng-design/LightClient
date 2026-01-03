@@ -4,7 +4,7 @@
 ///
 /// 职责：
 /// - 实现 Domain 层定义的同步管理契约
-/// - 协调 MamSyncManager 和 DataSyncCoordinator
+/// - 协调 MamSyncManager 和 DataSyncOrchestrator
 /// - 提供统一的同步任务管理接口
 ///
 /// 架构位置：
@@ -13,24 +13,26 @@
 /// ┌──────────────────┐              ┌────────────────────────────────┐
 /// │SyncRepository    │◄──implements──│ SyncRepositoryImpl             │
 /// │   (interface)    │              │   ├─ MamSyncTasksDao (任务)     │
-/// │                  │              │   ├─ DataSyncCoordinator (启动) │
+/// │                  │              │   ├─ DataSyncOrchestrator (启动)│
 /// │                  │              │   └─ ConversationSyncMetaDao   │
 /// └──────────────────┘              └────────────────────────────────┘
 /// ```
+///
+/// v3.0: 已迁移到 DataSyncOrchestrator（新架构）
 library;
 
 import 'dart:async';
 
 import '../../core/im_logger.dart';
 import '../../domain/repositories/sync_repository.dart';
-import '../coordinators/data_sync_coordinator.dart';
+import '../coordinators/data_sync_orchestrator.dart';
 import '../database/daos/mam_sync_tasks_dao.dart';
 import '../database/daos/conversation_sync_meta_dao.dart';
 import '../database/daos/im_roster_dao.dart';
 
 /// 同步管理仓库实现
 class SyncRepositoryImpl implements SyncRepository {
-  final DataSyncCoordinator _dataSyncCoordinator;
+  final DataSyncOrchestrator _dataSyncOrchestrator;
   final MamSyncTasksDao _tasksDao;
   final ConversationSyncMetaDao _syncMetaDao;
   final ImRosterDao _imRosterDao;
@@ -47,11 +49,11 @@ class SyncRepositoryImpl implements SyncRepository {
   DateTime? _lastRosterSyncTime;
 
   SyncRepositoryImpl({
-    required DataSyncCoordinator dataSyncCoordinator,
+    required DataSyncOrchestrator dataSyncOrchestrator,
     required MamSyncTasksDao tasksDao,
     required ConversationSyncMetaDao syncMetaDao,
     required ImRosterDao imRosterDao,
-  })  : _dataSyncCoordinator = dataSyncCoordinator,
+  })  : _dataSyncOrchestrator = dataSyncOrchestrator,
         _tasksDao = tasksDao,
         _syncMetaDao = syncMetaDao,
         _imRosterDao = imRosterDao;
@@ -63,7 +65,7 @@ class SyncRepositoryImpl implements SyncRepository {
   @override
   Future<void> triggerFullSync({bool forceFullSync = false}) async {
     imLog('触发全量同步 (force=$forceFullSync)', tag: 'SyncRepo');
-    await _dataSyncCoordinator.startSync();
+    await _dataSyncOrchestrator.startSync();
     _emitStatusUpdate();
   }
 
@@ -333,8 +335,8 @@ class SyncRepositoryImpl implements SyncRepository {
     // 获取同步前的联系人数量
     final beforeCount = await _imRosterDao.getCount();
 
-    // 触发全量同步（通过 DataSyncCoordinator）
-    await _dataSyncCoordinator.startSync();
+    // v3.0: 触发全量同步（通过 DataSyncOrchestrator）
+    await _dataSyncOrchestrator.startSync();
 
     // 获取同步后的联系人数量
     final afterCount = await _imRosterDao.getCount();

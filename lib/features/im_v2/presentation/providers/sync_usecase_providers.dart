@@ -23,7 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repositories/sync_repository_impl.dart';
 import '../../domain/repositories/sync_repository.dart';
 import '../../domain/usecases/sync/sync_usecases.dart';
-import 'coordinator_providers.dart' show dataSyncCoordinatorProvider;
+import 'coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import 'conversation_provider.dart'
     show
         mamSyncTasksDaoProvider,
@@ -36,15 +36,18 @@ import 'conversation_provider.dart'
 
 /// SyncRepository Provider
 ///
-/// 同步管理 Repository，封装 DataSyncCoordinator 和 DAOs
+/// 同步管理 Repository，封装 DataSyncOrchestrator 和 DAOs
+///
+/// v3.0: 已迁移到 DataSyncOrchestrator（新架构）
 final syncRepositoryProvider = Provider<SyncRepository>((ref) {
-  final dataSyncCoordinator = ref.watch(dataSyncCoordinatorProvider);
+  // v3.0: 使用新的 DataSyncOrchestrator
+  final dataSyncOrchestrator = ref.watch(dataSyncOrchestratorProvider);
   final tasksDao = ref.watch(mamSyncTasksDaoProvider);
   final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
   final imRosterDao = ref.watch(imRosterDaoProvider);
 
   final repository = SyncRepositoryImpl(
-    dataSyncCoordinator: dataSyncCoordinator,
+    dataSyncOrchestrator: dataSyncOrchestrator,
     tasksDao: tasksDao,
     syncMetaDao: syncMetaDao,
     imRosterDao: imRosterDao,
