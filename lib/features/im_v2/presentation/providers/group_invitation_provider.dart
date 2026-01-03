@@ -20,6 +20,7 @@ import '../../domain/entities/group_invitation.dart';
 import '../../domain/events/im_event.dart';
 import 'connection_provider.dart'; // eventBusProvider, connectedImJidProvider
 import 'coordinator_providers.dart'; // sendCoordinatorProvider, dataSyncCoordinatorProvider
+import 'conversation_provider.dart' show groupsDaoProvider;
 import 'repository_providers.dart' show groupRepositoryProvider;
 
 /// 是否启用自动接受群邀请
@@ -116,10 +117,24 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
 
       imLogSuccess('已自动加入群组 - ${event.roomBareJid}', tag: 'GroupInvitation');
 
-      // 2. 查询房间信息（获取群名称）
+      // 2. 查询房间信息（获取群名称）- Phase 3: 使用缓存避免重复查询
+      //
+      // ⭐ 优化：先检查数据库中是否已有群名，有则跳过 disco#info 查询
+      // 这避免了每次加入群组都发送网络请求
       try {
-        await sendCoordinator.queryDiscoInfo(event.roomBareJid);
-        imLogSuccess('已查询房间信息 - ${event.roomBareJid}', tag: 'GroupInvitation');
+        final groupsDao = _ref.read(groupsDaoProvider);
+        final existingGroup = await groupsDao.getGroup(event.roomBareJid);
+        final existingName = existingGroup?.xmppName;
+
+        if (existingName != null && existingName.isNotEmpty) {
+          // 已有群名，跳过 disco#info 查询
+          imLog('群名已存在于本地 (name=$existingName)，跳过 disco#info 查询',
+              tag: 'GroupInvitation');
+        } else {
+          // 无群名，需要查询
+          await sendCoordinator.queryDiscoInfo(event.roomBareJid);
+          imLogSuccess('已查询房间信息 - ${event.roomBareJid}', tag: 'GroupInvitation');
+        }
       } catch (e) {
         // 查询失败不影响加入群组，仅记录警告
         imLogWarn('查询房间信息失败: $e', tag: 'GroupInvitation');
