@@ -17,6 +17,29 @@ import 'package:uuid/uuid.dart';
 import 'package:arise_edx/core/config/app_review_config.dart';
 import 'package:arise_edx/core/config/environment_config.dart';
 
+/// XMPP 传输类型
+///
+/// 决定与 XMPP 服务器通信的底层传输协议
+enum TransportType {
+  /// TCP Socket (传统 XMPP)
+  ///
+  /// 使用 TCP 直连，端口通常为 5222 (STARTTLS) 或 5223 (TLS)
+  /// 优点: 延迟低，协议标准
+  /// 缺点: 国内访问海外服务器可能被阻断
+  tcp,
+
+  /// WebSocket (RFC 7395)
+  ///
+  /// 使用 WebSocket 连接，端口通常为 443 (WSS)
+  /// 优点: 可穿透防火墙，国内访问海外更可靠
+  /// 缺点: 需要服务器支持 XMPP over WebSocket
+  ///
+  /// 测试结论 (2025-01-03):
+  /// - TCP 端口 6222: 超时失败 (30s+)
+  /// - WSS 端口 443: 成功 (~4s)
+  websocket,
+}
+
 /// IM 模块配置
 class ImConfig {
   // === XMPP 服务器相关 ===
@@ -196,6 +219,15 @@ class ImConfig {
   /// 开发环境: 5443, 预发环境: 6443
   final int xmppWssPort;
 
+  /// 传输类型
+  ///
+  /// 决定使用 TCP 还是 WebSocket 连接 XMPP 服务器
+  /// - [TransportType.tcp]: 传统 TCP 连接，延迟低
+  /// - [TransportType.websocket]: WebSocket 连接，可穿透防火墙
+  ///
+  /// 默认使用 TCP，国内访问海外服务器建议使用 WebSocket
+  final TransportType transportType;
+
   /// 文件上传超时（秒）
   final int fileUploadTimeoutSec;
 
@@ -280,6 +312,7 @@ class ImConfig {
     this.xmppTcpPort = 5222,
     this.xmppWsPort = 5280,
     this.xmppWssPort = 5443,
+    this.transportType = TransportType.tcp, // 默认 TCP，国内访问海外可切换为 websocket
     // 连接
     this.maxReconnectAttempts = 5, // 拍照等短时前后台切换需要足够重连次数
     this.reconnectBaseDelaySec = 2,
@@ -441,6 +474,7 @@ class ImConfig {
     int? xmppTcpPort,
     int? xmppWsPort,
     int? xmppWssPort,
+    TransportType? transportType,
     int? maxReconnectAttempts,
     int? reconnectBaseDelaySec,
     int? connectionTimeoutSec,
@@ -490,6 +524,7 @@ class ImConfig {
       xmppTcpPort: xmppTcpPort ?? this.xmppTcpPort,
       xmppWsPort: xmppWsPort ?? this.xmppWsPort,
       xmppWssPort: xmppWssPort ?? this.xmppWssPort,
+      transportType: transportType ?? this.transportType,
       maxReconnectAttempts: maxReconnectAttempts ?? this.maxReconnectAttempts,
       reconnectBaseDelaySec:
           reconnectBaseDelaySec ?? this.reconnectBaseDelaySec,
@@ -557,6 +592,7 @@ class ImConfig {
       'tcpPort': xmppTcpPort,
       'wsPort': xmppWsPort,
       'wssPort': xmppWssPort,
+      'transportType': transportType.name,
     },
     'connection': {
       'maxReconnectAttempts': maxReconnectAttempts,

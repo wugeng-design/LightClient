@@ -338,6 +338,30 @@ class XmppConnection {
         '[L4] 🆕 创建新 Whixp 实例 | host=${params.host}:${params.port} | useTLS=${params.useTLS}',
         tag: 'XMPP-Layer',
       );
+
+      // 🔒 TCP 路径：保持原有代码不变，确保向后兼容
+      // WebSocket 路径：待 whixp 实现后启用
+      if (_config.transportType == TransportType.websocket) {
+        // TODO: 待 whixp 实现 Whixp.websocket() 构造函数后启用
+        imLogWarn(
+          '[L4] ⚠️ WebSocket 传输尚未实现，回退到 TCP | '
+          '请等待 whixp feature/websocket-transport 分支完成',
+          tag: 'XMPP-Layer',
+        );
+        // 回退到下方的 TCP 代码
+        // TODO: 替换为:
+        // final wsUrl = 'wss://${params.host}:${_config.xmppWssPort}/ws';
+        // _whixp = Whixp.websocket(
+        //   jabberID: fullJid,
+        //   password: password,
+        //   websocketUrl: wsUrl,
+        //   internalDatabasePath: dbPath,
+        //   logger: Log(...),
+        //   onBadCertificateCallback: ...,
+        // );
+      }
+
+      // TCP 传输（默认，原有代码不变）
       _whixp = Whixp(
         jabberID: fullJid,
         password: password,
@@ -348,25 +372,22 @@ class XmppConnection {
         // 日志配置：Release 或审核模式下禁用敏感日志
         // Whixp 日志包含 JID、IP、消息内容等敏感信息
         logger: Log(
-          enableDebug: AppReviewConfig.shouldShowDebugFeatures,    // SEND/RECEIVED 原始 XML
-          enableInfo: AppReviewConfig.shouldShowDebugFeatures,     // Ping, Reconnecting
-          enableWarning: AppReviewConfig.shouldShowDebugFeatures,  // Stream resumption
-          enableError: AppReviewConfig.shouldShowDebugFeatures,    // 错误信息
+          enableDebug: AppReviewConfig.shouldShowDebugFeatures,
+          enableInfo: AppReviewConfig.shouldShowDebugFeatures,
+          enableWarning: AppReviewConfig.shouldShowDebugFeatures,
+          enableError: AppReviewConfig.shouldShowDebugFeatures,
           includeTimestamp: AppReviewConfig.shouldShowDebugFeatures,
         ),
-        // 证书验证策略：
-        // - Debug/Profile 模式或配置了 allowSelfSignedCert 时接受自签名证书
-        // - Release 模式默认使用系统证书验证
-        // 注意：kDebugMode 在 Profile 模式下为 false，所以需要单独配置
-        onBadCertificateCallback: _config.allowSelfSignedCert ? (cert) {
-              imLogWarn('接受自签名证书 - ${cert.subject}', tag: 'XMPP');
-              return true;
-            } : null,
+        // 证书验证策略
+        onBadCertificateCallback: _config.allowSelfSignedCert
+            ? (cert) {
+                imLogWarn('接受自签名证书 - ${cert.subject}', tag: 'XMPP');
+                return true;
+              }
+            : null,
         // Whitespace Keepalive 配置
-        // 定期发送空格字符保持 TCP 连接活跃，防止被 NAT/防火墙断开
-        // 60 秒是业界标准（WhatsApp、Telegram 等），适合移动网络
         pingKeepAlive: true,
-        pingKeepAliveInterval: 60,  // 60 秒（默认 300 秒太长）
+        pingKeepAliveInterval: 60,
       );
       imLog('[L4] Whixp 实例创建完成 | hashCode=${_whixp.hashCode}', tag: 'XMPP-Layer');
 
