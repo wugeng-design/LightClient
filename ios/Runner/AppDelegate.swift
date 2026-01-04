@@ -1,29 +1,82 @@
 import Flutter
 import UIKit
-import FirebaseCore
-import FirebaseMessaging
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
+
+    /// APNs MethodChannel 名称
+    private let apnsChannelName = "com.light.app/apns"
+
+    /// APNs MethodChannel
+    private var apnsChannel: FlutterMethodChannel?
+
+    /// 当前 APNs Token
+    private var currentToken: String?
 
     override func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        // Firebase 初始化
-        FirebaseApp.configure()
-
         // 设置 UNUserNotificationCenter 代理
         UNUserNotificationCenter.current().delegate = self
 
-        // 设置 FCM 代理
-        Messaging.messaging().delegate = self
-
-        // 注册远程通知
-        application.registerForRemoteNotifications()
-
+        // 注册 Flutter 插件
         GeneratedPluginRegistrant.register(with: self)
+
+        // 设置 APNs MethodChannel
+        if let controller = window?.rootViewController as? FlutterViewController {
+            apnsChannel = FlutterMethodChannel(
+                name: apnsChannelName,
+                binaryMessenger: controller.binaryMessenger
+            )
+
+            apnsChannel?.setMethodCallHandler { [weak self] call, result in
+                self?.handleMethodCall(call, result: result, application: application)
+            }
+        }
+
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+
+    // MARK: - MethodChannel 处理
+
+    private func handleMethodCall(
+        _ call: FlutterMethodCall,
+        result: @escaping FlutterResult,
+        application: UIApplication
+    ) {
+        switch call.method {
+        case "initialize":
+            initializeAPNs(application: application, result: result)
+        case "getToken":
+            result(currentToken)
+        default:
+            result(FlutterMethodNotImplemented)
+        }
+    }
+
+    /// 初始化 APNs
+    private func initializeAPNs(
+        application: UIApplication,
+        result: @escaping FlutterResult
+    ) {
+        // 请求通知权限
+        UNUserNotificationCenter.current().requestAuthorization(
+            options: [.alert, .badge, .sound]
+        ) { [weak self] granted, error in
+            DispatchQueue.main.async {
+                if granted {
+                    // 注册远程通知
+                    application.registerForRemoteNotifications()
+                }
+
+                // 返回初始化结果
+                result([
+                    "permissionGranted": granted,
+                    "token": self?.currentToken as Any
+                ])
+            }
+        }
     }
 
     // MARK: - 远程通知注册回调
@@ -32,11 +85,14 @@ import FirebaseMessaging
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
-        // 传递给 FCM
-        Messaging.messaging().apnsToken = deviceToken
+        // 将 Data 转换为十六进制字符串
+        let token = deviceToken.map { String(format: "%02.2hhx", $0) }.joined()
+        currentToken = token
 
-        // 传递给极光（如果使用）
-        // JPUSHService.registerDeviceToken(deviceToken)
+        print("APNs Token: \(token)")
+
+        // 通知 Flutter 端 Token 刷新
+        apnsChannel?.invokeMethod("onTokenRefresh", arguments: token)
 
         super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
     }
@@ -55,23 +111,47 @@ import FirebaseMessaging
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
-        // 处理静默推送（数据同步）
+        // 通知 Flutter 端收到消息
+        apnsChannel?.invokeMethod("onMessage", arguments: userInfo)
+
         completionHandler(.newData)
     }
 }
 
-// MARK: - MessagingDelegate
+// MARK: - UNUserNotificationCenterDelegate
 
-extension AppDelegate: MessagingDelegate {
-    func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
-        print("FCM Token: \(fcmToken ?? "nil")")
+extension AppDelegate {
 
-        // 通知 Flutter 端
-        let dataDict: [String: String] = ["token": fcmToken ?? ""]
-        NotificationCenter.default.post(
-            name: Notification.Name("FCMToken"),
-            object: nil,
-            userInfo: dataDict
-        )
+    /// 前台收到通知
+    override func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        let userInfo = notification.request.content.userInfo
+
+        // 通知 Flutter 端（前台消息）
+        apnsChannel?.invokeMethod("onMessage", arguments: userInfo)
+
+        // 前台显示通知
+        if #available(iOS 14.0, *) {
+            completionHandler([.banner, .badge, .sound])
+        } else {
+            completionHandler([.alert, .badge, .sound])
+        }
+    }
+
+    /// 用户点击通知
+    override func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let userInfo = response.notification.request.content.userInfo
+
+        // 通知 Flutter 端（用户点击通知）
+        apnsChannel?.invokeMethod("onMessageOpenedApp", arguments: userInfo)
+
+        completionHandler()
     }
 }

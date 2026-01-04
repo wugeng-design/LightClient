@@ -1,4 +1,5 @@
-# iOS 最低版本 (Firebase 要求 iOS 13+)
+# iOS 最低版本
+# 注意：iOS 使用原生 APNs，不依赖 Firebase
 platform :ios, '13.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.

@@ -33,7 +33,7 @@ android {
 
         // 极光推送配置
         manifestPlaceholders["JPUSH_PKGNAME"] = applicationId as Any
-        manifestPlaceholders["JPUSH_APPKEY"] = "YOUR_JPUSH_APPKEY"  // TODO: 替换为实际 AppKey
+        manifestPlaceholders["JPUSH_APPKEY"] = "c1b5a8ca873592d19dded846"
         manifestPlaceholders["JPUSH_CHANNEL"] = "developer-default"
     }
 

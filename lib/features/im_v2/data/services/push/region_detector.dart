@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,13 +8,15 @@ import 'push_channel.dart';
 /// 地区检测器
 ///
 /// 用于检测用户所在地区，决定使用哪个推送通道：
-/// - 国内用户使用极光推送 (JPush)
-/// - 海外用户使用 FCM
+/// - iOS 用户: APNs (直接走苹果推送)
+/// - Android 国内用户: 极光推送 (JPush)
+/// - Android 海外用户: FCM
 ///
 /// 检测优先级：
-/// 1. 用户手动设置（如有）
-/// 2. 设备地区设置
-/// 3. 时区检测
+/// 1. 平台检测 (iOS 直接使用 APNs)
+/// 2. 用户手动设置（如有）
+/// 3. 设备地区设置
+/// 4. 时区检测
 class RegionDetector {
   /// SharedPreferences key
   static const String _pushRegionKey = 'push_region';
@@ -23,7 +26,7 @@ class RegionDetector {
 
   /// 检测是否在中国大陆
   ///
-  /// 返回 true 表示用户在中国大陆，应使用极光推送
+  /// 返回 true 表示用户在中国大陆，Android 应使用极光推送
   static Future<bool> isMainlandChina() async {
     // 1. 检查用户手动设置
     final prefs = await SharedPreferences.getInstance();
@@ -64,15 +67,24 @@ class RegionDetector {
 
   /// 检测推送通道
   ///
-  /// 根据用户地区返回推荐的推送通道
+  /// 根据平台和用户地区返回推荐的推送通道：
+  /// - iOS: 始终使用 APNs
+  /// - Android 国内: 极光推送
+  /// - Android 海外: FCM
   static Future<PushChannel> detectPushChannel() async {
+    // iOS 直接使用 APNs
+    if (Platform.isIOS) {
+      return PushChannel.apns;
+    }
+
+    // Android 根据地区选择
     final isChina = await isMainlandChina();
     return isChina ? PushChannel.jpush : PushChannel.fcm;
   }
 
   /// 手动设置地区
   ///
-  /// 允许用户手动选择推送通道
+  /// 允许用户手动选择推送通道（仅对 Android 有效）
   /// - [regionCode]: 'CN' 表示中国大陆，其他值表示海外
   static Future<void> setManualRegion(String regionCode) async {
     final prefs = await SharedPreferences.getInstance();

@@ -14,7 +14,7 @@ android_dev=10000
 # iOS Build 号
 ios_production=130
 ios_staging=1010
-ios_dev=10004
+ios_dev=10006
 
 # macOS Build 号
 macos_production=130
@@ -27,7 +27,7 @@ last_update_android_staging=
 last_update_android_dev=
 last_update_ios_production=2026-01-02 13:33:35,b90cbb0
 last_update_ios_staging=2025-12-31 01:12:50,86e7119
-last_update_ios_dev=2026-01-04 07:12:46,802d6a5
+last_update_ios_dev=2026-01-04 07:45:27,fb498d3
 last_update_macos_production=2026-01-02 13:33:35,b90cbb0
 last_update_macos_staging=2025-12-31 01:12:50,86e7119
 last_update_macos_dev=
