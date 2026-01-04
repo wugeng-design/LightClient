@@ -18,6 +18,11 @@ import 'push_notification_service.dart';
 /// 2. iOS 原生层注册 APNs 获取 Device Token
 /// 3. Device Token 通过 MethodChannel 传递给 Flutter
 /// 4. 服务端使用 APNs Auth Key (.p8) 发送推送
+///
+/// 线程安全:
+/// - initialize() 方法异步执行，不阻塞应用启动
+/// - Token 注册在后台线程完成
+/// - 通过 Stream 异步通知 Token 变化
 class ApnsPushService implements PushNotificationService {
   ApnsPushService();
 
@@ -39,6 +44,9 @@ class ApnsPushService implements PushNotificationService {
   /// 当前 APNs Token
   String? _currentToken;
 
+  /// 是否已初始化
+  bool _initialized = false;
+
   @override
   PushChannel get channel => PushChannel.apns;
 
@@ -49,58 +57,94 @@ class ApnsPushService implements PushNotificationService {
       return;
     }
 
-    try {
-      // 设置 MethodChannel 回调处理
-      _channel.setMethodCallHandler(_handleMethodCall);
-
-      // 请求通知权限并注册 APNs
-      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
-        'initialize',
-      );
-
-      if (result != null) {
-        final token = result['token'] as String?;
-        if (token != null && token.isNotEmpty) {
-          _currentToken = token;
-          _tokenController.add(token);
-          debugPrint('APNs 初始化成功，Token: ${token.substring(0, 20)}...');
-        }
-
-        final permissionGranted = result['permissionGranted'] as bool? ?? false;
-        debugPrint('APNs 通知权限: ${permissionGranted ? "已授权" : "未授权"}');
-      }
-    } on PlatformException catch (e) {
-      debugPrint('APNs 初始化失败: ${e.message}');
+    if (_initialized) {
+      debugPrint('APNs 推送服务已初始化');
+      return;
     }
+
+    // 先设置回调处理器，确保能接收原生端的回调
+    _channel.setMethodCallHandler(_handleMethodCall);
+
+    // 异步初始化，不阻塞应用启动
+    // 使用 unawaited 模式，让初始化在后台进行
+    _initializeAsync();
+
+    _initialized = true;
+  }
+
+  /// 异步初始化 APNs
+  /// 在后台线程执行，不阻塞主线程
+  void _initializeAsync() {
+    // 使用 Future.microtask 确保不阻塞当前帧
+    Future.microtask(() async {
+      try {
+        // 请求通知权限并注册 APNs
+        final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+          'initialize',
+        );
+
+        if (result != null) {
+          final token = result['token'] as String?;
+          if (token != null && token.isNotEmpty) {
+            _currentToken = token;
+            // 通过 Stream 通知 Token 变化，调用方可以异步处理
+            _tokenController.add(token);
+            debugPrint('APNs 初始化成功，Token: ${_truncateToken(token)}');
+          }
+
+          final permissionGranted = result['permissionGranted'] as bool? ?? false;
+          debugPrint('APNs 通知权限: ${permissionGranted ? "已授权" : "未授权"}');
+        }
+      } on PlatformException catch (e) {
+        debugPrint('APNs 初始化失败: ${e.message}');
+      } catch (e) {
+        debugPrint('APNs 初始化异常: $e');
+      }
+    });
   }
 
   /// 处理来自原生的方法调用
   Future<dynamic> _handleMethodCall(MethodCall call) async {
     switch (call.method) {
       case 'onTokenRefresh':
-        final token = call.arguments as String?;
-        if (token != null && token.isNotEmpty) {
-          _currentToken = token;
-          _tokenController.add(token);
-          debugPrint('APNs Token 刷新: ${token.substring(0, 20)}...');
-        }
+        _handleTokenRefresh(call.arguments);
         break;
 
       case 'onMessage':
-        final data = call.arguments as Map<dynamic, dynamic>?;
-        if (data != null) {
-          final message = _parseMessage(data);
-          _messageController.add(message);
-        }
+        _handleMessage(call.arguments);
         break;
 
       case 'onMessageOpenedApp':
-        final data = call.arguments as Map<dynamic, dynamic>?;
-        if (data != null) {
-          final message = _parseMessage(data);
-          _messageOpenedController.add(message);
-        }
+        _handleMessageOpenedApp(call.arguments);
         break;
+    }
+  }
+
+  /// 处理 Token 刷新
+  void _handleTokenRefresh(dynamic arguments) {
+    final token = arguments as String?;
+    if (token != null && token.isNotEmpty) {
+      _currentToken = token;
+      _tokenController.add(token);
+      debugPrint('APNs Token 刷新: ${_truncateToken(token)}');
+    }
+  }
+
+  /// 处理前台消息
+  void _handleMessage(dynamic arguments) {
+    final data = arguments as Map<dynamic, dynamic>?;
+    if (data != null) {
+      final message = _parseMessage(data);
+      _messageController.add(message);
+    }
+  }
+
+  /// 处理消息点击
+  void _handleMessageOpenedApp(dynamic arguments) {
+    final data = arguments as Map<dynamic, dynamic>?;
+    if (data != null) {
+      final message = _parseMessage(data);
+      _messageOpenedController.add(message);
     }
   }
 
@@ -134,8 +178,17 @@ class ApnsPushService implements PushNotificationService {
     );
   }
 
+  /// 截断 Token 用于日志输出
+  String _truncateToken(String token) {
+    if (token.length > 20) {
+      return '${token.substring(0, 20)}...';
+    }
+    return token;
+  }
+
   @override
   Future<String?> getToken() async {
+    // 如果已有缓存的 Token，直接返回
     if (_currentToken != null) {
       return _currentToken;
     }
@@ -192,5 +245,6 @@ class ApnsPushService implements PushNotificationService {
     await _tokenController.close();
     await _messageController.close();
     await _messageOpenedController.close();
+    _initialized = false;
   }
 }

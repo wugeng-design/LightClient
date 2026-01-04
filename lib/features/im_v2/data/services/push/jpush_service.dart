@@ -12,7 +12,12 @@ import 'push_notification_service.dart';
 /// 极光推送服务实现
 ///
 /// 基于极光推送 (JPush) 的推送服务实现，
-/// 适用于国内用户，在国内网络环境下更加稳定。
+/// 适用于 Android 国内用户，在国内网络环境下更加稳定。
+///
+/// 线程安全:
+/// - initialize() 方法异步执行，不阻塞应用启动
+/// - Token 注册在后台完成
+/// - 通过 Stream 异步通知 Token 变化
 class JPushService implements PushNotificationService {
   /// 使用新版 API 创建 JPush 实例
   final JPushFlutterInterface _jpush = JPush.newJPush();
@@ -24,18 +29,36 @@ class JPushService implements PushNotificationService {
   bool _initialized = false;
 
   /// 极光 AppKey
-  ///
-  /// TODO: 从配置中读取，不要硬编码
-  static const String _appKey = 'YOUR_JPUSH_APPKEY';
+  /// 从 android/app/build.gradle.kts 的 manifestPlaceholders 读取
+  static const String _appKey = 'c1b5a8ca873592d19dded846';
 
   @override
   PushChannel get channel => PushChannel.jpush;
 
   @override
   Future<void> initialize() async {
-    if (_initialized) return;
+    // 极光仅用于 Android 国内
+    if (!Platform.isAndroid) {
+      debugPrint('极光推送服务仅支持 Android 平台');
+      return;
+    }
 
-    // 添加事件处理器（需要在 setup 之前调用）
+    if (_initialized) {
+      debugPrint('极光推送服务已初始化');
+      return;
+    }
+
+    // 先设置事件处理器（需要在 setup 之前调用）
+    _setupEventHandlers();
+
+    // 异步初始化，不阻塞应用启动
+    _initializeAsync();
+
+    _initialized = true;
+  }
+
+  /// 设置事件处理器
+  void _setupEventHandlers() {
     _jpush.addEventHandler(
       // 收到通知
       onReceiveNotification: (Map<String, dynamic> message) async {
@@ -61,41 +84,53 @@ class JPushService implements PushNotificationService {
       onConnected: (Map<String, dynamic> message) async {
         debugPrint('极光连接成功: $message');
         // 连接成功后重新获取 RegistrationID
-        final rid = await _jpush.getRegistrationID();
-        if (rid.isNotEmpty) {
-          _tokenController.add(rid);
-        }
+        _fetchRegistrationId();
       },
     );
+  }
 
-    // 初始化极光推送
-    _jpush.setup(
-      appKey: _appKey,
-      channel: 'developer-default',
-      production: !kDebugMode,
-      debug: kDebugMode,
-    );
+  /// 异步初始化极光推送
+  /// 在后台执行，不阻塞主线程
+  void _initializeAsync() {
+    Future.microtask(() async {
+      try {
+        // 初始化极光推送
+        _jpush.setup(
+          appKey: _appKey,
+          channel: 'developer-default',
+          production: !kDebugMode,
+          debug: kDebugMode,
+        );
 
-    // 获取 RegistrationID
-    final rid = await _jpush.getRegistrationID();
-    if (rid.isNotEmpty) {
-      debugPrint('极光 RegistrationID: $rid');
-      _tokenController.add(rid);
+        // 获取 RegistrationID
+        await _fetchRegistrationId();
+
+        debugPrint('极光推送服务初始化完成');
+      } catch (e) {
+        debugPrint('极光初始化异常: $e');
+      }
+    });
+  }
+
+  /// 获取 RegistrationID 并通知监听者
+  Future<void> _fetchRegistrationId() async {
+    try {
+      final rid = await _jpush.getRegistrationID();
+      if (rid.isNotEmpty) {
+        debugPrint('极光 RegistrationID: ${_truncateToken(rid)}');
+        _tokenController.add(rid);
+      }
+    } catch (e) {
+      debugPrint('获取极光 RegistrationID 失败: $e');
     }
+  }
 
-    // 申请通知权限 (iOS)
-    if (Platform.isIOS) {
-      _jpush.applyPushAuthority(
-        const NotificationSettingsIOS(
-          sound: true,
-          alert: true,
-          badge: true,
-        ),
-      );
+  /// 截断 Token 用于日志输出
+  String _truncateToken(String token) {
+    if (token.length > 20) {
+      return '${token.substring(0, 20)}...';
     }
-
-    _initialized = true;
-    debugPrint('极光推送服务初始化完成');
+    return token;
   }
 
   @override

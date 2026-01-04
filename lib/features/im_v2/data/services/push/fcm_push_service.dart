@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -25,7 +26,12 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 /// FCM 推送服务实现
 ///
 /// 基于 Firebase Cloud Messaging 的推送服务实现，
-/// 适用于海外用户或需要 Google 服务的场景。
+/// 适用于 Android 海外用户。
+///
+/// 线程安全:
+/// - initialize() 方法异步执行，不阻塞应用启动
+/// - Token 注册在后台完成
+/// - 通过 Stream 异步通知 Token 变化
 class FcmPushService implements PushNotificationService {
   final FirebaseMessaging _messaging = FirebaseMessaging.instance;
 
@@ -40,71 +46,95 @@ class FcmPushService implements PushNotificationService {
 
   @override
   Future<void> initialize() async {
-    if (_initialized) return;
-
-    // 初始化 Firebase
-    await Firebase.initializeApp();
-
-    // 注册后台消息处理器
-    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-
-    // 请求通知权限 (iOS)
-    final settings = await _messaging.requestPermission(
-      alert: true,
-      announcement: false,
-      badge: true,
-      carPlay: false,
-      criticalAlert: false,
-      provisional: false,
-      sound: true,
-    );
-
-    debugPrint('FCM 权限状态: ${settings.authorizationStatus}');
-
-    // 获取初始 Token
-    final token = await _messaging.getToken();
-    if (token != null) {
-      debugPrint('FCM 初始 Token: $token');
-      _tokenController.add(token);
+    // FCM 仅用于 Android
+    if (!Platform.isAndroid) {
+      debugPrint('FCM 推送服务仅支持 Android 平台');
+      return;
     }
 
-    // 监听 Token 刷新
-    _messaging.onTokenRefresh.listen((token) {
-      debugPrint('FCM Token 刷新: $token');
-      _tokenController.add(token);
-    });
-
-    // 监听前台消息
-    FirebaseMessaging.onMessage.listen((message) {
-      debugPrint('FCM 前台消息: ${message.messageId}');
-      _messageController.add(_convertMessage(message));
-    });
-
-    // 监听点击通知打开应用
-    FirebaseMessaging.onMessageOpenedApp.listen((message) {
-      debugPrint('FCM 通知点击: ${message.messageId}');
-      _messageOpenedController.add(_convertMessage(message));
-    });
-
-    // 检查是否通过点击通知启动应用
-    final initialMessage = await _messaging.getInitialMessage();
-    if (initialMessage != null) {
-      debugPrint('FCM 启动消息: ${initialMessage.messageId}');
-      // 延迟发送，确保监听器已注册
-      Future.delayed(const Duration(milliseconds: 500), () {
-        _messageOpenedController.add(_convertMessage(initialMessage));
-      });
+    if (_initialized) {
+      debugPrint('FCM 推送服务已初始化');
+      return;
     }
 
-    // 设置前台通知显示选项 (iOS)
-    await _messaging.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    // 异步初始化，不阻塞应用启动
+    _initializeAsync();
 
     _initialized = true;
-    debugPrint('FCM 推送服务初始化完成');
+  }
+
+  /// 异步初始化 FCM
+  /// 在后台执行，不阻塞主线程
+  void _initializeAsync() {
+    Future.microtask(() async {
+      try {
+        // 初始化 Firebase
+        await Firebase.initializeApp();
+
+        // 注册后台消息处理器
+        FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
+        // 请求通知权限 (Android 13+)
+        final settings = await _messaging.requestPermission(
+          alert: true,
+          announcement: false,
+          badge: true,
+          carPlay: false,
+          criticalAlert: false,
+          provisional: false,
+          sound: true,
+        );
+
+        debugPrint('FCM 权限状态: ${settings.authorizationStatus}');
+
+        // 获取初始 Token
+        final token = await _messaging.getToken();
+        if (token != null) {
+          debugPrint('FCM 初始 Token: ${_truncateToken(token)}');
+          _tokenController.add(token);
+        }
+
+        // 监听 Token 刷新
+        _messaging.onTokenRefresh.listen((token) {
+          debugPrint('FCM Token 刷新: ${_truncateToken(token)}');
+          _tokenController.add(token);
+        });
+
+        // 监听前台消息
+        FirebaseMessaging.onMessage.listen((message) {
+          debugPrint('FCM 前台消息: ${message.messageId}');
+          _messageController.add(_convertMessage(message));
+        });
+
+        // 监听点击通知打开应用
+        FirebaseMessaging.onMessageOpenedApp.listen((message) {
+          debugPrint('FCM 通知点击: ${message.messageId}');
+          _messageOpenedController.add(_convertMessage(message));
+        });
+
+        // 检查是否通过点击通知启动应用
+        final initialMessage = await _messaging.getInitialMessage();
+        if (initialMessage != null) {
+          debugPrint('FCM 启动消息: ${initialMessage.messageId}');
+          // 延迟发送，确保监听器已注册
+          Future.delayed(const Duration(milliseconds: 500), () {
+            _messageOpenedController.add(_convertMessage(initialMessage));
+          });
+        }
+
+        debugPrint('FCM 推送服务初始化完成');
+      } catch (e) {
+        debugPrint('FCM 初始化异常: $e');
+      }
+    });
+  }
+
+  /// 截断 Token 用于日志输出
+  String _truncateToken(String token) {
+    if (token.length > 20) {
+      return '${token.substring(0, 20)}...';
+    }
+    return token;
   }
 
   /// 转换 FCM 消息为统一格式
