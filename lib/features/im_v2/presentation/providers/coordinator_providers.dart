@@ -34,12 +34,14 @@ import 'package:arise_edx/features/im_v2/data/parsers/iq_parser.dart';
 import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/receive_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/send_coordinator.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/data_sync_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/data_sync_coordinator.dart'
+    hide SyncProgress, SyncStatus;
 import 'package:arise_edx/features/im_v2/data/coordinators/data_sync_orchestrator.dart';
 import 'package:arise_edx/features/im_v2/data/managers/managers.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/muc_rejoin_handler.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/xmpp_stream_bridge.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/receipt_handler.dart';
+import 'package:arise_edx/features/im_v2/data/coordinators/im_token_refresh_handler.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/im_lifecycle_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/datasources/connection_guardian.dart';
 import 'package:arise_edx/features/im_v2/data/processors/message_processor.dart';
@@ -293,6 +295,7 @@ final xmppStreamBridgeProvider = Provider<XmppStreamBridge>((ref) {
   ref.read(receiptHandlerProvider);
   ref.read(subscriptionHandlerProvider);
   ref.read(mucRejoinHandlerProvider);
+  ref.read(imTokenRefreshHandlerProvider); // Phase 2.3.4: Token 刷新处理器
 
   final bridge = XmppStreamBridge.connect(
     onMessage: xmppConnection.onMessage,
@@ -333,6 +336,55 @@ final receiptHandlerProvider = Provider<ReceiptHandler>((ref) {
     serializer: serializer,
     send: xmppConnection.send,
     config: config,
+  );
+
+  // 启动处理器
+  handler.start();
+
+  // 注册 dispose 回调
+  ref.onDispose(() {
+    handler.dispose();
+  });
+
+  return handler;
+});
+
+// ===========================================================================
+// ImTokenRefreshHandler - IM Token 刷新处理器
+// ===========================================================================
+
+/// ImTokenRefreshHandler Provider
+///
+/// Phase 2.3.4: Token 过期处理
+///
+/// 自动处理 IM Token 过期：
+/// - 监听 ImTokenExpiredEvent 事件
+/// - 调用 getImToken() 获取新 Token
+/// - 使用新 Token 重新连接
+///
+/// 注意：
+/// - 在 XmppStreamBridge 初始化时自动启动
+/// - 当 Provider 被 dispose 时自动停止
+final imTokenRefreshHandlerProvider = Provider<ImTokenRefreshHandler>((ref) {
+  final eventBus = ref.watch(eventBusProvider);
+  final authDatasource = ref.watch(authRemoteDatasourceProvider);
+  final connectionNotifier = ref.read(connectionProvider.notifier);
+
+  final handler = ImTokenRefreshHandler(
+    eventBus: eventBus,
+    getImToken: () async {
+      final tokenResult = await authDatasource.getImToken();
+      // 缓存用于手动重试
+      ref.read(lastUsedImTokenProvider.notifier).state = tokenResult.token;
+      return tokenResult.token;
+    },
+    connect: ({required String userBareJid, required String password}) async {
+      final result = await connectionNotifier.connect(
+        userBareJid: userBareJid,
+        password: password,
+      );
+      return result.success;
+    },
   );
 
   // 启动处理器

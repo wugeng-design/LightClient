@@ -680,6 +680,7 @@ class XmppConnection {
 
     // 认证失败事件处理
     // whixp 在 SASL 认证失败时发出此事件
+    // Phase 2.3.4: 发送 ImTokenExpiredEvent，触发 Token 刷新流程
     whixp.addEventHandler<String>('failedAuthentication', (reason) {
       imLogError('认证失败: $reason', tag: 'XMPP');
 
@@ -689,6 +690,17 @@ class XmppConnection {
         errorMessage: '认证失败: $reason',
       ));
 
+      // Phase 2.3.4: 发送 Token 过期事件，触发自动刷新重连
+      // ImTokenRefreshHandler 会监听此事件并尝试获取新 Token
+      final jid = _currentJid;
+      if (jid != null && jid.isNotEmpty) {
+        _eventBus.emit(ImTokenExpiredEvent(
+          reason: reason ?? 'unknown',
+          userBareJid: jid,
+        ));
+        imLog('已发送 ImTokenExpiredEvent，等待 Token 刷新', tag: 'XMPP');
+      }
+
       // 完成连接 Future 并报错，让上层立即收到失败通知
       if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
         _connectionCompleter!.completeError(
@@ -697,7 +709,7 @@ class XmppConnection {
         _connectionCompleter = null;
       }
 
-      // 认证失败不自动重连
+      // 认证失败不自动重连（由 ImTokenRefreshHandler 处理重连）
       _reconnectManager.markManualDisconnect();
     });
     imLog('   ✅ failedAuthentication 处理器已注册', tag: 'XMPP');

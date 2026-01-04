@@ -271,6 +271,40 @@ class DataSyncCompleted extends IMEvent {
   String toString() => 'DataSyncCompleted(mamPending: $mamPending)';
 }
 
+/// IM Token 过期事件
+///
+/// Phase 2.3.4: Token 过期处理
+///
+/// 当 XMPP 认证失败时发出此事件，由 ImTokenRefreshHandler 处理：
+/// 1. 调用 getImToken() 获取新 Token
+/// 2. 使用新 Token 重新连接
+///
+/// 认证失败原因包括：
+/// - IM Token 过期（JWT 验证失败）
+/// - 密码错误
+/// - 账号被禁用
+class ImTokenExpiredEvent extends IMEvent {
+  /// 失败原因（SASL failure 返回的原因）
+  final String reason;
+
+  /// 失败时的用户 JID
+  final String userBareJid;
+
+  final DateTime _timestamp;
+
+  ImTokenExpiredEvent({
+    required this.reason,
+    required this.userBareJid,
+  }) : _timestamp = DateTime.now();
+
+  @override
+  DateTime get timestamp => _timestamp;
+
+  @override
+  String toString() =>
+      'ImTokenExpiredEvent(reason: $reason, jid: $userBareJid)';
+}
+
 /// Roster 同步完成事件
 ///
 /// IQProcessor 处理完 Roster 响应后发送
