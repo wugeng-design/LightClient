@@ -303,6 +303,7 @@ class MessageSerializer {
     int max = 50,
     String? beforeId,
     String? afterId,
+    String? queryId,
   }) =>
       _syncSerializer.serializeMamQuery(
         with_: with_,
@@ -311,6 +312,7 @@ class MessageSerializer {
         max: max,
         beforeId: beforeId,
         afterId: afterId,
+        queryId: queryId,
       );
 
   /// 序列化群聊 (MUC) MAM 查询
@@ -323,6 +325,7 @@ class MessageSerializer {
     int max = 50,
     String? beforeId,
     String? afterId,
+    String? queryId,
   }) =>
       _syncSerializer.serializeMucMamQuery(
         mucBareJid: mucBareJid,
@@ -331,6 +334,7 @@ class MessageSerializer {
         max: max,
         beforeId: beforeId,
         afterId: afterId,
+        queryId: queryId,
       );
 
   // ===========================================================================

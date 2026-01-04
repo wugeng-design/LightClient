@@ -26,7 +26,7 @@ import 'dart:async';
 import 'package:arise_edx/features/im_v2/core/cancellation_token.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/mappers/message_mapper.dart';
+import 'package:arise_edx/features/im_v2/data/mappers/message_mapper.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/send_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
 

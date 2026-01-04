@@ -250,6 +250,7 @@ class SendCoordinator {
     int max = 50,
     String? beforeId,
     String? afterId,
+    String? queryId,
   }) =>
       _syncSender.requestMamHistory(
         with_: with_,
@@ -258,6 +259,7 @@ class SendCoordinator {
         max: max,
         beforeId: beforeId,
         afterId: afterId,
+        queryId: queryId,
       );
 
   /// 请求群聊 (MUC) MAM 历史消息
@@ -270,6 +272,7 @@ class SendCoordinator {
     int max = 50,
     String? beforeId,
     String? afterId,
+    String? queryId,
   }) =>
       _syncSender.requestMucMamHistory(
         mucBareJid: mucBareJid,
@@ -278,6 +281,7 @@ class SendCoordinator {
         max: max,
         beforeId: beforeId,
         afterId: afterId,
+        queryId: queryId,
       );
 
   // ===========================================================================

@@ -37,6 +37,7 @@ class SyncSerializer {
     int max = 50,
     String? beforeId,
     String? afterId,
+    String? queryId,
   }) {
     // 使用 whixp MAM.createFilter 创建过滤器
     final filter = _mam.createFilter(
@@ -56,7 +57,11 @@ class SyncSerializer {
     final query = whixp.MAMQuery(form: filter, rsm: rsm);
 
     // 构建 IQ stanza（发送到自己的 archive）
-    return whixp.IQ(generateID: true)
+    // 如果提供了 queryId，使用它作为 IQ id；否则自动生成
+    final iq = queryId != null
+        ? (whixp.IQ()..id = queryId)
+        : whixp.IQ(generateID: true);
+    return iq
       ..type = 'set'
       ..payload = query;
   }
@@ -83,6 +88,7 @@ class SyncSerializer {
     int max = 50,
     String? beforeId,
     String? afterId,
+    String? queryId,
   }) {
     // MUC MAM 不需要 with 过滤器，只需要时间过滤
     final filter = _mam.createFilter(
@@ -101,7 +107,11 @@ class SyncSerializer {
     final query = whixp.MAMQuery(form: filter, rsm: rsm);
 
     // 构建 IQ stanza，发送到群聊房间
-    return whixp.IQ(generateID: true)
+    // 如果提供了 queryId，使用它作为 IQ id；否则自动生成
+    final iq = queryId != null
+        ? (whixp.IQ()..id = queryId)
+        : whixp.IQ(generateID: true);
+    return iq
       ..type = 'set'
       ..to = whixp.JabberID(mucBareJid)
       ..payload = query;

@@ -21,6 +21,8 @@ import 'package:arise_edx/features/im_v2/data/database/daos/mam_sync_tasks_dao.d
 import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show MamSyncTask;
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+import 'package:arise_edx/features/im_v2/domain/events/connection_events.dart'
+    show MamPageCompleted;
 import 'send_coordinator.dart';
 
 // ============================================================================
@@ -152,7 +154,7 @@ class MamTaskExecutor {
 
   /// 订阅 MAM 事件
   void _subscribeToMamEvents() {
-    _mamEventSubscription = _eventBus.on<MamResultReceived>().listen((event) {
+    _mamEventSubscription = _eventBus.on<MamPageCompleted>().listen((event) {
       final completer = _mamResponseCompleters.remove(event.queryId);
       if (completer != null && !completer.isCompleted) {
         completer.complete(MamPageResult(
@@ -497,8 +499,8 @@ class MamTaskExecutor {
           max: _config.mamPageSize,
           afterId: afterId,
           beforeId: beforeId ?? '',
-          start: rangeStart,
-          end: rangeEnd,
+          after: rangeStart,
+          before: rangeEnd,
           queryId: queryId,
         );
       } else {
@@ -507,8 +509,8 @@ class MamTaskExecutor {
           max: _config.mamPageSize,
           afterId: afterId,
           beforeId: beforeId ?? '',
-          start: rangeStart,
-          end: rangeEnd,
+          after: rangeStart,
+          before: rangeEnd,
           queryId: queryId,
         );
       }

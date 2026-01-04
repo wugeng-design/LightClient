@@ -138,6 +138,7 @@ class SyncSender {
     int max = 50,
     String? beforeId,
     String? afterId,
+    String? queryId,
   }) async {
     final watch = _metrics?.startOperation('outbound_mam');
 
@@ -149,6 +150,7 @@ class SyncSender {
         max: max,
         beforeId: beforeId,
         afterId: afterId,
+        queryId: queryId,
       );
 
       await _send(stanza);
@@ -199,6 +201,7 @@ class SyncSender {
     int max = 50,
     String? beforeId,
     String? afterId,
+    String? queryId,
   }) async {
     final watch = _metrics?.startOperation('outbound_muc_mam');
 
@@ -210,6 +213,7 @@ class SyncSender {
         max: max,
         beforeId: beforeId,
         afterId: afterId,
+        queryId: queryId,
       );
 
       await _send(stanza);
