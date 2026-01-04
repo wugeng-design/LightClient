@@ -9,7 +9,6 @@
 /// - 设备注册 API
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../../shared/providers/shared_providers.dart';
 import '../../data/datasources/notification_device_api.dart';
@@ -23,9 +22,10 @@ import '../../domain/usecases/notification/notification_usecases.dart';
 
 /// 推送通道 Provider
 ///
-/// 根据用户地区自动检测推送通道：
-/// - 国内用户 -> 极光推送
-/// - 海外用户 -> FCM
+/// 根据平台和用户地区自动检测推送通道：
+/// - iOS -> APNs
+/// - Android 国内 -> 极光推送
+/// - Android 海外 -> FCM
 ///
 /// 使用示例:
 /// ```dart
@@ -43,7 +43,7 @@ final pushChannelProvider = FutureProvider<PushChannel>((ref) async {
 /// 推送服务 Provider
 ///
 /// 根据检测到的通道创建并初始化推送服务。
-/// 返回 FutureProvider，使用时需要等待初始化完成。
+/// 初始化是异步非阻塞的，不会影响应用启动。
 ///
 /// 使用示例:
 /// ```dart
@@ -199,44 +199,30 @@ final notificationDeviceApiProvider = Provider<NotificationDeviceApi>((ref) {
 
 /// 注册推送设备
 ///
-/// 自动获取设备信息和 Token，上报到服务端
+/// 监听 Token 变化，自动上报设备信息到服务端。
+/// 不阻塞应用启动，在后台异步执行。
 ///
 /// 使用示例:
 /// ```dart
-/// await ref.read(registerPushDeviceProvider.future);
+/// // 在应用启动时调用一次
+/// ref.listen(pushTokenProvider, (previous, next) {
+///   next.whenData((token) {
+///     ref.read(registerPushDeviceProvider(token).future);
+///   });
+/// });
 /// ```
-final registerPushDeviceProvider = FutureProvider<NotificationDeviceResponse>((ref) async {
-  // 获取推送服务和通道
-  final pushService = await ref.watch(pushNotificationServiceProvider.future);
+final registerPushDeviceProvider =
+    FutureProvider.family<NotificationDeviceResponse?, String>((ref, pushToken) async {
+  // 获取推送通道
   final channel = await ref.watch(pushChannelProvider.future);
 
-  // 获取 Token
-  final token = await pushService.getToken();
-  if (token == null || token.isEmpty) {
-    return NotificationDeviceResponse.error('Token not available');
-  }
-
-  // 获取设备信息
-  final deviceInfo = await DeviceInfoHelper.getDeviceInfo();
-
-  // 获取应用版本
-  String? appVersion;
-  try {
-    final packageInfo = await PackageInfo.fromPlatform();
-    appVersion = packageInfo.version;
-  } catch (e) {
-    debugPrint('获取应用版本失败: $e');
-  }
-
-  // 构造请求
-  final request = NotificationDeviceRequest.create(
-    token: token,
-    channel: channel.name,
-    deviceId: deviceInfo['device_id'],
-    deviceName: deviceInfo['device_name'],
-    deviceModel: deviceInfo['device_model'],
-    appVersion: appVersion,
+  // 使用 DeviceInfoHelper 创建请求
+  final request = await DeviceInfoHelper.createRequest(
+    pushToken: pushToken,
+    pushProvider: channel.name,
   );
+
+  debugPrint('注册推送设备: $request');
 
   // 调用 API
   final api = ref.read(notificationDeviceApiProvider);
@@ -249,10 +235,10 @@ final registerPushDeviceProvider = FutureProvider<NotificationDeviceResponse>((r
 ///
 /// 使用示例:
 /// ```dart
-/// await ref.read(unregisterPushDeviceProvider('token').future);
+/// await ref.read(unregisterPushDeviceProvider(deviceId).future);
 /// ```
 final unregisterPushDeviceProvider =
-    FutureProvider.family<NotificationDeviceResponse, String>((ref, token) async {
+    FutureProvider.family<bool, String>((ref, deviceId) async {
   final api = ref.read(notificationDeviceApiProvider);
-  return api.unregisterDevice(token);
+  return api.unregisterDevice(deviceId);
 });

@@ -17,46 +17,51 @@ class NotificationDeviceApi {
   static const String _basePath = '/api/v2/notification-devices';
 
   /// 注册推送设备
-  Future<NotificationDeviceResponse> registerDevice(
+  ///
+  /// 请求头需要包含 Authorization: Bearer token
+  Future<NotificationDeviceResponse?> registerDevice(
     NotificationDeviceRequest request,
   ) async {
     try {
-      debugPrint('注册推送设备: ${request.toJson()}');
+      debugPrint('注册推送设备: $request');
 
       final response = await _dio.post(_basePath, data: request.toJson());
 
       final data = SafeJsonParser.asMap(response.data);
       if (data == null) {
-        return NotificationDeviceResponse.error('Invalid response format');
+        debugPrint('推送设备注册失败: Invalid response format');
+        return null;
       }
 
       final result = NotificationDeviceResponse.fromJson(data);
-      debugPrint('推送设备注册结果: code=${result.code}, msg=${result.message}');
+      debugPrint('推送设备注册成功: $result');
       return result;
     } on DioException catch (e) {
-      debugPrint('推送设备注册失败: ${e.message}');
-      return NotificationDeviceResponse.error(
-        e.message ?? 'Network error',
-        e.response?.statusCode ?? -1,
-      );
+      debugPrint('推送设备注册失败: ${e.message}, statusCode: ${e.response?.statusCode}');
+      return null;
+    } catch (e) {
+      debugPrint('推送设备注册异常: $e');
+      return null;
     }
   }
 
   /// 注销推送设备
-  Future<NotificationDeviceResponse> unregisterDevice(String token) async {
+  ///
+  /// [deviceId] 设备唯一标识
+  Future<bool> unregisterDevice(String deviceId) async {
     try {
-      final response = await _dio.delete(_basePath, data: {'token': token});
+      debugPrint('注销推送设备: $deviceId');
 
-      final data = SafeJsonParser.asMap(response.data);
-      if (data == null) {
-        return NotificationDeviceResponse.error('Invalid response format');
-      }
-      return NotificationDeviceResponse.fromJson(data);
+      await _dio.delete('$_basePath/$deviceId');
+
+      debugPrint('推送设备注销成功');
+      return true;
     } on DioException catch (e) {
-      return NotificationDeviceResponse.error(
-        e.message ?? 'Network error',
-        e.response?.statusCode ?? -1,
-      );
+      debugPrint('推送设备注销失败: ${e.message}');
+      return false;
+    } catch (e) {
+      debugPrint('推送设备注销异常: $e');
+      return false;
     }
   }
 }
