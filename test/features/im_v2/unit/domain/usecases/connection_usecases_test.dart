@@ -107,6 +107,21 @@ class MockConnectionRepository implements ConnectionRepository {
   Future<void> disconnect() async {
     setDisconnected();
   }
+
+  @override
+  void setHeartbeatActiveMode() {}
+
+  @override
+  void setHeartbeatIdleMode() {}
+
+  @override
+  void enterLowPingTimeoutMode() {}
+
+  @override
+  void scheduleDelayedPing() {}
+
+  @override
+  void cancelDelayedPing() {}
 }
 
 /// Mock EventBus for testing
