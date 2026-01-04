@@ -19,7 +19,7 @@ import '../../core/jid_helper.dart';
 import '../../domain/entities/group_invitation.dart';
 import '../../domain/events/im_event.dart';
 import 'connection_provider.dart'; // eventBusProvider, connectedImJidProvider
-import 'coordinator_providers.dart'; // sendCoordinatorProvider, dataSyncCoordinatorProvider
+import 'coordinator_providers.dart'; // sendCoordinatorProvider, dataSyncOrchestratorProvider
 import 'conversation_provider.dart' show groupsDaoProvider;
 import 'repository_providers.dart' show groupRepositoryProvider;
 
@@ -175,8 +175,8 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
         if (classId != null) {
           imLog('检测到班级群 (classId=$classId)，开始同步成员', tag: 'GroupInvitation');
           // 同步班级成员（调用业务 API 获取成员信息）
-          final dataSyncCoordinator = _ref.read(dataSyncCoordinatorProvider);
-          final memberCount = await dataSyncCoordinator.syncClassGroupMembers(
+          final syncOrchestrator = _ref.read(dataSyncOrchestratorProvider);
+          final memberCount = await syncOrchestrator.syncClassGroupMembers(
             event.roomBareJid,
             classId,
           );

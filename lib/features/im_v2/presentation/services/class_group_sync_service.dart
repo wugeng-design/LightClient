@@ -26,7 +26,7 @@ import '../../../../shared/domain/entities/class_info.dart';
 import '../../../../shared/domain/repositories/class_repository.dart';
 import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
-import '../../data/coordinators/data_sync_coordinator.dart';
+import '../../data/coordinators/data_sync_orchestrator.dart';
 import '../../data/managers/mam_manager.dart';
 import '../../data/database/daos/conversations_dao.dart';
 import '../../domain/repositories/group_repository.dart';
@@ -51,7 +51,7 @@ class ClassGroupSyncService {
   /// [currentUserBareJid] 当前用户的 IM bareJid（用于提取 localpart 作为 nickname）
   /// [force] 是否强制同步（忽略时间间隔检查）
   /// [conversationsDao] 会话 DAO（可选，用于创建会话条目）
-  /// [dataSyncCoordinator] 数据同步协调器（可选，用于同步班级成员）
+  /// [dataSyncOrchestrator] 数据同步编排器（可选，用于同步班级成员）
   /// [mamManager] MAM 管理器（可选，用于同步历史消息）
   ///
   /// 返回同步结果（成功加入的群数量）
@@ -59,7 +59,7 @@ class ClassGroupSyncService {
   /// 注意：
   /// - nickname 使用 bareJid 的 localpart，不是业务昵称
   /// - 因为群聊不下发真实 JID 时，需要通过 nickname 识别成员身份
-  /// - 提供 conversationsDao/dataSyncCoordinator/mamManager 可确保：
+  /// - 提供 conversationsDao/dataSyncOrchestrator/mamManager 可确保：
   ///   - 会话列表能正确显示新加入的群
   ///   - 班级群成员能正确同步
   ///   - 历史消息能正确加载
@@ -71,7 +71,7 @@ class ClassGroupSyncService {
     required String currentUserBareJid,
     bool force = false,
     ConversationsDao? conversationsDao,
-    DataSyncCoordinator? dataSyncCoordinator,
+    DataSyncOrchestrator? dataSyncOrchestrator,
     MamManager? mamManager,
   }) async {
     // 防止重复触发
@@ -173,7 +173,7 @@ class ClassGroupSyncService {
             roomBareJid: normalizedJid,
             classId: classInfo.id, // v11: 直接传 int
             conversationsDao: conversationsDao,
-            dataSyncCoordinator: dataSyncCoordinator,
+            dataSyncOrchestrator: dataSyncOrchestrator,
             mamManager: mamManager,
             groupRepository: groupRepository,
           );
@@ -265,7 +265,7 @@ class ClassGroupSyncService {
   ///
   /// 确保：
   /// 1. 会话列表能正确显示（创建 Conversations 条目）
-  /// 2. 班级成员能正确同步（调用 DataSyncCoordinator）
+  /// 2. 班级成员能正确同步（调用 DataSyncOrchestrator）
   /// 3. 历史消息能正确加载（调用 MamManager）
   ///
   /// 优化策略：
@@ -278,7 +278,7 @@ class ClassGroupSyncService {
     required String roomBareJid,
     required int classId,
     ConversationsDao? conversationsDao,
-    DataSyncCoordinator? dataSyncCoordinator,
+    DataSyncOrchestrator? dataSyncOrchestrator,
     MamManager? mamManager,
     GroupRepository? groupRepository,
   }) async {
@@ -309,7 +309,7 @@ class ClassGroupSyncService {
     }
 
     // 2. 智能同步班级成员（⭐ 优化：缓存优先 + 按需同步）
-    if (dataSyncCoordinator != null) {
+    if (dataSyncOrchestrator != null) {
       // 检查是否已有成员缓存（通过 memberSyncTime 判断）
       final hasCachedMembers = await _checkHasCachedMembers(
         normalizedJid,
@@ -321,7 +321,7 @@ class ClassGroupSyncService {
         imLog('📦 检测到成员缓存，后台异步更新', tag: 'ClassGroupSync');
         Future(() async {
           try {
-            final memberCount = await dataSyncCoordinator.syncClassGroupMembers(
+            final memberCount = await dataSyncOrchestrator.syncClassGroupMembers(
               normalizedJid,
               classId,
             );
@@ -334,7 +334,7 @@ class ClassGroupSyncService {
         // 无缓存：同步等待（确保首次显示正确）
         imLog('🔄 首次加载，同步等待成员信息', tag: 'ClassGroupSync');
         try {
-          final memberCount = await dataSyncCoordinator.syncClassGroupMembers(
+          final memberCount = await dataSyncOrchestrator.syncClassGroupMembers(
             normalizedJid,
             classId,
           );
@@ -345,7 +345,7 @@ class ClassGroupSyncService {
         }
       }
     } else {
-      imLogWarn('⚠️ 未提供 dataSyncCoordinator，成员列表可能不完整', tag: 'ClassGroupSync');
+      imLogWarn('⚠️ 未提供 dataSyncOrchestrator，成员列表可能不完整', tag: 'ClassGroupSync');
     }
 
     // 3. 触发历史消息同步（异步执行，不阻塞）
@@ -431,7 +431,7 @@ class ClassGroupSyncService {
   /// - [joinGroupUseCase]: 加入群组用例
   /// - [currentUserBareJid]: 当前用户 JID
   /// - [conversationsDao]: 会话 DAO
-  /// - [dataSyncCoordinator]: 数据同步协调器
+  /// - [dataSyncOrchestrator]: 数据同步协调器
   /// - [mamManager]: MAM 同步管理器
   ///
   /// **示例**：
@@ -453,7 +453,7 @@ class ClassGroupSyncService {
     required JoinGroupUseCase joinGroupUseCase,
     required String currentUserBareJid,
     ConversationsDao? conversationsDao,
-    DataSyncCoordinator? dataSyncCoordinator,
+    DataSyncOrchestrator? dataSyncOrchestrator,
     MamManager? mamManager,
   }) async {
     // 1. 立即返回，不阻塞 UI ⭐
@@ -557,11 +557,11 @@ class ClassGroupSyncService {
         }
 
         // 2.8 同步班级成员（Fire-and-forget）⭐
-        if (dataSyncCoordinator != null && classInfo != null) {
+        if (dataSyncOrchestrator != null && classInfo != null) {
           final classIdForSync = classInfo.id; // 捕获变量，避免闭包空安全问题
           Future(() async {
             try {
-              final memberCount = await dataSyncCoordinator.syncClassGroupMembers(
+              final memberCount = await dataSyncOrchestrator.syncClassGroupMembers(
                 finalRoomBareJid,
                 classIdForSync,
               );

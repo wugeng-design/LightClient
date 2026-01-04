@@ -21,7 +21,7 @@ import '../../providers/connection_provider.dart';
 import '../../providers/repository_providers.dart' show xmppConnectionProvider;
 import '../../../data/datasources/xmpp_reconnect_manager.dart' show DisconnectReason;
 import '../../providers/coordinator_providers.dart'
-    show syncProgressProvider, dataSyncCoordinatorProvider, imLifecycleCoordinatorProvider;
+    show syncProgressProvider, dataSyncOrchestratorProvider, imLifecycleCoordinatorProvider;
 import '../../theme/im_design_tokens.dart';
 
 /// IM 连接状态横幅
@@ -787,9 +787,8 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner>
   Future<void> _triggerManualSync() async {
     imLog('🔄 [按钮点击] 同步按钮', tag: 'ConnectionBanner');
     try {
-      // v2.7.1: DataSyncCoordinator 现在是同步 Provider
-      final coordinator = ref.read(dataSyncCoordinatorProvider);
-      await coordinator.startSync();
+      final syncOrchestrator = ref.read(dataSyncOrchestratorProvider);
+      await syncOrchestrator.startSync();
       imLogSuccess('手动同步已触发', tag: 'ConnectionBanner');
     } catch (e) {
       imLogError('手动同步失败', tag: 'ConnectionBanner', error: e);

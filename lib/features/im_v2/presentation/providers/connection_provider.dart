@@ -31,7 +31,7 @@ import 'package:arise_edx/features/im_v2/domain/usecases/connect_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/connection_repository.dart';
 import 'usecase_providers.dart';
 import 'conversation_provider.dart' show closeDatabaseCache, closeSharedDatabaseCache, needsCleanupForUser;
-import 'coordinator_providers.dart' show persistenceQueueProvider, dataSyncCoordinatorProvider;
+import 'coordinator_providers.dart' show persistenceQueueProvider, dataSyncOrchestratorProvider;
 import 'im_session_provider.dart';
 
 /// 连接状态数据
@@ -376,11 +376,9 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
       // 在断开 XMPP 之前停止，避免 stopSync 在队列刷新时还在添加操作
       imLog('   1. 停止后台同步任务', tag: 'ConnectionProvider');
       try {
-        // v2.7.1: DataSyncCoordinator 现在是同步 Provider
-        final syncCoordinator = _ref.read(dataSyncCoordinatorProvider);
-        // 🔧 P1 修复：await 等待后台任务完成
-        await syncCoordinator.stopSync();
-        imLog('      ✅ DataSyncCoordinator 已停止', tag: 'ConnectionProvider');
+        final syncOrchestrator = _ref.read(dataSyncOrchestratorProvider);
+        await syncOrchestrator.stopSync();
+        imLog('      ✅ DataSyncOrchestrator 已停止', tag: 'ConnectionProvider');
       } catch (e) {
         // Provider 可能因状态不一致而不可用，忽略错误
         imLogWarn('      跳过（不可用）: $e', tag: 'ConnectionProvider');

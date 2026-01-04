@@ -30,7 +30,7 @@ import '../../../domain/usecases/invite_member_usecase.dart';
 import '../../providers/bookmark_provider.dart';
 import '../../providers/connection_provider.dart' show connectedImJidProvider, connectionProvider;
 import '../../providers/conversation_provider.dart' show conversationByIdProvider, conversationOperationsProvider, conversationRepositoryProvider, groupsDaoProvider;
-import '../../providers/coordinator_providers.dart' show dataSyncCoordinatorProvider;
+import '../../providers/coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import '../../providers/group_members_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/group_detail/group_detail_widgets.dart';
@@ -109,8 +109,8 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
 
       if (elapsed >= 300) {
         // 缓存过期，后台同步（不阻塞 UI）
-        final coordinator = ref.read(dataSyncCoordinatorProvider);
-        await coordinator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
+        final orchestrator = ref.read(dataSyncOrchestratorProvider);
+        await orchestrator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
       }
     } catch (e) {
       // 同步失败，继续显示缓存数据
@@ -303,8 +303,8 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
         onRefresh: () async {
           imLog('下拉刷新触发 - classId=$effectiveClassId, groupBareJid=${widget.groupBareJid}', tag: 'GroupDetailPage');
           try {
-            final coordinator = ref.read(dataSyncCoordinatorProvider);
-            final count = await coordinator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
+            final orchestrator = ref.read(dataSyncOrchestratorProvider);
+            final count = await orchestrator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
             imLogSuccess('刷新完成 - 同步了 $count 个成员', tag: 'GroupDetailPage');
           } catch (e, stack) {
             imLogError('刷新失败', tag: 'GroupDetailPage', error: e, stackTrace: stack);

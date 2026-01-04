@@ -18,7 +18,7 @@ import '../../core/im_config.dart';
 import '../../core/jid_helper.dart';
 import '../providers/conversation_provider.dart' hide imConfigProvider;
 import '../providers/connection_provider.dart' show connectionProvider, connectedImJidProvider;
-import '../providers/coordinator_providers.dart' show dataSyncCoordinatorProvider;
+import '../providers/coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import '../providers/class_group_sync_provider.dart';
 import '../providers/im_permission_provider.dart';
 import '../providers/subscription_provider.dart';
@@ -363,8 +363,8 @@ class ConversationListPage extends ConsumerWidget {
         // 2. 触发完整同步（Roster + Bookmarks + MAM）
         // 同步进度由 ImConnectionBanner 的 _buildSyncProgressBanner 展示
         try {
-          final dataSyncCoordinator = ref.read(dataSyncCoordinatorProvider);
-          await dataSyncCoordinator.startSync();
+          final syncOrchestrator = ref.read(dataSyncOrchestratorProvider);
+          await syncOrchestrator.startSync();
         } catch (e) {
           // 同步失败静默处理，Banner 会自动隐藏进度提示
         }

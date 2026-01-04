@@ -205,10 +205,29 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 - [ ] UI 意图驱动刷新机制
 - [ ] 缓存统计 + 调试工具
 
-### 3.4 协议处理器
-- [ ] 重构 `MamSyncManager` (拆分 <500 行)
-- [ ] 重构 `DataSyncCoordinator` (拆分 <500 行)
-- [ ] 启动流程顺序化 (解决竞态)
+### 3.4 协议处理器重构 ✅ (与 4.4 合并)
+
+> **架构设计**: God Class → Thin Orchestrator + Manager Layer + Services
+> **实现状态**: DataSyncCoordinator (1682行) → DataSyncOrchestrator (635行)
+
+#### 3.4.1 DataSyncCoordinator 拆分 ✅
+- [x] 创建 `DataSyncOrchestrator` (薄编排层)
+- [x] 提取 8 个 Services:
+  - [x] `RosterSyncService` - 联系人同步
+  - [x] `BookmarksSyncService` - 书签同步
+  - [x] `MucJoinService` - 群加入
+  - [x] `MamFetchService` - MAM 消息拉取
+  - [x] `ClassMemberSyncService` - 班级成员同步
+  - [x] `UserInfoSyncService` - 用户信息同步
+  - [x] `FailedMessageRetryService` - 失败消息重试
+  - [x] `SyncService` - 服务接口
+- [x] 创建 Manager 层 (RosterManager, MucManager, MamManager)
+- [x] 支持 CancellationToken 取消机制
+- [x] 清理残留调用 (8 个文件已迁移到 dataSyncOrchestratorProvider)
+- [x] 删除 DataSyncCoordinator (1682 行已删除)
+
+#### 3.4.2 其他协议处理 (待评估)
+- [ ] MamSyncManager 拆分 (如需要)
 - [ ] Carbons 处理优化
 - [ ] 消息去重 (stanzaId/originId/时间窗口)
 
@@ -296,11 +315,10 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 - [ ] 失败重试机制
 - [ ] 断网排队 + 恢复发送
 
-### 4.4 多业务协同
-- [ ] 拆分 Coordinator 职责
-- [ ] Manager 注册表 (类型安全)
-- [ ] 减少 EventBus 广播
-- [ ] 直接调用替代事件
+### 4.4 多业务协同 → 见 3.4 ✅
+
+> **已合并到 3.4 协议处理器重构**
+> 拆分 Coordinator 职责已完成，Manager 注册表、EventBus 优化可后续迭代
 
 ---
 
@@ -374,12 +392,12 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 | Phase 1.1 (WebSocket) | 46 | 41 | 89% | ✅ whixp 实现完成 |
 | Phase 1.2-1.3 (验证) | 11 | 0 | 0% | 可并行，非阻塞 |
 | Phase 2 (Lifecycle) | 42 | 42 | 100% | ✅ 全部完成 |
-| Phase 3 (Data) | 46 | 0 | 0% | 待开始，含 MAM 增强 ⭐ |
-| Phase 4 (Business) | 19 | 0 | 0% | 依赖 P3 完成 |
+| Phase 3 (Data) | 52 | 14 | 27% | ✅ 3.4 Coordinator 重构完成 + 已删除 |
+| Phase 4 (Business) | 15 | 0 | 0% | 4.4 已合并到 3.4 |
 | Phase 5 (UI) | 14 | 3 | 21% | 可并行 |
 | Phase 6 (Test) | 10 | 0 | 0% | 最后阶段 |
 | Phase 7 (Doc) | 9 | 0 | 0% | 最后阶段 |
-| **Total** | **197** | **86** | **44%** | P1.1+P2 全部完成 ✅ |
+| **Total** | **199** | **100** | **50%** | P1.1+P2+3.4 核心完成 ✅ |
 
 ---
 
