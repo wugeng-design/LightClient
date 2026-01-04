@@ -21,8 +21,6 @@ import 'package:arise_edx/features/im_v2/data/database/daos/mam_sync_tasks_dao.d
 import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show MamSyncTask;
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
-import 'package:arise_edx/features/im_v2/domain/events/connection_events.dart'
-    show MamPageCompleted;
 import 'send_coordinator.dart';
 
 // ============================================================================
@@ -30,11 +28,19 @@ import 'send_coordinator.dart';
 // ============================================================================
 
 /// MAM 分页查询结果
+///
+/// ⚠️ 命名说明（与 RSM 规范相反，源自 IQProcessor 的设计）:
+/// - [firstStanzaId] = resultSet.last = **newest**（用于 Forward paging 的 afterId）
+/// - [lastStanzaId] = resultSet.first = **oldest**（用于 Reverse paging 的 beforeId）
 class MamPageResult {
-  /// 第一条消息的 stanzaId
+  /// 页面最新消息的 stanzaId（实际来自 resultSet.last）
+  ///
+  /// Forward paging 时用作下一页的 afterId
   final String? firstStanzaId;
 
-  /// 最后一条消息的 stanzaId
+  /// 页面最旧消息的 stanzaId（实际来自 resultSet.first）
+  ///
+  /// Reverse paging 时用作下一页的 beforeId
   final String? lastStanzaId;
 
   /// 消息数量
@@ -266,9 +272,11 @@ class MamTaskExecutor {
 
       totalSynced += result.messageCount;
 
-      if (result.lastStanzaId != null) {
-        currentAfterId = result.lastStanzaId;
-        latestStanzaId = result.lastStanzaId;
+      // Forward paging: 用 newest (firstStanzaId) 作为下一页的 afterId
+      // 注意: firstStanzaId 实际是 resultSet.last = newest（命名反直觉，见 IQProcessor 注释）
+      if (result.firstStanzaId != null) {
+        currentAfterId = result.firstStanzaId;
+        latestStanzaId = result.firstStanzaId;
         latestTimestamp = DateTime.now().toUtc();
       }
 
