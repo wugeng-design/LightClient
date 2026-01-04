@@ -139,8 +139,11 @@ dependencies:
   device_info_plus: ^10.1.2     # 设备信息
   package_info_plus: ^8.1.0     # 应用信息
 
-  # 通知
+  # 通知与推送
   flutter_local_notifications: ^18.0.1  # 本地通知
+  firebase_core: ^3.8.1                 # Firebase 核心
+  firebase_messaging: ^15.2.0           # FCM 推送 (海外)
+  jpush_flutter: ^3.4.0                 # 极光推送 (国内)
 
   # 现代app必备功能
   url_launcher: ^6.3.1           # 打开外部链接

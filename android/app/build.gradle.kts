@@ -3,6 +3,8 @@ plugins {
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    // Google Services 插件 (FCM 推送)
+    id("com.google.gms.google-services")
 }
 
 android {
@@ -28,6 +30,11 @@ android {
         targetSdk = 36   // Android 16 - 支持最新插件
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // 极光推送配置
+        manifestPlaceholders["JPUSH_PKGNAME"] = applicationId as Any
+        manifestPlaceholders["JPUSH_APPKEY"] = "YOUR_JPUSH_APPKEY"  // TODO: 替换为实际 AppKey
+        manifestPlaceholders["JPUSH_CHANNEL"] = "developer-default"
     }
 
     buildTypes {
@@ -45,4 +52,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
+
+    // Firebase BOM (版本统一管理)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging-ktx")
 }
