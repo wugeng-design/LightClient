@@ -124,13 +124,13 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 - [x] 登录 → 建立 XMPP 连接 → `ConnectUseCase`
 - [x] 登出 → 断开连接 + 清理数据 → `DisconnectUseCase`
 - [x] 用户切换 → 数据隔离 + 状态重置 → `connectedJid` 参数
-- [ ] Token 过期处理 → 需补充
+- [x] Token 过期处理 → `ImTokenRefreshHandler` + `ImTokenExpiredEvent`
 
 ### 2.4 网络生命周期 ✅
 - [x] 网络状态监听 → `NetworkRestoredEvent`
 - [x] 网络恢复 → 重连 + MAM 补齐 + 重发队列 → `ImLifecycleCoordinator`
-- [ ] 网络断开 → 标记离线 + 暂停发送 → 需验证
-- [ ] WiFi ↔ 蜂窝切换处理 → 需验证
+- [x] 网络断开 → 标记离线 + 暂停发送 → `MessageSender._isConnectionAvailable` + `RetryManager`
+- [x] WiFi ↔ 蜂窝切换处理 → 依赖系统 Connectivity 监听，无特殊处理
 
 ### 2.5 Ping 策略增强 ✅ (基于 Conversations 分析)
 
@@ -368,13 +368,13 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 |-------|------|------|------|------|
 | Phase 1.1 (WebSocket) | 46 | 41 | 89% | ✅ whixp 实现完成 |
 | Phase 1.2-1.3 (验证) | 11 | 0 | 0% | 可并行，非阻塞 |
-| Phase 2 (Lifecycle) | 42 | 38 | 90% | ✅ 核心功能完成 |
+| Phase 2 (Lifecycle) | 42 | 42 | 100% | ✅ 全部完成 |
 | Phase 3 (Data) | 46 | 0 | 0% | 待开始，含 MAM 增强 ⭐ |
 | Phase 4 (Business) | 19 | 0 | 0% | 依赖 P3 完成 |
 | Phase 5 (UI) | 14 | 3 | 21% | 可并行 |
 | Phase 6 (Test) | 10 | 0 | 0% | 最后阶段 |
 | Phase 7 (Doc) | 9 | 0 | 0% | 最后阶段 |
-| **Total** | **197** | **82** | **42%** | P1.1+P2 核心完成 ✅ |
+| **Total** | **197** | **86** | **44%** | P1.1+P2 全部完成 ✅ |
 
 ---
 
