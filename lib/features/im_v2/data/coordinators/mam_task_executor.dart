@@ -119,6 +119,14 @@ class MamTaskExecutor {
   /// 任务重试计数
   final _retryCountMap = <int, int>{};
 
+  /// P1-3: 是否请求暂停（应用进入后台时设置）
+  bool _pauseRequested = false;
+
+  /// P1-3: 当前执行中的任务（用于保存进度）
+  MamSyncTask? _currentTask;
+  String? _currentCursor;
+  int _currentSyncedCount = 0;
+
   /// 日志标签
   static const String _tag = 'MAM';
 
@@ -172,6 +180,11 @@ class MamTaskExecutor {
   Future<void> executeTask(MamSyncTask task) async {
     imLog('🔄 执行任务: id=${task.id}, jid=${task.conversationBareJid}');
 
+    // P1-3: 追踪当前任务
+    _currentTask = task;
+    _currentCursor = task.currentCursor;
+    _currentSyncedCount = task.syncedCount;
+
     // 更新任务状态为进行中
     await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.inProgress);
 
@@ -200,6 +213,9 @@ class MamTaskExecutor {
     } catch (e, stack) {
       imLogError('任务 ${task.id} 执行出错', tag: _tag, error: e, stackTrace: stack);
       await _handleTaskFailure(task, e);
+    } finally {
+      // P1-3: 清除当前任务追踪
+      _currentTask = null;
     }
   }
 
@@ -216,6 +232,15 @@ class MamTaskExecutor {
     int totalSynced = task.syncedCount;
 
     while (!complete) {
+      // P1-3: 暂停检查
+      if (_pauseRequested) {
+        imLogWarn('⏸ 收到暂停请求，保存进度后退出', tag: _tag);
+        _currentCursor = currentAfterId;
+        _currentSyncedCount = totalSynced;
+        await saveCurrentProgress();
+        return;
+      }
+
       // 网络检查
       if (!await _checkNetworkAvailable()) {
         imLogWarn('⏸ 网络断开，暂停任务 ${task.id}');
@@ -324,6 +349,15 @@ class MamTaskExecutor {
     int totalSynced = task.syncedCount;
 
     while (!complete) {
+      // P1-3: 暂停检查
+      if (_pauseRequested) {
+        imLogWarn('⏸ 收到暂停请求，保存进度后退出', tag: _tag);
+        _currentCursor = beforeId;
+        _currentSyncedCount = totalSynced;
+        await saveCurrentProgress();
+        return;
+      }
+
       // 网络检查
       if (!await _checkNetworkAvailable()) {
         imLogWarn('⏸ 网络断开，暂停任务 ${task.id}');
@@ -500,6 +534,61 @@ class MamTaskExecutor {
   void clearRetryCount(int taskId) {
     _retryCountMap.remove(taskId);
   }
+
+  // ===========================================================================
+  // P1-3: 后台暂停支持
+  // ===========================================================================
+
+  /// P1-3: 请求暂停执行
+  ///
+  /// 当应用进入后台时调用，下一次循环检查时会保存进度并暂停
+  void requestPause() {
+    _pauseRequested = true;
+    imLog('⏸ 请求暂停 MAM 任务执行', tag: _tag);
+  }
+
+  /// P1-3: 恢复执行
+  void resumeExecution() {
+    _pauseRequested = false;
+    imLog('▶️ 恢复 MAM 任务执行', tag: _tag);
+  }
+
+  /// P1-3: 保存当前任务进度
+  ///
+  /// 在应用进入后台时调用，确保进度不丢失
+  Future<void> saveCurrentProgress() async {
+    final task = _currentTask;
+    if (task == null) {
+      imLog('⏸ 没有进行中的任务需要保存', tag: _tag);
+      return;
+    }
+
+    imLog('⏸ 保存任务 ${task.id} 进度: cursor=$_currentCursor, synced=$_currentSyncedCount',
+        tag: _tag);
+
+    // 保存进度到数据库
+    await _tasksDao.updateProgress(
+      task.id,
+      currentCursor: _currentCursor,
+      syncedCount: _currentSyncedCount,
+    );
+
+    // 将任务状态改为 pending，以便恢复时重新执行
+    await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.pending);
+
+    // 更新 SyncMeta
+    await _syncMetaDao.updateSyncProgress(
+      task.conversationBareJid,
+      cursor: _currentCursor,
+      syncedCount: _currentSyncedCount,
+    );
+
+    await _flushCallback?.call();
+    imLogSuccess('⏸ 任务进度已保存', tag: _tag);
+  }
+
+  /// P1-3: 检查是否应该暂停
+  bool get shouldPause => _pauseRequested;
 
   /// 释放资源
   void dispose() {

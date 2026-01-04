@@ -108,8 +108,20 @@ abstract class MamManager {
   /// 事件驱动模式：比较本地与服务器的最新消息 ID，发现差异时创建补全任务
   Future<GapDetectionResult> checkForGaps();
 
+  /// P1-2: 应用进入后台时记录时间
+  void onAppPaused();
+
   /// 应用恢复时触发 Gap 检测
   Future<void> onAppResumed();
+
+  /// P1-3: 请求暂停 MAM 任务执行
+  void requestPauseExecution();
+
+  /// P1-3: 恢复 MAM 任务执行
+  void resumeExecution();
+
+  /// P1-3: 保存当前任务进度
+  Future<void> saveCurrentTaskProgress();
 
   /// 启动 Gap Detection（标记就绪）
   void startGapDetection();
@@ -797,10 +809,12 @@ class MamManagerImpl implements MamManager {
       currentStart = actualEnd;
     }
 
+    // P1-1 修复: 使用实际的最终目标时间，而非第一段结束时间
+    // 这样中断恢复时可以正确计算剩余任务
     await _syncMetaDao.startSegmentedSync(
       conversationBareJid,
       rangeStart: rangeStart,
-      rangeEnd: rangeStart.add(segmentDuration),
+      rangeEnd: rangeEnd,
     );
   }
 
@@ -844,7 +858,27 @@ class MamManagerImpl implements MamManager {
   Future<GapDetectionResult> checkForGaps() => _gapDetector.checkForGaps();
 
   @override
-  Future<void> onAppResumed() => _gapDetector.onAppResumed();
+  void onAppPaused() {
+    _gapDetector.onAppPaused();
+    // P1-3: 同时请求暂停任务执行
+    _taskExecutor.requestPause();
+  }
+
+  @override
+  Future<void> onAppResumed() async {
+    // P1-3: 恢复任务执行
+    _taskExecutor.resumeExecution();
+    await _gapDetector.onAppResumed();
+  }
+
+  @override
+  void requestPauseExecution() => _taskExecutor.requestPause();
+
+  @override
+  void resumeExecution() => _taskExecutor.resumeExecution();
+
+  @override
+  Future<void> saveCurrentTaskProgress() => _taskExecutor.saveCurrentProgress();
 
   @override
   void startGapDetection() => _gapDetector.startGapDetection();

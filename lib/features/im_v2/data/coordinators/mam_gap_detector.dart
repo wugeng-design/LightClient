@@ -147,6 +147,12 @@ class MamGapDetector {
   /// 是否已 dispose
   bool _isDisposed = false;
 
+  /// P1-2: 最后一次活跃时间（用于计算后台时长）
+  DateTime? _lastActiveTime;
+
+  /// P1-2: 后台触发 Gap Detection 的最小阈值
+  static const _minBackgroundDurationForGapCheck = Duration(seconds: 5);
+
   /// MAM Metadata 响应等待器
   final _metadataCompleters = <String?, Completer<MamMetadataResult>>{};
 
@@ -229,10 +235,50 @@ class MamGapDetector {
     imLog('🔍 Gap Detection 已停止', tag: _tag);
   }
 
+  /// P1-2: 应用进入后台时记录时间
+  ///
+  /// 由 AppLifecycleObserver 调用
+  void onAppPaused() {
+    _lastActiveTime = DateTime.now();
+    imLog('🔍 应用进入后台，记录时间: $_lastActiveTime', tag: _tag);
+  }
+
   /// 应用切到前台时触发 Gap Detection
   ///
   /// 由 AppLifecycleObserver 调用
+  ///
+  /// P0-2 修复: 添加并发保护，防止快速切换前后台时的竞态条件
+  /// P1-2 修复: 检查后台时长，决定是否触发 Gap Detection
   Future<void> onAppResumed() async {
+    // P0-2: 前置并发检查，避免重复触发
+    if (_isCheckingGaps) {
+      imLog('🔍 Gap Detection 已在进行中，跳过', tag: _tag);
+      return;
+    }
+    if (_isSyncRunning()) {
+      imLog('🔍 同步进行中，跳过 Gap Detection', tag: _tag);
+      return;
+    }
+    if (!_initialSyncCompleted) {
+      imLog('🔍 初始同步未完成，跳过 Gap Detection', tag: _tag);
+      return;
+    }
+
+    // P1-2: 检查后台时长
+    final lastActive = _lastActiveTime;
+    if (lastActive != null) {
+      final backgroundDuration = DateTime.now().difference(lastActive);
+      if (backgroundDuration < _minBackgroundDurationForGapCheck) {
+        imLog('🔍 后台时长 ${backgroundDuration.inSeconds}s < 5s，跳过 Gap Detection',
+            tag: _tag);
+        _lastActiveTime = null;
+        return;
+      }
+      imLog('🔍 后台时长 ${backgroundDuration.inSeconds}s，触发 Gap Detection',
+          tag: _tag);
+    }
+
+    _lastActiveTime = null;
     imLog('🔍 应用切到前台，检查消息空洞...', tag: _tag);
     await checkForGaps();
   }
@@ -409,13 +455,14 @@ class MamGapDetector {
   ///
   /// 返回 true 表示有空洞（已创建补全任务）
   ///
-  /// 注意：MUC 房间跳过 MAM Metadata 查询
+  /// P0-1 修复: MUC 房间使用时间对比策略
   /// - ejabberd 的 mod_muc_mam 不支持 MAM Metadata
+  /// - 改用 lastSyncedUntil 与当前时间对比
   Future<bool> _checkConversationGap(String conversationBareJid) async {
     try {
-      // 跳过 MUC 房间的 MAM Metadata 查询
+      // P0-1: MUC 房间使用时间对比策略
       if (JidHelper.isGroupJid(conversationBareJid)) {
-        return false;
+        return await _checkMucGapByTime(conversationBareJid);
       }
 
       // 获取本地最后在线 stanzaId
@@ -452,6 +499,41 @@ class MamGapDetector {
       imLogWarn('⚠️ 检查会话 $conversationBareJid 空洞失败 - $e', tag: _tag);
       return false;
     }
+  }
+
+  /// P0-1: 基于时间对比检测群聊空洞
+  ///
+  /// 由于 ejabberd mod_muc_mam 不支持 MAM Metadata 查询，
+  /// 群聊使用时间对比策略：
+  /// - 如果 lastSyncedUntil 与当前时间差距超过阈值（1分钟），认为可能有空洞
+  /// - 创建补全任务从 lastSyncedUntil 到现在
+  Future<bool> _checkMucGapByTime(String roomBareJid) async {
+    final meta = await _syncMetaDao.get(roomBareJid);
+
+    // 没有同步记录，跳过（首次同步会处理）
+    if (meta?.lastSyncedUntil == null) {
+      return false;
+    }
+
+    final now = DateTime.now().toUtc();
+    final lastSynced = meta!.lastSyncedUntil!;
+    final gap = now.difference(lastSynced);
+
+    // 阈值：1 分钟
+    // 如果后台时间超过 1 分钟，可能有消息遗漏
+    const gapThreshold = Duration(minutes: 1);
+
+    if (gap > gapThreshold) {
+      imLog(
+          '🔍 群聊 $roomBareJid 有时间空洞 '
+          '(最后同步: $lastSynced, 间隔: ${gap.inMinutes}分钟)',
+          tag: _tag);
+
+      await _createGapFillTask(roomBareJid, now);
+      return true;
+    }
+
+    return false;
   }
 
   // ===========================================================================

@@ -217,6 +217,8 @@ class DataSyncOrchestrator {
   /// 停止当前同步
   ///
   /// 断开连接时调用，停止所有后台任务
+  ///
+  /// P0-3 修复: 添加超时保护，避免永久阻塞
   Future<void> stopSync() async {
     if (_isDisposed) {
       imLog('已停止，无需再次停止', tag: _tag);
@@ -229,12 +231,17 @@ class DataSyncOrchestrator {
     // 取消当前同步任务
     _currentToken?.cancel();
 
-    // 等待后台任务完成
+    // P0-3: 等待后台任务完成（带超时保护）
     final bgFuture = _backgroundSyncFuture;
     if (bgFuture != null) {
       imLog('   等待后台任务完成...', tag: _tag);
       try {
-        await bgFuture;
+        await bgFuture.timeout(
+          const Duration(seconds: 10),
+          onTimeout: () {
+            imLogWarn('   后台任务等待超时（10s），强制停止', tag: _tag);
+          },
+        );
       } catch (e) {
         imLogWarn('   后台任务已中断: $e', tag: _tag);
       }
