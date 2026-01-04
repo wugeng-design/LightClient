@@ -247,20 +247,25 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 - [ ] UI 层读取状态决定是否显示 "加载更多"
 - [ ] 添加单元测试
 
-### 3.6 MUC 能力缓存 (中优先级)
+### 3.6 MUC 能力缓存 (低优先级 → 随数据库改造顺手做)
 
-> **场景**: 避免每次加入群时重复发送 disco#info
+> **场景**: 记录 disco#info 返回数据，方便调试 + 后续功能扩展
+> **分析结论**: 当前重连时不发送 disco#info，无性能问题；但 features 数据有调试价值
 
-- [ ] 创建 `MucCapabilities` 实体
-  - [ ] `roomJid: String`
-  - [ ] `features: Set<String>` (mam, members-only 等)
-  - [ ] `fetchedAt: DateTime`
-  - [ ] `isExpired()` 方法 (TTL 24 小时)
-- [ ] 数据库持久化 `muc_capabilities` 表
-- [ ] 修改 `MucManager.joinRoom()`
-  - [ ] 先查缓存 → 命中且未过期则跳过 disco
-  - [ ] 未命中或过期 → 发送 disco → 更新缓存
-- [ ] 添加缓存命中率统计 (调试用)
+#### 数据来源: disco#info 响应
+- `identity.name` → 群名（已存入 groups.xmpp_name）
+- `identity.category` → 类别（conference）
+- `identity.type` → 类型（text）
+- `features` → 支持的功能列表（mam, members-only 等）
+
+#### 实现任务
+- [ ] 扩展 `groups` 表添加 `features` 字段（JSON 存储）
+- [ ] 修改 `IQProcessor._processDiscoInfo()` 保存 features
+- [ ] 添加调试查看入口（DevTools 或日志）
+
+#### 潜在用途（后续可选）
+- 检查群是否支持 MAM（避免无效查询）
+- 显示群权限信息（members-only, moderated 等）
 
 ### 3.7 会话归档 ~~(中优先级)~~ → 不需要
 
