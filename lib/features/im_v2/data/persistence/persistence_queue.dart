@@ -884,6 +884,24 @@ class PersistenceQueue {
   /// 获取待处理操作数量
   int get pendingCount => _queue.length;
 
+  /// 清空队列（不执行任何操作）
+  ///
+  /// 用于快速断开时丢弃队列中的操作。
+  /// 丢失的数据可以通过重连后 MAM 恢复。
+  void clear() {
+    final count = _queue.length;
+    if (count > 0) {
+      _queue.clear();
+      imLog('🗑️ 清空队列，丢弃 $count 个操作', tag: 'PersistenceQueue');
+    }
+
+    // 唤醒等待入队的调用方
+    if (_spaceAvailable != null && !_spaceAvailable!.isCompleted) {
+      _spaceAvailable!.complete();
+      _spaceAvailable = null;
+    }
+  }
+
   /// 数据库是否可用
   bool get isDatabaseAvailable => _isDatabaseAvailable;
 

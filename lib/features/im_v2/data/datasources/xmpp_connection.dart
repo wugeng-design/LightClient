@@ -25,6 +25,7 @@ library;
 import 'dart:async';
 
 import 'package:path_provider/path_provider.dart';
+import 'package:whixp/src/transport.dart';
 import 'package:whixp/whixp.dart' hide Log;
 
 import 'package:arise_edx/core/config/app_review_config.dart';
@@ -35,6 +36,8 @@ import 'package:whixp/src/log/log.dart' show Log;
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+
+import 'package:arise_edx/features/im_v2/core/im_lifecycle_monitor.dart';
 
 import 'xmpp_heartbeat_manager.dart';
 import 'xmpp_reconnect_manager.dart';
@@ -173,6 +176,8 @@ class XmppConnection {
     ImConfig? config,
   })  : _eventBus = eventBus,
         _config = config ?? const ImConfig() {
+    // 注册到生命周期监控
+    ImLifecycleMonitor.instance.registerComponent('XmppConnection');
     _initManagers();
   }
 
@@ -446,7 +451,13 @@ class XmppConnection {
   /// 1. 发送 unavailable presence（告诉服务器我要下线）
   /// 2. 服务器收到后停止推送消息，新消息存入离线存储
   /// 3. 关闭 XMPP 连接
+  ///
+  /// 注意：此方法会等待 whixp 队列消费完成，可能较慢
+  /// 如需快速断开，使用 [disconnectFast]
   Future<void> disconnect() async {
+    final monitor = ImLifecycleMonitor.instance;
+    monitor.markComponentStopping('XmppConnection');
+
     _reconnectManager.markManualDisconnect();
     _heartbeatManager.stop();
 
@@ -484,6 +495,63 @@ class XmppConnection {
     } catch (e) {
       imLogWarn('断开连接时出错: $e', tag: 'XMPP');
     }
+  }
+
+  /// 快速断开连接（不等待队列消费）
+  ///
+  /// 用于用户主动注销等需要快速响应的场景
+  /// - 不等待发送队列消费完成
+  /// - 使用 abort() 强制关闭连接
+  /// - 丢失的消息可以通过重连后 MAM 恢复
+  ///
+  /// 流程：
+  /// 1. 尝试发送 unavailable presence（不等待）
+  /// 2. 立即清理状态
+  /// 3. 强制关闭连接（abort）
+  Future<void> disconnectFast() async {
+    final monitor = ImLifecycleMonitor.instance;
+    monitor.markComponentStopping('XmppConnection');
+
+    imLog('⚡ 快速断开开始...', tag: 'XMPP');
+    final stopwatch = Stopwatch()..start();
+
+    _reconnectManager.markManualDisconnect();
+    _heartbeatManager.stop();
+
+    // Phase 2.6: 停止 Android 前台服务（不等待）
+    ImForegroundServiceChannel.instance.stopService();
+
+    final whixp = _whixp;
+    if (whixp == null) {
+      imLog('⚡ whixp 为 null，快速断开完成', tag: 'XMPP');
+      return;
+    }
+
+    // 🔔 尝试发送 unavailable presence（不等待确认）
+    try {
+      whixp.sendPresence(type: 'unavailable');
+    } catch (_) {
+      // 忽略错误
+    }
+
+    // 立即清理状态
+    _whixp = null;
+    _currentJid = null;
+    _connectionState = ConnectionState.disconnected;
+    _eventBus.emit(ConnectionStateChanged(_connectionState));
+
+    // 🚀 使用 abort 强制关闭（不等待队列消费）
+    try {
+      Transport.instance().connection.abort();
+    } catch (e) {
+      imLogWarn('abort 时出错（忽略）: $e', tag: 'XMPP');
+    }
+
+    stopwatch.stop();
+    imLogSuccess(
+      '⚡ 快速断开完成 (${stopwatch.elapsedMilliseconds}ms)',
+      tag: 'XMPP',
+    );
   }
 
   /// 用户手动触发重连
@@ -1194,5 +1262,8 @@ class XmppConnection {
     _messageController.close();
     _presenceController.close();
     _iqController.close();
+
+    // 从生命周期监控注销
+    ImLifecycleMonitor.instance.unregisterComponent('XmppConnection');
   }
 }

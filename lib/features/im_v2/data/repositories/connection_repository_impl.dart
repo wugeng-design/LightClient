@@ -84,6 +84,13 @@ class ConnectionRepositoryImpl implements ConnectionRepository {
   }
 
   @override
+  Future<void> disconnectFast() async {
+    imLog('⚡ 快速断开连接', tag: 'Connection');
+    await _xmppConnection.disconnectFast();
+    _lastCredentials = null;
+  }
+
+  @override
   Future<void> reconnect() async {
     if (_lastCredentials == null) {
       throw StateError('无法重连：没有上次连接的凭证');

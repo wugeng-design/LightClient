@@ -87,6 +87,13 @@ abstract class ConnectionRepository {
   /// 调用后 [connectionState] 将变为 [ConnectionState.disconnected]。
   Future<void> disconnect();
 
+  /// 快速断开 XMPP 连接
+  ///
+  /// 不等待队列消费完成，立即断开。
+  /// 用于用户主动注销等需要快速响应的场景。
+  /// 丢失的消息可以通过重连后 MAM 恢复。
+  Future<void> disconnectFast();
+
   /// 手动触发重连
   ///
   /// 用于用户主动重连（如点击"重试"按钮）。

@@ -33,6 +33,7 @@ import 'dart:async';
 import 'package:arise_edx/features/im_v2/core/cancellation_token.dart';
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/im_lifecycle_monitor.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
@@ -168,7 +169,10 @@ class DataSyncOrchestrator {
         _currentUserBareJid = currentUserBareJid,
         _retractedOriginalsDao = retractedOriginalsDao,
         _perfCollector = perfCollector,
-        _batchEnsureUsersInfo = batchEnsureUsersInfo;
+        _batchEnsureUsersInfo = batchEnsureUsersInfo {
+    // 注册到生命周期监控
+    ImLifecycleMonitor.instance.registerComponent('DataSyncOrchestrator');
+  }
 
   // ==========================================================================
   // 公共 API
@@ -214,9 +218,37 @@ class DataSyncOrchestrator {
     _runBackgroundSync();
   }
 
-  /// 停止当前同步
+  /// 请求停止同步（非阻塞）
   ///
-  /// 断开连接时调用，停止所有后台任务
+  /// 立即发送取消信号，不等待后台任务完成。
+  /// 用于快速断开场景，后台任务会自行检测取消状态并退出。
+  void requestStop() {
+    if (_isDisposed) {
+      imLog('已停止，忽略 requestStop', tag: _tag);
+      return;
+    }
+
+    imLog('⚡ 请求停止同步（非阻塞）...', tag: _tag);
+    _isDisposed = true;
+
+    // 发送取消信号
+    _currentToken?.cancel();
+
+    // 重置进度状态（不等待后台任务）
+    _updateProgress(const SyncProgress(
+      status: SyncStatus.idle,
+      currentStep: null,
+      completedSteps: 0,
+    ));
+
+    ImLifecycleMonitor.instance.markComponentStopping('DataSyncOrchestrator');
+    imLogSuccess('停止信号已发送，后台任务将自行退出', tag: _tag);
+  }
+
+  /// 停止当前同步（阻塞等待）
+  ///
+  /// 断开连接时调用，停止所有后台任务。
+  /// 如需快速停止，使用 [requestStop]。
   ///
   /// P0-3 修复: 添加超时保护，避免永久阻塞
   Future<void> stopSync() async {
@@ -227,6 +259,8 @@ class DataSyncOrchestrator {
 
     imLog('🛑 停止后台同步...', tag: _tag);
     _isDisposed = true;
+
+    ImLifecycleMonitor.instance.markComponentStopping('DataSyncOrchestrator');
 
     // 取消当前同步任务
     _currentToken?.cancel();
@@ -296,6 +330,9 @@ class DataSyncOrchestrator {
     _retryManager.dispose();
 
     _progressController.close();
+
+    // 从生命周期监控注销
+    ImLifecycleMonitor.instance.unregisterComponent('DataSyncOrchestrator');
   }
 
   // ==========================================================================
