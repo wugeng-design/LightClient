@@ -1,5 +1,5 @@
 import '../../core/jid_helper.dart';
-import '../../data/database/daos/im_user_cache_dao.dart';
+import '../../data/database/daos/api_users_dao.dart';
 import '../entities/contact_info.dart';
 
 /// 获取联系人信息 UseCase
@@ -9,26 +9,24 @@ import '../entities/contact_info.dart';
 /// 2. 调用 Shared 的 UserRepository 获取用户数据
 /// 3. User → ContactInfo 转换
 ///
-/// v2.7.1 增强:
-/// - 优先查询 ImUserCache（业务 API 缓存）
-/// - Fallback 到 JID → uid → UserRepository
-/// - 支持非纯数字 JID（通过缓存）
+/// v18 重构:
+/// - 使用 ApiUsersDao 查询业务用户数据
+/// - ApiUsers 包含：bareJid, uid, name, avatar, role, gender
 class GetContactInfoUseCase {
   GetContactInfoUseCase({
     required String xmppDomain,
-    ImUserCacheDao? imUserCacheDao, // v2.7.1: 可选依赖，优先查询缓存
+    ApiUsersDao? apiUsersDao, // v18: 业务用户数据
   })  : _xmppDomain = xmppDomain,
-        _imUserCacheDao = imUserCacheDao;
+        _apiUsersDao = apiUsersDao;
 
   final String _xmppDomain;
-  final ImUserCacheDao? _imUserCacheDao; // v2.7.1: 缓存优先查询
+  final ApiUsersDao? _apiUsersDao; // v18: 业务用户数据
 
   /// 批量获取联系人信息
   ///
-  /// v2.7.1 增强:
-  /// 1. 优先从 ImUserCache 查询（通过 bareJid）
-  /// 2. 缓存命中直接返回，缓存未命中才调用 UserRepository
-  /// 3. 对于非数字 JID，如果缓存未命中，跳过（需通过 ImUserInfoService 获取）
+  /// v18 重构:
+  /// 1. 从 ApiUsers 查询业务用户数据
+  /// 2. 缓存命中直接返回，缓存未命中返回空（由调用方触发 API 获取）
   ///
   /// [jids] XMPP JID 列表
   /// 返回 JID → ContactInfo 映射
@@ -38,72 +36,61 @@ class GetContactInfoUseCase {
     // 规范化 JID
     final normalizedJids = jids.map((jid) => JidHelper.normalizeBareJid(jid)).toList();
 
-    // 1. 优先从 ImUserCache 查询（通过 bareJid）
+    // 从 ApiUsers 查询业务用户数据
     final result = <String, ContactInfo>{};
-    final jidsNeedFetch = <String>[];
 
-    if (_imUserCacheDao != null) {
-      final cachedUsers = await _imUserCacheDao.getByJids(normalizedJids);
+    if (_apiUsersDao != null) {
+      final cachedUsers = await _apiUsersDao.getByJids(normalizedJids);
 
       for (final jid in normalizedJids) {
-        final userCache = cachedUsers[jid];
-        if (userCache != null) {
+        final apiUser = cachedUsers[jid];
+        if (apiUser != null) {
           // 缓存命中，直接返回
           result[jid] = ContactInfo(
-            uid: userCache.uid ?? 0,
+            uid: apiUser.uid ?? 0,
             userBareJid: jid,
-            nickname: userCache.nickname ?? '',
-            avatar: userCache.avatar,
-            gender: Gender.fromInt(userCache.gender),
+            nickname: apiUser.name ?? '',
+            avatar: apiUser.avatar,
+            gender: Gender.fromString(apiUser.gender),
             email: null,
-            role: UserRole.student,
+            role: UserRole.fromString(apiUser.role ?? 'student'),
           );
-        } else {
-          // 缓存未命中，需要获取
-          jidsNeedFetch.add(jid);
         }
+        // 缓存未命中的 JID 不添加到结果中，由调用方触发 API 获取
       }
-    } else {
-      // 没有 ImUserCacheDao，全部需要获取
-      jidsNeedFetch.addAll(normalizedJids);
     }
-
-    // 2. 对于缓存未命中的 JID，不再尝试推断 UID
-    // v2.7.1: 缓存未命中的 JID 返回空，由调用方触发 ImUserInfoService.queueUserInfoFetchByJid 请求
-    // 这样可以避免 bareJid → uid 推断，统一使用 batch-jid API 获取
 
     return result;
   }
 
   /// 获取单个联系人信息
   ///
-  /// v2.7.1 增强:
-  /// 1. 优先查询 ImUserCache（业务 API 缓存）
-  /// 2. 如果缓存命中，直接返回（支持非数字 JID）
-  /// 3. 如果缓存未命中，Fallback 到 JID → uid → UserRepository
+  /// v18 重构:
+  /// 1. 从 ApiUsers 查询业务用户数据
+  /// 2. 如果缓存命中，直接返回
+  /// 3. 如果缓存未命中，返回 null（由调用方触发 API 获取）
   Future<ContactInfo?> getByJid(String userBareJid) async {
-    // v2.7.1: 优先查询 ImUserCache
-    if (_imUserCacheDao != null) {
+    // v18: 从 ApiUsers 查询
+    if (_apiUsersDao != null) {
       final normalizedJid = JidHelper.normalizeBareJid(userBareJid);
-      final userCache = await _imUserCacheDao.getByBareJid(normalizedJid);
+      final apiUser = await _apiUsersDao.getByBareJid(normalizedJid);
 
-      if (userCache != null) {
-        // 缓存命中，直接返回（无需 JID → uid 推断）
+      if (apiUser != null) {
+        // 缓存命中，直接返回
         return ContactInfo(
-          uid: userCache.uid ?? 0, // 处理可空
+          uid: apiUser.uid ?? 0,
           userBareJid: normalizedJid,
-          nickname: userCache.nickname ?? '', // 处理可空
-          avatar: userCache.avatar,
-          gender: Gender.fromInt(userCache.gender), // int? → Gender
-          email: null, // ImUserCache 不存储 email
-          role: UserRole.student, // 默认值，详情页会从 UserProfile 更新
+          nickname: apiUser.name ?? '',
+          avatar: apiUser.avatar,
+          gender: Gender.fromString(apiUser.gender),
+          email: null,
+          role: UserRole.fromString(apiUser.role ?? 'student'),
         );
       }
     }
 
-    // Fallback: 原流程（JID → uid → UserRepository）
-    final result = await call([userBareJid]);
-    return result[userBareJid];
+    // 缓存未命中，返回 null
+    return null;
   }
 
   /// 获取单个联系人信息（通过 UID）

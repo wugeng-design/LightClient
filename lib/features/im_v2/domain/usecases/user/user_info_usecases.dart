@@ -12,7 +12,7 @@
 /// ```
 /// UI → UseCase → ContactRepository / PresenceRepository
 ///                        ↓
-///              ImUserCacheDao + PresenceCache
+///              VCardsDao + PresenceCache
 /// ```
 library;
 
