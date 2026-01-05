@@ -483,12 +483,9 @@ class PersistenceQueue {
       case DeleteRosterItem(:final contactBareJid):
         await _rosterDao.deleteByBareJid(contactBareJid);
 
-      // v12: UpdateRosterItemName 已废弃
-      // v18: SharedDatabase 已删除，用户信息统一使用 ImContacts 表
-      // 保留 case 以兼容旧代码，但不执行操作
+      // v12: UpdateRosterItemName 已废弃，保留 case 以兼容旧代码
       case UpdateRosterItemName(:final contactBareJid, :final name):
-        imLog('⚠️ UpdateRosterItemName 已废弃 (v12): contactBareJid=$contactBareJid, name=$name', tag: 'PersistenceQueue');
-        // 如需更新名称，请使用 ImContactsDao
+        imLog('⚠️ UpdateRosterItemName 已废弃: $contactBareJid', tag: 'PersistenceQueue');
 
       // ===== 群聊相关 =====
       case SaveGroupInfo(:final info):

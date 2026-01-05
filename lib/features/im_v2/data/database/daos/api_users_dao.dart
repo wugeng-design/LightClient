@@ -5,7 +5,6 @@
 /// ## 设计原则
 ///
 /// 本 DAO 处理业务 API 返回的用户信息，与 XMPP 数据完全独立。
-/// 替代原 SharedDatabase.UserProfiles 的功能。
 ///
 /// ## 数据来源
 ///
