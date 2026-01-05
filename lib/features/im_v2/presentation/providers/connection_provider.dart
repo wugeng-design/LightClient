@@ -22,6 +22,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/im_environment.dart';
+import 'package:arise_edx/features/im_v2/core/im_lifecycle_monitor.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
@@ -30,9 +32,9 @@ import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/connect_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/connection_repository.dart';
 import 'usecase_providers.dart';
-import 'conversation_provider.dart' show closeDatabase;
-import 'coordinator_providers.dart' show persistenceQueueProvider, dataSyncOrchestratorProvider;
-import 'im_session_provider.dart' show imUserBareJidProvider;
+import 'conversation_provider.dart' show closeDatabase, appDatabaseProvider;
+import 'coordinator_providers.dart' show persistenceQueueProvider, dataSyncOrchestratorProvider, imLifecycleCoordinatorProvider;
+import 'im_session_provider.dart' show imUserBareJidProvider, imUserIdProvider;
 
 /// 连接状态数据
 class ImConnectionState {
@@ -220,10 +222,13 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
   ///
   /// Phase 11.3: 使用 ConnectUseCase
   ///
-  /// Phase: 数据库预创建优化
-  /// - 连接开始前设置 pendingImJidProvider，触发数据库预创建
-  /// - 数据库创建与 XMPP 连接并行执行
-  /// - 连接完成后（无论成功失败）清空 pendingImJidProvider
+  /// v24 严格初始化顺序：
+  /// - Phase 1: 检查 ImSession（确保 userId 有效）
+  /// - Phase 2: 创建数据库（基于 userId 路径）
+  /// - Phase 3: 初始化 PersistenceQueue
+  /// - Phase 4: 激活 ImLifecycleCoordinator（EventBus 监听器就绪）
+  /// - Phase 5: 准备 IM 环境
+  /// - Phase 6: 开始 XMPP 连接
   ///
   /// Phase 5: 初始化性能测量
   /// - 开始总计时
@@ -290,13 +295,75 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
     final perfCollector = _ref.read(initPerformanceProvider);
     perfCollector.startInit();
 
-    // Phase: 数据库预创建 - 连接开始前设置待连接 JID
-    // 这会触发 appDatabaseProvider 提前创建数据库
-    // 数据库创建与 XMPP 连接并行执行，减少总耗时
-    perfCollector.startPhase(InitPhase.dbPreCreate);
-    _ref.read(pendingImJidProvider.notifier).state = userBareJid;
-    perfCollector.endPhase(InitPhase.dbPreCreate);
+    // ============================================================
+    // v24: 严格初始化顺序 - 确保所有监听器在连接前就绪
+    // ============================================================
+    //
+    // 打开顺序（自底向上）：
+    //   ImSession → AppDatabase → PersistenceQueue → EventBus监听器 → XmppConnection
+    //
+    // 这确保：
+    //   1. 数据库在任何消息到达前就绪
+    //   2. EventBus 监听器在任何事件发出前就绪
+    //   3. 不会因为 broadcast StreamController 丢失事件
+    // ============================================================
 
+    // Phase 1: 检查 ImSession 是否已初始化
+    final userId = _ref.read(imUserIdProvider);
+    if (userId <= 0) {
+      perfCollector.endInit(success: false, errorMessage: 'ImSession 未初始化');
+      return ConnectResult.failure('ImSession 未初始化，请先调用 ImSession.initialize()');
+    }
+    imEnvironment.markComponentReady('ImSession');
+    imLog('✅ Phase 1: ImSession 已初始化 (userId=$userId)', tag: 'ConnectionProvider');
+
+    // Phase 2: 确保数据库已创建（阻塞式）
+    // 数据库路径基于 userId（来自 ImSession），不再需要 pendingImJidProvider
+    perfCollector.startPhase(InitPhase.dbPreCreate);
+
+    // 显式读取 appDatabaseProvider 以触发数据库创建
+    final database = _ref.read(appDatabaseProvider);
+    if (database == null) {
+      perfCollector.endPhase(InitPhase.dbPreCreate);
+      perfCollector.endInit(success: false, errorMessage: '数据库创建失败');
+      return ConnectResult.failure('数据库创建失败，userId=$userId');
+    }
+    imEnvironment.markComponentReady('AppDatabase');
+    perfCollector.endPhase(InitPhase.dbPreCreate);
+    imLog('✅ Phase 2: 数据库已创建', tag: 'ConnectionProvider');
+
+    // Phase 3: 确保 PersistenceQueue 就绪
+    try {
+      _ref.read(persistenceQueueProvider);
+      imEnvironment.markComponentReady('PersistenceQueue');
+      imLog('✅ Phase 3: PersistenceQueue 已就绪', tag: 'ConnectionProvider');
+    } catch (e) {
+      imLogWarn('PersistenceQueue 初始化失败（非致命）: $e', tag: 'ConnectionProvider');
+    }
+
+    // Phase 4: 激活生命周期协调器（确保 EventBus 监听器就绪）
+    // 🔴 关键：必须在 XMPP 连接前完成，否则 broadcast StreamController 会丢失事件
+    try {
+      _ref.read(imLifecycleCoordinatorProvider);
+      imEnvironment.markComponentReady('ImLifecycleCoordinator');
+      imLog('✅ Phase 4: 生命周期协调器已激活（EventBus 监听器就绪）', tag: 'ConnectionProvider');
+    } catch (e) {
+      imLogWarn('生命周期协调器激活失败（非致命）: $e', tag: 'ConnectionProvider');
+    }
+
+    // Phase 5: 准备 IM 环境
+    await imEnvironment.prepare(userId: userId, bareJid: userBareJid);
+
+    // 检查环境就绪状态
+    final readyCheck = imEnvironment.checkReady();
+    if (!readyCheck.isReady) {
+      imLogWarn('IM 环境未完全就绪: $readyCheck', tag: 'ConnectionProvider');
+      // 不阻塞连接，但记录警告
+    } else {
+      imLog('✅ Phase 5: IM 环境就绪检查通过', tag: 'ConnectionProvider');
+    }
+
+    // Phase 6: 开始 XMPP 连接
     final request = ConnectRequest(
       bareJid: userBareJid,
       password: password,
@@ -317,24 +384,38 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
       // 连接失败，结束性能记录
       perfCollector.endInit(success: false, errorMessage: e.toString());
       rethrow;
-    } finally {
-      // 连接完成后清空 pendingJid（无论成功失败）
-      // 成功：connectedImJidProvider 会接管
-      // 失败：清理残留状态
-      _ref.read(pendingImJidProvider.notifier).state = null;
     }
   }
 
-  /// 断开 XMPP 连接
+  /// 断开 XMPP 连接（快速模式）
   ///
-  /// Phase R8: 使用 ConnectionRepository
+  /// v24 优化：严格的关闭顺序，快速响应
   ///
-  /// 断开流程：
-  /// 1. 先断开 XMPP 连接（停止接收新消息）
-  /// 2. 再关闭数据库缓存（await 等待完成）
-  /// 这样确保：
-  /// - 断开后不会有新消息写入
-  /// - 切换账号时旧数据库已关闭，无重叠
+  /// ┌─────────────────────────────────────────────────────────────────┐
+  /// │                    断开流程（自顶向下）                           │
+  /// └─────────────────────────────────────────────────────────────────┘
+  ///
+  /// Phase 1: 停止数据生产（非阻塞信号）
+  ///   └─ DataSyncOrchestrator.requestStop() - 取消后台同步任务
+  ///
+  /// Phase 2: 停止事件源
+  ///   └─ XmppConnection.disconnectFast() - abort 连接，不等待队列
+  ///   └─ 此后不会再有新的 XMPP 事件产生
+  ///
+  /// Phase 3: 清理数据管道
+  ///   └─ PersistenceQueue.clear() - 丢弃可恢复的数据
+  ///   └─ MAM 可以在重连后恢复丢失的消息
+  ///
+  /// Phase 4: 关闭存储
+  ///   └─ AppDatabase.close() - 关闭数据库连接
+  ///
+  /// Phase 5: 清理状态
+  ///   └─ ImEnvironmentManager.cleanup()
+  ///
+  /// 设计原则：
+  /// - 可恢复数据（消息）：直接丢弃，MAM 重连恢复
+  /// - 不阻塞用户操作：所有耗时操作设超时或非阻塞
+  /// - 严格顺序：先停事件源，再清管道，最后关存储
   ///
   /// 使用 Completer 跟踪断开状态，让 connect() 可以等待
   Future<void> disconnect() async {
@@ -344,51 +425,90 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
 
     // 创建断开操作的 Completer
     _disconnectCompleter = Completer<void>();
-    imLog('🔌 开始断开操作...', tag: 'ConnectionProvider');
+
+    // 开始断开操作追踪
+    final monitor = ImLifecycleMonitor.instance;
+    monitor.startDisconnect();
+
+    imLog('⚡ 开始快速断开操作...', tag: 'ConnectionProvider');
+    final totalStopwatch = Stopwatch()..start();
 
     try {
-      // 🛑 Phase 1: 先停止后台同步任务
-      // 在断开 XMPP 之前停止，避免 stopSync 在队列刷新时还在添加操作
-      imLog('   1. 停止后台同步任务', tag: 'ConnectionProvider');
+      // 🚀 Phase 1: 发送取消信号（非阻塞）
+      var stepStopwatch = Stopwatch()..start();
+      monitor.recordDisconnectStep('发送取消信号');
       try {
         final syncOrchestrator = _ref.read(dataSyncOrchestratorProvider);
-        await syncOrchestrator.stopSync();
-        imLog('      ✅ DataSyncOrchestrator 已停止', tag: 'ConnectionProvider');
+        syncOrchestrator.requestStop(); // 非阻塞
       } catch (e) {
-        // Provider 可能因状态不一致而不可用，忽略错误
-        imLogWarn('      跳过（不可用）: $e', tag: 'ConnectionProvider');
+        // Provider 可能不可用，忽略
       }
+      stepStopwatch.stop();
+      monitor.recordDisconnectStepDuration('requestStop', stepStopwatch.elapsed);
 
-      // 断开 XMPP 连接，停止接收新消息
-      imLog('   2. 断开 XMPP 连接', tag: 'ConnectionProvider');
-      await _connectionRepository.disconnect();
+      // 🚀 Phase 2: 快速断开 XMPP（不等待队列）
+      stepStopwatch = Stopwatch()..start();
+      monitor.recordDisconnectStep('快速断开 XMPP');
+      await _connectionRepository.disconnectFast();
+      stepStopwatch.stop();
+      monitor.recordDisconnectStepDuration('disconnectFast', stepStopwatch.elapsed);
 
-      // 🔧 优化：刷新 PersistenceQueue，确保关键操作完成
-      // 加超时保护（2秒），MAM 等可重新同步的操作可以丢弃
-      imLog('   3. 刷新 PersistenceQueue (超时2s)', tag: 'ConnectionProvider');
+      // 🚀 Phase 3: 清空队列（不刷新，直接丢弃）
+      stepStopwatch = Stopwatch()..start();
+      monitor.recordDisconnectStep('清空持久化队列');
       try {
         final queue = _ref.read(persistenceQueueProvider);
         final pendingCount = queue.pendingCount;
         if (pendingCount > 0) {
-          imLog('      队列中有 $pendingCount 个操作，等待完成...', tag: 'ConnectionProvider');
+          imLog('   丢弃队列中 $pendingCount 个操作（可重连恢复）', tag: 'ConnectionProvider');
         }
-        await queue.flush().timeout(
-          const Duration(seconds: 2),
-          onTimeout: () {
-            imLogWarn('      ⏱️ 队列刷新超时，剩余操作将丢弃（可重连恢复）', tag: 'ConnectionProvider');
-          },
-        );
-        imLog('      ✅ 队列已刷新', tag: 'ConnectionProvider');
+        queue.clear(); // 直接清空，不等待
       } catch (e) {
-        // PersistenceQueue 可能因数据库已关闭而不可用，忽略错误
-        imLogWarn('      跳过（队列不可用）: $e', tag: 'ConnectionProvider');
+        // 忽略
+      }
+      stepStopwatch.stop();
+      monitor.recordDisconnectStepDuration('clearQueue', stepStopwatch.elapsed);
+
+      // 🚀 Phase 4: 关闭数据库
+      stepStopwatch = Stopwatch()..start();
+      monitor.recordDisconnectStep('关闭数据库');
+      await closeDatabase();
+      stepStopwatch.stop();
+      monitor.recordDisconnectStepDuration('closeDatabase', stepStopwatch.elapsed);
+
+      // 🚀 Phase 5: 清理状态
+      stepStopwatch = Stopwatch()..start();
+      monitor.recordDisconnectStep('清理状态');
+
+      // 清理 IM 环境
+      await imEnvironment.cleanup();
+
+      stepStopwatch.stop();
+      monitor.recordDisconnectStepDuration('cleanupState', stepStopwatch.elapsed);
+
+      // 🔍 Phase 6: 检查泄漏
+      totalStopwatch.stop();
+      monitor.endDisconnect();
+
+      // 检查是否有组件未正确关闭
+      if (monitor.hasLeaks) {
+        imLogWarn(
+          '⚠️ 检测到可能的资源泄漏:\n'
+          '   活跃组件: ${monitor.activeComponents.map((c) => c.name).join(", ")}\n'
+          '   活跃任务: ${monitor.activeTasks.length}',
+          tag: 'ConnectionProvider',
+        );
       }
 
-      // 再关闭数据库
-      imLog('   4. 关闭 IM 数据库', tag: 'ConnectionProvider');
-      await closeDatabase();
-
-      imLog('✅ 断开操作完成', tag: 'ConnectionProvider');
+      imLogSuccess(
+        '⚡ 快速断开完成 (${totalStopwatch.elapsedMilliseconds}ms)',
+        tag: 'ConnectionProvider',
+      );
+    } catch (e) {
+      totalStopwatch.stop();
+      monitor.endDisconnect(error: e.toString());
+      imLogError('断开操作失败', tag: 'ConnectionProvider', error: e);
+      rethrow;
     } finally {
       // 标记断开完成
       _disconnectCompleter?.complete();
@@ -405,36 +525,8 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
 }
 
 // ===========================================================================
-// Phase 15.4: 已连接的 IM JID Provider
+// 已连接的 IM JID Provider
 // ===========================================================================
-
-// ===========================================================================
-// Phase: 数据库预创建优化
-// ===========================================================================
-
-/// 待连接的 IM JID Provider
-///
-/// 用于数据库预创建优化：
-/// - 在 XMPP 连接开始前设置，触发 appDatabaseProvider 预创建数据库
-/// - 连接成功后清空（由 connectedImJidProvider 接管）
-/// - 连接失败后清空（避免残留）
-///
-/// 生命周期：
-/// ```
-/// connect() 开始 → 设置 pendingImJidProvider
-///                      ↓
-///              appDatabaseProvider 预创建数据库（并行）
-///                      ↓
-///              XmppConnection.connect() 执行（并行）
-///                      ↓
-/// connect() 结束 → 清空 pendingImJidProvider
-///                  （无论成功失败）
-/// ```
-///
-/// 优先级（在 appDatabaseProvider 中）：
-/// - 已连接 JID (connectedImJidProvider) > 待连接 JID (pendingImJidProvider)
-/// - 确保连接成功后使用正确的 JID
-final pendingImJidProvider = StateProvider<String?>((ref) => null);
 
 /// 已连接的 IM JID Provider
 ///
