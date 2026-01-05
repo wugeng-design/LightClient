@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
-import '../../../profile/presentation/pages/feedback_page.dart';
 import 'course_list_page.dart';
 import 'create_homework_page.dart';
 import 'feedback_list_page.dart';
 import 'homework_list_page.dart';
+import 'teaching_feedback_page.dart';
 
 /// 工作台/学习页面
 ///
@@ -117,7 +117,7 @@ class WorkspacePage extends ConsumerWidget {
                         MaterialPageRoute(
                           builder: (_) => showViewFeedback
                               ? const FeedbackListPage()
-                              : const FeedbackPage(),
+                              : const TeachingFeedbackPage(),
                         ),
                       );
                     },
@@ -222,7 +222,7 @@ class WorkspacePage extends ConsumerWidget {
                   label: l10n.workspaceTeachingFeedback,
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const FeedbackPage()),
+                      MaterialPageRoute(builder: (_) => const TeachingFeedbackPage()),
                     );
                   },
                 ),

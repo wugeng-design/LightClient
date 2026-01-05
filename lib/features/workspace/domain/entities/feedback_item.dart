@@ -1,13 +1,15 @@
 import '../../../../shared/domain/repositories/feedback_repository.dart';
+import '../repositories/teaching_feedback_repository.dart';
 
 /// 反馈条目实体
 class FeedbackItem {
   const FeedbackItem({
     required this.id,
-    required this.type,
     required this.description,
     required this.submitterName,
     required this.submittedAt,
+    this.type,
+    this.teachingType,
     this.images = const [],
     this.logUrl,
     this.status = FeedbackStatus.pending,
@@ -16,8 +18,11 @@ class FeedbackItem {
   /// 反馈 ID
   final int id;
 
-  /// 反馈类型
-  final FeedbackType type;
+  /// 问题反馈类型（用于问题反馈）
+  final FeedbackType? type;
+
+  /// 教学反馈类型（用于教学反馈）
+  final TeachingFeedbackType? teachingType;
 
   /// 问题描述
   final String description;

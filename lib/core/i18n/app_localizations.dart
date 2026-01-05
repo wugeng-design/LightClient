@@ -621,6 +621,26 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['feedbackTypeSuggestion'] ?? '产品建议';
   String get feedbackTypeOther =>
       _localizedValues[locale.languageCode]?['feedbackTypeOther'] ?? '其他问题';
+
+  // 教学反馈类型
+  String get teachingFeedbackTitle =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTitle'] ?? '教学反馈';
+  String get teachingFeedbackTypeCourseContent =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeCourseContent'] ?? '课程内容类';
+  String get teachingFeedbackTypeTeacherAndTeaching =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeTeacherAndTeaching'] ?? '教师与教学类';
+  String get teachingFeedbackTypeLearningEffect =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeLearningEffect'] ?? '学习效果类';
+  String get teachingFeedbackTypeCourseOperation =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeCourseOperation'] ?? '课程运营与体验类';
+  String get teachingFeedbackTypeServiceAndSupport =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeServiceAndSupport'] ?? '服务与支持类';
+  String get teachingFeedbackTypeOtherSuggestion =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeOtherSuggestion'] ?? '其他建议';
+  String get teachingFeedbackPlaceholder =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackPlaceholder'] ??
+      '请描述您对课程、教学、学习效果等方面的反馈和建议。';
+
   String get pleaseSelect =>
       _localizedValues[locale.languageCode]?['pleaseSelect'] ?? '请选择';
   String get feedbackIncludeLog =>
@@ -1415,6 +1435,14 @@ class AppLocalizations {
       'feedbackTypeBug': '功能异常',
       'feedbackTypeSuggestion': '产品建议',
       'feedbackTypeOther': '其他问题',
+      'teachingFeedbackTitle': '教学反馈',
+      'teachingFeedbackTypeCourseContent': '课程内容类',
+      'teachingFeedbackTypeTeacherAndTeaching': '教师与教学类',
+      'teachingFeedbackTypeLearningEffect': '学习效果类',
+      'teachingFeedbackTypeCourseOperation': '课程运营与体验类',
+      'teachingFeedbackTypeServiceAndSupport': '服务与支持类',
+      'teachingFeedbackTypeOtherSuggestion': '其他建议',
+      'teachingFeedbackPlaceholder': '请描述您对课程、教学、学习效果等方面的反馈和建议。',
       'pleaseSelect': '请选择',
       'feedbackIncludeLog': '附带日志文件（帮助我们更快定位问题）',
       'imageUploadSuccess': '图片上传成功',
@@ -1854,6 +1882,14 @@ class AppLocalizations {
       'feedbackTypeBug': 'Bug Report',
       'feedbackTypeSuggestion': 'Suggestion',
       'feedbackTypeOther': 'Other',
+      'teachingFeedbackTitle': 'Teaching Feedback',
+      'teachingFeedbackTypeCourseContent': 'Course Content',
+      'teachingFeedbackTypeTeacherAndTeaching': 'Teacher & Teaching',
+      'teachingFeedbackTypeLearningEffect': 'Learning Effect',
+      'teachingFeedbackTypeCourseOperation': 'Course Operation & Experience',
+      'teachingFeedbackTypeServiceAndSupport': 'Service & Support',
+      'teachingFeedbackTypeOtherSuggestion': 'Other Suggestions',
+      'teachingFeedbackPlaceholder': 'Please describe your feedback and suggestions about the course, teaching, learning effect, etc.',
       'pleaseSelect': 'Please select',
       'feedbackIncludeLog': 'Include log files (helps us diagnose issues faster)',
       'imageUploadSuccess': 'Image uploaded successfully',

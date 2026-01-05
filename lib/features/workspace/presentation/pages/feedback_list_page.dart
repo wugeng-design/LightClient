@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/core.dart';
 import '../../../../shared/domain/repositories/feedback_repository.dart';
 import '../../domain/entities/feedback_item.dart';
+import '../../domain/repositories/teaching_feedback_repository.dart';
 
 /// 查看反馈列表页面
 ///
@@ -21,8 +22,8 @@ class _FeedbackListPageState extends ConsumerState<FeedbackListPage> {
   final List<FeedbackItem> _mockFeedbacks = [
     FeedbackItem(
       id: 1,
-      type: FeedbackType.bugReport,
-      description: '应用在打开课程详情时偶尔会崩溃，特别是在网络不稳定的情况下。希望能够优化错误处理。',
+      teachingType: TeachingFeedbackType.courseContent,
+      description: '希望课程内容能够更加深入一些，特别是关于Flutter状态管理的部分，建议增加更多实战案例。',
       submitterName: '张三',
       submittedAt: DateTime.now().subtract(const Duration(hours: 2)).millisecondsSinceEpoch ~/ 1000,
       images: [],
@@ -30,8 +31,8 @@ class _FeedbackListPageState extends ConsumerState<FeedbackListPage> {
     ),
     FeedbackItem(
       id: 2,
-      type: FeedbackType.suggestion,
-      description: '建议增加夜间模式，长时间学习时眼睛会比较累。',
+      teachingType: TeachingFeedbackType.teacherAndTeaching,
+      description: '老师讲解很清晰，但是课程节奏有点快，希望能够在关键知识点处放慢速度。',
       submitterName: '李四',
       submittedAt: DateTime.now().subtract(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000,
       images: ['https://example.com/image1.jpg'],
@@ -39,12 +40,39 @@ class _FeedbackListPageState extends ConsumerState<FeedbackListPage> {
     ),
     FeedbackItem(
       id: 3,
-      type: FeedbackType.other,
-      description: '希望能够支持离线下载课程视频，方便在没有网络的情况下学习。',
+      teachingType: TeachingFeedbackType.learningEffect,
+      description: '通过这门课程学到了很多实用的技能，现在可以独立开发简单的应用了，非常感谢！',
       submitterName: '王五',
-      submittedAt: DateTime.now().subtract(const Duration(days: 3)).millisecondsSinceEpoch ~/ 1000,
+      submittedAt: DateTime.now().subtract(const Duration(days: 2)).millisecondsSinceEpoch ~/ 1000,
       images: [],
       status: FeedbackStatus.completed,
+    ),
+    FeedbackItem(
+      id: 4,
+      teachingType: TeachingFeedbackType.courseOperation,
+      description: '课程视频播放有时候会卡顿，希望能够优化一下视频加载速度。',
+      submitterName: '赵六',
+      submittedAt: DateTime.now().subtract(const Duration(days: 3)).millisecondsSinceEpoch ~/ 1000,
+      images: [],
+      status: FeedbackStatus.processing,
+    ),
+    FeedbackItem(
+      id: 5,
+      teachingType: TeachingFeedbackType.serviceAndSupport,
+      description: '客服响应很及时，遇到问题都能快速解决，服务态度很好！',
+      submitterName: '孙七',
+      submittedAt: DateTime.now().subtract(const Duration(days: 5)).millisecondsSinceEpoch ~/ 1000,
+      images: [],
+      status: FeedbackStatus.completed,
+    ),
+    FeedbackItem(
+      id: 6,
+      teachingType: TeachingFeedbackType.otherSuggestion,
+      description: '建议增加课程配套的练习题，这样可以更好地巩固所学知识。',
+      submitterName: '周八',
+      submittedAt: DateTime.now().subtract(const Duration(days: 7)).millisecondsSinceEpoch ~/ 1000,
+      images: [],
+      status: FeedbackStatus.pending,
     ),
   ];
 
@@ -138,7 +166,7 @@ class _FeedbackListPageState extends ConsumerState<FeedbackListPage> {
             // 标题行：类型 + 状态
             Row(
               children: [
-                _buildTypeChip(feedback.type, theme, l10n),
+                _buildTypeChip(feedback, theme, l10n),
                 const SizedBox(width: 8),
                 _buildStatusChip(feedback.status, theme),
                 const Spacer(),
@@ -212,22 +240,56 @@ class _FeedbackListPageState extends ConsumerState<FeedbackListPage> {
     );
   }
 
-  Widget _buildTypeChip(FeedbackType type, AppThemeExtension theme, AppLocalizations l10n) {
+  Widget _buildTypeChip(FeedbackItem feedback, AppThemeExtension theme, AppLocalizations l10n) {
     String label;
     Color color;
-    switch (type) {
-      case FeedbackType.bugReport:
-        label = l10n.feedbackTypeBug;
-        color = const Color(0xFFFF4D4F);
-        break;
-      case FeedbackType.suggestion:
-        label = l10n.feedbackTypeSuggestion;
-        color = const Color(0xFF52C41A);
-        break;
-      case FeedbackType.other:
-        label = l10n.feedbackTypeOther;
-        color = const Color(0xFF8C8C8C);
-        break;
+
+    // 判断是问题反馈还是教学反馈
+    if (feedback.teachingType != null) {
+      switch (feedback.teachingType!) {
+        case TeachingFeedbackType.courseContent:
+          label = l10n.teachingFeedbackTypeCourseContent;
+          color = const Color(0xFF1890FF);
+          break;
+        case TeachingFeedbackType.teacherAndTeaching:
+          label = l10n.teachingFeedbackTypeTeacherAndTeaching;
+          color = const Color(0xFF52C41A);
+          break;
+        case TeachingFeedbackType.learningEffect:
+          label = l10n.teachingFeedbackTypeLearningEffect;
+          color = const Color(0xFF722ED1);
+          break;
+        case TeachingFeedbackType.courseOperation:
+          label = l10n.teachingFeedbackTypeCourseOperation;
+          color = const Color(0xFFFAAD14);
+          break;
+        case TeachingFeedbackType.serviceAndSupport:
+          label = l10n.teachingFeedbackTypeServiceAndSupport;
+          color = const Color(0xFF13C2C2);
+          break;
+        case TeachingFeedbackType.otherSuggestion:
+          label = l10n.teachingFeedbackTypeOtherSuggestion;
+          color = const Color(0xFF8C8C8C);
+          break;
+      }
+    } else if (feedback.type != null) {
+      switch (feedback.type!) {
+        case FeedbackType.bugReport:
+          label = l10n.feedbackTypeBug;
+          color = const Color(0xFFFF4D4F);
+          break;
+        case FeedbackType.suggestion:
+          label = l10n.feedbackTypeSuggestion;
+          color = const Color(0xFF52C41A);
+          break;
+        case FeedbackType.other:
+          label = l10n.feedbackTypeOther;
+          color = const Color(0xFF8C8C8C);
+          break;
+      }
+    } else {
+      label = '未知类型';
+      color = const Color(0xFF8C8C8C);
     }
 
     return Container(
@@ -343,7 +405,7 @@ class _FeedbackListPageState extends ConsumerState<FeedbackListPage> {
               // 标题行
               Row(
                 children: [
-                  _buildTypeChip(feedback.type, theme, l10n),
+                  _buildTypeChip(feedback, theme, l10n),
                   const SizedBox(width: 8),
                   _buildStatusChip(feedback.status, theme),
                 ],
