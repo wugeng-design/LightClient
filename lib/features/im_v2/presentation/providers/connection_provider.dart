@@ -30,9 +30,9 @@ import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/connect_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/connection_repository.dart';
 import 'usecase_providers.dart';
-import 'conversation_provider.dart' show closeDatabaseCache, needsCleanupForUser;
+import 'conversation_provider.dart' show closeDatabase;
 import 'coordinator_providers.dart' show persistenceQueueProvider, dataSyncOrchestratorProvider;
-import 'im_session_provider.dart' show imUserIdProvider, imUserBareJidProvider;
+import 'im_session_provider.dart' show imUserBareJidProvider;
 
 /// 连接状态数据
 class ImConnectionState {
@@ -269,45 +269,18 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
       imLog('✅ 旧连接已断开，继续连接新用户', tag: 'ConnectionProvider');
     }
 
-    // 🧹 检查数据库缓存是否需要清理
-    // 场景：登出后数据库缓存未清理完成就开始新登录
-    // 此时 state.connectedJid 已为 null，但缓存中还有旧用户的实例
-    // v21: 使用 userId（由 ImSession 提供）作为缓存键
-    final userId = _ref.read(imUserIdProvider);
-    if (userId > 0 && needsCleanupForUser(userId)) {
-      imLog(
-        '🧹 检测到数据库缓存中有其他用户实例，先清理 (userId=$userId)',
-        tag: 'ConnectionProvider',
-      );
-      await closeDatabaseCache();
-      imLog('✅ 数据库缓存已清理', tag: 'ConnectionProvider');
-    }
-
-    // 🔒 等待进行中的断开操作完成
-    // 避免在数据库关闭过程中创建新实例，导致文件冲突
+    // v22 简化：一个用户一个数据库，断网重连时数据库保持打开
+    // 只需等待正在进行的断开操作完成（用户切换场景）
     if (_disconnectCompleter != null) {
       imLog('⏳ 等待断开操作完成...', tag: 'ConnectionProvider');
       try {
         await _disconnectCompleter!.future.timeout(
           const Duration(seconds: 10),
           onTimeout: () {
-            imLogWarn('断开操作超时（10s）', tag: 'ConnectionProvider');
-            // 超时后检查是否仍需要清理
-            // 如果数据库仍在关闭中，抛出异常阻止连接
-            // v21: 使用 userId 作为缓存键
-            if (userId > 0 && needsCleanupForUser(userId)) {
-              throw TimeoutException(
-                '数据库关闭超时，请稍后重试',
-                const Duration(seconds: 10),
-              );
-            }
+            imLogWarn('断开操作超时（10s），继续尝试连接', tag: 'ConnectionProvider');
           },
         );
       } catch (e) {
-        if (e is TimeoutException) {
-          imLogError('断开操作超时且数据库仍在关闭，拒绝连接', tag: 'ConnectionProvider');
-          return ConnectResult.failure('数据库关闭超时，请稍后重试');
-        }
         imLogWarn('等待断开时出错: $e', tag: 'ConnectionProvider');
       }
       imLog('✅ 断开操作已完成，继续连接', tag: 'ConnectionProvider');
@@ -412,8 +385,8 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
       }
 
       // 再关闭数据库
-      imLog('   4. 关闭 IM 数据库缓存', tag: 'ConnectionProvider');
-      await closeDatabaseCache();
+      imLog('   4. 关闭 IM 数据库', tag: 'ConnectionProvider');
+      await closeDatabase();
 
       imLog('✅ 断开操作完成', tag: 'ConnectionProvider');
     } finally {

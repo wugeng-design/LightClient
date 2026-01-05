@@ -4,7 +4,6 @@ import '../../core/im_logger.dart';
 import 'conversation_usecase_providers.dart';
 import '../../domain/usecases/conversation/conversation_usecases.dart'
     show PinConversationParams;
-import '../../core/jid_helper.dart';
 import '../../data/database/app_database.dart' hide Conversation;
 import '../../data/database/daos/conversations_dao.dart';
 import '../../data/database/daos/groups_dao.dart';
@@ -51,158 +50,88 @@ final imConfigProvider = Provider<ImConfig>((ref) {
   return ImConfig.forCurrentEnvironment();
 });
 
-// v21: 移除 bareJid hash，数据库现在直接使用 userId
+// ===========================================================================
+// 数据库单例管理（简化版 v22）
+// ===========================================================================
+//
+// 设计原则：一个用户 = 一个 IM 账号 = 一个数据库
+//
+// 生命周期：
+// - 用户登录 → 创建数据库（立即打开）
+// - 断网重连 → 数据库保持打开（无需处理）
+// - 用户登出 → 关闭数据库
+//
+// 边界情况：
+// 1. 用户切换：登出时调用 closeDatabase()
+// 2. App 被杀：下次启动重新创建
+// 3. 数据库损坏：删除重建（由 Drift 处理）
+// ===========================================================================
 
-/// 数据库实例缓存
-///
-/// v21: 使用业务用户 ID 作为缓存键（与 sharedDatabaseProvider 一致）
-/// 避免同一个用户创建多个 AppDatabase 实例
-/// 解决 Drift 警告: "It looks like you've created the database class AppDatabase multiple times"
-///
-/// 生命周期策略：
-/// - 数据库创建后缓存，断开连接时不立即关闭（支持快速重连）
-/// - 切换到**不同账号**时，关闭所有旧账号的数据库
-/// - 只保留当前账号的数据库实例
-/// - 主动断开时可调用 closeDatabaseCache() 提前关闭
-final Map<int, AppDatabase> _databaseCache = {};
+/// 数据库单例实例
+AppDatabase? _database;
 
-/// 数据库关闭状态标志
-///
-/// 用于串行化数据库创建/关闭操作：
-/// - true: 正在执行关闭操作，此时不应创建新实例
-/// - false: 可以正常操作
-///
-/// 这解决了 Provider 同步执行但 close() 异步的问题
-bool _isClosingDatabase = false;
+/// 当前数据库对应的用户 ID
+int? _databaseUserId;
 
-/// 检查数据库缓存是否需要为新用户清理
+/// 关闭数据库
 ///
-/// v21: 使用业务用户 ID 作为缓存键
-/// 当缓存中存在其他用户的数据库实例时返回 true
-/// 用于 connect() 前的预检查，确保切换用户时先清理旧缓存
-///
-/// [newUserId] 要连接的新用户业务 ID
-/// 返回 true 表示需要调用 closeDatabaseCache() 清理
-///
-/// 检查条件：
-/// 1. 数据库正在关闭中 → 需要等待（返回 true 触发清理流程）
-/// 2. 缓存不为空且不包含新用户 → 需要清理
-bool needsCleanupForUser(int newUserId) {
-  // 如果正在关闭数据库，返回 true 触发等待流程
-  if (_isClosingDatabase) {
-    imLog(
-      'needsCleanupForUser: 数据库正在关闭中，需要等待',
-      tag: 'AppDatabase',
-    );
-    return true;
-  }
-  if (_databaseCache.isEmpty) return false;
-  // 缓存不为空，且不包含新用户 → 需要清理
-  return !_databaseCache.containsKey(newUserId);
-}
-
-/// 关闭数据库缓存
-///
-/// 在主动断开连接时调用，提前关闭数据库
-/// 这样切换账号时不会出现新旧实例重叠的情况
-///
-/// 使用 _isClosingDatabase 标志确保操作串行化：
-/// - 关闭开始时设置标志
-/// - 关闭完成后清除标志
-/// - Provider 在此期间不会创建新实例
-///
-/// 返回 Future，调用方可以 await 等待关闭完成
-Future<void> closeDatabaseCache() async {
-  if (_databaseCache.isEmpty) {
-    imLog('closeDatabaseCache: 缓存为空，无需关闭', tag: 'AppDatabase');
+/// 在用户登出时调用，释放数据库资源
+/// 下次登录会重新创建新实例
+Future<void> closeDatabase() async {
+  if (_database == null) {
+    imLog('closeDatabase: 数据库未打开，无需关闭', tag: 'AppDatabase');
     return;
   }
 
-  // 设置关闭标志，阻止并发创建
-  _isClosingDatabase = true;
-  imLog('closeDatabaseCache: 开始关闭，设置锁定标志', tag: 'AppDatabase');
+  final userId = _databaseUserId;
+  imLog('closeDatabase: 关闭数据库 userId=$userId', tag: 'AppDatabase');
 
   try {
-    final keysToRemove = _databaseCache.keys.toList();
-    for (final key in keysToRemove) {
-      final db = _databaseCache.remove(key);
-      if (db != null) {
-        imLog('closeDatabaseCache: 关闭 userId=$key', tag: 'AppDatabase');
-        await db.close();
-      }
-    }
-    imLog('closeDatabaseCache: 全部关闭完成', tag: 'AppDatabase');
+    await _database!.close();
+  } catch (e) {
+    imLogError('closeDatabase: 关闭失败 $e', tag: 'AppDatabase');
   } finally {
-    // 无论成功失败都清除标志
-    _isClosingDatabase = false;
-    imLog('closeDatabaseCache: 清除锁定标志', tag: 'AppDatabase');
+    _database = null;
+    _databaseUserId = null;
   }
 }
 
 /// 数据库 Provider
 ///
-/// v21: 基于业务用户 ID 进行数据隔离（与 sharedDatabaseProvider 一致）
-/// - 每个用户有独立的数据库目录: users/{userId}/im/db/im.db
-/// - IM 账号切换时自动关闭旧数据库，打开新数据库
-/// - 未登录时返回 null，上层需要处理
+/// v22 简化版：单例管理，一个用户一个数据库
 ///
-/// 数据库目录结构:
-/// - 使用 userId 作为隔离标识（一个用户对应一个 IM 账号）
-/// - 完整路径: Documents/users/{userId}/im/db/im.db
+/// 路径: Documents/users/{userId}/im/db/im.db
 final appDatabaseProvider = Provider<AppDatabase?>((ref) {
-  // v21: 从 ImSession 获取用户 ID（由 Auth 注入）
   final userId = ref.watch(imUserIdProvider);
-
-  // 调试日志：追踪 Provider 评估
-  imLog(
-    'appDatabaseProvider 评估: '
-    'userId=$userId, '
-    'isClosing=$_isClosingDatabase, cacheKeys=${_databaseCache.keys.toList()}',
-    tag: 'AppDatabase',
-  );
 
   // 未登录时返回 null
   if (userId <= 0) {
-    imLog('返回 null: 无有效 userId', tag: 'AppDatabase');
+    imLog('appDatabaseProvider: 无有效 userId，返回 null', tag: 'AppDatabase');
     return null;
   }
 
-  // 串行化检查：如果正在关闭数据库，暂时返回 null
-  // 关闭完成后，状态变化会触发 Provider 重新评估
-  if (_isClosingDatabase) {
-    imLogWarn('数据库正在关闭，暂不创建新实例', tag: 'AppDatabase');
+  // 复用已有实例（同一用户）
+  if (_database != null && _databaseUserId == userId) {
+    return _database;
+  }
+
+  // 用户切换检测（异常情况，正常流程应先调用 closeDatabase）
+  if (_database != null && _databaseUserId != userId) {
+    imLogWarn(
+      'appDatabaseProvider: 用户切换但数据库未关闭！'
+      '旧用户=$_databaseUserId, 新用户=$userId',
+      tag: 'AppDatabase',
+    );
+    // 不在这里同步关闭，避免异步问题，返回 null 让上层重试
     return null;
   }
 
-  // 从缓存获取或创建数据库实例
-  AppDatabase db;
-  if (_databaseCache.containsKey(userId)) {
-    // 相同账号：复用缓存的实例
-    db = _databaseCache[userId]!;
-    imLog('复用缓存: userId=$userId', tag: 'AppDatabase');
-  } else {
-    // 新账号：直接创建（主动断开时已通过 closeDatabaseCache() 清空缓存）
-    // 如果缓存中还有旧实例（异常情况），不进行同步清理
-    // 因为 close() 是异步的，同步调用会导致文件冲突
-    if (_databaseCache.isNotEmpty) {
-      imLogError(
-        '⚠️ 数据库缓存未清空，拒绝创建新实例！'
-        '已存在: ${_databaseCache.keys.join(", ")}, 请求: $userId。'
-        '请先调用 closeDatabaseCache() 并等待完成。',
-        tag: 'AppDatabase',
-      );
-      // 返回 null，让上层处理（重试或等待）
-      // 不进行同步强制清理，避免 "Can't re-open a database after closing it"
-      return null;
-    }
+  // 创建新实例
+  imLog('appDatabaseProvider: 创建数据库 userId=$userId', tag: 'AppDatabase');
+  _database = AppDatabase(userId: userId);
+  _databaseUserId = userId;
 
-    // v21: 创建用户专属的数据库实例
-    imLog('创建新实例: userId=$userId', tag: 'AppDatabase');
-    db = AppDatabase(userId: userId);
-    _databaseCache[userId] = db;
-  }
-
-  return db;
+  return _database;
 });
 
 /// 数据库 Provider（非空版本）

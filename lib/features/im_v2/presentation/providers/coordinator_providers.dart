@@ -25,8 +25,6 @@ import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/data/cache/presence_cache.dart';
-import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show ApiUsersCompanion;
-import 'package:drift/drift.dart' show Value;
 // GroupsDao now imported via conversation_provider.dart
 import 'package:arise_edx/features/im_v2/data/parsers/message_parser.dart';
 import 'package:arise_edx/features/im_v2/data/parsers/presence_parser.dart';
@@ -53,7 +51,7 @@ import 'package:arise_edx/features/auth/di/auth_dependency_injection.dart' show 
 import 'package:arise_edx/shared/data/models/member_info_dto.dart';
 
 // 使用 hide 避免 imConfigProvider 冲突（已在 im_config.dart 定义）
-// closeDatabaseCache 函数也从此文件导入
+// closeDatabase 函数从此文件导入
 import 'conversation_provider.dart' hide imConfigProvider;
 import 'connection_provider.dart';
 import 'group_invitation_provider.dart';
@@ -995,9 +993,9 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
         imLog('DataSyncOrchestrator 未缓存，跳过停止', tag: 'ImLifecycle');
       }
     },
-    closeDatabaseCache: () async {
-      // 关闭数据库缓存（主动断开时调用）
-      await closeDatabaseCache();
+    closeDatabase: () async {
+      // 关闭数据库（用户登出时调用）
+      await closeDatabase();
     },
     retryFailedMessages: () async {
       // Phase R18: 检查 Provider 是否已被 dispose

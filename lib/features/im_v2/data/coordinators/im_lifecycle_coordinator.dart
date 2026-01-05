@@ -53,12 +53,12 @@ class ImLifecycleCoordinator {
   /// 🔧 P1 修复：改为 async 以等待后台任务完成
   final Future<void> Function() _stopDataSync;
 
-  /// 清理数据库缓存的回调
+  /// 关闭数据库的回调
   ///
-  /// 注意：当前设计中，数据库清理由 ConnectionNotifier.disconnect() 处理
-  /// 此回调保留给未来需要在协调器层面主动清理的场景
+  /// v22 简化：用户登出时关闭数据库
+  /// 断网重连时数据库保持打开，无需调用
   // ignore: unused_field
-  final Future<void> Function() _closeDatabaseCache;
+  final Future<void> Function() _closeDatabase;
 
   /// 重试失败消息的回调
   ///
@@ -86,13 +86,13 @@ class ImLifecycleCoordinator {
     required void Function() initializeStreamBridge,
     required Future<void> Function() triggerDataSync,
     required Future<void> Function() stopDataSync,
-    required Future<void> Function() closeDatabaseCache,
+    required Future<void> Function() closeDatabase,
     Future<void> Function()? retryFailedMessages,
   })  : _eventBus = eventBus,
         _initializeStreamBridge = initializeStreamBridge,
         _triggerDataSync = triggerDataSync,
         _stopDataSync = stopDataSync,
-        _closeDatabaseCache = closeDatabaseCache,
+        _closeDatabase = closeDatabase,
         _retryFailedMessages = retryFailedMessages;
 
   /// 开始监听连接状态变化
