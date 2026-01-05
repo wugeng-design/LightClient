@@ -79,17 +79,7 @@ class WorkspacePage extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 学习统计分组
-            Text(
-              l10n.workspaceLearningStats,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w400,
-                color: theme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 16),
-            // 学习统计按钮行
+            // 按钮行
             Padding(
               padding: const EdgeInsets.only(bottom: 20),
               child: Row(
@@ -189,16 +179,6 @@ class WorkspacePage extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 学习统计分组
-            Text(
-              l10n.workspaceLearningStats,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w400,
-                color: theme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 16),
             // 按钮行
             Row(
               children: [
