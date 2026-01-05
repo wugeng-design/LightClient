@@ -1,6 +1,6 @@
 /// IM应用数据库
 ///
-/// Phase 16: 使用 JID 作为数据隔离标识
+/// v21: 使用 userId 作为数据隔离标识（替代 bareJid）
 /// 使用 Drift 管理 IM 功能的本地数据库
 /// 支持 Web 和 Native 平台（使用条件导入）
 
@@ -15,8 +15,8 @@ part 'app_database.g.dart';
 
 /// IM应用数据库
 ///
-/// Phase 16: 每个 userBareJid 有独立的数据库实例
-/// 通过 [userBareJid] 参数实现数据隔离，目录结构：im/{jidHash}/db/im.db
+/// v21: 每个 userId 有独立的数据库实例
+/// 通过 [userId] 参数实现数据隔离，目录结构：users/{userId}/im/db/im.db
 @DriftDatabase(tables: [
   Messages,
   Conversations,
@@ -26,25 +26,30 @@ part 'app_database.g.dart';
   RetractedOriginals,
   MamSyncTasks,
   ConversationSyncMeta,
-  // v7 用户数据表
-  ImUserCache,
-  ImRoster,
+  // v18 XMPP 用户数据表（纯 XMPP 协议数据）
+  VCards,   // vCard 用户信息（XEP-0054）
+  Roster,   // 好友关系（XEP-0144）
+  // v15 业务 API 数据表（与 XMPP 表独立，双数据源并存）
+  ApiGroups,
+  ApiGroupMembers,
+  ApiUsers, // v18 业务用户信息
 ])
 class AppDatabase extends _$AppDatabase {
-  /// 当前数据库关联的用户 bareJid
-  final String? userBareJid;
+  /// 当前数据库关联的业务用户 ID
+  final int? userId;
 
   /// 创建用户专属的数据库实例
   ///
-  /// [userBareJid] 用户的 XMPP bareJid，用于数据隔离。Native平台会创建独立的数据库目录。
-  AppDatabase({this.userBareJid}) : super(openDatabaseConnection(userBareJid: userBareJid));
+  /// v21: [userId] 业务用户 ID，用于数据隔离。Native平台会创建独立的数据库目录。
+  /// 路径：users/{userId}/im/db/im.db
+  AppDatabase({this.userId}) : super(openDatabaseConnection(userId: userId));
 
   /// 默认构造函数（兼容旧代码，不推荐使用）
-  @Deprecated('使用 AppDatabase(userBareJid: xxx) 替代，以支持多用户数据隔离')
-  AppDatabase.legacy() : userBareJid = null, super(openDatabaseConnection());
+  @Deprecated('使用 AppDatabase(userId: xxx) 替代，以支持多用户数据隔离')
+  AppDatabase.legacy() : userId = null, super(openDatabaseConnection());
 
   /// 测试用构造函数（接受自定义executor）
-  AppDatabase.forTesting(super.executor) : userBareJid = null;
+  AppDatabase.forTesting(super.executor) : userId = null;
 
   /// 数据库版本
   ///
@@ -62,12 +67,27 @@ class AppDatabase extends _$AppDatabase {
   /// - v10: Groups 表添加 businessName 字段（业务侧名称），与 name 字段分离，避免 XMPP 覆盖
   /// - v11: Groups 表 classId 字段类型修改（TextColumn → IntColumn），与业务系统 int 类型保持一致
   /// - v12: Groups 表 name 字段重命名为 xmppName，与 businessName 清晰区分（XMPP 侧 vs 业务侧）
-  /// - v13: GroupMembers 表删除 nickname 字段（防止暴露技术 ID，改用 ImUserCache.nickname）
+  /// - v13: GroupMembers 表删除 nickname 字段（防止暴露技术 ID，改用 ImContacts.nickname）
   /// - v14: Messages 表添加 retryCount 字段，支持自动重发失败消息
+  /// - v15: 新增业务 API 数据表（双数据源并存）
+  ///       - ApiGroups: 业务群列表（与 Groups 独立）
+  ///       - ApiGroupMembers: 业务群成员（与 GroupMembers 独立）
+  ///       设计原则：XMPP 表和业务表完全隔离，互不覆盖
+  /// - v16: ImUserCache 添加 role 字段（业务角色）
+  /// - v17: ImUserCache 重命名为 ImContacts
+  /// - v18: 数据层架构重构 - XMPP/业务数据完全分离
+  ///       XMPP 表重命名（纯协议数据）：
+  ///       - ImContacts → VCards（vCard 用户信息，XEP-0054）
+  ///       - ImRoster → Roster（好友关系，XEP-0144）
+  ///       - GroupMembers 清理业务字段（uid, businessRole → affiliation, role, nick）
+  ///       业务表新增/更新：
+  ///       - ApiUsers：业务用户信息（替代 SharedDatabase.UserProfiles）
+  ///       - ApiGroupMembers 添加 businessRole 字段
+  ///       设计原则：XMPP 表只存协议数据，业务数据存 Api* 表
   ///
   /// ⚠️ 注意：版本号递增时，Debug 模式自动删库重建，Release 需要写迁移
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 18;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -150,24 +170,30 @@ class AppDatabase extends _$AppDatabase {
       'WHERE stanza_id IS NOT NULL',
     );
 
-    // === ImUserCache 表索引 ===
-    // 通过 uid 关联业务系统
-    await executor.runCustom(
-      'CREATE INDEX IF NOT EXISTS idx_im_user_cache_uid ON im_user_cache(uid)',
-    );
+    // === v18: VCards 表索引（XMPP vCard 数据） ===
     // 增量同步查询
     await executor.runCustom(
-      'CREATE INDEX IF NOT EXISTS idx_im_user_cache_updated ON im_user_cache(updated_at)',
+      'CREATE INDEX IF NOT EXISTS idx_vcards_updated ON v_cards(updated_at)',
     );
 
-    // === ImRoster 表索引 ===
-    // 通过 uid 关联业务系统
+    // === v18: Roster 表索引（XMPP 好友关系） ===
+    // 按订阅状态查询
     await executor.runCustom(
-      'CREATE INDEX IF NOT EXISTS idx_im_roster_uid ON im_roster(uid)',
+      'CREATE INDEX IF NOT EXISTS idx_roster_subscription ON roster(subscription)',
     );
     // 增量同步查询
     await executor.runCustom(
-      'CREATE INDEX IF NOT EXISTS idx_im_roster_updated ON im_roster(updated_at)',
+      'CREATE INDEX IF NOT EXISTS idx_roster_updated ON roster(updated_at)',
+    );
+
+    // === v18: ApiUsers 表索引（业务用户信息） ===
+    // 通过业务 uid 查询
+    await executor.runCustom(
+      'CREATE INDEX IF NOT EXISTS idx_api_users_uid ON api_users(uid)',
+    );
+    // 增量同步查询
+    await executor.runCustom(
+      'CREATE INDEX IF NOT EXISTS idx_api_users_updated ON api_users(updated_at)',
     );
 
     // === GroupMembers 表索引 ===
@@ -186,6 +212,26 @@ class AppDatabase extends _$AppDatabase {
     );
     await executor.runCustom(
       'CREATE INDEX IF NOT EXISTS idx_mam_sync_tasks_status ON mam_sync_tasks(status)',
+    );
+
+    // === v15: ApiGroups 表索引（业务 API 群列表） ===
+    // 按社群分组查询
+    await executor.runCustom(
+      'CREATE INDEX IF NOT EXISTS idx_api_groups_community ON api_groups(community_id)',
+    );
+    // 按状态过滤（active/frozen/hidden）
+    await executor.runCustom(
+      'CREATE INDEX IF NOT EXISTS idx_api_groups_status ON api_groups(status)',
+    );
+
+    // === v15: ApiGroupMembers 表索引（业务 API 群成员） ===
+    // 按群查询成员
+    await executor.runCustom(
+      'CREATE INDEX IF NOT EXISTS idx_api_group_members_room ON api_group_members(room_bare_jid)',
+    );
+    // 按活跃状态过滤
+    await executor.runCustom(
+      'CREATE INDEX IF NOT EXISTS idx_api_group_members_active ON api_group_members(room_bare_jid, is_active)',
     );
   }
 

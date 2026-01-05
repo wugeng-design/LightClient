@@ -1,6 +1,6 @@
 /// Web平台数据库连接
 ///
-/// Phase 16: 使用 JID 作为隔离标识（与 Native 一致）
+/// v21: 使用 userId 作为隔离标识（与 Native 一致）
 ///
 /// 架构设计：
 /// - Web端使用内存数据库作为临时缓存
@@ -21,8 +21,8 @@ import 'package:sqlite3/wasm.dart';
 
 /// 打开数据库连接（Web平台）
 ///
-/// [userBareJid] 用户的 XMPP bareJid（Web端使用内存数据库，仅用于日志标识）
-LazyDatabase openDatabaseConnection({String? userBareJid}) {
+/// v21: [userId] 业务用户 ID（Web端使用内存数据库，仅用于日志标识）
+LazyDatabase openDatabaseConnection({int? userId}) {
   return LazyDatabase(() async {
     try {
       // 尝试加载WASM SQLite3

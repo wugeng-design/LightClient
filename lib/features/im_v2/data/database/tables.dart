@@ -120,79 +120,129 @@ class Messages extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// ImUserCache 表 - 用户信息缓存（所有用户共用）
+/// VCards 表 - XMPP vCard 用户信息（纯 XMPP 数据）
 ///
-/// v7 重构：从 ImUserProfiles 简化而来
-/// - 移除 subscription, rosterGroups（这些是关系数据，移到 ImRoster）
-/// - 职责：只存储用户详情（昵称、头像、性别）
+/// ## 设计原则：纯 XMPP 数据
 ///
-/// 数据来源：
-/// - 通讯录 API：同步联系人信息
-/// - 班级成员 API：同步群成员信息
+/// 本表只存储 XMPP vCard 协议数据（XEP-0054），
+/// 不存储任何业务字段（uid, businessRole）。
 ///
-/// 使用场景：
+/// ## 数据来源
+///
+/// - XMPP vCard (XEP-0054)：头像、昵称、全名等
+/// - vCard 更新通知
+///
+/// ## 字段来源（参考 XEP-0054）
+///
+/// - nickname: vCard NICKNAME 字段
+/// - fullName: vCard FN 字段
+/// - avatar: vCard PHOTO（哈希或 URL）
+///
+/// ## 使用场景
+///
 /// - 消息显示发送者头像和昵称
-/// - 联系人列表展示（JOIN ImRoster）
-/// - 群成员列表展示（JOIN GroupMembers）
-/// - @提及选择
+/// - 联系人详情展示
+/// - 用户资料卡片
 ///
-/// 索引说明（在 app_database.dart _createIndexes() 中手动创建）：
-/// - idx_im_user_cache_uid: 通过 uid 关联业务系统
-/// - idx_im_user_cache_updated: 增量同步查询
-class ImUserCache extends Table {
-  // 主键：用户的 bareJid（格式：{uid}@{domain}）
+/// ## 与业务数据的关联
+///
+/// 通过 bareJid JOIN [ApiUsers] 获取业务数据（uid, name, role）
+/// 通过 bareJid JOIN [ApiGroupMembers] 获取群内业务数据
+///
+/// ## 永久保留策略
+///
+/// 此表数据永久保留，不随成员离群删除。
+/// 历史消息需要显示发送者头像和昵称。
+///
+/// ## 索引说明（在 app_database.dart 中创建）
+///
+/// - idx_vcards_updated: 增量同步查询
+class VCards extends Table {
+  /// 主键：用户的 bareJid（格式：user@domain）
   TextColumn get bareJid => text()();
 
-  // 业务系统用户 ID
-  IntColumn get uid => integer().nullable()();
-
-  // 用户昵称
+  /// 昵称（vCard NICKNAME）
+  ///
+  /// 用户设置的昵称，与 Roster.name（roster 自定义名称）独立
   TextColumn get nickname => text().nullable()();
 
-  // 头像 URL
+  /// 全名（vCard FN）
+  ///
+  /// 完整的显示名称
+  TextColumn get fullName => text().nullable()();
+
+  /// 头像（vCard PHOTO）
+  ///
+  /// 存储头像的哈希值或 URL
+  /// - 哈希值：通过 presence 中的 photo hash 获取，用于判断是否需要更新
+  /// - URL：直接的图片地址
   TextColumn get avatar => text().nullable()();
 
-  // 性别：0=未知, 1=男, 2=女
-  IntColumn get gender => integer().nullable()();
-
-  // 最后更新时间（用于增量同步）
+  /// 最后更新时间
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
   Set<Column> get primaryKey => {bareJid};
 }
 
-/// ImRoster 表 - XMPP 好友关系（通讯录）
+/// Roster 表 - XMPP 好友关系（纯 XMPP 数据）
 ///
-/// v7 重构：从 Contacts 重命名并明确职责
-/// - 职责：只存储 XMPP Roster 关系（订阅状态、分组）
-/// - 用户详情通过 JOIN ImUserCache 获取
+/// ## 设计原则：纯 XMPP 数据
 ///
-/// 数据来源：
-/// - XMPP Roster 同步
-/// - 通讯录 API 同步
+/// 本表只存储 XMPP Roster 协议数据（XEP-0144），
+/// 不存储任何业务字段（uid 等）。
 ///
-/// 使用场景：
+/// ## 数据来源
+///
+/// - XMPP Roster 同步（roster push/get）
+/// - 订阅请求处理
+///
+/// ## 字段来源（参考 XEP-0144）
+///
+/// - subscription: none, to, from, both
+/// - name: roster 中设置的名称
+/// - groups: roster 分组
+///
+/// ## 使用场景
+///
 /// - 判断是否能看到对方在线状态（subscription）
 /// - 通讯录分组显示（rosterGroups）
+/// - 联系人列表展示
 ///
-/// 索引说明：
-/// - idx_im_roster_uid: 通过 uid 关联
-/// - idx_im_roster_subscription: 按订阅状态查询
-class ImRoster extends Table {
-  // 主键：用户的 bareJid（格式：{uid}@{domain}）
+/// ## 与业务数据的关联
+///
+/// 通过 bareJid JOIN [ApiUsers] 获取业务数据（uid, businessRole）
+/// 通过 bareJid JOIN [VCards] 获取用户详情（nickname, avatar）
+///
+/// ## 索引说明（在 app_database.dart 中创建）
+///
+/// - idx_roster_subscription: 按订阅状态查询
+/// - idx_roster_updated: 增量同步查询
+class Roster extends Table {
+  /// 主键：用户的 bareJid（格式：user@domain）
   TextColumn get bareJid => text()();
 
-  // 业务系统用户 ID
-  IntColumn get uid => integer().nullable()();
+  /// XMPP 订阅状态
+  ///
+  /// XEP-0144 定义的订阅状态：
+  /// - none: 无订阅关系
+  /// - to: 我订阅了对方（能看到对方在线状态）
+  /// - from: 对方订阅了我（对方能看到我的在线状态）
+  /// - both: 双向订阅
+  TextColumn get subscription => text().withDefault(const Constant('none'))();
 
-  // XMPP 订阅状态：'both', 'to', 'from', 'none'
-  TextColumn get subscription => text().nullable()();
+  /// Roster 中设置的名称
+  ///
+  /// 用户在 Roster 中为联系人设置的自定义名称
+  /// 与 VCards.nickname（vCard 昵称）独立
+  TextColumn get name => text().nullable()();
 
-  // XMPP 分组（JSON数组字符串）
+  /// XMPP 分组（JSON 数组字符串）
+  ///
+  /// Roster 分组，如 ["同事", "朋友"]
   TextColumn get rosterGroups => text().withDefault(const Constant('[]'))();
 
-  // 最后更新时间（用于增量同步）
+  /// 最后更新时间（用于增量同步）
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -262,118 +312,91 @@ class Groups extends Table {
   // 本地同步时间
   DateTimeColumn get syncedAt => dateTime().withDefault(currentDateAndTime)();
 
-  // === v5 新增：业务 API 集成 ===
-
-  // 业务系统班级 ID（用于调用 /api/v1/classes/{classId}/members）
-  // 非班级群此字段为 null
-  // v11: 改为 IntColumn，与业务系统 int 类型保持一致
-  IntColumn get classId => integer().nullable()();
-
-  // 成员列表上次同步时间（Unix 时间戳，秒）
-  // 用于判断是否需要刷新成员（默认 0 表示从未同步）
-  IntColumn get memberSyncTime => integer().withDefault(const Constant(0))();
-
-  // === v2.7 新增：业务名称分离 ===
-
-  /// 业务侧名称（从 /api/v1/classes 获取）
-  ///
-  /// 与 name 字段分离，避免 XMPP 数据覆盖业务数据
-  /// - 只能由业务 API 写入（/api/v1/classes）
-  /// - 优先级高于 name 字段
-  /// - 非班级群此字段为 null
-  /// - 显示时：businessName ?? name
-  TextColumn get businessName => text().nullable()();
+  // v18: 移除业务字段，迁移到 ApiGroups 表
+  // - classId → ApiGroups.classId
+  // - memberSyncTime → ApiGroups.memberVersion
+  // - businessName → ApiGroups.title
 
   @override
   Set<Column> get primaryKey => {roomBareJid};
 }
 
-/// GroupMembers 表 - 群组成员关系
+/// GroupMembers 表 - XMPP 群组成员（纯 XMPP 数据）
 ///
-/// v7 重构：明确双数据源合并策略
+/// ## 设计原则：纯 XMPP 数据
 ///
-/// ## 数据来源（双来源）
+/// 本表只存储 XMPP MUC 协议数据，不存储任何业务字段。
+/// 业务数据（uid, businessRole）存储在 [ApiGroupMembers] 表中。
 ///
-/// 1. **业务 API** (`/api/v1/classes/{id}/members`)
-///    - 返回：uid, nickname, avatar, role
-///    - 特点：完整用户信息，包含离线成员
-///    - 写入：
-///      - ImUserCache: nickname, avatar（用户详情）
-///      - GroupMembers: uid, role（成员关系）
+/// ## 数据来源
 ///
-/// 2. **XMPP MUC Presence**
-///    - 返回：occupantJid, nickname, role, affiliation
-///    - 特点：实时在线状态，可能无 uid（匿名群）
-///    - 写入：
-///      - GroupMembers: isOnline, nickname（更新在线状态）
+/// - XMPP MUC Presence（加入群时收到的成员列表）
+/// - XMPP MUC Admin（获取 affiliation 列表）
 ///
-/// ## 合并策略
+/// ## 字段来源（参考 XEP-0045）
 ///
-/// - 通过 memberJid（bareJid）关联两个来源
-/// - 业务 API 提供用户详情 → ImUserCache
-/// - XMPP Presence 提供在线状态 → GroupMembers.isOnline
-/// - 查询时 LEFT JOIN ImUserCache 获取完整信息
+/// - affiliation: owner, admin, member, none, outcast
+/// - role: moderator, participant, visitor, none
+/// - nick: 群内昵称（presence 中的 resource）
 ///
-/// ## 数据来源判断
+/// ## 与业务表的关联
 ///
-/// - `uid != null` → 来自业务 API（能关联业务用户）
-/// - `uid == null && isAnonymous == true` → 来自 XMPP（匿名群成员）
+/// 通过 memberJid JOIN [ApiGroupMembers] 获取业务数据（uid, businessRole）
+/// 通过 memberJid JOIN [ImContacts] 获取用户详情（nickname, avatar）
 ///
 class GroupMembers extends Table {
-  // 所属群组的 roomBareJid
+  /// 所属群组的 roomBareJid
   TextColumn get roomBareJid => text()();
 
-  // 成员 JID
-  // - 非匿名群：用户的 bareJid（如 123@domain.com）
-  // - 匿名群：occupant fullJid（如 room@conference/nickname）
+  /// 成员 JID
+  ///
+  /// - 非匿名群：用户的 bareJid（如 123@domain.com）
+  /// - 匿名群：occupant fullJid（如 room@conference/nickname）
   TextColumn get memberJid => text()();
 
-  // 业务系统用户 ID
-  // - 有值：来自业务 API，可关联 ImUserCache 获取详情
-  // - null：来自 XMPP（匿名成员）或业务 API 未返回
-  IntColumn get uid => integer().nullable()();
+  /// XMPP Affiliation（群身份）
+  ///
+  /// XEP-0045 定义的持久身份：
+  /// - owner: 群主
+  /// - admin: 管理员
+  /// - member: 成员（仅限成员群）
+  /// - none: 无特殊身份
+  /// - outcast: 被踢出
+  TextColumn get affiliation => text().withDefault(const Constant('none'))();
 
-  // v2.7.1: 删除 nickname 字段
-  // - 原因：防止暴露技术 ID（如 bareJid localpart）
-  // - 替代：使用 ImUserCache.nickname（业务 API 数据）
-  // - 显示：nickname 不存在时 UI 留空，不 fallback 到 JID
+  /// XMPP Role（会话角色）
+  ///
+  /// XEP-0045 定义的临时角色：
+  /// - moderator: 主持人（可踢人、禁言）
+  /// - participant: 参与者（可发言）
+  /// - visitor: 访客（只能看）
+  /// - none: 不在房间
+  TextColumn get role => text().withDefault(const Constant('none'))();
 
-  // IM 群角色（XMPP affiliation）：'owner', 'admin', 'member', 'visitor'
-  // - 来源：XMPP MUC
-  // - 用途：判断群内权限（踢人、禁言等）
-  TextColumn get role => text()();
+  /// 群内昵称（XMPP presence 中的 resource）
+  ///
+  /// 来自 MUC presence，可能是：
+  /// - 用户设置的昵称
+  /// - 服务器分配的昵称
+  TextColumn get nick => text().nullable()();
 
-  // v2.7.1: 业务角色（业务系统定义）
-  // - 来源：业务 API (/api/v1/classes/{id}/members)
-  // - 值域：student, teacher, seniorTeacher, classMonitor
-  // - 用途：显示成员身份标签（如"班主任"、"班长"）
-  TextColumn get businessRole => text().nullable()();
-
-  // 是否在线（由 XMPP presence 更新）
+  /// 是否在线（由 XMPP presence 更新）
   BoolColumn get isOnline => boolean().withDefault(const Constant(false))();
 
-  // 是否为匿名成员
-  // - true：半匿名群中无法获取真实 JID 的成员
-  // - false：非匿名群成员或已通过业务 API 关联
+  /// 是否为匿名成员
+  ///
+  /// - true：半匿名群中无法获取真实 JID 的成员
+  /// - false：非匿名群成员（可获取真实 JID）
   BoolColumn get isAnonymous => boolean().withDefault(const Constant(false))();
 
-  // 加入时间
+  /// 加入时间（presence 首次出现时间）
   DateTimeColumn get joinedAt => dateTime().nullable()();
 
-  // v9 新增：退群时间（软删除标记）
-  // - null：仍在群中
-  // - 有值：已退群，保留历史消息显示用
-  // 注意：退群成员不会从表中删除，便于历史消息昵称解析
+  /// 离开时间（presence unavailable 时间）
+  ///
+  /// - null：仍在群中或在线
+  /// - 有值：已离开群
   DateTimeColumn get leftAt => dateTime().nullable()();
-
-  // v7 重要说明：
-  // - 用户详情（nickname, avatar, gender）通过 memberJid JOIN ImUserCache 获取
-  // - 显示优先级：ImUserCache.nickname > batch-jid API > 本表 nickname（已废弃）
-  // - ⚠️ 禁止 XMPP 数据写入 nickname（防止 ID 透出，如 "user123"）
-  //
-  // v2.7.1 角色说明：
-  // - businessRole：业务身份（student/teacher），用于显示标签
-  // - role：IM 群权限（owner/admin/member），用于权限判断
 
   @override
   Set<Column> get primaryKey => {roomBareJid, memberJid};
@@ -519,10 +542,10 @@ class MamSyncTasks extends Table {
   TextColumn get status => text().withDefault(const Constant('pending'))();
 
   /// 创建时间
-  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   /// 最后更新时间
-  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   /// 失败原因
   TextColumn get errorMessage => text().nullable()();
@@ -640,4 +663,250 @@ class ConversationSyncMeta extends Table {
 
   @override
   Set<Column> get primaryKey => {conversationBareJid};
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 业务 API 数据表（与 XMPP 表独立，双数据源并存）
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// ApiGroups 表 - 业务 API 群列表
+///
+/// ## 设计原则：双表并存
+///
+/// 与 [Groups] 表（XMPP 数据）完全独立，通过 roomBareJid 关联但数据不覆盖。
+///
+/// ## 数据来源
+///
+/// - GET /api/groups（或类似群列表接口）
+/// - 返回：title, memberVersion, communityId, myBusinessRole 等
+///
+/// ## 与 XMPP Groups 表的区别
+///
+/// | 字段 | ApiGroups（业务） | Groups（XMPP） |
+/// |------|------------------|----------------|
+/// | 群名 | title | xmppName |
+/// | 角色 | myBusinessRole | myRole |
+/// | 成员版本 | memberVersion | - |
+/// | 社群 | communityId | - |
+///
+/// ## 使用场景
+///
+/// - 会话列表显示（业务优先模式）
+/// - 权限判断（myBusinessRole）
+/// - 社群分组
+/// - 增量同步（memberVersion）
+///
+/// ## 索引（在 app_database.dart 中创建）
+///
+/// - idx_api_groups_community: 按社群分组查询
+/// - idx_api_groups_status: 按状态过滤
+class ApiGroups extends Table {
+  /// 主键：群组的 roomBareJid（与 Groups 表关联）
+  TextColumn get roomBareJid => text()();
+
+  /// 群标题（业务 API 返回）
+  ///
+  /// 与 Groups.xmppName 独立，互不覆盖
+  TextColumn get title => text()();
+
+  /// 社群 ID（分组用）
+  ///
+  /// 用于会话列表按社群分组显示
+  TextColumn get communityId => text().nullable()();
+
+  /// 社群名称
+  TextColumn get communityName => text().nullable()();
+
+  /// 成员版本号（用于增量同步）
+  ///
+  /// 与本地对比：
+  /// - 相同 → 跳过成员同步
+  /// - 不同 → 重新拉取成员列表
+  IntColumn get memberVersion => integer().withDefault(const Constant(0))();
+
+  /// 我在群中的业务角色
+  ///
+  /// 值域：admin, teacher, student, member
+  ///
+  /// 与 Groups.myRole（XMPP affiliation）独立
+  /// 用于权限判断（发起单聊、管理群等）
+  TextColumn get myBusinessRole => text().withDefault(const Constant('member'))();
+
+  /// 群状态
+  ///
+  /// - active: 在业务列表中，正常显示
+  /// - frozen: 不在列表但有历史消息，只读显示
+  /// - hidden: 不在列表且无历史消息，不显示
+  TextColumn get status => text().withDefault(const Constant('active'))();
+
+  /// 班级 ID（v18 从 Groups 表迁移）
+  ///
+  /// - 有值：班级群，可调用 /api/v1/classes/{classId}/members 获取成员
+  /// - null：普通群
+  IntColumn get classId => integer().nullable()();
+
+  /// 额外数据（JSON 格式）
+  ///
+  /// 存储业务 API 返回的其他字段，便于扩展
+  TextColumn get extra => text().nullable()();
+
+  /// 最后同步时间
+  DateTimeColumn get syncedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {roomBareJid};
+}
+
+/// ApiGroupMembers 表 - 业务 API 群成员
+///
+/// ## 设计原则：双表并存
+///
+/// 与 [GroupMembers] 表（XMPP 数据）完全独立，通过 (roomBareJid, memberJid) 关联。
+///
+/// ## 数据来源
+///
+/// - GET /api/groups/{bareJid}/members（普通群）
+/// - GET /api/classes/{classId}/members（班级群）
+///
+/// ## 与 XMPP GroupMembers 表的区别
+///
+/// | 字段 | ApiGroupMembers（业务） | GroupMembers（XMPP） |
+/// |------|------------------------|----------------------|
+/// | 角色 | businessRole | affiliation/role |
+/// | 在线 | - | isOnline |
+/// | 活跃 | isActive | leftAt |
+///
+/// ## 成员信息获取
+///
+/// 用户详情（nickname, avatar）通过 memberJid JOIN [VCards] 获取。
+/// 本表只存储群内关系数据，不存储用户详情。
+///
+/// ## 软删除策略
+///
+/// 成员离开群后：
+/// - isActive = false（标记为非活跃）
+/// - 不从表中删除（保留历史记录）
+/// - VCards 中的信息永久保留（历史消息需要）
+///
+/// ## 索引（在 app_database.dart 中创建）
+///
+/// - idx_api_group_members_room: 按群查询成员
+/// - idx_api_group_members_active: 过滤活跃成员
+class ApiGroupMembers extends Table {
+  /// 所属群组的 roomBareJid
+  TextColumn get roomBareJid => text()();
+
+  /// 成员的 bareJid
+  ///
+  /// 通过此字段 JOIN VCards 获取用户详情
+  TextColumn get memberJid => text()();
+
+  /// 业务系统用户 ID
+  ///
+  /// 用于关联业务系统，可能为 null（未关联时）
+  IntColumn get uid => integer().nullable()();
+
+  /// 业务角色
+  ///
+  /// 成员在群中的业务角色，与 XMPP affiliation 独立。
+  /// 值域：admin, teacher, student, member
+  ///
+  /// 用途：
+  /// - 权限判断（发起单聊、管理群等）
+  /// - 成员列表分组显示
+  TextColumn get businessRole => text().withDefault(const Constant('member'))();
+
+  /// 加入时间（业务 API 返回）
+  DateTimeColumn get joinedAt => dateTime().nullable()();
+
+  /// 是否仍在成员列表中（API 返回的当前成员）
+  ///
+  /// - true: 当前有效成员，显示在成员列表
+  /// - false: 已移除，不显示但保留记录（历史消息需要）
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+
+  /// 最后同步时间
+  DateTimeColumn get syncedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {roomBareJid, memberJid};
+}
+
+/// ApiUsers 表 - 业务 API 用户信息
+///
+/// ## 设计原则：业务用户数据
+///
+/// 存储从业务 API 获取的用户信息，与 XMPP 数据（VCards, Roster）独立。
+///
+/// ## 数据来源
+///
+/// - GET /api/users/{uid}（用户详情）
+/// - GET /api/contacts（通讯录）
+/// - GET /api/groups/{bareJid}/members（群成员中的用户信息）
+///
+/// ## 与 XMPP 表的区别
+///
+/// | 字段 | ApiUsers（业务） | VCards（XMPP） | Roster（XMPP） |
+/// |------|-----------------|----------------|----------------|
+/// | 昵称 | name | nickname | name |
+/// | 头像 | avatar | avatar | - |
+/// | 角色 | role | - | - |
+/// | 关系 | - | - | subscription |
+///
+/// ## 使用场景
+///
+/// - 显示业务侧用户名称和头像
+/// - 判断用户业务角色（老师/学生/管理员）
+/// - 用户资料展示
+///
+/// ## 与 XMPP 数据的关联
+///
+/// 通过 bareJid 关联 VCards 和 Roster。
+/// 显示优先级：业务数据 > XMPP 数据
+///
+/// ## 索引（在 app_database.dart 中创建）
+///
+/// - idx_api_users_uid: 通过业务 uid 查询
+/// - idx_api_users_updated: 增量同步查询
+class ApiUsers extends Table {
+  /// 主键：用户的 bareJid（格式：user@domain）
+  ///
+  /// 与 VCards、Roster 表通过此字段关联
+  TextColumn get bareJid => text()();
+
+  /// 业务系统用户 ID
+  ///
+  /// 用于关联业务系统的其他数据
+  IntColumn get uid => integer().nullable()();
+
+  /// 业务侧用户名称
+  ///
+  /// 从业务 API 获取，与 VCards.nickname 独立
+  TextColumn get name => text().nullable()();
+
+  /// 业务侧头像 URL
+  ///
+  /// 从业务 API 获取，与 VCards.avatar 独立
+  TextColumn get avatar => text().nullable()();
+
+  /// 业务角色
+  ///
+  /// 用户在业务系统中的全局角色。
+  /// 值域：admin, teacher, student
+  ///
+  /// 注意：与 ApiGroupMembers.businessRole 不同：
+  /// - ApiUsers.role: 全局角色（用户在系统中的身份）
+  /// - ApiGroupMembers.businessRole: 群内角色（用户在特定群中的身份）
+  TextColumn get role => text().nullable()();
+
+  /// 性别
+  ///
+  /// 值域：male, female, unknown
+  TextColumn get gender => text().nullable()();
+
+  /// 最后更新时间
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {bareJid};
 }

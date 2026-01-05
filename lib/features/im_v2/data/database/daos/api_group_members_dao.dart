@@ -1,0 +1,454 @@
+/// 业务 API 群成员 DAO
+///
+/// v15: 管理业务 API 群成员数据（与 XMPP GroupMembers 表独立）
+/// v16: 移除 businessRole 字段，改用 ImUserCache.role（跨群统一）
+///
+/// 设计原则：
+/// - 完全独立于 XMPP 表，互不覆盖
+/// - 通过 (roomBareJid, memberJid) 与 XMPP GroupMembers 表关联
+/// - 业务角色在 ImUserCache.role（跨群统一，通过 JOIN 获取）
+/// - 成员信息保留在 ImUserCache（支持历史消息显示）
+library;
+
+import 'package:drift/drift.dart';
+
+import '../../../../../core/logging/logger.dart';
+import '../../../core/jid_helper.dart';
+import '../app_database.dart';
+import '../tables.dart';
+
+part 'api_group_members_dao.g.dart';
+
+/// 业务 API 群成员 DAO
+///
+/// 提供业务群成员的 CRUD 操作，支持：
+/// - 按群查询成员
+/// - 活跃成员过滤（isActive）
+/// - LEFT JOIN ImUserCache 获取用户详情
+@DriftAccessor(tables: [ApiGroupMembers, VCards])
+class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
+    with _$ApiGroupMembersDaoMixin {
+  ApiGroupMembersDao(super.db);
+
+  // ============ CRUD 操作 ============
+
+  /// 插入或更新成员
+  ///
+  /// 使用 upsert 策略：已存在则更新，不存在则创建
+  Future<void> upsertMember(ApiGroupMembersCompanion member) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(member.roomBareJid.value);
+    final bareMemberJid = JidHelper.normalizeBareJid(member.memberJid.value);
+
+    await into(apiGroupMembers).insert(
+      member.copyWith(
+        roomBareJid: Value(bareRoomJid),
+        memberJid: Value(bareMemberJid),
+      ),
+      onConflict: DoUpdate(
+        (old) => ApiGroupMembersCompanion(
+          uid: member.uid.present ? member.uid : const Value.absent(),
+          joinedAt: member.joinedAt.present ? member.joinedAt : const Value.absent(),
+          isActive: member.isActive.present ? member.isActive : const Value.absent(),
+          syncedAt: Value(DateTime.now()),
+        ),
+        target: [apiGroupMembers.roomBareJid, apiGroupMembers.memberJid],
+      ),
+    );
+  }
+
+  /// 批量同步成员
+  ///
+  /// 策略：
+  /// 1. 将 API 返回的成员标记为 isActive = true
+  /// 2. 不在列表中的现有成员标记为 isActive = false（保留信息）
+  /// 3. 用户信息写入 ImUserCache（由调用方处理）
+  ///
+  /// [roomBareJid] 群组 JID
+  /// [members] API 返回的成员列表
+  /// 返回同步结果统计
+  Future<({int added, int updated, int removed})> syncMembers(
+    String roomBareJid,
+    List<ApiGroupMembersCompanion> members,
+  ) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+    final newMemberJids = <String>{};
+
+    int added = 0, updated = 0;
+
+    // 1. 插入/更新新成员
+    for (final member in members) {
+      final bareMemberJid = JidHelper.normalizeBareJid(member.memberJid.value);
+      newMemberJids.add(bareMemberJid);
+
+      // 检查是否已存在
+      final existing = await getMember(bareRoomJid, bareMemberJid);
+
+      // 确保 isActive = true
+      await upsertMember(member.copyWith(
+        isActive: const Value(true),
+      ));
+
+      if (existing == null) {
+        added++;
+      } else {
+        updated++;
+      }
+    }
+
+    // 2. 标记不在列表中的成员为非活跃
+    final removed = await _markMissingAsInactive(bareRoomJid, newMemberJids);
+
+    Logger.info('📁 ApiGroupMembersDao: 同步 $bareRoomJid 成员 - 新增 $added，更新 $updated，移除 $removed');
+
+    return (added: added, updated: updated, removed: removed);
+  }
+
+  /// 标记不在列表中的成员为非活跃
+  Future<int> _markMissingAsInactive(
+    String roomBareJid,
+    Set<String> activeMemberJids,
+  ) async {
+    // 获取当前所有活跃成员
+    final currentActive = await getActiveMembers(roomBareJid);
+
+    int removed = 0;
+    for (final member in currentActive) {
+      if (!activeMemberJids.contains(member.memberJid)) {
+        await setMemberInactive(roomBareJid, member.memberJid);
+        removed++;
+      }
+    }
+
+    return removed;
+  }
+
+  /// 获取单个成员
+  Future<ApiGroupMember?> getMember(String roomBareJid, String memberJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+    final bareMemberJid = JidHelper.normalizeBareJid(memberJid);
+
+    final query = select(apiGroupMembers)
+      ..where((m) =>
+          m.roomBareJid.equals(bareRoomJid) & m.memberJid.equals(bareMemberJid));
+    return await query.getSingleOrNull();
+  }
+
+  /// 删除成员
+  Future<void> deleteMember(String roomBareJid, String memberJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+    final bareMemberJid = JidHelper.normalizeBareJid(memberJid);
+
+    await (delete(apiGroupMembers)
+          ..where((m) =>
+              m.roomBareJid.equals(bareRoomJid) &
+              m.memberJid.equals(bareMemberJid)))
+        .go();
+    Logger.info('🗑️ ApiGroupMembersDao: 删除成员 $bareMemberJid from $bareRoomJid');
+  }
+
+  /// 删除群组所有成员
+  Future<void> deleteAllMembers(String roomBareJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+    await (delete(apiGroupMembers)
+          ..where((m) => m.roomBareJid.equals(bareRoomJid)))
+        .go();
+    Logger.info('🗑️ ApiGroupMembersDao: 删除群组所有成员 $bareRoomJid');
+  }
+
+  // ============ 活跃成员查询 ============
+
+  /// 获取活跃成员列表（isActive = true）
+  ///
+  /// v16: 移除 businessRole 排序，仅按 memberJid 排序
+  /// 如需按角色排序，请使用 getActiveMembersWithDetails 并通过 ImUserCache.role 排序
+  Future<List<ApiGroupMember>> getActiveMembers(String roomBareJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final query = select(apiGroupMembers)
+      ..where((m) =>
+          m.roomBareJid.equals(bareRoomJid) & m.isActive.equals(true))
+      ..orderBy([
+        (m) => OrderingTerm.asc(m.memberJid),
+      ]);
+
+    return await query.get();
+  }
+
+  /// 监听活跃成员列表
+  ///
+  /// v16: 移除 businessRole 排序
+  Stream<List<ApiGroupMember>> watchActiveMembers(String roomBareJid) {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final query = select(apiGroupMembers)
+      ..where((m) =>
+          m.roomBareJid.equals(bareRoomJid) & m.isActive.equals(true))
+      ..orderBy([
+        (m) => OrderingTerm.asc(m.memberJid),
+      ]);
+
+    return query.watch();
+  }
+
+  /// 获取活跃成员（含用户详情）
+  ///
+  /// LEFT JOIN ImUserCache 获取昵称、头像、角色等信息
+  /// v16: 使用 ImUserCache.role 排序（跨群统一的业务角色）
+  Future<List<({ApiGroupMember member, VCard? userCache})>>
+      getActiveMembersWithDetails(String roomBareJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final query = select(apiGroupMembers).join([
+      leftOuterJoin(
+        vCards,
+        vCards.bareJid.equalsExp(apiGroupMembers.memberJid),
+      ),
+    ])
+      ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid) &
+          apiGroupMembers.isActive.equals(true))
+      ..orderBy([
+        OrderingTerm.asc(vCards.role),
+        OrderingTerm.asc(vCards.nickname),
+      ]);
+
+    final rows = await query.get();
+
+    return rows.map((row) {
+      return (
+        member: row.readTable(apiGroupMembers),
+        userCache: row.readTableOrNull(vCards),
+      );
+    }).toList();
+  }
+
+  /// 监听活跃成员（含用户详情）
+  ///
+  /// v16: 使用 ImUserCache.role 排序
+  Stream<List<({ApiGroupMember member, VCard? userCache})>>
+      watchActiveMembersWithDetails(String roomBareJid) {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final query = select(apiGroupMembers).join([
+      leftOuterJoin(
+        vCards,
+        vCards.bareJid.equalsExp(apiGroupMembers.memberJid),
+      ),
+    ])
+      ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid) &
+          apiGroupMembers.isActive.equals(true))
+      ..orderBy([
+        OrderingTerm.asc(vCards.role),
+        OrderingTerm.asc(vCards.nickname),
+      ]);
+
+    return query.watch().map((rows) {
+      return rows.map((row) {
+        return (
+          member: row.readTable(apiGroupMembers),
+          userCache: row.readTableOrNull(vCards),
+        );
+      }).toList();
+    });
+  }
+
+  /// 获取活跃成员数量
+  Future<int> getActiveMemberCount(String roomBareJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final query = selectOnly(apiGroupMembers)
+      ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid) &
+          apiGroupMembers.isActive.equals(true))
+      ..addColumns([apiGroupMembers.memberJid.count()]);
+
+    final result = await query.getSingle();
+    return result.read(apiGroupMembers.memberJid.count()) ?? 0;
+  }
+
+  // ============ 所有成员查询（含历史） ============
+
+  /// 获取所有成员（包含非活跃）
+  ///
+  /// 用于历史消息发送者信息解析
+  /// v16: 移除 businessRole 排序
+  Future<List<ApiGroupMember>> getAllMembers(String roomBareJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final query = select(apiGroupMembers)
+      ..where((m) => m.roomBareJid.equals(bareRoomJid))
+      ..orderBy([
+        (m) => OrderingTerm.desc(m.isActive), // 活跃成员优先
+        (m) => OrderingTerm.asc(m.memberJid),
+      ]);
+
+    return await query.get();
+  }
+
+  /// 获取所有成员（含用户详情）
+  ///
+  /// v16: 使用 ImUserCache.role 排序
+  Future<List<({ApiGroupMember member, VCard? userCache})>>
+      getAllMembersWithDetails(String roomBareJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final query = select(apiGroupMembers).join([
+      leftOuterJoin(
+        vCards,
+        vCards.bareJid.equalsExp(apiGroupMembers.memberJid),
+      ),
+    ])
+      ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid))
+      ..orderBy([
+        OrderingTerm.desc(apiGroupMembers.isActive),
+        OrderingTerm.asc(vCards.role),
+        OrderingTerm.asc(vCards.nickname),
+      ]);
+
+    final rows = await query.get();
+
+    return rows.map((row) {
+      return (
+        member: row.readTable(apiGroupMembers),
+        userCache: row.readTableOrNull(vCards),
+      );
+    }).toList();
+  }
+
+  // ============ 状态管理 ============
+
+  /// 设置成员为非活跃
+  ///
+  /// 不删除记录，只标记 isActive = false
+  Future<void> setMemberInactive(String roomBareJid, String memberJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+    final bareMemberJid = JidHelper.normalizeBareJid(memberJid);
+
+    await (update(apiGroupMembers)
+          ..where((m) =>
+              m.roomBareJid.equals(bareRoomJid) &
+              m.memberJid.equals(bareMemberJid)))
+        .write(ApiGroupMembersCompanion(
+      isActive: const Value(false),
+      syncedAt: Value(DateTime.now()),
+    ));
+  }
+
+  /// 恢复成员为活跃
+  ///
+  /// 成员重新加入群组时调用
+  Future<void> setMemberActive(String roomBareJid, String memberJid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+    final bareMemberJid = JidHelper.normalizeBareJid(memberJid);
+
+    await (update(apiGroupMembers)
+          ..where((m) =>
+              m.roomBareJid.equals(bareRoomJid) &
+              m.memberJid.equals(bareMemberJid)))
+        .write(ApiGroupMembersCompanion(
+      isActive: const Value(true),
+      syncedAt: Value(DateTime.now()),
+    ));
+  }
+
+  // ============ 按角色查询（通过 ImUserCache.role） ============
+
+  /// 获取指定角色的成员（含用户详情）
+  ///
+  /// v16: 通过 JOIN ImUserCache.role 查询（跨群统一的业务角色）
+  ///
+  /// [roomBareJid] 群组 JID
+  /// [role] 业务角色：student, teacher, admin 等
+  Future<List<({ApiGroupMember member, VCard? userCache})>>
+      getMembersByRole(String roomBareJid, String role) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final query = select(apiGroupMembers).join([
+      innerJoin(
+        vCards,
+        vCards.bareJid.equalsExp(apiGroupMembers.memberJid),
+      ),
+    ])
+      ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid) &
+          apiGroupMembers.isActive.equals(true) &
+          vCards.role.equals(role))
+      ..orderBy([OrderingTerm.asc(vCards.nickname)]);
+
+    final rows = await query.get();
+
+    return rows.map((row) {
+      return (
+        member: row.readTable(apiGroupMembers),
+        userCache: row.readTableOrNull(vCards),
+      );
+    }).toList();
+  }
+
+  /// 获取群管理员列表（含用户详情）
+  ///
+  /// v16: 通过 ImUserCache.role = 'admin' 查询
+  Future<List<({ApiGroupMember member, VCard? userCache})>>
+      getAdmins(String roomBareJid) async {
+    return await getMembersByRole(roomBareJid, 'admin');
+  }
+
+  /// 获取群老师列表（含用户详情）
+  ///
+  /// v16: 通过 ImUserCache.role = 'teacher' 查询
+  Future<List<({ApiGroupMember member, VCard? userCache})>>
+      getTeachers(String roomBareJid) async {
+    return await getMembersByRole(roomBareJid, 'teacher');
+  }
+
+  // ============ UID 关联 ============
+
+  /// 根据 uid 查找成员
+  Future<ApiGroupMember?> getMemberByUid(String roomBareJid, int uid) async {
+    final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    final query = select(apiGroupMembers)
+      ..where((m) =>
+          m.roomBareJid.equals(bareRoomJid) & m.uid.equals(uid));
+
+    return await query.getSingleOrNull();
+  }
+
+  /// 根据 uid 获取成员 JID
+  Future<String?> getJidByUid(String roomBareJid, int uid) async {
+    final member = await getMemberByUid(roomBareJid, uid);
+    return member?.memberJid;
+  }
+
+  // ============ 批量操作 ============
+
+  /// 清空指定群组的所有成员
+  Future<void> clearGroupMembers(String roomBareJid) async {
+    await deleteAllMembers(roomBareJid);
+  }
+
+  /// 清空所有数据
+  ///
+  /// 用于登出或切换用户时
+  Future<void> clearAll() async {
+    await delete(apiGroupMembers).go();
+    Logger.info('🗑️ ApiGroupMembersDao: 清空所有成员数据');
+  }
+
+  // ============ 统计 ============
+
+  /// 获取群成员统计
+  Future<({int active, int inactive, int total})> getMemberStats(
+    String roomBareJid,
+  ) async {
+    final all = await getAllMembers(roomBareJid);
+
+    int active = 0, inactive = 0;
+    for (final m in all) {
+      if (m.isActive) {
+        active++;
+      } else {
+        inactive++;
+      }
+    }
+
+    return (active: active, inactive: inactive, total: all.length);
+  }
+}
