@@ -2,31 +2,32 @@
 ///
 /// 统一管理应用的目录结构、文件缓存和清理操作
 ///
+/// v21 重构: IM 数据移入用户目录，使用 userId 隔离
+/// 一个用户对应一个 IM 账号，不再需要单独的 im/{jidHash} 目录
+///
 /// 目录结构:
 /// ```
 /// Documents/
-/// ├── users/{userId}/           # 业务数据（按 UID 聚合）
+/// ├── users/{userId}/           # 用户数据（按 userId 聚合）
 /// │   ├── db/shared.db         # 业务数据库
-/// │   ├── cache/images/        # 图片缓存
-/// │   ├── cache/files/         # 文件缓存
-/// │   ├── uploads/             # 待上传文件
-/// │   └── logs/                # 业务日志
-/// │
-/// ├── im/{jidHash}/            # IM 数据（按 JID 聚合）
-/// │   ├── db/im.db            # IM 数据库
-/// │   ├── cache/images/       # 聊天图片
-/// │   ├── cache/files/        # 聊天文件
-/// │   ├── uploads/            # 待发送文件
-/// │   └── logs/               # IM 日志
+/// │   ├── cache/               # 业务缓存
+/// │   ├── uploads/             # 业务上传
+/// │   ├── logs/                # 业务日志
+/// │   │
+/// │   └── im/                  # IM 数据（内部隔离）
+/// │       ├── db/im.db        # IM 数据库
+/// │       ├── cache/
+/// │       │   ├── images/     # 聊天图片
+/// │       │   └── files/      # 聊天文件
+/// │       ├── uploads/        # 待发送文件
+/// │       └── logs/           # IM 日志
 /// │
 /// └── hive/                    # Hive 存储
 /// ```
 library;
 
-import 'dart:convert' show utf8;
 import 'dart:io';
 
-import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -121,32 +122,20 @@ class StorageManager {
   }
 
   // ===========================================================================
-  // IM 目录管理
+  // IM 目录管理（v21: 使用 userId，位于 users/{userId}/im/ 下）
   // ===========================================================================
-
-  /// 将 bareJid 转换为安全的目录名（hash）
-  ///
-  /// IM 目录按用户隔离，使用 bareJid（user@domain）作为标识
-  String bareJidToHash(String bareJid) {
-    final bytes = utf8.encode(bareJid.toLowerCase());
-    final digest = sha256.convert(bytes);
-    return digest.toString().substring(0, 16);
-  }
 
   /// 获取 IM 根目录
   ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<Directory> getImDirectory(String userBareJid) async {
-    final root = await rootDirectory;
-    final jidHash = bareJidToHash(userBareJid);
-    return Directory('${root.path}/im/$jidHash');
+  /// v21: IM 数据移入用户目录，路径为 users/{userId}/im/
+  Future<Directory> getImDirectory(int userId) async {
+    final userDir = await getUserDirectory(userId);
+    return Directory('${userDir.path}/im');
   }
 
   /// 获取 IM 数据库目录
-  ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<Directory> getImDbDirectory(String userBareJid) async {
-    final imDir = await getImDirectory(userBareJid);
+  Future<Directory> getImDbDirectory(int userId) async {
+    final imDir = await getImDirectory(userId);
     final dbDir = Directory('${imDir.path}/db');
     if (!dbDir.existsSync()) {
       await dbDir.create(recursive: true);
@@ -155,18 +144,14 @@ class StorageManager {
   }
 
   /// 获取 IM 数据库路径
-  ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<String> getImDbPath(String userBareJid) async {
-    final dbDir = await getImDbDirectory(userBareJid);
+  Future<String> getImDbPath(int userId) async {
+    final dbDir = await getImDbDirectory(userId);
     return '${dbDir.path}/im.db';
   }
 
   /// 获取 IM 缓存目录
-  ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<Directory> getImCacheDirectory(String userBareJid) async {
-    final imDir = await getImDirectory(userBareJid);
+  Future<Directory> getImCacheDirectory(int userId) async {
+    final imDir = await getImDirectory(userId);
     final cacheDir = Directory('${imDir.path}/cache');
     if (!cacheDir.existsSync()) {
       await cacheDir.create(recursive: true);
@@ -175,10 +160,8 @@ class StorageManager {
   }
 
   /// 获取 IM 图片缓存目录
-  ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<Directory> getImImageCacheDirectory(String userBareJid) async {
-    final cacheDir = await getImCacheDirectory(userBareJid);
+  Future<Directory> getImImageCacheDirectory(int userId) async {
+    final cacheDir = await getImCacheDirectory(userId);
     final imageDir = Directory('${cacheDir.path}/images');
     if (!imageDir.existsSync()) {
       await imageDir.create(recursive: true);
@@ -187,10 +170,8 @@ class StorageManager {
   }
 
   /// 获取 IM 文件缓存目录
-  ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<Directory> getImFileCacheDirectory(String userBareJid) async {
-    final cacheDir = await getImCacheDirectory(userBareJid);
+  Future<Directory> getImFileCacheDirectory(int userId) async {
+    final cacheDir = await getImCacheDirectory(userId);
     final fileDir = Directory('${cacheDir.path}/files');
     if (!fileDir.existsSync()) {
       await fileDir.create(recursive: true);
@@ -199,10 +180,8 @@ class StorageManager {
   }
 
   /// 获取 IM 上传目录
-  ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<Directory> getImUploadDirectory(String userBareJid) async {
-    final imDir = await getImDirectory(userBareJid);
+  Future<Directory> getImUploadDirectory(int userId) async {
+    final imDir = await getImDirectory(userId);
     final uploadDir = Directory('${imDir.path}/uploads');
     if (!uploadDir.existsSync()) {
       await uploadDir.create(recursive: true);
@@ -211,10 +190,8 @@ class StorageManager {
   }
 
   /// 获取 IM 日志目录
-  ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<Directory> getImLogDirectory(String userBareJid) async {
-    final imDir = await getImDirectory(userBareJid);
+  Future<Directory> getImLogDirectory(int userId) async {
+    final imDir = await getImDirectory(userId);
     final logDir = Directory('${imDir.path}/logs');
     if (!logDir.existsSync()) {
       await logDir.create(recursive: true);
@@ -267,10 +244,8 @@ class StorageManager {
   }
 
   /// 清理 IM 缓存（不含数据库）
-  ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<void> clearImCache(String userBareJid) async {
-    final cacheDir = await getImCacheDirectory(userBareJid);
+  Future<void> clearImCache(int userId) async {
+    final cacheDir = await getImCacheDirectory(userId);
     if (cacheDir.existsSync()) {
       await cacheDir.delete(recursive: true);
       await cacheDir.create(recursive: true);
@@ -283,17 +258,19 @@ class StorageManager {
   /// - IM 数据目录 (数据库、缓存、上传文件)
   /// - whixp 内部数据库
   ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<void> clearImData(String userBareJid) async {
+  /// [userId] 业务用户 ID
+  /// [userBareJid] 用于清理 whixp 数据库（可选，如果需要清理 whixp）
+  Future<void> clearImData(int userId, {String? userBareJid}) async {
     // 1. 清理 IM 数据目录
-    final imDir = await getImDirectory(userBareJid);
+    final imDir = await getImDirectory(userId);
     if (imDir.existsSync()) {
       await imDir.delete(recursive: true);
     }
 
-    // 2. 清理 whixp 内部数据库
-    // whixp 数据库路径格式: {documents}/whixp_{jidSanitized}_{jidHash}
-    await _clearWhixpDatabase(userBareJid);
+    // 2. 清理 whixp 内部数据库（如果提供了 bareJid）
+    if (userBareJid != null) {
+      await _clearWhixpDatabase(userBareJid);
+    }
   }
 
   /// 清理 whixp 内部数据库
@@ -330,22 +307,19 @@ class StorageManager {
 
   /// 清理所有数据（卸载/重置）
   ///
+  /// v21: IM 数据已移入 users/ 目录，删除 users/ 即包含所有用户和 IM 数据
+  ///
   /// 包括:
-  /// - 用户数据目录
-  /// - IM 数据目录
+  /// - 用户数据目录（含 IM 数据）
   /// - Hive 存储
   /// - 所有 whixp 内部数据库
   Future<void> clearAllData() async {
     final root = await rootDirectory;
 
+    // v21: users/ 目录现在包含所有用户数据和 IM 数据
     final usersDir = Directory('${root.path}/users');
     if (usersDir.existsSync()) {
       await usersDir.delete(recursive: true);
-    }
-
-    final imDir = Directory('${root.path}/im');
-    if (imDir.existsSync()) {
-      await imDir.delete(recursive: true);
     }
 
     final hiveDir = Directory('${root.path}/hive');
@@ -390,47 +364,47 @@ class StorageManager {
   }
 
   /// 获取 IM 缓存大小
-  ///
-  /// [userBareJid] 用户的 bareJid（格式: user@domain）
-  Future<int> getImCacheSize(String userBareJid) async {
-    final cacheDir = await getImCacheDirectory(userBareJid);
+  Future<int> getImCacheSize(int userId) async {
+    final cacheDir = await getImCacheDirectory(userId);
     return getDirectorySize(cacheDir);
   }
 
   /// 获取总存储使用量
+  ///
+  /// v21: IM 数据已移入 users/ 目录，usersSize 包含 IM 数据
   Future<StorageUsage> getTotalStorageUsage() async {
     final root = await rootDirectory;
 
     final usersDir = Directory('${root.path}/users');
-    final imDir = Directory('${root.path}/im');
     final hiveDir = Directory('${root.path}/hive');
 
     final usersSize = await getDirectorySize(usersDir);
-    final imSize = await getDirectorySize(imDir);
     final hiveSize = await getDirectorySize(hiveDir);
 
     return StorageUsage(
       usersSize: usersSize,
-      imSize: imSize,
       hiveSize: hiveSize,
     );
   }
 }
 
 /// 存储使用量统计
+///
+/// v21: imSize 已移除，IM 数据包含在 usersSize 中
 class StorageUsage {
+  /// 用户数据大小（包含业务数据和 IM 数据）
   final int usersSize;
-  final int imSize;
+
+  /// Hive 存储大小
   final int hiveSize;
 
   const StorageUsage({
     required this.usersSize,
-    required this.imSize,
     required this.hiveSize,
   });
 
   /// 总大小
-  int get totalSize => usersSize + imSize + hiveSize;
+  int get totalSize => usersSize + hiveSize;
 
   /// 格式化大小
   String formatSize(int bytes) {
@@ -449,7 +423,6 @@ class StorageUsage {
   String toString() {
     return 'StorageUsage('
         'users: ${formatSize(usersSize)}, '
-        'im: ${formatSize(imSize)}, '
         'hive: ${formatSize(hiveSize)}, '
         'total: ${formatSize(totalSize)})';
   }

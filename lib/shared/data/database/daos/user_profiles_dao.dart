@@ -1,82 +1,15 @@
 /// UserProfiles DAO
 ///
-/// 用户信息缓存的数据访问对象
-
-import 'package:drift/drift.dart';
-import '../shared_database.dart';
-import '../tables.dart';
-
-part 'user_profiles_dao.g.dart';
-
-@DriftAccessor(tables: [UserProfiles])
-class UserProfilesDao extends DatabaseAccessor<SharedDatabase>
-    with _$UserProfilesDaoMixin {
-  UserProfilesDao(super.db);
-
-  /// 获取单个用户信息
-  Future<UserProfile?> get(int id) {
-    return (select(userProfiles)..where((t) => t.id.equals(id)))
-        .getSingleOrNull();
-  }
-
-  /// 获取多个用户信息
-  Future<List<UserProfile>> getByIds(List<int> ids) {
-    return (select(userProfiles)..where((t) => t.id.isIn(ids))).get();
-  }
-
-  /// 获取所有用户信息
-  Future<List<UserProfile>> getAll() {
-    return select(userProfiles).get();
-  }
-
-  /// 监听单个用户信息变化
-  Stream<UserProfile?> watchById(int id) {
-    return (select(userProfiles)..where((t) => t.id.equals(id)))
-        .watchSingleOrNull();
-  }
-
-  /// 监听所有用户信息变化
-  Stream<List<UserProfile>> watchAll() {
-    return select(userProfiles).watch();
-  }
-
-  /// 插入或更新单个用户信息
-  Future<void> upsert(UserProfilesCompanion profile) {
-    return into(userProfiles).insertOnConflictUpdate(profile);
-  }
-
-  /// 批量插入或更新用户信息
-  Future<void> upsertAll(List<UserProfilesCompanion> profiles) async {
-    await batch((batch) {
-      for (final profile in profiles) {
-        batch.insert(
-          userProfiles,
-          profile,
-          onConflict: DoUpdate((_) => profile),
-        );
-      }
-    });
-  }
-
-  /// 删除单个用户信息
-  Future<int> deleteById(int id) {
-    return (delete(userProfiles)..where((t) => t.id.equals(id))).go();
-  }
-
-  /// 删除所有用户信息
-  Future<int> deleteAll() {
-    return delete(userProfiles).go();
-  }
-
-  /// 查询过期的用户信息（updatedAt 早于指定时间）
-  Future<List<UserProfile>> getExpiredProfiles(DateTime before) {
-    return (select(userProfiles)..where((t) => t.updatedAt.isSmallerThanValue(before))).get();
-  }
-
-  /// 搜索用户（按名称模糊匹配）
-  Future<List<UserProfile>> searchByName(String keyword) {
-    return (select(userProfiles)
-          ..where((t) => t.name.like('%$keyword%')))
-        .get();
-  }
-}
+/// @deprecated v18: 此 DAO 已废弃，请使用 AppDatabase 中的 [ApiUsersDao]
+///
+/// 用户信息已迁移到 AppDatabase：
+/// - ApiUsersDao：业务用户信息
+/// - VCardsDao：XMPP vCard 数据
+///
+/// 迁移说明：
+/// - UserProfilesDao.get() → ApiUsersDao.getByUid()
+/// - UserProfilesDao.upsert() → ApiUsersDao.upsert()
+///
+/// 此文件保留用于向后兼容，将在后续版本中删除。
+@Deprecated('使用 ApiUsersDao 代替')
+library;

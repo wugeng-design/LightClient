@@ -1,34 +1,36 @@
-/// Shared 业务数据库（IM 专用）
+/// Shared 业务数据库
 ///
-/// 按 UID 聚合用户信息，当前仅供 IM 模块使用。
-/// - UserProfiles: IM 联系人的用户信息缓存
-/// - Classes/ClassMemberships: 预留，暂未使用
+/// @deprecated v18: 此数据库已废弃
 ///
-/// 数据库路径: Documents/users/{userId}/db/shared.db
+/// 用户信息已迁移到 AppDatabase：
+/// - ApiUsers: 业务 API 用户信息
+/// - VCards: XMPP vCard 用户信息
 ///
-/// 注意: Home/Workspace/Profile 模块直接调用 API，不使用此数据库。
+/// ## 迁移说明
+///
+/// 原 UserProfiles 表数据应迁移到 AppDatabase.ApiUsers。
+/// 所有使用 SharedDatabase 的代码需要更新为使用 AppDatabase。
+///
+/// ## 清理计划
+///
+/// 1. 当前版本：标记为废弃，保留向后兼容
+/// 2. 下一版本：删除所有 SharedDatabase 引用
+/// 3. 最终版本：删除此文件和相关文件
 
 import 'package:drift/drift.dart';
-import 'tables.dart';
 import 'database_connection.dart';
-import 'daos/user_profiles_dao.dart';
-import 'daos/class_memberships_dao.dart';
-import 'daos/classes_dao.dart';
 
 part 'shared_database.g.dart';
 
-/// Shared 业务数据库（IM 专用）
+/// @deprecated 使用 AppDatabase 代替
 ///
-/// 存储 IM 联系人的用户信息缓存，供 ContactRepository 使用
-@DriftDatabase(
-  tables: [UserProfiles, ClassMemberships, Classes],
-  daos: [UserProfilesDao, ClassMembershipsDao, ClassesDao],
-)
+/// 此数据库已废弃，用户信息已迁移到 AppDatabase.ApiUsers。
+@DriftDatabase(tables: [])
 class SharedDatabase extends _$SharedDatabase {
   /// 当前数据库关联的用户ID
   final int userId;
 
-  /// 创建用户专属的数据库实例
+  /// @deprecated 使用 AppDatabase 代替
   SharedDatabase({required this.userId})
       : super(openSharedDatabaseConnection(userId: userId));
 
@@ -36,21 +38,20 @@ class SharedDatabase extends _$SharedDatabase {
   SharedDatabase.forTesting(super.executor, {this.userId = 0});
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
           await m.createAll();
         },
-        beforeOpen: (details) async {
-          // 创建索引
-          await executor.runCustom(
-            'CREATE INDEX IF NOT EXISTS idx_user_profiles_name ON user_profiles(name)',
-          );
-        },
         onUpgrade: (Migrator m, int from, int to) async {
-          // 未来版本升级逻辑
+          // v3: 删除 UserProfiles 表（已迁移到 AppDatabase.ApiUsers）
+          if (from < 3) {
+            await executor.runCustom('DROP TABLE IF EXISTS user_profiles');
+            await executor.runCustom('DROP INDEX IF EXISTS idx_user_profiles_updated');
+            await executor.runCustom('DROP INDEX IF EXISTS idx_user_profiles_name');
+          }
         },
       );
 }
