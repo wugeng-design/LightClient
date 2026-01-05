@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../domain/entities/user.dart';
+import '../domain/enums/user_role.dart';
 
 /// 消息未读数 Provider
 ///
@@ -42,6 +43,12 @@ final isStudentProvider = Provider<bool>((ref) {
 final isAdminProvider = Provider<bool>((ref) {
   final user = ref.watch(currentUserProvider);
   return user?.isAdmin ?? false;
+});
+
+/// 是否是高级教师（大使）Provider
+final isSeniorTeacherProvider = Provider<bool>((ref) {
+  final user = ref.watch(currentUserProvider);
+  return user?.hasRole(UserRole.seniorTeacher) ?? false;
 });
 
 /// 角色工具类 - 静态方法
