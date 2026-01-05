@@ -7,6 +7,7 @@ import '../../domain/entities/group.dart';
 import '../../domain/entities/group_member.dart';
 import '../../domain/repositories/group_repository.dart';
 import '../coordinators/send_coordinator.dart';
+import '../database/daos/api_groups_dao.dart';
 import '../database/daos/groups_dao.dart';
 import '../mappers/group_mapper.dart';
 
@@ -23,16 +24,19 @@ import '../mappers/group_mapper.dart';
 /// - XMPP MUC 操作通过 SendCoordinator
 class GroupRepositoryImpl implements GroupRepository {
   final GroupsDao _dao;
+  final ApiGroupsDao _apiGroupsDao;
   final SendCoordinator _sendCoordinator;
   final ImConfig _config;
   final String _currentUserBareJid;
 
   GroupRepositoryImpl(
     this._dao, {
+    required ApiGroupsDao apiGroupsDao,
     required SendCoordinator sendCoordinator,
     required ImConfig config,
     required String currentUserBareJid,
-  })  : _sendCoordinator = sendCoordinator,
+  })  : _apiGroupsDao = apiGroupsDao,
+        _sendCoordinator = sendCoordinator,
         _config = config,
         _currentUserBareJid = currentUserBareJid;
 
@@ -257,7 +261,8 @@ class GroupRepositoryImpl implements GroupRepository {
 
   @override
   Future<void> updateClassId(String roomBareJid, int classId) async {
-    await _dao.updateClassId(roomBareJid, classId);
+    // v18: classId 存储在 ApiGroups 表（业务 API 数据）
+    await _apiGroupsDao.updateClassId(roomBareJid, classId);
   }
 
   @override

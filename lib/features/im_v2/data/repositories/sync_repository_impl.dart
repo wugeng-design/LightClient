@@ -28,14 +28,14 @@ import '../../domain/repositories/sync_repository.dart';
 import '../coordinators/data_sync_orchestrator.dart';
 import '../database/daos/mam_sync_tasks_dao.dart';
 import '../database/daos/conversation_sync_meta_dao.dart';
-import '../database/daos/im_roster_dao.dart';
+import '../database/daos/roster_dao.dart';
 
 /// 同步管理仓库实现
 class SyncRepositoryImpl implements SyncRepository {
   final DataSyncOrchestrator _dataSyncOrchestrator;
   final MamSyncTasksDao _tasksDao;
   final ConversationSyncMetaDao _syncMetaDao;
-  final ImRosterDao _imRosterDao;
+  final RosterDao _rosterDao;
 
   /// 同步状态流控制器
   final StreamController<SyncStatusInfo> _statusController =
@@ -52,11 +52,11 @@ class SyncRepositoryImpl implements SyncRepository {
     required DataSyncOrchestrator dataSyncOrchestrator,
     required MamSyncTasksDao tasksDao,
     required ConversationSyncMetaDao syncMetaDao,
-    required ImRosterDao imRosterDao,
+    required RosterDao rosterDao,
   })  : _dataSyncOrchestrator = dataSyncOrchestrator,
         _tasksDao = tasksDao,
         _syncMetaDao = syncMetaDao,
-        _imRosterDao = imRosterDao;
+        _rosterDao = rosterDao;
 
   // ===========================================================================
   // 手动同步触发
@@ -333,13 +333,13 @@ class SyncRepositoryImpl implements SyncRepository {
     final stopwatch = Stopwatch()..start();
 
     // 获取同步前的联系人数量
-    final beforeCount = await _imRosterDao.getCount();
+    final beforeCount = await _rosterDao.getCount();
 
     // v3.0: 触发全量同步（通过 DataSyncOrchestrator）
     await _dataSyncOrchestrator.startSync();
 
     // 获取同步后的联系人数量
-    final afterCount = await _imRosterDao.getCount();
+    final afterCount = await _rosterDao.getCount();
 
     stopwatch.stop();
     _lastRosterSyncTime = DateTime.now();

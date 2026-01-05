@@ -56,7 +56,8 @@ class ApiGroupMemberDataSourceImpl implements GroupMemberDataSource {
       return ApiGroupMemberInfo(
         memberJid: member.memberJid,
         uid: member.uid,
-        businessRole: BusinessRole.fromString(cache?.role ?? 'member'),
+        // v18: businessRole 存在 ApiGroupMembers 表
+        businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
         nickname: cache?.nickname,
         avatarUrl: cache?.avatar,
         joinedAt: member.joinedAt,
@@ -84,26 +85,25 @@ class ApiGroupMemberDataSourceImpl implements GroupMemberDataSource {
   ) async {
     final bareJid = JidHelper.normalizeBareJid(roomBareJid);
 
-    // 1. 准备成员数据（v16: 移除 businessRole，改存 ImUserCache）
+    // v18: businessRole 存在 ApiGroupMembers 表
     final companions = <ApiGroupMembersCompanion>[];
     for (final member in members) {
       companions.add(ApiGroupMembersCompanion(
         roomBareJid: Value(bareJid),
         memberJid: Value(JidHelper.normalizeBareJid(member.memberJid)),
         uid: Value(member.uid),
+        businessRole: Value(member.businessRole.value),
         joinedAt: Value(member.joinedAt),
         isActive: const Value(true),
         syncedAt: Value(DateTime.now()),
       ));
 
-      // 2. 同步用户信息到 ImUserCache（包含 role）
-      if (member.uid != null) {
-        await _userCacheDao.upsertFromApi(
+      // v18: VCards 只存 XMPP vCard 数据（无 role）
+      if (member.nickname != null || member.avatarUrl != null) {
+        await _userCacheDao.upsertVCard(
           bareJid: member.memberJid,
-          uid: member.uid!,
           nickname: member.nickname,
           avatar: member.avatarUrl,
-          role: member.businessRole.value,
         );
       }
     }
@@ -177,7 +177,8 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
       return ApiGroupMemberInfo(
         memberJid: member.memberJid,
         uid: member.uid,
-        businessRole: BusinessRole.fromString(cache?.role ?? 'member'),
+        // v18: businessRole 存在 ApiGroupMembers 表
+        businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
         nickname: cache?.nickname,
         avatarUrl: cache?.avatar,
         joinedAt: member.joinedAt,
@@ -197,7 +198,8 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
       return ApiGroupMemberInfo(
         memberJid: member.memberJid,
         uid: member.uid,
-        businessRole: BusinessRole.fromString(cache?.role ?? 'member'),
+        // v18: businessRole 存在 ApiGroupMembers 表
+        businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
         nickname: cache?.nickname,
         avatarUrl: cache?.avatar,
         joinedAt: member.joinedAt,
@@ -223,7 +225,8 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
     return ApiGroupMemberInfo(
       memberJid: member.memberJid,
       uid: member.uid,
-      businessRole: BusinessRole.fromString(cache?.role ?? 'member'),
+      // v18: businessRole 存在 ApiGroupMembers 表
+      businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
       nickname: cache?.nickname,
       avatarUrl: cache?.avatar,
       joinedAt: member.joinedAt,
@@ -243,7 +246,8 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
     return ApiGroupMemberInfo(
       memberJid: member.memberJid,
       uid: member.uid,
-      businessRole: BusinessRole.fromString(cache?.role ?? 'member'),
+      // v18: businessRole 存在 ApiGroupMembers 表
+      businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
       nickname: cache?.nickname,
       avatarUrl: cache?.avatar,
       joinedAt: member.joinedAt,
@@ -261,7 +265,8 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
           return ApiGroupMemberInfo(
             memberJid: member.memberJid,
             uid: member.uid,
-            businessRole: BusinessRole.fromString(cache?.role ?? 'member'),
+            // v18: businessRole 存在 ApiGroupMembers 表
+            businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
             nickname: cache?.nickname,
             avatarUrl: cache?.avatar,
             joinedAt: member.joinedAt,

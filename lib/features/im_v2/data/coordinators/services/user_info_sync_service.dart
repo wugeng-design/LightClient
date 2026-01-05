@@ -13,23 +13,23 @@ import 'package:arise_edx/features/im_v2/core/cancellation_token.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/im_user_cache_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/vcards_dao.dart';
 import 'sync_service.dart';
 
 /// 用户信息同步服务
 class UserInfoSyncService implements SyncService {
   final ConversationsDao _conversationsDao;
-  final ImUserCacheDao _imUserCacheDao;
+  final VCardsDao _vCardsDao;
 
   /// 批量获取用户信息的回调
   final Future<void> Function(List<String> bareJids)? _batchEnsureUsersInfo;
 
   UserInfoSyncService({
     required ConversationsDao conversationsDao,
-    required ImUserCacheDao imUserCacheDao,
+    required VCardsDao vCardsDao,
     Future<void> Function(List<String> bareJids)? batchEnsureUsersInfo,
   })  : _conversationsDao = conversationsDao,
-        _imUserCacheDao = imUserCacheDao,
+        _vCardsDao = vCardsDao,
         _batchEnsureUsersInfo = batchEnsureUsersInfo;
 
   @override
@@ -83,7 +83,7 @@ class UserInfoSyncService implements SyncService {
       // 检查缓存，收集缺失的 bareJid
       final missingJids = <String>[];
       for (final bareJid in chatJids) {
-        final cached = await _imUserCacheDao.getByBareJid(bareJid);
+        final cached = await _vCardsDao.getByBareJid(bareJid);
         if (cached == null) {
           missingJids.add(bareJid);
         }

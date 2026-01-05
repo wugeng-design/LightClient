@@ -260,6 +260,42 @@ class ApiGroupsDao extends DatabaseAccessor<AppDatabase> with _$ApiGroupsDaoMixi
 
   // ============ 版本同步 ============
 
+  /// 获取需要同步成员的群组
+  ///
+  /// v18: 从 GroupsDao 迁移
+  /// 查询 classId 不为空且 syncedAt 早于过期时间的群组
+  ///
+  /// [expiryTimestamp] Unix 时间戳（秒），比此时间早的群组需要同步
+  Future<List<ApiGroup>> getGroupsNeedingMemberSync(int expiryTimestamp) async {
+    final expiryDate =
+        DateTime.fromMillisecondsSinceEpoch(expiryTimestamp * 1000);
+
+    final query = select(apiGroups)
+      ..where((g) =>
+          g.classId.isNotNull() &
+          (g.syncedAt.isSmallerThanValue(expiryDate) |
+              g.memberVersion.equals(0)))
+      ..orderBy([(g) => OrderingTerm.asc(g.syncedAt)]);
+
+    return await query.get();
+  }
+
+  /// 更新成员同步时间
+  ///
+  /// v18: 从 GroupsDao 迁移
+  /// 成员同步成功后更新 syncedAt
+  ///
+  /// [timestamp] Unix 时间戳（秒）
+  Future<void> updateMemberSyncTime(String roomBareJid, int timestamp) async {
+    final bareJid = JidHelper.normalizeBareJid(roomBareJid);
+    final syncDate = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
+
+    await (update(apiGroups)..where((g) => g.roomBareJid.equals(bareJid)))
+        .write(ApiGroupsCompanion(syncedAt: Value(syncDate)));
+
+    Logger.info('📁 ApiGroupsDao: 更新成员同步时间 $bareJid');
+  }
+
   /// 检查是否需要同步成员
   ///
   /// 比较本地版本与服务器版本

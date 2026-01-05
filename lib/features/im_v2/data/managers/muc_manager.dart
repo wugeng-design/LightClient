@@ -448,7 +448,10 @@ class MucManagerImpl implements MucManager {
     try {
       final normalizedJid = JidHelper.normalizeBareJid(roomBareJid);
       imLog('🚪 离开群聊: $normalizedJid', tag: _tag);
-      await _sendCoordinator.leaveRoom(normalizedJid);
+      // 获取我在该群的昵称
+      final group = await _groupsDao.getGroup(normalizedJid);
+      final nickname = group?.myNickname ?? normalizedJid;
+      await _sendCoordinator.leaveRoom(normalizedJid, nickname);
     } catch (e, stack) {
       imLogError('离开群聊失败 ($roomBareJid)', tag: _tag, error: e, stackTrace: stack);
     }

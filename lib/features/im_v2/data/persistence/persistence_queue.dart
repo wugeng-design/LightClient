@@ -35,7 +35,7 @@ import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/data/database/app_database.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/im_roster_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/roster_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/groups_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/retracted_originals_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
@@ -58,7 +58,7 @@ class PersistenceQueue {
   final AppDatabase _db;
   final MessagesDao _messagesDao;
   final ConversationsDao _conversationsDao;
-  final ImRosterDao _imRosterDao;
+  final RosterDao _rosterDao;
   final GroupsDao _groupsDao;
   final RetractedOriginalsDao _retractedOriginalsDao;
   final ConversationSyncMetaDao? _syncMetaDao;
@@ -88,7 +88,7 @@ class PersistenceQueue {
     required AppDatabase db,
     required MessagesDao messagesDao,
     required ConversationsDao conversationsDao,
-    required ImRosterDao imRosterDao,
+    required RosterDao rosterDao,
     required GroupsDao groupsDao,
     required RetractedOriginalsDao retractedOriginalsDao,
     required PresenceCache presenceCache,
@@ -100,7 +100,7 @@ class PersistenceQueue {
   }) : _db = db,
        _messagesDao = messagesDao,
        _conversationsDao = conversationsDao,
-       _imRosterDao = imRosterDao,
+       _rosterDao = rosterDao,
        _groupsDao = groupsDao,
        _retractedOriginalsDao = retractedOriginalsDao,
        _syncMetaDao = syncMetaDao,
@@ -459,16 +459,13 @@ class PersistenceQueue {
 
       // ===== 联系人相关 =====
       case SaveRosterItem(:final item):
-        // 尝试从 JID 提取 uid（如果用户名是数字）
-        final username = JidHelper.getJidLocalpart(item.contactBareJid) ?? item.contactBareJid;
-        final uid = int.tryParse(username) ?? 0;
         // ⭐ 规范化 JID 为小写
         final normalizedJid = JidHelper.normalizeBareJid(item.contactBareJid);
-        // v7: 使用 ImRoster 表存储好友关系
-        await _imRosterDao.upsert(
-          ImRosterCompanion(
+        // v7: 使用 Roster 表存储好友关系（v18 重命名：ImRoster -> Roster）
+        // v18: uid 字段已移除，用户信息统一使用 ImContacts 表
+        await _rosterDao.upsert(
+          RosterCompanion(
             bareJid: Value(normalizedJid),
-            uid: Value(uid),
             subscription: Value(item.subscription),
             rosterGroups: Value(item.groups.join(',')),
           ),
@@ -484,29 +481,29 @@ class PersistenceQueue {
         }
 
       case DeleteRosterItem(:final contactBareJid):
-        await _imRosterDao.deleteByBareJid(contactBareJid);
+        await _rosterDao.deleteByBareJid(contactBareJid);
 
-      // v12: UpdateRosterItemName 已废弃，name 字段已移至 SharedDatabase.UserProfiles
+      // v12: UpdateRosterItemName 已废弃
+      // v18: SharedDatabase 已删除，用户信息统一使用 ImContacts 表
       // 保留 case 以兼容旧代码，但不执行操作
       case UpdateRosterItemName(:final contactBareJid, :final name):
         imLog('⚠️ UpdateRosterItemName 已废弃 (v12): contactBareJid=$contactBareJid, name=$name', tag: 'PersistenceQueue');
-        // TODO: 如需更新名称，请使用 SharedDatabase.UserProfilesDao
+        // 如需更新名称，请使用 ImContactsDao
 
       // ===== 群聊相关 =====
       case SaveGroupInfo(:final info):
         // 规范化 JID 为小写，确保与消息来源的 JID 一致
         final roomBareJid = JidHelper.normalizeBareJid(info.roomBareJid);
-        imLog('📁 保存群组信息: jid=$roomBareJid, name=${info.name}, classId=${info.classId}', tag: 'PersistenceQueue');
+        imLog('📁 保存群组信息: jid=$roomBareJid, name=${info.name}', tag: 'PersistenceQueue');
         // ⭐ 使用带 name 保护逻辑的方法
         // - INSERT 时：如果 name 为 null，使用 localpart 作为 fallback
         // - UPDATE 时：只有 name 有值才更新，避免覆盖已有群名
-        // v2.7.1: 添加 classId 支持，用于班级群
+        // v18: classId 已迁移到 ApiGroups 表，通过 API 同步写入
         await _groupsDao.upsertGroupWithNameFallback(
           roomBareJid,
           name: info.name,
           subject: info.subject,
           description: info.description,
-          classId: info.classId,
         );
 
       case SaveGroupMember(:final member):
@@ -533,14 +530,13 @@ class PersistenceQueue {
 
         switch (member.source) {
           case GroupMemberSource.businessApi:
-            // 业务 API 来源：完整更新（包括 uid, joinedAt, businessRole）
+            // 业务 API 来源：完整更新（包括 joinedAt）
             // v13: nickname 字段已删除，改用 ImUserCache.nickname
+            // v18: uid, businessRole 字段已移至 ApiGroupMembers 表
             companion = GroupMembersCompanion(
               roomBareJid: Value(groupBareJid),
               memberJid: Value(memberBareJid),
-              uid: member.uid != null ? Value(member.uid) : const Value.absent(),
               role: Value(member.affiliation), // IM 群角色
-              businessRole: member.businessRole != null ? Value(member.businessRole) : const Value.absent(),
               isAnonymous: Value(member.isAnonymous),
               joinedAt: member.joinedAt != null ? Value(member.joinedAt) : const Value.absent(),
               leftAt: member.leftAt != null ? Value(member.leftAt) : const Value.absent(),
@@ -548,7 +544,7 @@ class PersistenceQueue {
               isOnline: const Value.absent(),
             );
             await _groupsDao.upsertMemberSelective(companion);
-            imLog('📥 保存 BusinessApi 成员: $memberBareJid (uid=${member.uid}, businessRole=${member.businessRole}, groupRole=${member.affiliation})', tag: 'PersistenceQueue');
+            imLog('📥 保存 BusinessApi 成员: $memberBareJid (groupRole=${member.affiliation})', tag: 'PersistenceQueue');
             break;
 
           case GroupMemberSource.affiliations:

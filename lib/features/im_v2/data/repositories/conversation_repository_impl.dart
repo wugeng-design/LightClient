@@ -183,7 +183,7 @@ class ConversationRepositoryImpl implements ConversationRepository {
       String? avatarUrl = conv.avatarUrl;
 
       if (contactInfo != null) {
-        // 联系人信息：ImUserCacheData
+        // 联系人信息：ImContactsData
         name = contactInfo.nickname ?? name;
         avatarUrl = contactInfo.avatar ?? avatarUrl;
       }

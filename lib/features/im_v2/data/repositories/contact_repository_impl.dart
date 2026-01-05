@@ -1,52 +1,52 @@
-import 'dart:convert';
-
 import '../../core/jid_helper.dart';
 import '../../core/im_config.dart';
 import '../../core/im_logger.dart';
 import '../../domain/entities/contact_info.dart';
 import '../../domain/repositories/contact_repository.dart';
 import '../../domain/usecases/get_contact_info_usecase.dart';
-import '../database/daos/im_user_cache_dao.dart';
-import '../database/daos/im_roster_dao.dart';
+import '../database/app_database.dart' as im_db;
+import '../database/daos/api_users_dao.dart';
+import '../database/daos/vcards_dao.dart';
+import '../database/daos/roster_dao.dart';
 import '../datasources/contacts_api_datasource.dart';
 import '../mappers/contact_mapper.dart';
 import '../models/contacts_api_model.dart';
-import '../../../../shared/data/database/daos/user_profiles_dao.dart';
 
 /// 联系人 Repository 实现
 ///
-/// v7 重构：使用新表结构
-/// - ImUserCacheDao: 用户详情缓存（bareJid, uid, nickname, avatar, gender）
-/// - UserProfilesDao (SharedDatabase): 补充信息（roles, email）
-/// - ImRosterDao: XMPP 好友关系（subscription, rosterGroups）- 预留
+/// v18 重构：分离 XMPP 和业务数据
 ///
-/// 使用 GetContactInfoUseCase 从 Shared 的 UserRepository 获取用户数据
-/// 使用 ContactsApiDatasource 从业务 API 同步联系人列表
+/// - ApiUsersDao: 业务用户信息（bareJid, uid, name, avatar, role, gender）
+/// - VCardsDao: XMPP vCard 数据（bareJid, nickname, fullName, avatar）
+/// - RosterDao: XMPP 好友关系（subscription, rosterGroups）- 预留
+///
+/// 数据优先级：业务数据（ApiUsers）> XMPP 数据（VCards）
 class ContactRepositoryImpl implements ContactRepository {
   ContactRepositoryImpl({
-    required ImUserCacheDao imUserCacheDao,
-    required UserProfilesDao userProfilesDao,
+    required ApiUsersDao apiUsersDao,
     required GetContactInfoUseCase getContactInfoUseCase,
     required ContactsApiDatasource contactsApiDatasource,
     required ImConfig imConfig,
-    // 预留给 XMPP Roster 同步使用（当前仅 API 同步用户详情）
-    ImRosterDao? imRosterDao,
-  })  : _imUserCacheDao = imUserCacheDao,
-        _userProfilesDao = userProfilesDao,
+    // 可选：用于补充 XMPP vCard 数据
+    VCardsDao? vCardsDao,
+    // 预留给 XMPP Roster 同步使用
+    RosterDao? rosterDao,
+  })  : _apiUsersDao = apiUsersDao,
+        _vCardsDao = vCardsDao,
         _getContactInfoUseCase = getContactInfoUseCase,
         _contactsApiDatasource = contactsApiDatasource,
         _imConfig = imConfig,
-        _imRosterDao = imRosterDao;
+        _rosterDao = rosterDao;
 
-  final ImUserCacheDao _imUserCacheDao;
-  final UserProfilesDao _userProfilesDao;
+  final ApiUsersDao _apiUsersDao;
+  final VCardsDao? _vCardsDao;
   final GetContactInfoUseCase _getContactInfoUseCase;
   final ContactsApiDatasource _contactsApiDatasource;
   final ImConfig _imConfig;
 
   // 预留给 XMPP Roster 同步使用
   // ignore: unused_field
-  final ImRosterDao? _imRosterDao;
+  final RosterDao? _rosterDao;
 
   @override
   Future<List<ContactInfo>> syncContactsByJids({
@@ -65,23 +65,15 @@ class ContactRepositoryImpl implements ContactRepository {
       // 强制刷新：获取所有 JID
       jidsToFetch = uniqueJids;
     } else {
-      // v2.7.1: 直接通过 bareJid 查询本地缓存
-      final cachedUsersMap = await _imUserCacheDao.getByJids(uniqueJids);
+      // v18: 从 ApiUsers 检查缓存
+      final cachedUsersMap = await _apiUsersDao.getByJids(uniqueJids);
 
-      // 从缓存中提取 uid，查询 UserProfile
-      final cachedUids = cachedUsersMap.values
-          .where((u) => u.uid != null)
-          .map((u) => u.uid!)
-          .toSet();
-      final cachedProfiles = await _userProfilesDao.getByIds(cachedUids.toList());
-      final profileUids = cachedProfiles.map((p) => p.id).toSet();
-
-      // 找出缺失的 JID（UserCache 或 Profile 任一缺失都需要获取）
+      // 找出缺失的 JID
       jidsToFetch = uniqueJids.where((jid) {
-        final userCache = cachedUsersMap[jid];
-        if (userCache == null) return true; // ImUserCache 缺失
-        if (userCache.uid == null) return true; // uid 缺失，需要重新获取
-        return !profileUids.contains(userCache.uid); // UserProfile 缺失
+        final apiUser = cachedUsersMap[jid];
+        if (apiUser == null) return true; // ApiUser 缺失
+        if (apiUser.uid == null) return true; // uid 缺失，需要重新获取
+        return false;
       }).toList();
     }
 
@@ -91,19 +83,12 @@ class ContactRepositoryImpl implements ContactRepository {
         // 使用 GetContactInfoUseCase 批量获取用户信息
         final contactInfoMap = await _getContactInfoUseCase(jidsToFetch);
 
-        // 保存到本地数据库
+        // v18: 保存到 ApiUsers 表（业务数据）
         if (contactInfoMap.isNotEmpty) {
-          // 1. 保存 ImUserCache（用户详情）
-          final userCacheCompanions = contactInfoMap.values
-              .map((contactInfo) => ContactMapper.toUserCacheCompanion(contactInfo))
+          final apiUserCompanions = contactInfoMap.values
+              .map((contactInfo) => ContactMapper.toApiUserCompanion(contactInfo))
               .toList();
-          await _imUserCacheDao.batchUpsert(userCacheCompanions);
-
-          // 2. 保存 UserProfile（补充信息：roles, email）
-          final profileCompanions = contactInfoMap.values
-              .map((contactInfo) => ContactMapper.toProfileCompanion(contactInfo))
-              .toList();
-          await _userProfilesDao.upsertAll(profileCompanions);
+          await _apiUsersDao.batchUpsert(apiUserCompanions);
         }
       } catch (e) {
         // API 调用失败：记录日志但不阻塞（使用缓存的数据）
@@ -111,25 +96,23 @@ class ContactRepositoryImpl implements ContactRepository {
       }
     }
 
-    // v2.7.1: 从本地数据库查询最终结果
-    final usersMap = await _imUserCacheDao.getByJids(uniqueJids);
-    final profileUids = usersMap.values
-        .where((u) => u.uid != null)
-        .map((u) => u.uid!)
-        .toList();
-    final profiles = await _userProfilesDao.getByIds(profileUids);
-    final profileMap = {for (final p in profiles) p.id: p};
+    // v18: 从 ApiUsers 查询最终结果
+    final usersMap = await _apiUsersDao.getByJids(uniqueJids);
+
+    // 可选：获取 VCard 数据作为补充
+    Map<String, im_db.VCard>? vCardMap;
+    if (_vCardsDao != null) {
+      vCardMap = await _vCardsDao!.getByJids(uniqueJids);
+    }
 
     // 按原始 jids 顺序返回，缺失的使用 fromJidOnly 兜底（uid = 0）
     return uniqueJids.map((jid) {
-      final user = usersMap[jid];
-      if (user == null) {
-        // v2.7.1: 缓存未命中，返回 uid = 0 的兜底 ContactInfo
-        // 实际 uid 会由后续的 batch-jid 请求补充
+      final apiUser = usersMap[jid];
+      if (apiUser == null) {
+        // 缓存未命中，返回 uid = 0 的兜底 ContactInfo
         return ContactMapper.fromJidOnly(jid, 0);
       }
-      final profile = user.uid != null ? profileMap[user.uid!] : null;
-      return ContactMapper.fromUserCache(user, profile: profile);
+      return ContactMapper.fromApiUser(apiUser, vCard: vCardMap?[jid]);
     }).toList();
   }
 
@@ -137,22 +120,18 @@ class ContactRepositoryImpl implements ContactRepository {
   Future<Map<String, ContactInfo>> getContactsByJids(List<String> jids) async {
     if (jids.isEmpty) return {};
 
-    // v7: 使用 ImUserCacheDao
-    final usersMap = await _imUserCacheDao.getByJids(jids);
+    // v18: 从 ApiUsers 获取业务数据
+    final usersMap = await _apiUsersDao.getByJids(jids);
     if (usersMap.isEmpty) return {};
 
-    // 获取对应的 UserProfile
-    final uids = usersMap.values
-        .where((u) => u.uid != null)
-        .map((u) => u.uid!)
-        .toList();
-    final profiles = await _userProfilesDao.getByIds(uids);
-    final profileMap = {for (final p in profiles) p.id: p};
+    // 可选：获取 VCard 数据作为补充
+    Map<String, im_db.VCard>? vCardMap;
+    if (_vCardsDao != null) {
+      vCardMap = await _vCardsDao!.getByJids(jids);
+    }
 
-    // 合并返回
-    return usersMap.map((jid, user) {
-      final profile = user.uid != null ? profileMap[user.uid!] : null;
-      return MapEntry(jid, ContactMapper.fromUserCache(user, profile: profile));
+    return usersMap.map((jid, apiUser) {
+      return MapEntry(jid, ContactMapper.fromApiUser(apiUser, vCard: vCardMap?[jid]));
     });
   }
 
@@ -164,39 +143,19 @@ class ContactRepositoryImpl implements ContactRepository {
 
   @override
   Future<List<ContactInfo>> getAllContacts() async {
-    // v7: 使用 ImUserCacheDao
-    final users = await _imUserCacheDao.getAll();
+    // v18: 从 ApiUsers 获取所有联系人
+    final users = await _apiUsersDao.getAll();
     if (users.isEmpty) return [];
 
-    // 获取对应的 UserProfile
-    final uids = users.where((u) => u.uid != null).map((u) => u.uid!).toList();
-    final profiles = await _userProfilesDao.getByIds(uids);
-    final profileMap = {for (final p in profiles) p.id: p};
-
-    return ContactMapper.fromUserCacheList(users, profileMap: profileMap);
+    return ContactMapper.fromApiUserList(users);
   }
 
   @override
   Stream<List<ContactInfo>> watchContacts() {
-    // v7: 监听 ImUserCache 表变化
-    // 注意：这是一个简化实现，如果 UserProfile 更新不会触发重新查询
-    return _imUserCacheDao.watchAll().asyncMap((users) async {
+    // v18: 监听 ApiUsers 表变化
+    return _apiUsersDao.watchAll().map((users) {
       if (users.isEmpty) return <ContactInfo>[];
-
-      try {
-        final uids = users.where((u) => u.uid != null).map((u) => u.uid!).toList();
-        final profiles = await _userProfilesDao.getByIds(uids);
-        final profileMap = {for (final p in profiles) p.id: p};
-
-        return ContactMapper.fromUserCacheList(users, profileMap: profileMap);
-      } catch (e) {
-        // 数据库关闭错误：静默处理，等待 Provider 重建
-        final errorStr = e.toString();
-        if (errorStr.contains("re-open") || errorStr.contains("after closing")) {
-          return <ContactInfo>[];
-        }
-        rethrow;
-      }
+      return ContactMapper.fromApiUserList(users);
     });
   }
 
@@ -206,43 +165,20 @@ class ContactRepositoryImpl implements ContactRepository {
       return getAllContacts();
     }
 
-    // v7: 搜索 ImUserCache（暂不支持按 nickname 搜索，先获取全部再过滤）
-    // TODO: 在 ImUserCacheDao 添加 searchByNickname 方法优化性能
-    final allUsers = await _imUserCacheDao.getAll();
+    // v18: 搜索 ApiUsers
+    final allUsers = await _apiUsersDao.getAll();
 
-    // 1. 过滤 JID 或 nickname 包含关键词的用户
+    // 过滤 JID 或 name 包含关键词的用户
     final keywordLower = keyword.toLowerCase();
     final matchedUsers = allUsers.where((user) {
       final jidMatch = user.bareJid.toLowerCase().contains(keywordLower);
-      final nicknameMatch = user.nickname?.toLowerCase().contains(keywordLower) ?? false;
-      return jidMatch || nicknameMatch;
+      final nameMatch = user.name?.toLowerCase().contains(keywordLower) ?? false;
+      return jidMatch || nameMatch;
     }).toList();
 
-    // 2. 搜索 UserProfile（按名称）补充匹配
-    final profilesByName = await _userProfilesDao.searchByName(keyword);
-    final profileUidSet = profilesByName.map((p) => p.id).toSet();
+    if (matchedUsers.isEmpty) return [];
 
-    // 3. 补充 UserProfile 名称匹配但 nickname 不匹配的用户
-    final additionalUsers = allUsers.where((user) {
-      // 已在 matchedUsers 中的跳过
-      if (matchedUsers.any((m) => m.bareJid == user.bareJid)) return false;
-      // Profile 名称匹配
-      return user.uid != null && profileUidSet.contains(user.uid!);
-    }).toList();
-
-    // 4. 合并去重
-    final allMatchedUsers = [...matchedUsers, ...additionalUsers];
-    if (allMatchedUsers.isEmpty) return [];
-
-    // 5. 获取所有 Profile
-    final allUids = allMatchedUsers
-        .where((u) => u.uid != null)
-        .map((u) => u.uid!)
-        .toList();
-    final allProfiles = await _userProfilesDao.getByIds(allUids);
-    final profileMap = {for (final p in allProfiles) p.id: p};
-
-    return ContactMapper.fromUserCacheList(allMatchedUsers, profileMap: profileMap);
+    return ContactMapper.fromApiUserList(matchedUsers);
   }
 
 
@@ -278,23 +214,16 @@ class ContactRepositoryImpl implements ContactRepository {
         }
 
         if (response.data.isNotEmpty) {
-          // 转换为 Domain Entity（优先使用后端下发的 bareJid）
+          // 转换为 Domain Entity
           final contacts = response.data
               .map((model) => model.toEntity(_imConfig.xmppDomain))
               .toList();
 
-          // v7: 保存到本地数据库
-          // 1. 保存 ImUserCache（用户详情）
-          final userCacheCompanions = contacts
-              .map((contactInfo) => ContactMapper.toUserCacheCompanion(contactInfo))
+          // v18: 保存到 ApiUsers 表（业务数据）
+          final apiUserCompanions = contacts
+              .map((contactInfo) => ContactMapper.toApiUserCompanion(contactInfo))
               .toList();
-          await _imUserCacheDao.batchUpsert(userCacheCompanions);
-
-          // 2. 保存 UserProfile（补充信息：roles, email）
-          final profileCompanions = contacts
-              .map((contactInfo) => ContactMapper.toProfileCompanion(contactInfo))
-              .toList();
-          await _userProfilesDao.upsertAll(profileCompanions);
+          await _apiUsersDao.batchUpsert(apiUserCompanions);
 
           totalSynced += contacts.length;
         }
@@ -312,115 +241,50 @@ class ContactRepositoryImpl implements ContactRepository {
 
   @override
   Future<DateTime?> getLastSyncTime() async {
-    // v7: 使用 ImUserCacheDao
-    return _imUserCacheDao.getLastUpdatedAt();
+    // v18: 使用 ApiUsersDao
+    return _apiUsersDao.getLastUpdatedAt();
   }
 
   @override
   Future<int> getContactCount() async {
-    // v7: 使用 ImUserCacheDao
-    return _imUserCacheDao.getCount();
+    // v18: 使用 ApiUsersDao
+    return _apiUsersDao.getCount();
   }
 
   // ===========================================================================
   // 按角色/班级查询（Phase 22 - 分组统计）
-  // v12 重构：角色数据现在在 SharedDatabase.UserProfiles.roles
+  // v18: 角色数据在 ApiUsers.role
   // ===========================================================================
 
   @override
   Future<Map<String, int>> getContactCountByRole() async {
-    // 从 UserProfile 统计角色
-    final profiles = await _userProfilesDao.getAll();
-    final roleCounts = <String, int>{};
-
-    for (final profile in profiles) {
-      final roles = _parseRolesJson(profile.roles);
-      for (final role in roles) {
-        roleCounts[role] = (roleCounts[role] ?? 0) + 1;
-      }
-    }
-
-    return roleCounts;
+    // v18: 从 ApiUsers 统计角色
+    return await _apiUsersDao.getCountByRole();
   }
 
   @override
   Future<Map<String, int>> getContactCountByClass() async {
-    // v12: 班级信息需要从 ClassMemberships 表查询
-    // 暂时返回空，待 ClassMembershipsDao 集成后实现
-    // TODO: 集成 ClassMembershipsDao
+    // v2: ClassMemberships 表已删除，班级成员统计可通过 ApiGroupMembers 实现
+    // 当前返回空，如需按班级统计请使用 ApiGroupMembersDao
     return {};
   }
 
   @override
   Future<List<ContactInfo>> getContactsByRole(String role) async {
-    // 1. 从 UserProfile 筛选角色
-    final allProfiles = await _userProfilesDao.getAll();
-    final matchingProfiles = allProfiles.where((p) {
-      final roles = _parseRolesJson(p.roles);
-      return roles.contains(role);
-    }).toList();
+    // v18: 从 ApiUsers 按角色查询
+    final users = await _apiUsersDao.getByRole(role);
+    if (users.isEmpty) return [];
 
-    if (matchingProfiles.isEmpty) return [];
-
-    // 2. v7: 获取对应的 ImUserCache
-    final uids = matchingProfiles.map((p) => p.id).toList();
-    final usersMap = await _imUserCacheDao.getByUids(uids);
-
-    // 3. 合并返回
-    final profileMap = {for (final p in matchingProfiles) p.id: p};
-    return usersMap.values.map((user) {
-      final profile = user.uid != null ? profileMap[user.uid!] : null;
-      return ContactMapper.fromUserCache(user, profile: profile);
-    }).toList();
+    return ContactMapper.fromApiUserList(users);
   }
 
   @override
   Stream<List<ContactInfo>> watchContactsByRole(String role) {
-    // v7: 监听 ImUserCache 表，每次变化时重新过滤
-    return _imUserCacheDao.watchAll().asyncMap((users) async {
+    // v18: 监听 ApiUsers 按角色
+    return _apiUsersDao.watchByRole(role).map((users) {
       if (users.isEmpty) return <ContactInfo>[];
-
-      try {
-        final uids = users.where((u) => u.uid != null).map((u) => u.uid!).toList();
-        final profiles = await _userProfilesDao.getByIds(uids);
-        final profileMap = {for (final p in profiles) p.id: p};
-
-        // 过滤角色匹配的
-        return users
-            .where((user) {
-              if (user.uid == null) return false;
-              final profile = profileMap[user.uid!];
-              if (profile == null) return false;
-              final roles = _parseRolesJson(profile.roles);
-              return roles.contains(role);
-            })
-            .map((user) {
-              final profile = user.uid != null ? profileMap[user.uid!] : null;
-              return ContactMapper.fromUserCache(user, profile: profile);
-            })
-            .toList();
-      } catch (e) {
-        // 数据库关闭错误：静默处理，等待 Provider 重建
-        final errorStr = e.toString();
-        if (errorStr.contains("re-open") || errorStr.contains("after closing")) {
-          return <ContactInfo>[];
-        }
-        rethrow;
-      }
+      return ContactMapper.fromApiUserList(users);
     });
-  }
-
-  /// 解析 roles JSON 字符串
-  List<String> _parseRolesJson(String rolesJson) {
-    try {
-      final decoded = jsonDecode(rolesJson);
-      if (decoded is List) {
-        return decoded.cast<String>();
-      }
-      return [];
-    } catch (_) {
-      return [];
-    }
   }
 
   // ===========================================================================
@@ -434,9 +298,6 @@ class ContactRepositoryImpl implements ContactRepository {
     bool forceRefresh = false,
   }) async {
     try {
-      // TODO: 未来可以实现缓存逻辑，根据 classId 查询本地已缓存的成员
-      // 目前直接从 API 获取
-
       final request = ClassContactsRequest(
         classId: classId,
         role: role,
@@ -453,23 +314,16 @@ class ContactRepositoryImpl implements ContactRepository {
         return [];
       }
 
-      // 转换为 Domain Entity（优先使用后端下发的 bareJid）
+      // 转换为 Domain Entity
       final contacts = response.data
           .map((model) => model.toEntity(_imConfig.xmppDomain))
           .toList();
 
-      // v7: 保存到本地数据库
-      // 1. 保存 ImUserCache（用户详情）
-      final userCacheCompanions = contacts
-          .map((contactInfo) => ContactMapper.toUserCacheCompanion(contactInfo))
+      // v18: 保存到 ApiUsers 表（业务数据）
+      final apiUserCompanions = contacts
+          .map((contactInfo) => ContactMapper.toApiUserCompanion(contactInfo))
           .toList();
-      await _imUserCacheDao.batchUpsert(userCacheCompanions);
-
-      // 2. 保存 UserProfile（补充信息：roles, email）
-      final profileCompanions = contacts
-          .map((contactInfo) => ContactMapper.toProfileCompanion(contactInfo))
-          .toList();
-      await _userProfilesDao.upsertAll(profileCompanions);
+      await _apiUsersDao.batchUpsert(apiUserCompanions);
 
       return contacts;
     } catch (e) {

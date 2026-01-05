@@ -35,7 +35,7 @@ import 'package:arise_edx/features/im_v2/data/database/daos/mam_sync_tasks_dao.d
 import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/groups_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/im_roster_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/roster_dao.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/core/http/network_info.dart';
 
@@ -245,7 +245,7 @@ class MamManagerImpl implements MamManager {
   final ConversationsDao _conversationsDao;
   final MessagesDao _messagesDao;
   final GroupsDao _groupsDao;
-  final ImRosterDao _imRosterDao;
+  final RosterDao _rosterDao;
   final NetworkInfo? _networkInfo;
 
   /// 数据库刷新回调
@@ -290,7 +290,7 @@ class MamManagerImpl implements MamManager {
     required ConversationsDao conversationsDao,
     required MessagesDao messagesDao,
     required GroupsDao groupsDao,
-    required ImRosterDao imRosterDao,
+    required RosterDao rosterDao,
     NetworkInfo? networkInfo,
     Future<void> Function()? flushCallback,
   })  : _sendCoordinator = sendCoordinator,
@@ -301,7 +301,7 @@ class MamManagerImpl implements MamManager {
         _conversationsDao = conversationsDao,
         _messagesDao = messagesDao,
         _groupsDao = groupsDao,
-        _imRosterDao = imRosterDao,
+        _rosterDao = rosterDao,
         _networkInfo = networkInfo,
         _flushCallback = flushCallback {
     _initializeComponents();
@@ -716,7 +716,7 @@ class MamManagerImpl implements MamManager {
     final allJids = <String>{};
 
     // 收集所有会话 JID
-    final rosters = await _imRosterDao.getAll();
+    final rosters = await _rosterDao.getAll();
     allJids.addAll(rosters.map((r) => r.bareJid));
 
     final groups = await _groupsDao.getAllGroups();

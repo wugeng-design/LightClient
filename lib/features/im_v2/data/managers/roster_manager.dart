@@ -12,7 +12,7 @@
 ///          ↓ 直接调用
 /// RosterManager.syncRoster()
 ///          ↓
-/// SendCoordinator + ImRosterDao + EventBus
+/// SendCoordinator + RosterDao + EventBus
 /// ```
 ///
 /// 设计决策：
@@ -27,8 +27,9 @@ import 'package:arise_edx/features/im_v2/core/cancellation_token.dart';
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/send_coordinator.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/im_roster_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/roster_dao.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+import 'package:whixp/whixp.dart' as whixp show RosterManager;
 
 // ============================================================================
 // 抽象接口
@@ -181,7 +182,7 @@ class RosterEntry {
 class RosterManagerImpl implements RosterManager {
   final SendCoordinator _sendCoordinator;
   final EventBus _eventBus;
-  final ImRosterDao _imRosterDao;
+  final RosterDao _rosterDao;
 
   /// 数据库刷新回调
   final Future<void> Function()? _flushCallback;
@@ -198,11 +199,11 @@ class RosterManagerImpl implements RosterManager {
   RosterManagerImpl({
     required SendCoordinator sendCoordinator,
     required EventBus eventBus,
-    required ImRosterDao imRosterDao,
+    required RosterDao rosterDao,
     Future<void> Function()? flushCallback,
   })  : _sendCoordinator = sendCoordinator,
         _eventBus = eventBus,
-        _imRosterDao = imRosterDao,
+        _rosterDao = rosterDao,
         _flushCallback = flushCallback;
 
   @override
@@ -245,7 +246,7 @@ class RosterManagerImpl implements RosterManager {
       token.throwIfCancelled();
 
       // 5. 获取所有联系人，与已处理列表对比找出新增
-      final rosters = await _imRosterDao.getAll();
+      final rosters = await _rosterDao.getAll();
       final newJids = <String>{};
 
       for (final roster in rosters) {
@@ -291,7 +292,7 @@ class RosterManagerImpl implements RosterManager {
   @override
   Future<List<RosterEntry>> getCachedRoster() async {
     try {
-      final rosters = await _imRosterDao.getAll();
+      final rosters = await _rosterDao.getAll();
       return rosters.map((r) => RosterEntry(
         bareJid: r.bareJid,
         name: r.name,
@@ -307,7 +308,7 @@ class RosterManagerImpl implements RosterManager {
   @override
   Future<int> getContactCount() async {
     try {
-      return await _imRosterDao.getCount();
+      return await _rosterDao.getCount();
     } catch (e) {
       return 0;
     }
@@ -316,30 +317,34 @@ class RosterManagerImpl implements RosterManager {
   @override
   Future<void> addContact(String bareJid, {String? name, String? group}) async {
     imLog('添加联系人: $bareJid', tag: _tag);
-    await _sendCoordinator.sendPresenceSubscribe(bareJid);
+    // 使用 whixp RosterManager 发送订阅请求
+    whixp.RosterManager.subscribe(bareJid);
     // 后续处理由 SubscriptionHandler 完成
   }
 
   @override
   Future<void> removeContact(String bareJid) async {
     imLog('移除联系人: $bareJid', tag: _tag);
-    await _sendCoordinator.sendPresenceUnsubscribe(bareJid);
-    await _imRosterDao.delete(bareJid);
+    // 使用 whixp RosterManager 发送取消订阅
+    whixp.RosterManager.unsubscribe(bareJid);
+    await _rosterDao.deleteByBareJid(bareJid);
     _processedJids.remove(bareJid);
   }
 
   @override
   Future<void> acceptSubscription(String bareJid) async {
     imLog('接受订阅: $bareJid', tag: _tag);
-    await _sendCoordinator.sendPresenceSubscribed(bareJid);
+    // 使用 whixp RosterManager 发送已订阅确认
+    whixp.RosterManager.subscribed(bareJid);
     // 同时发送订阅请求，建立双向关系
-    await _sendCoordinator.sendPresenceSubscribe(bareJid);
+    whixp.RosterManager.subscribe(bareJid);
   }
 
   @override
   Future<void> rejectSubscription(String bareJid) async {
     imLog('拒绝订阅: $bareJid', tag: _tag);
-    await _sendCoordinator.sendPresenceUnsubscribed(bareJid);
+    // 使用 whixp RosterManager 发送取消订阅确认
+    whixp.RosterManager.unsubscribed(bareJid);
   }
 
   @override

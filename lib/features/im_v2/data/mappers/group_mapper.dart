@@ -29,8 +29,10 @@ class GroupMapper {
   /// - isJoined → isJoined
   /// - createdAt → createdAt
   /// - lastActiveAt → lastActiveAt
-  /// - memberSyncTime → memberSyncTime
-  /// - classId → classId (v2.7.1: 班级群业务 API 集成)
+  ///
+  /// v18: 业务字段已迁移到 ApiGroups 表
+  /// - memberSyncTime → ApiGroups.memberVersion (此 mapper 使用默认值 0)
+  /// - classId → ApiGroups.classId (此 mapper 使用默认值 null)
   static ImGroup toDomain(db.Group dbGroup, {int? memberCount}) {
     return ImGroup(
       roomBareJid: dbGroup.roomBareJid,
@@ -43,8 +45,9 @@ class GroupMapper {
       createdAt: dbGroup.createdAt,
       lastActiveAt: dbGroup.lastActiveAt,
       memberCount: memberCount,
-      memberSyncTime: dbGroup.memberSyncTime,
-      classId: dbGroup.classId,
+      // v18: 业务字段使用默认值，实际数据从 ApiGroups 获取
+      memberSyncTime: 0,
+      classId: null,
     );
   }
 
@@ -53,6 +56,10 @@ class GroupMapper {
   /// 将领域实体转换为 Drift Companion
   ///
   /// 注意: syncedAt 由数据库自动设置
+  ///
+  /// v18: 业务字段已迁移到 ApiGroups 表，此 mapper 不再写入
+  /// - memberSyncTime → ApiGroups.memberVersion
+  /// - classId → ApiGroups.classId
   static db.GroupsCompanion toCompanion(ImGroup group) {
     return db.GroupsCompanion(
       roomBareJid: Value(group.roomBareJid),
@@ -64,8 +71,7 @@ class GroupMapper {
       isJoined: Value(group.isJoined),
       createdAt: Value(group.createdAt),
       lastActiveAt: Value(group.lastActiveAt),
-      memberSyncTime: Value(group.memberSyncTime),
-      classId: Value(group.classId),
+      // v18: 业务字段不再写入 Groups 表，使用 ApiGroups 表
     );
   }
 
@@ -85,53 +91,57 @@ class GroupMapper {
   ///
   /// 将数据库群组成员模型转换为领域实体
   ///
-  /// ⭐ v13: GroupMembers 表已删除 nickname 字段，只使用 ImUserCache
-  /// 数据来源: ImUserCache.nickname（无 fallback）
+  /// ⭐ v13: GroupMembers 表已删除 nickname 字段，只使用 VCard
+  /// 数据来源: VCard.nickname（无 fallback）
   ///
   /// 字段映射:
   /// - roomBareJid → roomBareJid
   /// - memberJid → memberXmppJid (DB 使用 memberJid, Domain 使用 memberXmppJid)
-  /// - nickname: ImUserCache.nickname（无 fallback，为空时返回空字符串）
-  /// - avatar: ImUserCache.avatar
-  /// - uid → uid (v7: 业务系统用户 ID)
-  /// - role (string) → role (enum)
+  /// - nickname: VCard.nickname（无 fallback，为空时返回空字符串）
+  /// - avatar: VCard.avatar
+  /// - role (string) → role (enum) - 注意：使用 affiliation 作为角色
   /// - isOnline → isOnline
   /// - isAnonymous → isAnonymous
   /// - joinedAt → joinedAt
   /// - leftAt → leftAt
+  ///
+  /// v18: 业务字段已迁移到 ApiGroupMembers 表
+  /// - uid → ApiGroupMembers.uid (此 mapper 使用默认值 null)
   static ImGroupMember memberToDomain(
     db.GroupMember dbMember,
-    {db.ImUserCacheData? userCache}
+    {db.VCard? userCache}
   ) {
-    // ⭐ v13: 只使用 ImUserCache.nickname，无 fallback（如无业务数据则为空）
+    // ⭐ v13: 只使用 VCard.nickname，无 fallback（如无业务数据则为空）
     final displayName = userCache?.nickname ?? '';
     final avatarUrl = userCache?.avatar;
 
     return ImGroupMember(
       roomBareJid: dbMember.roomBareJid,
       memberXmppJid: dbMember.memberJid, // DB: memberJid → Domain: memberXmppJid
-      nickname: displayName,  // ✅ 优先使用 ImUserCache.nickname
-      uid: dbMember.uid,
-      role: GroupRole.fromString(dbMember.role),
+      nickname: displayName,  // ✅ 优先使用 VCard.nickname
+      // v18: uid 已迁移到 ApiGroupMembers，此处使用 null
+      uid: null,
+      role: GroupRole.fromString(dbMember.affiliation),
       isOnline: dbMember.isOnline,
       isAnonymous: dbMember.isAnonymous,
       joinedAt: dbMember.joinedAt,
       leftAt: dbMember.leftAt,
-      avatar: avatarUrl,  // ✅ 使用 ImUserCache.avatar
+      avatar: avatarUrl,  // ✅ 使用 VCard.avatar
     );
   }
 
   /// Domain → Drift Companion (用于插入/更新)
   ///
   /// 将领域实体转换为 Drift Companion
-  /// v13: 删除 nickname 字段（改用 ImUserCache.nickname）
+  /// v13: 删除 nickname 字段（改用 VCard.nickname）
+  /// v18: 删除 uid 字段（迁移到 ApiGroupMembers 表）
   static db.GroupMembersCompanion memberToCompanion(ImGroupMember member) {
     return db.GroupMembersCompanion(
       roomBareJid: Value(member.roomBareJid),
       memberJid: Value(member.memberXmppJid), // Domain: memberXmppJid → DB: memberJid
       // v13: nickname 字段已删除，不再写入数据库
-      uid: Value(member.uid),
-      role: Value(member.role.toValue()),
+      // v18: uid 字段已迁移到 ApiGroupMembers，不再写入 GroupMembers 表
+      affiliation: Value(member.role.toValue()),
       isOnline: Value(member.isOnline),
       isAnonymous: Value(member.isAnonymous),
       joinedAt: Value(member.joinedAt),
@@ -150,7 +160,7 @@ class GroupMapper {
   ///
   /// 用于从 GroupsDao.watchGroupMembers() 的 JOIN 结果转换为 Domain 实体
   static List<ImGroupMember> memberToDomainListWithCache(
-    List<({db.GroupMember member, db.ImUserCacheData? userCache})> dataList,
+    List<({db.GroupMember member, db.VCard? userCache})> dataList,
   ) {
     return dataList.map((item) => memberToDomain(
       item.member,

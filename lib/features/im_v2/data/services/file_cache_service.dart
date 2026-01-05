@@ -43,8 +43,9 @@ class FileCacheService {
   /// Dio 实例
   final Dio _dio;
 
-  /// 当前用户的 bareJid（用于目录隔离）
-  final String userBareJid;
+  /// 当前用户 ID（用于目录隔离）
+  /// v21: 从 bareJid 改为 userId，与 StorageManager 保持一致
+  final int userId;
 
   /// StorageManager 实例
   final StorageManager _storageManager;
@@ -53,7 +54,7 @@ class FileCacheService {
   Directory? _cacheDir;
 
   FileCacheService({
-    required this.userBareJid,
+    required this.userId,
     Dio? dio,
     StorageManager? storageManager,
   })  : _dio = dio ?? Dio(),
@@ -65,7 +66,7 @@ class FileCacheService {
       return _cacheDir!;
     }
 
-    _cacheDir = await _storageManager.getImFileCacheDirectory(userBareJid);
+    _cacheDir = await _storageManager.getImFileCacheDirectory(userId);
     imLog('缓存目录: ${_cacheDir!.path}', tag: 'FileCache');
 
     return _cacheDir!;

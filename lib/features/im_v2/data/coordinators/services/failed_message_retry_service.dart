@@ -15,7 +15,7 @@ import 'package:arise_edx/features/im_v2/core/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
 import '../send_coordinator.dart';
-import '../mappers/message_mapper.dart';
+import '../../mappers/message_mapper.dart';
 import 'sync_service.dart';
 
 /// 失败消息重试服务

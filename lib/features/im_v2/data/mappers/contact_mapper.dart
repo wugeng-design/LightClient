@@ -1,16 +1,14 @@
 import 'package:drift/drift.dart';
 import '../../domain/entities/contact_info.dart';
 import '../database/app_database.dart' as im_db;
-import '../../../../shared/data/database/shared_database.dart' as shared_db;
 
 /// 联系人数据映射器
 ///
-/// v7 重构：使用 ImUserCache 替代 Contacts 表
-/// v8 清理：移除旧的 Contact 相关方法
+/// v18 重构：分离 XMPP 和业务数据
+/// - ApiUser: 业务用户信息（uid, name, avatar, role, gender）
+/// - VCard: XMPP vCard 数据（nickname, fullName, avatar）
 ///
-/// 数据源:
-/// - im_db.ImUserCacheData: bareJid, uid, nickname, avatar, gender
-/// - shared_db.UserProfile: id(uid), name, avatar, gender, roles, email（可选，用于获取 roles/email）
+/// 数据优先级：业务数据（ApiUser）> XMPP 数据（VCard）
 class ContactMapper {
   /// 从 JID 创建最小 ContactInfo（无 Profile 数据时的 fallback）
   ///
@@ -30,126 +28,160 @@ class ContactMapper {
     );
   }
 
-  /// 从 UserProfile 创建 ContactInfo（无 IM Contact 时）
-  static ContactInfo fromProfileOnly(shared_db.UserProfile profile, String userBareJid) {
-    return ContactInfo(
-      uid: profile.id,
-      userBareJid: userBareJid,
-      nickname: profile.name,
-      avatar: profile.avatar,
-      gender: Gender.fromInt(profile.gender ?? 0),
-      email: profile.email,
-      role: _parseRole(profile.roles),
-      className: null,
-      updatedAt: profile.updatedAt,
-    );
-  }
-
-  /// Domain → SharedDatabase UserProfile Companion
-  static shared_db.UserProfilesCompanion toProfileCompanion(ContactInfo contactInfo) {
-    return shared_db.UserProfilesCompanion(
-      id: Value(contactInfo.uid),
-      name: Value(contactInfo.nickname),
-      avatar: Value(contactInfo.avatar),
-      gender: Value(contactInfo.gender.value),
-      email: Value(contactInfo.email),
-      roles: Value(_roleToJson(contactInfo.role)),
-      updatedAt: contactInfo.updatedAt != null
-          ? Value(contactInfo.updatedAt!)
-          : const Value.absent(),
-    );
-  }
-
-  /// 解析 roles JSON 字符串为 UserRole
-  static UserRole _parseRole(String rolesJson) {
-    try {
-      // roles 格式: '["student"]' 或 '["teacher", "admin"]'
-      // 取第一个角色作为主角色
-      final cleaned = rolesJson
-          .replaceAll('[', '')
-          .replaceAll(']', '')
-          .replaceAll('"', '')
-          .split(',')
-          .map((s) => s.trim())
-          .where((s) => s.isNotEmpty)
-          .toList();
-
-      if (cleaned.isEmpty) return UserRole.student;
-
-      // 按优先级返回最高角色
-      for (final role in ['superAdmin', 'admin', 'seniorTeacher', 'teacher', 'classMonitor', 'student']) {
-        if (cleaned.contains(role)) {
-          return UserRole.fromString(role);
-        }
-      }
-      return UserRole.student;
-    } catch (_) {
-      return UserRole.student;
-    }
-  }
-
-  /// 将 UserRole 转为 JSON 字符串
-  static String _roleToJson(UserRole role) {
-    return '["${role.value}"]';
-  }
-
   // ===========================================================================
-  // ImUserCacheData 转换方法
+  // ApiUser 转换方法（主要方法）
   // ===========================================================================
 
-  /// ImUserCacheData + UserProfile → ContactInfo
+  /// ApiUser → ContactInfo
   ///
-  /// [userCache] 用户缓存数据（bareJid, uid, nickname, avatar, gender）
-  /// [profile] 用户 Profile 数据（可选，用于获取 roles, email）
-  static ContactInfo fromUserCache(
-    im_db.ImUserCacheData userCache, {
-    shared_db.UserProfile? profile,
-  }) {
-    // v13: 无业务数据时留空，不使用 JID localpart
+  /// [apiUser] 业务用户数据（bareJid, uid, name, avatar, role, gender）
+  /// [vCard] 可选的 XMPP vCard 数据（nickname, fullName, avatar）
+  ///
+  /// 数据优先级：业务数据 > XMPP 数据
+  /// - name: apiUser.name > vCard.nickname > vCard.fullName
+  /// - avatar: apiUser.avatar > vCard.avatar
+  static ContactInfo fromApiUser(im_db.ApiUser apiUser, {im_db.VCard? vCard}) {
+    // 名称优先级：业务名称 > vCard 昵称 > vCard 全名
+    final displayName = apiUser.name ?? vCard?.nickname ?? vCard?.fullName ?? '';
+
+    // 头像优先级：业务头像 > vCard 头像
+    final displayAvatar = apiUser.avatar ?? vCard?.avatar;
+
     return ContactInfo(
-      uid: userCache.uid ?? 0,
-      userBareJid: userCache.bareJid,
-      nickname: userCache.nickname ?? profile?.name ?? '', // v13: 留空
-      avatar: userCache.avatar ?? profile?.avatar,
-      gender: userCache.gender != null
-          ? Gender.fromInt(userCache.gender!)
-          : (profile != null ? Gender.fromInt(profile.gender ?? 0) : Gender.unknown),
-      email: profile?.email,
-      role: profile != null ? _parseRole(profile.roles) : UserRole.student,
+      uid: apiUser.uid ?? 0,
+      userBareJid: apiUser.bareJid,
+      nickname: displayName,
+      avatar: displayAvatar,
+      gender: apiUser.gender != null
+          ? _parseGender(apiUser.gender!)
+          : Gender.unknown,
+      email: null, // v16: email 不再需要，设为 null
+      role: apiUser.role != null
+          ? UserRole.fromString(apiUser.role!)
+          : UserRole.student,
       className: null,
-      updatedAt: userCache.updatedAt,
+      updatedAt: apiUser.updatedAt,
     );
   }
 
-  /// 批量转换 ImUserCacheData → ContactInfo
-  ///
-  /// [users] 用户缓存列表
-  /// [profileMap] Profile Map (uid → UserProfile)，可选
-  static List<ContactInfo> fromUserCacheList(
-    List<im_db.ImUserCacheData> users, {
-    Map<int, shared_db.UserProfile>? profileMap,
+  /// 批量转换 ApiUser → ContactInfo
+  static List<ContactInfo> fromApiUserList(
+    List<im_db.ApiUser> users, {
+    Map<String, im_db.VCard>? vCardMap,
   }) {
     return users.map((user) {
-      // 避免 null-aware indexing 语法（drift 代码生成器不支持）
-      shared_db.UserProfile? profile;
-      if (user.uid != null && profileMap != null) {
-        profile = profileMap[user.uid!];
-      }
-      return fromUserCache(user, profile: profile);
+      final vCard = vCardMap?[user.bareJid];
+      return fromApiUser(user, vCard: vCard);
     }).toList();
   }
 
-  /// Domain → ImUserCacheCompanion
-  static im_db.ImUserCacheCompanion toUserCacheCompanion(ContactInfo contactInfo) {
-    return im_db.ImUserCacheCompanion(
+  /// Domain → ApiUsersCompanion
+  ///
+  /// 用于将 ContactInfo 保存到 ApiUsers 表
+  static im_db.ApiUsersCompanion toApiUserCompanion(ContactInfo contactInfo) {
+    return im_db.ApiUsersCompanion(
       bareJid: Value(contactInfo.userBareJid),
       uid: Value(contactInfo.uid),
-      nickname: Value(contactInfo.nickname),
+      name: Value(contactInfo.nickname),
       avatar: Value(contactInfo.avatar),
-      gender: Value(contactInfo.gender.value),
+      gender: Value(contactInfo.gender.stringValue),
+      role: Value(contactInfo.role.value),
       updatedAt: contactInfo.updatedAt != null
           ? Value(contactInfo.updatedAt!)
           : Value(DateTime.now()),
     );
+  }
+
+  // ===========================================================================
+  // VCard 转换方法（仅 XMPP 数据，无业务字段）
+  // ===========================================================================
+
+  /// VCard → ContactInfo（仅用于 XMPP 数据，缺少业务字段）
+  ///
+  /// 注意：此方法只有 XMPP 数据，uid=0，role=student（默认值）
+  /// 如果需要完整的 ContactInfo，请使用 fromApiUser()
+  ///
+  /// @deprecated 建议使用 fromApiUser()，VCard 作为补充数据传入
+  @Deprecated('Use fromApiUser() with vCard parameter instead')
+  static ContactInfo fromVCard(im_db.VCard vCard) {
+    return ContactInfo(
+      uid: 0, // VCards 表没有 uid
+      userBareJid: vCard.bareJid,
+      nickname: vCard.nickname ?? vCard.fullName ?? '',
+      avatar: vCard.avatar,
+      gender: Gender.unknown, // VCards 表没有 gender
+      email: null,
+      role: UserRole.student, // VCards 表没有 role，使用默认值
+      className: null,
+      updatedAt: vCard.updatedAt,
+    );
+  }
+
+  /// Domain → VCardsCompanion
+  ///
+  /// 用于将 ContactInfo 的 XMPP 部分保存到 VCards 表
+  /// 注意：VCards 表只存储 XMPP vCard 数据
+  static im_db.VCardsCompanion toVCardCompanion(ContactInfo contactInfo) {
+    return im_db.VCardsCompanion(
+      bareJid: Value(contactInfo.userBareJid),
+      nickname: Value(contactInfo.nickname),
+      fullName: const Value.absent(), // ContactInfo 没有 fullName
+      avatar: Value(contactInfo.avatar),
+      updatedAt: contactInfo.updatedAt != null
+          ? Value(contactInfo.updatedAt!)
+          : Value(DateTime.now()),
+    );
+  }
+
+  // ===========================================================================
+  // 辅助方法
+  // ===========================================================================
+
+  /// 解析性别字符串
+  static Gender _parseGender(String genderStr) {
+    switch (genderStr.toLowerCase()) {
+      case 'male':
+        return Gender.male;
+      case 'female':
+        return Gender.female;
+      default:
+        return Gender.unknown;
+    }
+  }
+
+  // ===========================================================================
+  // 向后兼容（Deprecated）
+  // ===========================================================================
+
+  /// @deprecated v18: 使用 fromApiUser() 替代
+  @Deprecated('Use fromApiUser() instead')
+  static ContactInfo fromUserCache(im_db.VCard userCache) {
+    return fromVCard(userCache);
+  }
+
+  /// @deprecated v18: 使用 fromApiUserList() 替代
+  @Deprecated('Use fromApiUserList() instead')
+  static List<ContactInfo> fromUserCacheList(List<im_db.VCard> users) {
+    return users.map((user) => fromVCard(user)).toList();
+  }
+
+  /// @deprecated v18: 使用 toVCardCompanion() 或 toApiUserCompanion() 替代
+  @Deprecated('Use toVCardCompanion() or toApiUserCompanion() instead')
+  static im_db.VCardsCompanion toUserCacheCompanion(ContactInfo contactInfo) {
+    return toVCardCompanion(contactInfo);
+  }
+}
+
+/// Gender 扩展 - 转换为字符串
+extension GenderStringExtension on Gender {
+  String get stringValue {
+    switch (this) {
+      case Gender.male:
+        return 'male';
+      case Gender.female:
+        return 'female';
+      case Gender.unknown:
+        return 'unknown';
+    }
   }
 }

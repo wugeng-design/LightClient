@@ -207,7 +207,8 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
       ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid) &
           apiGroupMembers.isActive.equals(true))
       ..orderBy([
-        OrderingTerm.asc(vCards.role),
+        // v18: 使用 ApiGroupMembers.businessRole 排序（VCards 无 role 字段）
+        OrderingTerm.asc(apiGroupMembers.businessRole),
         OrderingTerm.asc(vCards.nickname),
       ]);
 
@@ -223,7 +224,7 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
 
   /// 监听活跃成员（含用户详情）
   ///
-  /// v16: 使用 ImUserCache.role 排序
+  /// v18: 使用 ApiGroupMembers.businessRole 排序
   Stream<List<({ApiGroupMember member, VCard? userCache})>>
       watchActiveMembersWithDetails(String roomBareJid) {
     final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
@@ -237,7 +238,8 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
       ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid) &
           apiGroupMembers.isActive.equals(true))
       ..orderBy([
-        OrderingTerm.asc(vCards.role),
+        // v18: 使用 ApiGroupMembers.businessRole 排序
+        OrderingTerm.asc(apiGroupMembers.businessRole),
         OrderingTerm.asc(vCards.nickname),
       ]);
 
@@ -285,7 +287,7 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
 
   /// 获取所有成员（含用户详情）
   ///
-  /// v16: 使用 ImUserCache.role 排序
+  /// v18: 使用 ApiGroupMembers.businessRole 排序
   Future<List<({ApiGroupMember member, VCard? userCache})>>
       getAllMembersWithDetails(String roomBareJid) async {
     final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
@@ -299,7 +301,8 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
       ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid))
       ..orderBy([
         OrderingTerm.desc(apiGroupMembers.isActive),
-        OrderingTerm.asc(vCards.role),
+        // v18: 使用 ApiGroupMembers.businessRole 排序
+        OrderingTerm.asc(apiGroupMembers.businessRole),
         OrderingTerm.asc(vCards.nickname),
       ]);
 
@@ -349,11 +352,11 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
     ));
   }
 
-  // ============ 按角色查询（通过 ImUserCache.role） ============
+  // ============ 按角色查询（通过 ApiGroupMembers.businessRole） ============
 
   /// 获取指定角色的成员（含用户详情）
   ///
-  /// v16: 通过 JOIN ImUserCache.role 查询（跨群统一的业务角色）
+  /// v18: 通过 ApiGroupMembers.businessRole 查询（群内业务角色）
   ///
   /// [roomBareJid] 群组 JID
   /// [role] 业务角色：student, teacher, admin 等
@@ -362,14 +365,15 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
     final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
 
     final query = select(apiGroupMembers).join([
-      innerJoin(
+      leftOuterJoin(
         vCards,
         vCards.bareJid.equalsExp(apiGroupMembers.memberJid),
       ),
     ])
       ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid) &
           apiGroupMembers.isActive.equals(true) &
-          vCards.role.equals(role))
+          // v18: 使用 ApiGroupMembers.businessRole 查询
+          apiGroupMembers.businessRole.equals(role))
       ..orderBy([OrderingTerm.asc(vCards.nickname)]);
 
     final rows = await query.get();
@@ -384,7 +388,7 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
 
   /// 获取群管理员列表（含用户详情）
   ///
-  /// v16: 通过 ImUserCache.role = 'admin' 查询
+  /// v18: 通过 ApiGroupMembers.businessRole = 'admin' 查询
   Future<List<({ApiGroupMember member, VCard? userCache})>>
       getAdmins(String roomBareJid) async {
     return await getMembersByRole(roomBareJid, 'admin');
@@ -392,7 +396,7 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
 
   /// 获取群老师列表（含用户详情）
   ///
-  /// v16: 通过 ImUserCache.role = 'teacher' 查询
+  /// v18: 通过 ApiGroupMembers.businessRole = 'teacher' 查询
   Future<List<({ApiGroupMember member, VCard? userCache})>>
       getTeachers(String roomBareJid) async {
     return await getMembersByRole(roomBareJid, 'teacher');

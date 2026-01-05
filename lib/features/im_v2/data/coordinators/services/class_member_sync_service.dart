@@ -15,10 +15,12 @@ import 'package:arise_edx/features/im_v2/core/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/data/database/app_database.dart'
-    show GroupsCompanion, ImUserCacheCompanion;
+    show GroupsCompanion, GroupMembersCompanion, ApiGroupsCompanion, ApiGroupMembersCompanion;
+import 'package:arise_edx/features/im_v2/data/database/daos/api_groups_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/api_group_members_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/api_users_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/groups_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/im_user_cache_dao.dart';
 import 'package:arise_edx/shared/domain/repositories/class_repository.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:whixp/whixp.dart' show BookmarksManager, ConferenceBookmark;
@@ -37,10 +39,17 @@ typedef ClassMemberInfo = ({
 typedef ClassInfo = ({int classId, String classBareJid, String name});
 
 /// 班级成员同步服务
+///
+/// v18 重构：使用双表架构
+/// - GroupsDao: XMPP 群组数据
+/// - ApiGroupsDao: 业务群组数据（classId, memberVersion）
+/// - ApiGroupMembersDao: 业务成员数据（uid, businessRole）
 class ClassMemberSyncService implements SyncService {
   final GroupsDao _groupsDao;
+  final ApiGroupsDao _apiGroupsDao;
+  final ApiGroupMembersDao _apiGroupMembersDao;
   final ConversationsDao _conversationsDao;
-  final ImUserCacheDao _imUserCacheDao;
+  final ApiUsersDao _apiUsersDao;
   final ImConfig _config;
 
   /// 班级 JID 获取器
@@ -55,15 +64,19 @@ class ClassMemberSyncService implements SyncService {
 
   ClassMemberSyncService({
     required GroupsDao groupsDao,
+    required ApiGroupsDao apiGroupsDao,
+    required ApiGroupMembersDao apiGroupMembersDao,
     required ConversationsDao conversationsDao,
-    required ImUserCacheDao imUserCacheDao,
+    required ApiUsersDao apiUsersDao,
     required ImConfig config,
     Future<List<ClassInfo>> Function()? classJidsFetcher,
     Future<List<ClassMemberInfo>> Function(int classId)? classMembersFetcher,
     ClassRepository? classRepository,
   })  : _groupsDao = groupsDao,
+        _apiGroupsDao = apiGroupsDao,
+        _apiGroupMembersDao = apiGroupMembersDao,
         _conversationsDao = conversationsDao,
-        _imUserCacheDao = imUserCacheDao,
+        _apiUsersDao = apiUsersDao,
         _config = config,
         _classJidsFetcher = classJidsFetcher,
         _classMembersFetcher = classMembersFetcher,
@@ -134,12 +147,18 @@ class ClassMemberSyncService implements SyncService {
             );
             await BookmarksManager.addBookmarkSafe(bookmark);
 
-            // 同时保存到本地数据库
+            // v18: 分别保存到 XMPP 表和业务表
+            // 1. XMPP Groups 表（群基本信息）
             await _groupsDao.upsertGroup(GroupsCompanion(
               roomBareJid: Value(normalizedJid),
               xmppName: Value(classInfo.name),
+              syncedAt: Value(DateTime.now()),
+            ));
+            // 2. ApiGroups 表（业务数据：classId, title）
+            await _apiGroupsDao.upsertGroup(ApiGroupsCompanion(
+              roomBareJid: Value(normalizedJid),
+              title: Value(classInfo.name),
               classId: Value(classInfo.classId),
-              businessName: Value(classInfo.name),
               syncedAt: Value(DateTime.now()),
             ));
             await _conversationsDao.ensureExists(normalizedJid);
@@ -175,6 +194,8 @@ class ClassMemberSyncService implements SyncService {
   }
 
   /// 保存 classId 映射到数据库
+  ///
+  /// v18: classId 和 title 保存到 ApiGroups 表
   Future<void> _saveClassIdMappings(List<ClassInfo> classes) async {
     imLog('📚 保存 classId 映射...', tag: 'ClassMemberSync');
 
@@ -185,20 +206,14 @@ class ClassMemberSyncService implements SyncService {
       try {
         final normalizedJid =
             JidHelper.normalizeBareJid(classInfo.classBareJid);
-        final existingGroup = await _groupsDao.getGroup(normalizedJid);
 
-        if (existingGroup == null) {
-          failedCount++;
-          continue;
-        }
-
-        await _groupsDao.updateGroup(
-          normalizedJid,
-          GroupsCompanion(
-            classId: Value(classInfo.classId),
-            businessName: Value(classInfo.name),
-          ),
-        );
+        // v18: 保存到 ApiGroups 表（业务数据）
+        await _apiGroupsDao.upsertGroup(ApiGroupsCompanion(
+          roomBareJid: Value(normalizedJid),
+          title: Value(classInfo.name),
+          classId: Value(classInfo.classId),
+          syncedAt: Value(DateTime.now()),
+        ));
         successCount++;
       } catch (e) {
         failedCount++;
@@ -212,6 +227,9 @@ class ClassMemberSyncService implements SyncService {
   }
 
   /// 后台同步班级群成员
+  ///
+  /// v18: 使用 ApiGroupsDao 获取需要同步的班级群
+  /// 同步判断基于 syncedAt 时间戳（替代旧的 memberSyncTime）
   Future<void> syncGroupMembersBackground(CancellationToken token) async {
     final membersFetcher = _classMembersFetcher;
     if (membersFetcher == null) {
@@ -224,15 +242,27 @@ class ClassMemberSyncService implements SyncService {
 
       imLog('👥 成员同步：开始后台同步班级群成员...', tag: 'ClassMemberSync');
 
-      // 计算过期时间戳
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      final expirySeconds = _config.memberSyncExpiryDays * 86400;
-      final expiryTimestamp = now - expirySeconds;
+      // v18: 从 ApiGroups 获取有 classId 的群（班级群）
+      final allApiGroups = await _apiGroupsDao.getAllGroups();
+      final classGroups = allApiGroups.where((g) => g.classId != null).toList();
 
-      final groupsNeedingSync =
-          await _groupsDao.getGroupsNeedingMemberSync(expiryTimestamp);
-      if (groupsNeedingSync.isEmpty) {
+      if (classGroups.isEmpty) {
         imLog('👥 成员同步：无班级群需要同步成员', tag: 'ClassMemberSync');
+        return;
+      }
+
+      // 计算过期时间
+      final now = DateTime.now();
+      final expiryDuration = Duration(days: _config.memberSyncExpiryDays);
+      final expiryTime = now.subtract(expiryDuration);
+
+      // 过滤出需要同步的群（syncedAt 早于过期时间）
+      final groupsNeedingSync = classGroups.where((g) {
+        return g.syncedAt.isBefore(expiryTime);
+      }).toList();
+
+      if (groupsNeedingSync.isEmpty) {
+        imLog('👥 成员同步：所有班级群成员已是最新', tag: 'ClassMemberSync');
         return;
       }
 
@@ -253,14 +283,20 @@ class ClassMemberSyncService implements SyncService {
           if (members.isEmpty) continue;
 
           await _saveGroupMembers(group.roomBareJid, members);
-          await _groupsDao.updateMemberSyncTime(group.roomBareJid, now);
+
+          // v18: 更新 ApiGroups.syncedAt 表示成员已同步
+          await _apiGroupsDao.upsertGroup(ApiGroupsCompanion(
+            roomBareJid: Value(group.roomBareJid),
+            title: Value(group.title),
+            syncedAt: Value(DateTime.now()),
+          ));
 
           successCount++;
-          imLog('👥 成员同步：${group.xmppName} (${members.length} 个成员)',
+          imLog('👥 成员同步：${group.title} (${members.length} 个成员)',
               tag: 'ClassMemberSync');
         } catch (e) {
           failCount++;
-          imLogWarn('👥 成员同步：${group.xmppName} 失败: $e',
+          imLogWarn('👥 成员同步：${group.title} 失败: $e',
               tag: 'ClassMemberSync');
         }
 
@@ -277,6 +313,8 @@ class ClassMemberSyncService implements SyncService {
   }
 
   /// 同步特定班级群的成员
+  ///
+  /// v18: 使用 ApiGroupsDao 更新同步时间
   Future<int> syncClassGroupMembers(
     String roomBareJid,
     int classId,
@@ -304,8 +342,14 @@ class ClassMemberSyncService implements SyncService {
 
       await _saveGroupMembers(normalizedRoomJid, members);
 
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      await _groupsDao.updateMemberSyncTime(normalizedRoomJid, now);
+      // v18: 更新 ApiGroups.syncedAt 表示成员已同步
+      final existingGroup = await _apiGroupsDao.getGroup(normalizedRoomJid);
+      await _apiGroupsDao.upsertGroup(ApiGroupsCompanion(
+        roomBareJid: Value(normalizedRoomJid),
+        title: Value(existingGroup?.title ?? ''),
+        classId: Value(classId),
+        syncedAt: Value(DateTime.now()),
+      ));
 
       imLogSuccess(
           '👥 班级群成员同步完成: $normalizedRoomJid (${members.length} 个成员)',
@@ -321,44 +365,60 @@ class ClassMemberSyncService implements SyncService {
   }
 
   /// 保存群成员到数据库
+  ///
+  /// v18: 分别保存到 ApiGroupMembers（业务成员）和 GroupMembers（XMPP 成员）
   Future<void> _saveGroupMembers(
     String roomBareJid,
     List<ClassMemberInfo> members,
   ) async {
     final normalizedRoomJid = JidHelper.normalizeBareJid(roomBareJid);
 
-    final daoMembers = members.map((m) {
+    // v18: 保存到 ApiGroupMembers 表（业务成员数据）
+    final apiMembers = members.map((m) {
       final normalizedMemberJid = JidHelper.normalizeBareJid(m.memberBareJid);
-      final initialRole = _mapBusinessRoleToXmppRole(m.role);
-
-      return (
-        memberJid: normalizedMemberJid,
-        uid: m.uid,
-        businessRole: m.role,
-        initialRole: initialRole,
+      return ApiGroupMembersCompanion(
+        roomBareJid: Value(normalizedRoomJid),
+        memberJid: Value(normalizedMemberJid),
+        uid: Value(m.uid),
+        businessRole: Value(m.role),
+        isActive: const Value(true),
+        syncedAt: Value(DateTime.now()),
       );
     }).toList();
 
-    await _groupsDao.upsertMembersFromBusinessApi(normalizedRoomJid, daoMembers);
+    await _apiGroupMembersDao.syncMembers(normalizedRoomJid, apiMembers);
+
+    // 同时保存到 XMPP GroupMembers 表（初始 XMPP 角色）
+    for (final m in members) {
+      final normalizedMemberJid = JidHelper.normalizeBareJid(m.memberBareJid);
+      final initialRole = _mapBusinessRoleToXmppRole(m.role);
+
+      await _groupsDao.upsertMemberSelective(GroupMembersCompanion(
+        roomBareJid: Value(normalizedRoomJid),
+        memberJid: Value(normalizedMemberJid),
+        affiliation: Value(initialRole),
+      ));
+    }
+
     await _saveUserProfiles(members);
   }
 
-  /// 保存用户信息到 ImUserCache
+  /// 保存用户信息到 ApiUsers
+  ///
+  /// v18: 使用 ApiUsersDao 保存业务用户数据
   Future<void> _saveUserProfiles(List<ClassMemberInfo> members) async {
     try {
-      final cacheEntries = members.map((m) {
+      for (final m in members) {
         final normalizedJid = JidHelper.normalizeBareJid(m.memberBareJid);
-        return ImUserCacheCompanion(
-          bareJid: Value(normalizedJid),
-          uid: Value(m.uid),
-          nickname: Value(m.nickname),
-          avatar: Value(m.avatar),
-          updatedAt: Value(DateTime.now()),
+        await _apiUsersDao.upsertFromApi(
+          bareJid: normalizedJid,
+          uid: m.uid,
+          name: m.nickname,
+          avatar: m.avatar,
+          role: m.role,
         );
-      }).toList();
-
-      await _imUserCacheDao.batchUpsert(cacheEntries);
-      imLog('👤 已保存 ${cacheEntries.length} 个用户信息', tag: 'ClassMemberSync');
+      }
+      imLog('👤 已保存 ${members.length} 个用户信息到 ApiUsers', tag: 'ClassMemberSync');
     } catch (e) {
       imLogWarn('👤 保存用户信息失败: $e', tag: 'ClassMemberSync');
     }

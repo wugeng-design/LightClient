@@ -13,7 +13,7 @@ import 'dart:async';
 import 'package:arise_edx/features/im_v2/core/cancellation_token.dart';
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/im_roster_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/roster_dao.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import '../send_coordinator.dart';
 import 'sync_service.dart';
@@ -22,7 +22,7 @@ import 'sync_service.dart';
 class RosterSyncService implements SyncService {
   final SendCoordinator _sendCoordinator;
   final EventBus _eventBus;
-  final ImRosterDao _imRosterDao;
+  final RosterDao _rosterDao;
   final Future<void> Function()? _flushCallback;
 
   /// 已处理的会话 JID（用于去重）
@@ -34,11 +34,11 @@ class RosterSyncService implements SyncService {
   RosterSyncService({
     required SendCoordinator sendCoordinator,
     required EventBus eventBus,
-    required ImRosterDao imRosterDao,
+    required RosterDao rosterDao,
     Future<void> Function()? flushCallback,
   })  : _sendCoordinator = sendCoordinator,
         _eventBus = eventBus,
-        _imRosterDao = imRosterDao,
+        _rosterDao = rosterDao,
         _flushCallback = flushCallback;
 
   @override
@@ -106,7 +106,7 @@ class RosterSyncService implements SyncService {
       token.throwIfCancelled();
 
       // 获取所有好友关系，与已处理列表去重
-      final rosters = await _imRosterDao.getAll();
+      final rosters = await _rosterDao.getAll();
       final newJids = <String>{};
 
       for (final roster in rosters) {
