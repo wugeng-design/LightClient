@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:arise_edx/features/im_v2/data/database/app_database.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/im_roster_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/roster_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/groups_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/retracted_originals_dao.dart';
 import 'package:arise_edx/features/im_v2/data/cache/presence_cache.dart';
@@ -27,7 +27,7 @@ void main() {
     late AppDatabase database;
     late MessagesDao messagesDao;
     late ConversationsDao conversationsDao;
-    late ImRosterDao imRosterDao;
+    late RosterDao rosterDao;
     late GroupsDao groupsDao;
     late RetractedOriginalsDao retractedOriginalsDao;
     late PresenceCache presenceCache;
@@ -38,7 +38,7 @@ void main() {
       database = AppDatabase.forTesting(NativeDatabase.memory());
       messagesDao = MessagesDao(database);
       conversationsDao = ConversationsDao(database);
-      imRosterDao = ImRosterDao(database);
+      rosterDao = RosterDao(database);
       groupsDao = GroupsDao(database);
       retractedOriginalsDao = RetractedOriginalsDao(database);
       presenceCache = PresenceCache();
@@ -48,7 +48,7 @@ void main() {
         db: database,
         messagesDao: messagesDao,
         conversationsDao: conversationsDao,
-        imRosterDao: imRosterDao,
+        rosterDao: rosterDao,
         groupsDao: groupsDao,
         retractedOriginalsDao: retractedOriginalsDao,
         presenceCache: presenceCache,
@@ -502,7 +502,7 @@ void main() {
         // v12: ImRoster 表存储 bareJid, uid, subscription, rosterGroups
         // name 等用户信息需从 ImUserCache 获取
         final roster =
-            await imRosterDao.getByBareJid('alice@example.com');
+            await rosterDao.getByBareJid('alice@example.com');
         expect(roster, isNotNull);
         expect(roster!.subscription, 'both');
         // rosterGroups 是 JSON 数组格式
@@ -531,7 +531,7 @@ void main() {
 
         // Assert - Roster 仍然存在，但 name 字段在 ImUserCache 中
         final roster =
-            await imRosterDao.getByBareJid('alice@example.com');
+            await rosterDao.getByBareJid('alice@example.com');
         expect(roster, isNotNull);
       });
     });
@@ -551,7 +551,7 @@ void main() {
 
         // Assert
         final roster =
-            await imRosterDao.getByBareJid('alice@example.com');
+            await rosterDao.getByBareJid('alice@example.com');
         expect(roster, isNull);
       });
     });
