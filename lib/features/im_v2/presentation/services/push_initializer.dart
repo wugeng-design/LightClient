@@ -15,8 +15,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../providers/push_providers.dart';
+import 'push_navigation_handler.dart';
 
 /// 推送服务初始化器
 class PushInitializer {
@@ -36,13 +38,19 @@ class PushInitializer {
   /// 在应用启动时调用一次，不阻塞主线程
   ///
   /// [ref] WidgetRef 实例
-  static void initialize(WidgetRef ref) {
+  /// [router] GoRouter 实例，用于处理推送通知跳转
+  static void initialize(WidgetRef ref, {GoRouter? router}) {
     if (_initialized) {
       debugPrint('推送服务已初始化，跳过');
       return;
     }
 
     debugPrint('开始初始化推送服务...');
+
+    // 初始化推送导航处理器
+    if (router != null) {
+      PushNavigationHandler.initialize(router);
+    }
 
     // 异步初始化，不阻塞启动
     Future.microtask(() => _initializeAsync(ref));
@@ -131,12 +139,8 @@ class PushInitializer {
         next.whenData((message) {
           debugPrint('用户点击推送通知: ${message.title}');
 
-          // TODO: 处理页面跳转
-          // 例如：跳转到聊天页面
-          // final conversationJid = message.data?['conversation_jid'];
-          // if (conversationJid != null) {
-          //   router.push('/chat/$conversationJid');
-          // }
+          // 使用推送导航处理器处理页面跳转
+          PushNavigationHandler.handleNotificationTap(message);
         });
       },
     );

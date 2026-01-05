@@ -30,6 +30,11 @@ class _AppInitializationExampleState
 
     // 方式1：在 initState 中初始化（推荐）
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // 从 AppRouter Provider 获取 GoRouter 实例
+      // final router = ref.read(AppRouter.routerProvider);
+      // PushInitializer.initialize(ref, router: router);
+
+      // 或者不传 router，稍后在 App 组件中初始化导航处理器
       PushInitializer.initialize(ref);
     });
   }
@@ -89,15 +94,25 @@ void _logoutExample(WidgetRef ref) async {
 ///
 ///     // 初始化推送服务（不阻塞应用启动）
 ///     WidgetsBinding.instance.addPostFrameCallback((_) {
+///       // 方式1：直接初始化推送服务（推荐）
 ///       PushInitializer.initialize(ref);
+///
+///       // 方式2：如果需要立即处理推送通知跳转，传入 router
+///       // final router = ref.read(AppRouter.routerProvider);
+///       // PushInitializer.initialize(ref, router: router);
 ///     });
 ///   }
 ///
 ///   @override
 ///   Widget build(BuildContext context) {
-///     return MaterialApp(
+///     final router = ref.watch(AppRouter.routerProvider);
+///
+///     // 初始化推送导航处理器（用于处理通知点击跳转）
+///     PushNavigationHandler.initialize(router);
+///
+///     return MaterialApp.router(
 ///       title: 'Light',
-///       home: HomePage(),
+///       routerConfig: router,
 ///     );
 ///   }
 /// }

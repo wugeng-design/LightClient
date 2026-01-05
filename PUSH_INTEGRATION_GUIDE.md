@@ -5,6 +5,7 @@
 - [架构概览](#架构概览)
 - [性能优化](#性能优化)
 - [快速开始](#快速开始)
+- [通知导航](#通知导航)
 - [平台配置](#平台配置)
 - [API 说明](#api-说明)
 
@@ -200,6 +201,175 @@ Future<void> onLoginSuccess(WidgetRef ref, String userId) async {
 // 在登出时调用
 Future<void> onLogout(WidgetRef ref) async {
   await PushInitializer.onUserLogout(ref);
+}
+```
+
+## 通知导航
+
+### 概述
+
+当用户点击推送通知时，应用会自动打开并跳转到对应页面。`PushNavigationHandler` 负责处理推送通知的导航逻辑。
+
+### 支持的通知类型
+
+| 类型 | type 值 | 必需字段 | 跳转目标 |
+|------|---------|---------|---------|
+| 聊天消息 | `chat_message` | `conversation_jid` 或 `conversation_id` | 聊天会话页面 |
+| 系统通知 | `system_notification` | `notification_id` (可选) | 通知中心 |
+| 深链接 | `deep_link` | `deep_link` 或 `url` | 自定义页面 |
+| 会话通知 | `conversation` | `conversation_jid` (可选) | 会话列表或指定会话 |
+
+### 推送消息数据格式
+
+服务端推送的数据应包含以下字段：
+
+```json
+{
+  "title": "消息标题",
+  "body": "消息内容",
+  "data": {
+    "type": "chat_message",
+    "conversation_jid": "user@domain.com",
+    "message_id": "msg_12345"
+  }
+}
+```
+
+### 各类型数据格式示例
+
+#### 1. 聊天消息通知
+
+```json
+{
+  "title": "张三",
+  "body": "你好，在吗？",
+  "data": {
+    "type": "chat_message",
+    "conversation_jid": "user123@chat.light.ai",
+    "message_id": "msg_abc123"
+  }
+}
+```
+
+跳转结果：
+- 有 `message_id`：`/chat/user123@chat.light.ai?message_id=msg_abc123`
+- 无 `message_id`：`/chat/user123@chat.light.ai`
+
+#### 2. 系统通知
+
+```json
+{
+  "title": "系统消息",
+  "body": "您有新的系统通知",
+  "data": {
+    "type": "system_notification",
+    "notification_id": "notif_xyz789"
+  }
+}
+```
+
+跳转结果：
+- 有 `notification_id`：`/notifications?id=notif_xyz789`
+- 无 `notification_id`：`/notifications`
+
+#### 3. 深链接
+
+```json
+{
+  "title": "查看详情",
+  "body": "点击查看更多内容",
+  "data": {
+    "type": "deep_link",
+    "deep_link": "/profile/settings"
+  }
+}
+```
+
+跳转结果：`/profile/settings`
+
+注意：深链接必须以 `/` 开头，否则会被视为无效并跳转到首页。
+
+#### 4. 会话通知
+
+```json
+{
+  "title": "新会话",
+  "body": "您有新的对话",
+  "data": {
+    "type": "conversation",
+    "conversation_jid": "group123@conference.light.ai"
+  }
+}
+```
+
+跳转结果：
+- 有 `conversation_jid`：`/chat/group123@conference.light.ai`
+- 无 `conversation_jid`：`/conversations`
+
+### 初始化
+
+推送导航处理器会在应用启动时自动初始化，无需手动调用：
+
+```dart
+// 已在 app.dart 中自动初始化
+// 当用户登录后，PushNavigationHandler 会自动绑定到路由
+```
+
+### 处理待处理的通知
+
+如果应用在未启动时收到通知，用户点击通知启动应用：
+
+1. 通知会被暂存在 `_pendingNotification` 中
+2. 当路由初始化完成后，自动处理该通知
+3. 用户直接跳转到目标页面
+
+```dart
+// 自动处理逻辑（内部实现）
+static void initialize(GoRouter router) {
+  _router = router;
+  _initialized = true;
+
+  // 处理待处理的通知
+  if (_pendingNotification != null) {
+    final notification = _pendingNotification;
+    _pendingNotification = null;
+    handleNotificationTap(notification!);
+  }
+}
+```
+
+### 降级处理
+
+当通知类型未识别或数据缺失时，会执行降级处理：
+
+1. **优先级 1**：如果有 `conversation_jid`，跳转到对应聊天
+2. **优先级 2**：跳转到首页 `/`
+
+### 自定义通知处理
+
+如需添加新的通知类型，修改 `push_navigation_handler.dart`：
+
+```dart
+switch (notificationType) {
+  case 'chat_message':
+    _handleChatMessage(message);
+    break;
+
+  // 添加新类型
+  case 'custom_type':
+    _handleCustomType(message);
+    break;
+
+  default:
+    _handleDefault(message);
+}
+
+// 实现自定义处理方法
+static void _handleCustomType(PushMessage message) {
+  final customData = message.data['custom_field'] as String?;
+  if (customData != null) {
+    _router?.push('/custom/$customData');
+  }
 }
 ```
 
