@@ -7,6 +7,7 @@ import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/debug/build_info_page.dart';
 import '../../../../shared/debug/env_switch_page.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
+import '../../../im_v2/presentation/pages/debug/debug_lifecycle_panel.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/password_field.dart';
 
@@ -56,6 +57,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             _buildEnvSwitchButton(context),
           // 编译信息入口（非审核模式，Release 也显示）
           if (shouldShowBuildInfo) _buildBuildInfoButton(context),
+          // IM 生命周期监控入口（非审核模式）
+          if (shouldShowBuildInfo) _buildLifecycleButton(context),
         ],
       ),
     );
@@ -129,6 +132,99 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             size: 18,
             color: Colors.black54,
           ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建 IM 生命周期监控按钮 - 用于查看登出后组件状态
+  Widget _buildLifecycleButton(BuildContext context) {
+    return Positioned(
+      bottom: MediaQuery.of(context).padding.bottom + 16,
+      left: 16,
+      child: GestureDetector(
+        onTap: () => _showLifecyclePanel(context),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.blue.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.monitor_heart_outlined, size: 16, color: Colors.blue),
+              SizedBox(width: 4),
+              Text(
+                'IM',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.blue,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 显示 IM 生命周期监控面板
+  void _showLifecyclePanel(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        minChildSize: 0.3,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (context, scrollController) => Column(
+          children: [
+            // 拖动指示器
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 8),
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            // 标题
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.monitor_heart_outlined, color: Colors.blue),
+                  SizedBox(width: 8),
+                  Text(
+                    'IM 生命周期监控',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            // 生命周期面板
+            const Expanded(
+              child: SingleChildScrollView(
+                child: Card(
+                  margin: EdgeInsets.all(8),
+                  child: DebugLifecyclePanel(),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

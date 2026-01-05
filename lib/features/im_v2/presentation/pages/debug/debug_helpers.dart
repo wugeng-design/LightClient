@@ -43,6 +43,9 @@ class MockPersistenceQueue implements PersistenceQueue {
   Future<void> flush() async {}
 
   @override
+  void clear() {}
+
+  @override
   int get pendingCount => 0;
 
   @override

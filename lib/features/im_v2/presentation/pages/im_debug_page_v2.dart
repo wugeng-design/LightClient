@@ -14,6 +14,7 @@ import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/shared/widgets/overlay/overlay.dart';
 
 import '../../domain/events/im_event.dart' as im;
+import 'debug/debug_lifecycle_panel.dart';
 import '../providers/connection_provider.dart';
 import '../providers/im_session_provider.dart';
 
@@ -60,6 +61,12 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
         children: [
           // 连接状态信息
           _buildStatusCard(connectionState, session),
+          const SizedBox(height: 16),
+
+          // 生命周期监控面板
+          const Card(
+            child: DebugLifecyclePanel(),
+          ),
           const SizedBox(height: 16),
 
           // Debug 设置
