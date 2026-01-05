@@ -19,11 +19,13 @@ import '../../core/im_config.dart' show ImConfig;
 import '../../core/jid_helper.dart';
 import '../../core/im_logger.dart' show imLogWarn;
 import '../../core/progressive_display_config.dart' show ProgressiveDisplayConfig;
-import '../../data/database/app_database.dart' show ImUserCacheData;
+import '../../data/database/app_database.dart' show ApiUser;
 import '../../domain/entities/group_member.dart';
 import '../services/im_user_info_service.dart' show ImUserInfoService, SyncMode;
+import 'api_data_providers.dart'
+    show apiGroupsDaoRequiredProvider, apiGroupMembersDaoRequiredProvider;
 import 'conversation_provider.dart'
-    show imConfigProvider, imUserCacheDaoProvider, groupsDaoProvider;
+    show imConfigProvider, apiUsersDaoProvider;
 import 'coordinator_providers.dart' show apiDependencyProvider;
 import 'group_members_provider.dart'
     show groupMemberMapProvider, cachedUserCacheProvider;
@@ -39,8 +41,9 @@ import 'im_session_provider.dart' show imUserBareJidProvider;
 /// 支持缓存优先、批量获取、班级群同步
 ///
 /// 依赖：
-/// - ImUserCacheDao: 本地用户缓存
-/// - GroupsDao: 群组信息（用于判断班级群）
+/// - ApiUsersDao: 本地用户缓存（业务用户数据）
+/// - ApiGroupsDao: 群组信息（用于判断班级群）
+/// - ApiGroupMembersDao: 群成员信息
 /// - ImConfig: IM 配置
 /// - API Fetchers: 班级成员/批量用户 API（可选）
 ///
@@ -51,8 +54,9 @@ final imUserInfoServiceProvider = Provider<ImUserInfoService>((ref) {
   // 此时 onDispose 会被调用，清理旧的 Timer 和 Completer 队列
   ref.watch(imUserBareJidProvider);
 
-  final userCacheDao = ref.watch(imUserCacheDaoProvider);
-  final groupsDao = ref.watch(groupsDaoProvider);
+  final userCacheDao = ref.watch(apiUsersDaoProvider);
+  final apiGroupsDao = ref.watch(apiGroupsDaoRequiredProvider);
+  final apiGroupMembersDao = ref.watch(apiGroupMembersDaoRequiredProvider);
   final config = ref.watch(imConfigProvider);
 
   // 获取 API 依赖（可能为 null）
@@ -60,7 +64,8 @@ final imUserInfoServiceProvider = Provider<ImUserInfoService>((ref) {
 
   final service = ImUserInfoService(
     userCacheDao: userCacheDao,
-    groupsDao: groupsDao,
+    apiGroupsDao: apiGroupsDao,
+    apiGroupMembersDao: apiGroupMembersDao,
     config: config,
     classMembersFetcher: apiDeps?.classMembersFetcher,
     batchUsersFetcher: apiDeps?.batchUsersFetcher,
@@ -231,7 +236,7 @@ String _extractFallbackNickname(String jidOrOccupantJid) {
 /// final userInfo = await ref.read(userInfoProvider(bareJid).future);
 /// ```
 final userInfoProvider =
-    FutureProvider.family<ImUserCacheData?, String>((ref, jidOrOccupantJid) async {
+    FutureProvider.family<ApiUser?, String>((ref, jidOrOccupantJid) async {
   final service = ref.watch(imUserInfoServiceProvider);
 
   if (JidHelper.isOccupantFullJid(jidOrOccupantJid)) {

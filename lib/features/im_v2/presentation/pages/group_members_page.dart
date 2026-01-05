@@ -13,9 +13,9 @@ import '../../domain/entities/contact_info.dart';
 import '../../domain/entities/group.dart' show GroupRole;
 import '../../domain/entities/group_member.dart';
 import '../../domain/usecases/invite_member_usecase.dart';
+import '../providers/api_data_providers.dart' show apiGroupsDaoProvider;
 import '../providers/connection_provider.dart' show connectedImJidProvider, connectionProvider;
 import '../providers/coordinator_providers.dart' show dataSyncOrchestratorProvider;
-import '../providers/conversation_provider.dart' show groupsDaoProvider;
 import '../providers/group_members_provider.dart';
 import '../providers/usecase_providers.dart';
 import '../theme/im_design_tokens.dart';
@@ -114,17 +114,20 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     _hasSyncedMembers = true;
 
     try {
-      final groupsDao = ref.read(groupsDaoProvider);
-      final group = await groupsDao.getGroup(widget.groupBareJid);
+      // v18: 从 ApiGroups 表获取业务字段（classId, syncedAt）
+      final apiGroupsDao = ref.read(apiGroupsDaoProvider);
+      final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
 
       // v2.7.1: 优先使用数据库中的 classId
-      final effectiveClassId = group?.classId ?? widget.classId;
+      final effectiveClassId = apiGroup?.classId ?? widget.classId;
       if (effectiveClassId == null) return; // 非班级群，跳过
 
       // 检查缓存是否过期（1分钟 = 60秒，用户明确想查看成员）
+      // v18: 使用 ApiGroup.syncedAt 替代 memberSyncTime
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      final lastSync = group?.memberSyncTime ?? 0;
-      final elapsed = now - lastSync;
+      final lastSync = apiGroup?.syncedAt.millisecondsSinceEpoch ?? 0;
+      final lastSyncSeconds = lastSync ~/ 1000;
+      final elapsed = now - lastSyncSeconds;
 
       if (elapsed >= 60) {
         // 缓存过期，后台同步（不阻塞 UI）
@@ -159,8 +162,9 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     final connectionState = ref.watch(connectionProvider);
 
     final myRole = groupAsync.valueOrNull?.myRole ?? GroupRole.member;
-    // ⭐ 班级群判断：优先用数据库 classId，其次用传入的 widget.classId
-    final isClassGroup = (groupAsync.valueOrNull?.classId ?? widget.classId) != null;
+    // v18: 班级群判断：使用传入的 widget.classId
+    // (ImGroup.classId 已迁移到 ApiGroups，在 build 中使用 widget.classId 作为同步来源)
+    final isClassGroup = widget.classId != null;
 
     // Admin/Owner 时自动查询完整成员列表
     _queryAffiliationsIfNeeded(myRole, connectionState.isConnected);
@@ -283,10 +287,10 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     // v2.8: 刷新失败时显示 Toast 提示
     return RefreshIndicator(
       onRefresh: () async {
-        // v2.7.1: 从数据库读取 classId（优先使用数据库值）
-        final groupsDao = ref.read(groupsDaoProvider);
-        final group = await groupsDao.getGroup(widget.groupBareJid);
-        final effectiveClassId = group?.classId ?? widget.classId;
+        // v18: 从 ApiGroups 表读取 classId（业务字段）
+        final apiGroupsDao = ref.read(apiGroupsDaoProvider);
+        final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
+        final effectiveClassId = apiGroup?.classId ?? widget.classId;
 
         imLog('下拉刷新触发 - classId=$effectiveClassId, groupBareJid=${widget.groupBareJid}', tag: 'GroupMembersPage');
         if (effectiveClassId != null) {

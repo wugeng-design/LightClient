@@ -17,13 +17,13 @@
 ///         │
 ///    ┌────┴────┐
 ///    ▼         ▼
-/// ImUserCacheDao  API DataSource
+/// ApiUsersDao    API DataSource
 /// (本地缓存)      (远程获取)
 /// ```
 ///
 /// 数据来源优先级：
-/// 1. ImUserCache 本地缓存（最快）
-/// 2. GroupMembers 表（群成员信息）
+/// 1. ApiUsers 本地缓存（业务用户数据，最快）
+/// 2. ApiGroupMembers 表（业务群成员信息）
 /// 3. 班级 API：/api/v1/classes/{classId}/members（班级群）
 /// 4. 批量用户 API：/api/v1/users/batch（通用）
 ///
@@ -31,6 +31,11 @@
 /// - 进入群聊：确保群成员信息可用
 /// - 收到消息：解析发送者昵称
 /// - 会话列表：显示 lastMessage 发送者
+///
+/// v18 重构：
+/// - VCardsDao → ApiUsersDao（业务用户数据）
+/// - GroupsDao.classId → ApiGroupsDao.classId
+/// - GroupMembers.uid → ApiGroupMembers.uid
 library;
 
 import 'dart:async';
@@ -39,9 +44,10 @@ import '../../core/im_config.dart';
 import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
 import '../../core/progressive_display_config.dart';
-import '../../data/database/app_database.dart' show ImUserCacheCompanion, ImUserCacheData;
-import '../../data/database/daos/im_user_cache_dao.dart';
-import '../../data/database/daos/groups_dao.dart';
+import '../../data/database/app_database.dart' show ApiUsersCompanion, ApiUser;
+import '../../data/database/daos/api_users_dao.dart';
+import '../../data/database/daos/api_groups_dao.dart';
+import '../../data/database/daos/api_group_members_dao.dart';
 import 'package:drift/drift.dart' show Value;
 
 /// 群组成员同步模式
@@ -71,7 +77,7 @@ enum SyncMode {
 /// 用户信息获取结果
 class UserInfoResult {
   /// bareJid → 用户信息
-  final Map<String, ImUserCacheData> users;
+  final Map<String, ApiUser> users;
 
   /// 获取失败的 bareJid 列表
   final List<String> failedJids;
@@ -109,8 +115,9 @@ typedef ClassMemberBrief = ({
 
 /// IM 用户信息统一服务
 class ImUserInfoService {
-  final ImUserCacheDao _userCacheDao;
-  final GroupsDao _groupsDao;
+  final ApiUsersDao _userCacheDao;
+  final ApiGroupsDao _apiGroupsDao;
+  final ApiGroupMembersDao _apiGroupMembersDao;
   final ImConfig _config;
 
   /// 班级成员获取器
@@ -159,7 +166,7 @@ class ImUserInfoService {
   Timer? _batchTimerByJid;
 
   /// 批量获取完成的 Completer
-  final Map<int, Completer<ImUserCacheData?>> _pendingCompleters = {};
+  final Map<int, Completer<ApiUser?>> _pendingCompleters = {};
 
   /// 懒加载时记录的 uid → expectedBareJid 映射
   ///
@@ -202,8 +209,9 @@ class ImUserInfoService {
   static const Duration _activeSyncInterval = Duration(minutes: 5);
 
   ImUserInfoService({
-    required ImUserCacheDao userCacheDao,
-    required GroupsDao groupsDao,
+    required ApiUsersDao userCacheDao,
+    required ApiGroupsDao apiGroupsDao,
+    required ApiGroupMembersDao apiGroupMembersDao,
     required ImConfig config,
     // v11: classId 改为 int 类型
     Future<List<ClassMemberBrief>> Function(int classId)?
@@ -212,7 +220,8 @@ class ImUserInfoService {
     // v2.7.1: 新增 batch-jid fetcher
     Future<List<UserBrief>> Function(List<String> bareJids)? batchUsersByJidsFetcher,
   })  : _userCacheDao = userCacheDao,
-        _groupsDao = groupsDao,
+        _apiGroupsDao = apiGroupsDao,
+        _apiGroupMembersDao = apiGroupMembersDao,
         _config = config,
         _classMembersFetcher = classMembersFetcher,
         _batchUsersFetcher = batchUsersFetcher,
@@ -225,14 +234,14 @@ class ImUserInfoService {
   /// 获取用户信息（缓存优先）
   ///
   /// 查询策略：
-  /// 1. 先查 ImUserCache（本地缓存）
+  /// 1. 先查 ApiUsers（本地缓存）
   /// 2. 如果缓存未命中且有 uid，加入批量获取队列
   ///
   /// [bareJid] 用户的 bareJid
   /// [uid] 可选的 uid（用于批量获取）
   ///
   /// 返回用户信息，未找到返回 null
-  Future<ImUserCacheData?> getUserInfo(String bareJid, {int? uid}) async {
+  Future<ApiUser?> getUserInfo(String bareJid, {int? uid}) async {
     final normalizedJid = JidHelper.normalizeBareJid(bareJid);
 
     // 1. 查询本地缓存
@@ -259,7 +268,7 @@ class ImUserInfoService {
   /// [occupantFullJid] 群成员的 occupant JID
   ///
   /// 返回 (resolvedBareJid, userInfo) 元组
-  Future<({String? resolvedBareJid, ImUserCacheData? userInfo})>
+  Future<({String? resolvedBareJid, ApiUser? userInfo})>
       getUserInfoFromOccupantJid(String occupantFullJid) async {
     // 提取 nickname
     final nickname = JidHelper.getNickname(occupantFullJid);
@@ -292,7 +301,7 @@ class ImUserInfoService {
     final normalizedJids =
         bareJids.map((j) => JidHelper.normalizeBareJid(j)).toSet().toList();
 
-    // 1. 批量查询缓存（返回 Map<String, ImUserCacheData>）
+    // 1. 批量查询缓存（返回 Map<String, ImContact>）
     final cachedMap = await _userCacheDao.getByJids(normalizedJids);
 
     // 2. 找出缓存未命中的
@@ -327,13 +336,13 @@ class ImUserInfoService {
   /// 流程：
   /// 1. 先查本地缓存
   /// 2. 缓存未命中的 JID 调用 batch-jid API
-  /// 3. 保存到 ImUserCache
+  /// 3. 保存到 ApiUsers
   /// 4. 返回完整结果（缓存 + 新获取）
   ///
   /// [jids] bareJid 列表
   ///
-  /// 返回 bareJid → ImUserCacheData 映射
-  Future<Map<String, ImUserCacheData>> syncUserInfoByJids(List<String> jids) async {
+  /// 返回 bareJid → ApiUser 映射
+  Future<Map<String, ApiUser>> syncUserInfoByJids(List<String> jids) async {
     if (jids.isEmpty) return {};
 
     final normalizedJids =
@@ -447,9 +456,9 @@ class ImUserInfoService {
       }
     }
 
-    // 2. 检查是否是班级群
-    final group = await _groupsDao.getGroup(normalizedRoomJid);
-    final classId = group?.classId;
+    // 2. 检查是否是班级群 (v18: 从 ApiGroups 获取 classId)
+    final apiGroup = await _apiGroupsDao.getGroup(normalizedRoomJid);
+    final classId = apiGroup?.classId;
 
     int syncedCount;
     if (classId != null) {
@@ -522,7 +531,7 @@ class ImUserInfoService {
 
   /// 同步非班级群成员信息
   ///
-  /// 从 GroupMembers 收集 uid，检查缓存，批量获取缺失的
+  /// v18 重构：从 ApiGroupMembers 收集 uid，检查缓存，批量获取缺失的
   Future<int> _syncNonClassGroupMembers(String roomBareJid) async {
     final fetcher = _batchUsersFetcher;
     if (fetcher == null) {
@@ -534,16 +543,16 @@ class ImUserInfoService {
     try {
       imLog('同步非班级群成员: $roomBareJid', tag: 'ImUserInfoService');
 
-      // 1. 从 GroupMembers 获取成员 uid 列表
-      final members = await _groupsDao.getGroupMembers(roomBareJid);
+      // 1. 从 ApiGroupMembers 获取成员 uid 列表 (v18: 使用业务成员表)
+      final members = await _apiGroupMembersDao.getActiveMembers(roomBareJid);
       if (members.isEmpty) {
         return 0;
       }
 
-      // 提取有效的 uid (v2.7.1: 从 member record 中获取)
+      // 提取有效的 uid (v18: 直接从 ApiGroupMember 获取)
       final uids = members
-          .where((m) => m.member.uid != null && m.member.uid! > 0)
-          .map((m) => m.member.uid!)
+          .where((m) => m.uid != null && m.uid! > 0)
+          .map((m) => m.uid!)
           .toSet()
           .toList();
 
@@ -606,14 +615,14 @@ class ImUserInfoService {
   /// 将 uid 加入批量获取队列
   ///
   /// 使用防抖机制，合并短时间内的多次请求
-  Future<ImUserCacheData?> _queueBatchFetch(int uid, String bareJid) async {
+  Future<ApiUser?> _queueBatchFetch(int uid, String bareJid) async {
     // 如果已有等待中的 completer，直接返回其 future
     if (_pendingCompleters.containsKey(uid)) {
       return _pendingCompleters[uid]!.future;
     }
 
     // 创建新的 completer
-    final completer = Completer<ImUserCacheData?>();
+    final completer = Completer<ApiUser?>();
     _pendingCompleters[uid] = completer;
     _pendingUids.add(uid);
 
@@ -972,9 +981,9 @@ class ImUserInfoService {
       return;
     }
 
-    // 3. 只为新 JID 创建空记录
+    // 3. 只为新 JID 创建空记录 (v18: 使用 ApiUsersCompanion)
     final companions = newJids.map((jid) {
-      return ImUserCacheCompanion(
+      return ApiUsersCompanion(
         bareJid: Value(jid), // 已经是 normalized
         // 不设置其他字段，使用 Value.absent()
         // 表示"已查询过但无数据"
@@ -995,18 +1004,20 @@ class ImUserInfoService {
   // 辅助方法
   // ===========================================================================
 
-  /// 保存 UserBrief 列表到 ImUserCache
+  /// 保存 UserBrief 列表到 ApiUsers
+  ///
+  /// v18 重构：使用 ApiUsersCompanion
   Future<void> _saveUserBriefs(List<UserBrief> users) async {
     if (users.isEmpty) return;
 
     final companions = users.map((u) {
       final normalizedJid = JidHelper.normalizeBareJid(u.bareJid);
-      return ImUserCacheCompanion(
+      return ApiUsersCompanion(
         bareJid: Value(normalizedJid),
         uid: Value(u.uid),
-        nickname: Value(u.nickname),
+        name: Value(u.nickname),
         avatar: Value(u.avatar),
-        gender: Value(u.gender),
+        gender: Value(u.gender?.toString()), // v18: gender 改为 String
         updatedAt: Value(DateTime.now()),
       );
     }).toList();
@@ -1014,20 +1025,22 @@ class ImUserInfoService {
     await _userCacheDao.batchUpsert(companions);
   }
 
-  /// 保存 ClassMemberBrief 列表到 ImUserCache
+  /// 保存 ClassMemberBrief 列表到 ApiUsers
   ///
   /// 班级成员 API 返回的数据结构略有不同（使用 memberBareJid）
+  /// v18 重构：使用 ApiUsersCompanion
   Future<void> _saveClassMembers(List<ClassMemberBrief> members) async {
     if (members.isEmpty) return;
 
     final companions = members.map((m) {
       final normalizedJid = JidHelper.normalizeBareJid(m.memberBareJid);
-      return ImUserCacheCompanion(
+      return ApiUsersCompanion(
         bareJid: Value(normalizedJid),
         uid: Value(m.uid),
-        nickname: Value(m.nickname),
+        name: Value(m.nickname),
         avatar: Value(m.avatar),
-        gender: Value(m.gender),
+        gender: Value(m.gender?.toString()), // v18: gender 改为 String
+        role: Value(m.role), // v18: 保存业务角色
         updatedAt: Value(DateTime.now()),
       );
     }).toList();
@@ -1038,20 +1051,21 @@ class ImUserInfoService {
   /// 从本地缓存获取群成员信息（用于 API 失败回退）
   ///
   /// v2.7 优化：API 失败时不返回空，而是使用过期缓存兜底
+  /// v18 重构：使用 ApiGroupMembers 和 ApiUsers
   ///
-  /// 返回成员的 ImUserCacheData 列表（可能为空）
-  Future<List<ImUserCacheData>> _getCachedGroupMembers(String roomBareJid) async {
+  /// 返回成员的 ApiUser 列表（可能为空）
+  Future<List<ApiUser>> _getCachedGroupMembers(String roomBareJid) async {
     try {
-      // 1. 从 GroupMembers 表获取成员 uid 列表
-      final members = await _groupsDao.getGroupMembers(roomBareJid);
+      // 1. 从 ApiGroupMembers 表获取成员 uid 列表 (v18)
+      final members = await _apiGroupMembersDao.getActiveMembers(roomBareJid);
       if (members.isEmpty) {
         return [];
       }
 
-      // 2. 提取有效的 uid (v2.7.1: 从 member record 中获取)
+      // 2. 提取有效的 uid (v18: 直接从 ApiGroupMember 获取)
       final uids = members
-          .where((m) => m.member.uid != null && m.member.uid! > 0)
-          .map((m) => m.member.uid!)
+          .where((m) => m.uid != null && m.uid! > 0)
+          .map((m) => m.uid!)
           .toSet()
           .toList();
 
@@ -1059,7 +1073,7 @@ class ImUserInfoService {
         return [];
       }
 
-      // 3. 从 ImUserCache 批量查询
+      // 3. 从 ApiUsers 批量查询
       final cachedUsersMap = await _userCacheDao.getByUids(uids);
 
       // 4. 返回缓存的用户信息列表

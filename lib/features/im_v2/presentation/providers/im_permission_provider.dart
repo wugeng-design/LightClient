@@ -3,7 +3,8 @@
 /// Phase 15.3: 集中管理 IM 模块的权限检查
 /// Phase 22: 重构使用 Shared.UserRole
 /// Phase 23: 添加 Presence 订阅权限控制
-/// v7 更新: 使用 ImRosterDao 替代 ContactsDao
+/// v7 更新: 使用 RosterDao 替代 ContactsDao
+/// v16: 使用 VCardsDao.role 替代 UserProfilesDao.roles
 ///
 /// 提供：
 /// - canStartPrivateChat: 是否可以发起私聊
@@ -19,15 +20,12 @@
 ///
 /// 调试模式：
 /// - 设置 [kImDebugBypassPermissions] = true 可绕过权限检查
-import 'dart:convert';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/im_roster_dao.dart';
-import 'package:arise_edx/shared/data/database/daos/user_profiles_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/api_users_dao.dart';
 
 import 'package:arise_edx/shared/domain/entities/user.dart';
 import 'package:arise_edx/shared/domain/enums/user_role.dart';
@@ -275,19 +273,16 @@ final checkCanStartConversationUseCaseProvider =
 /// 使用场景：
 /// - 发送消息时自动订阅对方在线状态前的权限检查
 ///
-/// v7 更新：使用 ImRosterDao 替代 ContactsDao
-/// v12 更新：角色信息从 SharedDatabase.UserProfiles 获取
+/// v7 更新：使用 RosterDao 替代 ContactsDao
+/// v18: 使用 ApiUsersDao.role 获取业务角色
 class CheckCanSubscribeToPresenceUseCase {
-  final ImRosterDao _imRosterDao;
-  final UserProfilesDao _userProfilesDao;
+  final ApiUsersDao _apiUsersDao;
   final ImPermissions _permissions;
 
   CheckCanSubscribeToPresenceUseCase({
-    required ImRosterDao imRosterDao,
-    required UserProfilesDao userProfilesDao,
+    required ApiUsersDao apiUsersDao,
     required ImPermissions permissions,
-  })  : _imRosterDao = imRosterDao,
-        _userProfilesDao = userProfilesDao,
+  })  : _apiUsersDao = apiUsersDao,
         _permissions = permissions;
 
   /// 检查当前用户是否可以订阅目标用户的在线状态
@@ -326,67 +321,24 @@ class CheckCanSubscribeToPresenceUseCase {
 
   /// 获取目标用户的角色
   ///
-  /// v7 更新：从 ImRoster 获取 uid，再从 UserProfile 获取 roles
+  /// v18: 从 ApiUsers 获取业务角色
   Future<UserRole?> _getTargetRole(String targetBareJid) async {
-    // 确保 JID 规范化（参数虽名为 bareJid，仍需防御性规范化）
     final normalizedTargetBareJid = JidHelper.normalizeBareJid(targetBareJid);
-    final roster = await _imRosterDao.getByBareJid(normalizedTargetBareJid);
+    final apiUser = await _apiUsersDao.getByBareJid(normalizedTargetBareJid);
 
-    if (roster == null) {
-      // 联系人不存在，默认允许（后续会通过 Roster 同步补充信息）
-      imLogWarn('未找到联系人 $normalizedTargetBareJid', tag: 'PresencePermission');
+    if (apiUser == null) {
+      imLogWarn('未找到用户 $normalizedTargetBareJid', tag: 'PresencePermission');
       return null;
     }
 
-    // 检查 uid 是否有效
-    final uid = roster.uid;
-    if (uid == null) {
-      imLogWarn('联系人 uid 为空: $normalizedTargetBareJid', tag: 'PresencePermission');
+    // v18: 从 ApiUsers.role 获取业务角色
+    final roleStr = apiUser.role;
+    if (roleStr == null || roleStr.isEmpty) {
+      imLogWarn('用户角色为空: $normalizedTargetBareJid', tag: 'PresencePermission');
       return null;
     }
 
-    // 从 UserProfile 获取角色
-    final profile = await _userProfilesDao.get(uid);
-    if (profile == null) {
-      imLogWarn('未找到用户信息 uid=$uid', tag: 'PresencePermission');
-      return null;
-    }
-
-    return _parseRoles(profile.roles);
-  }
-
-  /// 解析 roles JSON 字符串
-  ///
-  /// roles 格式: '["student"]' 或 '["teacher", "admin"]'
-  /// 返回最高优先级的角色
-  UserRole? _parseRoles(String rolesJson) {
-    try {
-      final decoded = jsonDecode(rolesJson);
-      if (decoded is! List || decoded.isEmpty) {
-        return null;
-      }
-
-      final roles = decoded.cast<String>();
-
-      // 按优先级返回最高角色
-      for (final role in roles) {
-        switch (role.toLowerCase()) {
-          case 'admin':
-          case 'superadmin':
-            return UserRole.admin;
-          case 'teacher':
-          case 'seniorteacher':
-            return UserRole.teacher;
-          case 'student':
-          case 'classmonitor':
-            return UserRole.student;
-        }
-      }
-
-      return null;
-    } catch (_) {
-      return null;
-    }
+    return UserRole.fromString(roleStr);
   }
 
   /// 根据限制类型检查是否允许
@@ -413,16 +365,13 @@ class CheckCanSubscribeToPresenceUseCase {
 
 /// CheckCanSubscribeToPresenceUseCase Provider
 ///
-/// v7 更新：使用 ImRosterDao 替代 ContactsDao
-/// v12 更新：添加 userProfilesDao 依赖
+/// v18 更新：使用 ApiUsersDao.role 获取业务角色
 final checkCanSubscribeToPresenceUseCaseProvider =
     Provider<CheckCanSubscribeToPresenceUseCase>((ref) {
-  final imRosterDao = ref.watch(imRosterDaoProvider);
-  final userProfilesDao = ref.watch(userProfilesDaoProvider);
+  final apiUsersDao = ref.watch(apiUsersDaoProvider);
   final permissions = ref.watch(imPermissionsProvider);
   return CheckCanSubscribeToPresenceUseCase(
-    imRosterDao: imRosterDao,
-    userProfilesDao: userProfilesDao,
+    apiUsersDao: apiUsersDao,
     permissions: permissions,
   );
 });

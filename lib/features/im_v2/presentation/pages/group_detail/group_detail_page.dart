@@ -27,6 +27,7 @@ import '../../../domain/entities/contact_info.dart';
 import '../../../domain/entities/group_member.dart';
 import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/usecases/invite_member_usecase.dart';
+import '../../providers/api_data_providers.dart' show apiGroupsDaoProvider;
 import '../../providers/bookmark_provider.dart';
 import '../../providers/connection_provider.dart' show connectedImJidProvider, connectionProvider;
 import '../../providers/conversation_provider.dart' show conversationByIdProvider, conversationOperationsProvider, conversationRepositoryProvider, groupsDaoProvider;
@@ -95,17 +96,20 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     _hasSyncedMembers = true;
 
     try {
-      final groupsDao = ref.read(groupsDaoProvider);
-      final group = await groupsDao.getGroup(widget.groupBareJid);
+      // v18: 从 ApiGroups 表获取业务字段（classId, syncedAt）
+      final apiGroupsDao = ref.read(apiGroupsDaoProvider);
+      final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
 
       // v2.7.1: 优先使用数据库中的 classId
-      final effectiveClassId = group?.classId ?? widget.classId;
+      final effectiveClassId = apiGroup?.classId ?? widget.classId;
       if (effectiveClassId == null) return; // 非班级群，跳过
 
       // 检查缓存是否过期（5分钟 = 300秒）
+      // v18: 使用 ApiGroup.syncedAt 替代 memberSyncTime
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      final lastSync = group?.memberSyncTime ?? 0;
-      final elapsed = now - lastSync;
+      final lastSync = apiGroup?.syncedAt.millisecondsSinceEpoch ?? 0;
+      final lastSyncSeconds = lastSync ~/ 1000;
+      final elapsed = now - lastSyncSeconds;
 
       if (elapsed >= 300) {
         // 缓存过期，后台同步（不阻塞 UI）
@@ -151,9 +155,9 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     final groupValue = groupAsync.valueOrNull;
     final myRole = groupValue?.myRole ?? GroupRole.member;
 
-    // v2.7.1: 优先使用数据库中的 classId（ImGroup 实体已包含）
-    // groupValue 来自 groupInfoProvider，已包含从数据库读取的 classId
-    final effectiveClassId = groupValue?.classId ?? widget.classId;
+    // v18: 班级群判断：使用传入的 widget.classId
+    // (ImGroup.classId 已迁移到 ApiGroups，在 build 中使用 widget.classId 作为同步来源)
+    final effectiveClassId = widget.classId;
 
     // ⭐ Phase 27: Admin/Owner 自动查询 Affiliations，获取完整成员列表
     _queryAffiliationsIfNeeded(myRole, connectionState.isConnected);
@@ -561,6 +565,10 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     final groupsDao = ref.read(groupsDaoProvider);
     final rawDbGroup = await groupsDao.getGroup(widget.groupBareJid);
 
+    // v18: 获取 ApiGroups 表中的业务数据
+    final apiGroupsDao = ref.read(apiGroupsDaoProvider);
+    final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
+
     // 找到自己在群成员列表中的记录
     // 使用 connectedImJidProvider（真实 XMPP JID）
     final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
@@ -595,14 +603,14 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
                 'myNickname: ${group?.myNickname ?? "null"}',
                 'isJoined: ${group?.isJoined ?? "null"}',
                 'memberCount: ${group?.memberCount ?? members.length}',
-                'memberSyncTime: ${group?.memberSyncTime ?? 0}',
               ], colors),
               const SizedBox(height: 16),
               _debugSection('班级群识别', [
                 'widget.classId: ${widget.classId ?? "null"}',
-                'group.classId (DB): ${group?.classId ?? "null"}',
-                '→ 是否班级群: ${(group?.classId ?? widget.classId) != null ? "✅ 是" : "❌ 否"}',
-                '→ 下拉刷新可用: ${(group?.classId ?? widget.classId) != null ? "✅ 是" : "❌ 否"}',
+                // v18: classId 现在从 ApiGroups 表获取
+                'apiGroup.classId (DB): ${apiGroup?.classId ?? "null"}',
+                '→ 是否班级群: ${(apiGroup?.classId ?? widget.classId) != null ? "✅ 是" : "❌ 否"}',
+                '→ 下拉刷新可用: ${(apiGroup?.classId ?? widget.classId) != null ? "✅ 是" : "❌ 否"}',
               ], colors),
               const SizedBox(height: 16),
               _debugSection('Self in Members', [
@@ -631,24 +639,37 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
                 '→ Can edit announcement: ${group?.myRole.isAdmin ?? false}',
               ], colors),
               const SizedBox(height: 16),
-              // ⭐ 原始数据库记录
-              _debugSection('📦 Raw DB Record (Groups表)', [
+              // ⭐ 原始数据库记录（XMPP Groups 表）
+              _debugSection('📦 Raw DB Record (Groups表 - XMPP)', [
                 if (rawDbGroup == null)
                   '❌ 数据库中不存在此群记录!'
                 else ...[
                   'roomBareJid: ${rawDbGroup.roomBareJid}',
                   'xmppName: ${rawDbGroup.xmppName}',
-                  'businessName: ${rawDbGroup.businessName ?? "null"}',
-                  '⭐ classId: ${rawDbGroup.classId ?? "null"}',
                   'myRole: ${rawDbGroup.myRole ?? "null"}',
                   'myNickname: ${rawDbGroup.myNickname ?? "null"}',
                   'isJoined: ${rawDbGroup.isJoined}',
                   'subject: ${rawDbGroup.subject ?? "null"}',
                   'description: ${rawDbGroup.description ?? "null"}',
-                  'memberSyncTime: ${rawDbGroup.memberSyncTime}',
                   'createdAt: ${rawDbGroup.createdAt?.toIso8601String() ?? "null"}',
                   'lastActiveAt: ${rawDbGroup.lastActiveAt?.toIso8601String() ?? "null"}',
                   'syncedAt: ${rawDbGroup.syncedAt.toIso8601String()}',
+                ],
+              ], colors),
+              const SizedBox(height: 16),
+              // v18: ApiGroups 表中的业务数据
+              _debugSection('📦 Raw DB Record (ApiGroups表 - 业务)', [
+                if (apiGroup == null)
+                  '❌ ApiGroups 表中不存在此群记录!'
+                else ...[
+                  'roomBareJid: ${apiGroup.roomBareJid}',
+                  'title: ${apiGroup.title}',
+                  '⭐ classId: ${apiGroup.classId ?? "null"}',
+                  'communityId: ${apiGroup.communityId ?? "null"}',
+                  'memberVersion: ${apiGroup.memberVersion}',
+                  'myBusinessRole: ${apiGroup.myBusinessRole}',
+                  'status: ${apiGroup.status}',
+                  'syncedAt: ${apiGroup.syncedAt.toIso8601String()}',
                 ],
               ], colors),
               const SizedBox(height: 16),

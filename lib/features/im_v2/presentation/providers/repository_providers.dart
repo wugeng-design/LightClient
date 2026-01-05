@@ -13,6 +13,7 @@ import '../../data/repositories/message_repository_impl.dart';
 import '../../domain/repositories/connection_repository.dart';
 import '../../domain/repositories/group_repository.dart';
 import '../../domain/repositories/message_repository.dart';
+import 'api_data_providers.dart' show apiGroupsDaoProvider;
 import 'connection_provider.dart';
 import 'conversation_provider.dart';
 import 'coordinator_providers.dart';
@@ -92,12 +93,19 @@ final connectionRepositoryProvider = Provider<ConnectionRepository>((ref) {
 /// GroupRepository Provider - 群组管理 Domain 层接口
 final groupRepositoryProvider = Provider<GroupRepository>((ref) {
   final groupsDao = ref.watch(groupsDaoProvider);
+  final apiGroupsDao = ref.watch(apiGroupsDaoProvider);
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
   final imConfig = ref.watch(imConfigProvider);
   final currentUserBareJid = ref.watch(connectedImJidProvider) ?? '';
 
+  // v18: apiGroupsDao 可能为 null（数据库未初始化时）
+  if (apiGroupsDao == null) {
+    throw StateError('ApiGroupsDao not initialized');
+  }
+
   return GroupRepositoryImpl(
     groupsDao,
+    apiGroupsDao: apiGroupsDao,
     sendCoordinator: sendCoordinator,
     config: imConfig,
     currentUserBareJid: currentUserBareJid,

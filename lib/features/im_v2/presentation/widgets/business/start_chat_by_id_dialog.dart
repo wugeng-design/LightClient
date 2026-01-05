@@ -11,7 +11,7 @@ import '../../../core/im_logger.dart';
 import '../../../core/jid_helper.dart';
 import '../../../domain/entities/contact_info.dart';
 import '../../providers/contact_list_provider.dart';
-import '../../providers/conversation_provider.dart'; // v2.7.1: imUserCacheDaoProvider, imConfigProvider
+import '../../providers/conversation_provider.dart'; // v18: apiUsersDaoProvider, imConfigProvider
 import '../../providers/im_permission_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../pages/chat_detail_page.dart';
@@ -170,12 +170,12 @@ class _StartChatByIdDialogState extends State<_StartChatByIdDialog> {
         );
       }
 
-      // v2.7.1: 从 ImUserCache 查询 uid（不再从 JID 推断）
+      // v18: 从 ApiUsers 查询 uid（业务数据）
       int userId = 0;
-      final imUserCacheDao = widget.ref.read(imUserCacheDaoProvider);
-      final userCache = await imUserCacheDao.getByBareJid(userBareJid);
-      if (userCache != null && userCache.uid != null) {
-        userId = userCache.uid!;
+      final apiUsersDao = widget.ref.read(apiUsersDaoProvider);
+      final apiUser = await apiUsersDao.getByBareJid(userBareJid);
+      if (apiUser != null && apiUser.uid != null) {
+        userId = apiUser.uid!;
       }
 
       // 检查权限
@@ -191,14 +191,14 @@ class _StartChatByIdDialogState extends State<_StartChatByIdDialog> {
         return;
       }
 
-      // v2.7.1: 优先从 ImUserCache 获取用户信息
+      // v18: 优先从 ApiUsers 获取用户信息
       String nickname = input;
       String? avatarUrl;
 
-      if (userCache != null) {
-        // 从缓存获取
-        nickname = userCache.nickname ?? input;
-        avatarUrl = userCache.avatar;
+      if (apiUser != null) {
+        // 从业务数据获取
+        nickname = apiUser.name ?? input;
+        avatarUrl = apiUser.avatar;
       } else if (userId > 0) {
         // 缓存未命中且有 uid，尝试从后端获取
         try {

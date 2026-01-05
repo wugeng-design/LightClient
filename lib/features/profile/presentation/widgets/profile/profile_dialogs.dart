@@ -5,8 +5,8 @@ import '../../../../../core/core.dart';
 import '../../../../../core/themes/state/theme_provider.dart';
 import '../../../../../shared/widgets/overlay/app_alert.dart';
 import '../../../../auth/presentation/providers/auth_provider.dart';
-import '../../../../im_v2/presentation/providers/connection_provider.dart'
-    show connectedImJidProvider;
+import '../../../../im_v2/presentation/providers/im_session_provider.dart'
+    show imUserIdProvider;
 
 /// 个人中心页面对话框集合
 class ProfileDialogs {
@@ -249,9 +249,10 @@ class _ClearCacheDialogState extends State<_ClearCacheDialog> {
       }
 
       // 清理 IM 缓存
-      final imJid = widget.ref.read(connectedImJidProvider);
-      if (imJid != null && imJid.isNotEmpty) {
-        await storageManager.clearImCache(imJid);
+      // v21: 使用 userId（由 ImSession 提供）作为缓存隔离键
+      final imUserId = widget.ref.read(imUserIdProvider);
+      if (imUserId > 0) {
+        await storageManager.clearImCache(imUserId);
       }
 
       if (mounted) {
@@ -319,12 +320,11 @@ class _ClearCacheDialogState extends State<_ClearCacheDialog> {
 
   Widget _buildCacheInfo() {
     final usage = _usage!;
+    // v21: imSize 已移除，IM 数据包含在 usersSize 中
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildCacheRow(widget.l10n.userCache, usage.formatSize(usage.usersSize)),
-        const SizedBox(height: 4),
-        _buildCacheRow(widget.l10n.imCache, usage.formatSize(usage.imSize)),
         const SizedBox(height: 4),
         _buildCacheRow(widget.l10n.otherCache, usage.formatSize(usage.hiveSize)),
         const Divider(height: 16),

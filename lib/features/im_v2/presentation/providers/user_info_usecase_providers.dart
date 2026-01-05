@@ -6,7 +6,7 @@
 /// ```
 /// UI → ref.read(usecaseProvider) → UseCase → ContactRepository / PresenceRepository
 ///                                                    ↓
-///                                          ImUserCacheDao + PresenceCache
+///                                          VCardsDao + PresenceCache
 /// ```
 ///
 /// 提供的 UseCase:

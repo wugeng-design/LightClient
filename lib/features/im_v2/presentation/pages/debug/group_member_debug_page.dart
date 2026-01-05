@@ -314,18 +314,18 @@ class GroupMemberDebugPage extends ConsumerWidget {
     buffer.writeln('推断的 bareJid: ${resolvedBareJid ?? "无法推断"}');
     buffer.writeln();
 
+    // v18: VCard 只存储 XMPP 数据，业务数据（uid, gender）在 ApiUsers 表
     final smartCache = ref.read(smartUserCacheProvider(member.memberXmppJid)).valueOrNull;
     if (smartCache?.userCache != null) {
       final userCache = smartCache!.userCache!;
-      buffer.writeln('【业务信息 (ImUserCache)】');
+      buffer.writeln('【VCard (XMPP)】');
       buffer.writeln('bareJid: ${userCache.bareJid}');
-      buffer.writeln('uid: ${userCache.uid}');
       buffer.writeln('nickname: ${userCache.nickname}');
+      buffer.writeln('fullName: ${userCache.fullName}');
       buffer.writeln('avatar: ${userCache.avatar}');
-      buffer.writeln('gender: ${userCache.gender}');
     } else {
-      buffer.writeln('【业务信息】');
-      buffer.writeln('未找到业务信息');
+      buffer.writeln('【VCard (XMPP)】');
+      buffer.writeln('未找到 VCard 信息');
     }
 
     Clipboard.setData(ClipboardData(text: buffer.toString()));

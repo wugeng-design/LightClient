@@ -20,10 +20,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/im_config.dart' show ImConfig;
 import '../../core/jid_helper.dart';
-import '../../data/database/app_database.dart' show ImUserCacheData;
+import '../../data/database/app_database.dart' show VCard;
 import '../../domain/entities/group.dart';
 import '../../domain/entities/group_member.dart';
-import 'conversation_provider.dart' show imConfigProvider, imUserCacheDaoProvider;
+import 'conversation_provider.dart' show imConfigProvider, vCardsDaoProvider;
 import 'coordinator_providers.dart';
 import 'usecase_providers.dart';
 
@@ -154,8 +154,8 @@ final queryGroupAffiliationsProvider =
 /// }
 /// ```
 final userCacheByJidProvider =
-    FutureProvider.family<ImUserCacheData?, String>((ref, bareJid) async {
-  final dao = ref.watch(imUserCacheDaoProvider);
+    FutureProvider.family<VCard?, String>((ref, bareJid) async {
+  final dao = ref.watch(vCardsDaoProvider);
   final normalizedJid = JidHelper.normalizeBareJid(bareJid);
   return dao.getByBareJid(normalizedJid);
 });
@@ -170,7 +170,7 @@ final userCacheByJidProvider =
 /// final userCache = ref.read(cachedUserCacheProvider(bareJid));
 /// ```
 final cachedUserCacheProvider =
-    Provider.family<ImUserCacheData?, String>((ref, bareJid) {
+    Provider.family<VCard?, String>((ref, bareJid) {
   final asyncValue = ref.watch(userCacheByJidProvider(bareJid));
   return asyncValue.valueOrNull;
 });
@@ -221,13 +221,13 @@ String? resolveBareJidFromMemberXmppJid(String memberXmppJid, ImConfig config) {
 /// ```dart
 /// final result = ref.watch(smartUserCacheProvider(member.memberXmppJid));
 /// // result.resolvedBareJid: 推断出的 bareJid（可能为 null）
-/// // result.userCache: ImUserCacheData（可能为 null）
+/// // result.userCache: VCard（可能为 null）
 /// ```
 final smartUserCacheProvider = FutureProvider.family<
-    ({String? resolvedBareJid, ImUserCacheData? userCache}), String>(
+    ({String? resolvedBareJid, VCard? userCache}), String>(
   (ref, memberXmppJid) async {
     final config = ref.watch(imConfigProvider);
-    final dao = ref.watch(imUserCacheDaoProvider);
+    final dao = ref.watch(vCardsDaoProvider);
 
     // 推断 bareJid
     final resolvedBareJid = resolveBareJidFromMemberXmppJid(memberXmppJid, config);
@@ -247,7 +247,7 @@ final smartUserCacheProvider = FutureProvider.family<
 ///
 /// 用于 Widget 构建，避免 await
 final cachedSmartUserCacheProvider = Provider.family<
-    ({String? resolvedBareJid, ImUserCacheData? userCache})?, String>(
+    ({String? resolvedBareJid, VCard? userCache})?, String>(
   (ref, memberXmppJid) {
     final asyncValue = ref.watch(smartUserCacheProvider(memberXmppJid));
     return asyncValue.valueOrNull;

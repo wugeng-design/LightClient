@@ -1,6 +1,7 @@
 /// 缓存管理卡片
 ///
-/// Phase 16: 使用 JID 隔离缓存目录
+/// Phase 16: 使用 userId 隔离缓存目录
+/// v21: 从 bareJid 改为 userId，与 StorageManager 保持一致
 ///
 /// 功能：
 /// - 显示当前缓存大小
@@ -12,7 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../data/services/file_cache_service.dart';
-import '../../providers/connection_provider.dart' show connectedImJidProvider;
+import '../../providers/im_session_provider.dart' show imUserIdProvider;
 
 /// 缓存管理卡片
 ///
@@ -38,9 +39,10 @@ class _CacheManagementCardState extends ConsumerState<CacheManagementCard> {
   }
 
   void _initCacheService() {
-    final bareJid = ref.read(connectedImJidProvider);
-    if (bareJid != null && bareJid.isNotEmpty) {
-      _cacheService = FileCacheService(userBareJid: bareJid);
+    // v21: 使用 userId（由 ImSession 提供）作为缓存隔离键
+    final userId = ref.read(imUserIdProvider);
+    if (userId > 0) {
+      _cacheService = FileCacheService(userId: userId);
       _loadCacheSize();
     } else {
       setState(() {

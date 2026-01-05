@@ -204,7 +204,7 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
                   : '需要先登录'),
               enabled: session != null,
               onTap: session != null
-                  ? () => _clearDatabase(session.userBareJid)
+                  ? () => _clearDatabase(session.userId, session.userBareJid)
                   : null,
             ),
           ],
@@ -243,7 +243,7 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
   }
 
   /// 清理所有 IM 数据
-  Future<void> _clearDatabase(String bareJid) async {
+  Future<void> _clearDatabase(int userId, String bareJid) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -273,7 +273,7 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
 
     try {
       final storageManager = StorageManager();
-      await storageManager.clearImData(bareJid);
+      await storageManager.clearImData(userId, userBareJid: bareJid);
       imLog('已清理 IM 数据: $bareJid', tag: 'DebugPage');
 
       if (mounted) {

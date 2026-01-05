@@ -8,16 +8,15 @@ import '../../core/jid_helper.dart';
 import '../../data/database/app_database.dart' hide Conversation;
 import '../../data/database/daos/conversations_dao.dart';
 import '../../data/database/daos/groups_dao.dart';
-import '../../data/database/daos/im_user_cache_dao.dart';
-import '../../data/database/daos/im_roster_dao.dart';
+import '../../data/database/daos/vcards_dao.dart';
+import '../../data/database/daos/roster_dao.dart';
+import '../../data/database/daos/api_users_dao.dart';
 import '../../data/database/daos/retracted_originals_dao.dart';
 import '../../data/database/daos/mam_sync_tasks_dao.dart';
 import '../../data/database/daos/conversation_sync_meta_dao.dart';
 import '../../data/datasources/contacts_api_datasource.dart';
 import '../../data/datasources/contacts_api_datasource_http.dart';
 import '../../../../shared/providers/shared_providers.dart' show dioProvider;
-import '../../../../shared/data/database/shared_database.dart';
-import '../../../../shared/data/database/daos/user_profiles_dao.dart';
 import '../../data/repositories/contact_repository_impl.dart';
 import '../../data/repositories/conversation_repository_impl.dart';
 import '../../domain/entities/conversation.dart';
@@ -29,20 +28,19 @@ import '../../domain/usecases/get_contact_info_usecase.dart';
 // Auth → IM 账号映射
 // ===========================================================================
 //
-// Phase 15.4 更新：
-// - 数据库隔离改为基于 IM JID（connectedImJidProvider）
-// - 不同 IM 账号使用不同数据库，确保数据完全隔离
-// - 未连接 IM 时返回 null，上层需要处理
+// v21 更新：
+// - 数据库隔离改为基于业务用户 ID（imUserIdProvider）
+// - 一个用户对应一个 IM 账号，不同用户使用不同数据库
+// - 未登录时返回 null，上层需要处理
 //
 // 依赖链：
-// connectedImJidProvider → appDatabaseProvider → DAO Providers → Repository
+// imUserIdProvider → appDatabaseProvider → DAO Providers → Repository
 //
-// 后续打通：
-// - 业务登录时自动连接 IM（通过 AuthImMapper）
-// - 参考: lib/features/im_v2/core/auth_im_mapper.dart
+// 目录结构：
+// - AppDatabase: users/{userId}/im/db/im.db
+// - SharedDatabase: users/{userId}/db/shared.db
 // ===========================================================================
-import 'im_session_provider.dart';
-import 'connection_provider.dart' show connectedImJidProvider, pendingImJidProvider;
+import 'im_session_provider.dart' show imUserIdProvider, imUserBareJidProvider;
 import 'im_user_info_provider.dart' show imUserInfoServiceProvider;
 import '../services/im_user_info_service.dart' show ImUserInfoService;
 
@@ -53,13 +51,12 @@ final imConfigProvider = Provider<ImConfig>((ref) {
   return ImConfig.forCurrentEnvironment();
 });
 
-// Phase 16: 移除 _fnv1aHash，数据库现在直接使用 JID
-// StorageManager 内部使用 SHA256 生成目录名
+// v21: 移除 bareJid hash，数据库现在直接使用 userId
 
 /// 数据库实例缓存
 ///
-/// Phase 16: 使用完整 JID（规范化后的 bareJid）作为缓存键
-/// 避免同一个 JID 创建多个 AppDatabase 实例
+/// v21: 使用业务用户 ID 作为缓存键（与 sharedDatabaseProvider 一致）
+/// 避免同一个用户创建多个 AppDatabase 实例
 /// 解决 Drift 警告: "It looks like you've created the database class AppDatabase multiple times"
 ///
 /// 生命周期策略：
@@ -67,7 +64,7 @@ final imConfigProvider = Provider<ImConfig>((ref) {
 /// - 切换到**不同账号**时，关闭所有旧账号的数据库
 /// - 只保留当前账号的数据库实例
 /// - 主动断开时可调用 closeDatabaseCache() 提前关闭
-final Map<String, AppDatabase> _databaseCache = {};
+final Map<int, AppDatabase> _databaseCache = {};
 
 /// 数据库关闭状态标志
 ///
@@ -80,16 +77,17 @@ bool _isClosingDatabase = false;
 
 /// 检查数据库缓存是否需要为新用户清理
 ///
+/// v21: 使用业务用户 ID 作为缓存键
 /// 当缓存中存在其他用户的数据库实例时返回 true
 /// 用于 connect() 前的预检查，确保切换用户时先清理旧缓存
 ///
-/// [newUserBareJid] 要连接的新用户 JID（已规范化）
+/// [newUserId] 要连接的新用户业务 ID
 /// 返回 true 表示需要调用 closeDatabaseCache() 清理
 ///
 /// 检查条件：
 /// 1. 数据库正在关闭中 → 需要等待（返回 true 触发清理流程）
 /// 2. 缓存不为空且不包含新用户 → 需要清理
-bool needsCleanupForUser(String newUserBareJid) {
+bool needsCleanupForUser(int newUserId) {
   // 如果正在关闭数据库，返回 true 触发等待流程
   if (_isClosingDatabase) {
     imLog(
@@ -100,7 +98,7 @@ bool needsCleanupForUser(String newUserBareJid) {
   }
   if (_databaseCache.isEmpty) return false;
   // 缓存不为空，且不包含新用户 → 需要清理
-  return !_databaseCache.containsKey(newUserBareJid);
+  return !_databaseCache.containsKey(newUserId);
 }
 
 /// 关闭数据库缓存
@@ -129,7 +127,7 @@ Future<void> closeDatabaseCache() async {
     for (final key in keysToRemove) {
       final db = _databaseCache.remove(key);
       if (db != null) {
-        imLog('closeDatabaseCache: 关闭 jid=$key', tag: 'AppDatabase');
+        imLog('closeDatabaseCache: 关闭 userId=$key', tag: 'AppDatabase');
         await db.close();
       }
     }
@@ -143,37 +141,29 @@ Future<void> closeDatabaseCache() async {
 
 /// 数据库 Provider
 ///
-/// Phase 16: 基于 JID 进行数据隔离
-/// - 每个 JID 有独立的数据库目录: im/{jidHash}/db/im.db
+/// v21: 基于业务用户 ID 进行数据隔离（与 sharedDatabaseProvider 一致）
+/// - 每个用户有独立的数据库目录: users/{userId}/im/db/im.db
 /// - IM 账号切换时自动关闭旧数据库，打开新数据库
-/// - 未连接 IM 时返回 null，上层需要处理
+/// - 未登录时返回 null，上层需要处理
 ///
 /// 数据库目录结构:
-/// - StorageManager 使用 SHA256(jid) 的前 16 位作为目录名
-/// - 完整路径: Documents/im/{jidHash}/db/im.db
-///
-/// 数据库预创建优化:
-/// - 支持 pendingImJidProvider 实现数据库预创建
-/// - 优先级: connectedImJidProvider > pendingImJidProvider
-/// - 连接开始时设置 pendingJid，触发数据库提前创建
-/// - 连接成功后切换到 connectedJid，数据库无需重建（相同 JID）
+/// - 使用 userId 作为隔离标识（一个用户对应一个 IM 账号）
+/// - 完整路径: Documents/users/{userId}/im/db/im.db
 final appDatabaseProvider = Provider<AppDatabase?>((ref) {
-  // 优先使用已连接 JID，其次使用待连接 JID
-  final connectedJid = ref.watch(connectedImJidProvider);
-  final pendingJid = ref.watch(pendingImJidProvider);
-  final imJid = connectedJid ?? pendingJid;
+  // v21: 从 ImSession 获取用户 ID（由 Auth 注入）
+  final userId = ref.watch(imUserIdProvider);
 
   // 调试日志：追踪 Provider 评估
   imLog(
     'appDatabaseProvider 评估: '
-    'connectedJid=$connectedJid, pendingJid=$pendingJid, '
+    'userId=$userId, '
     'isClosing=$_isClosingDatabase, cacheKeys=${_databaseCache.keys.toList()}',
     tag: 'AppDatabase',
   );
 
-  // 未连接且无待连接 JID 时返回 null
-  if (imJid == null || imJid.isEmpty) {
-    imLog('返回 null: 无 JID', tag: 'AppDatabase');
+  // 未登录时返回 null
+  if (userId <= 0) {
+    imLog('返回 null: 无有效 userId', tag: 'AppDatabase');
     return null;
   }
 
@@ -184,15 +174,12 @@ final appDatabaseProvider = Provider<AppDatabase?>((ref) {
     return null;
   }
 
-  // Phase 16: 使用规范化的 bareJid 作为数据库标识
-  final userBareJid = JidHelper.normalizeBareJid(imJid);
-
   // 从缓存获取或创建数据库实例
   AppDatabase db;
-  if (_databaseCache.containsKey(userBareJid)) {
+  if (_databaseCache.containsKey(userId)) {
     // 相同账号：复用缓存的实例
-    db = _databaseCache[userBareJid]!;
-    imLog('复用缓存: jid=$userBareJid', tag: 'AppDatabase');
+    db = _databaseCache[userId]!;
+    imLog('复用缓存: userId=$userId', tag: 'AppDatabase');
   } else {
     // 新账号：直接创建（主动断开时已通过 closeDatabaseCache() 清空缓存）
     // 如果缓存中还有旧实例（异常情况），不进行同步清理
@@ -200,7 +187,7 @@ final appDatabaseProvider = Provider<AppDatabase?>((ref) {
     if (_databaseCache.isNotEmpty) {
       imLogError(
         '⚠️ 数据库缓存未清空，拒绝创建新实例！'
-        '已存在: ${_databaseCache.keys.join(", ")}, 请求: $userBareJid。'
+        '已存在: ${_databaseCache.keys.join(", ")}, 请求: $userId。'
         '请先调用 closeDatabaseCache() 并等待完成。',
         tag: 'AppDatabase',
       );
@@ -209,10 +196,10 @@ final appDatabaseProvider = Provider<AppDatabase?>((ref) {
       return null;
     }
 
-    // Phase 16: 创建用户专属的数据库实例
-    imLog('创建新实例: userBareJid=$userBareJid', tag: 'AppDatabase');
-    db = AppDatabase(userBareJid: userBareJid);
-    _databaseCache[userBareJid] = db;
+    // v21: 创建用户专属的数据库实例
+    imLog('创建新实例: userId=$userId', tag: 'AppDatabase');
+    db = AppDatabase(userId: userId);
+    _databaseCache[userId] = db;
   }
 
   return db;
@@ -239,27 +226,27 @@ final conversationsDaoProvider = Provider<ConversationsDao>((ref) {
   return ConversationsDao(database);
 });
 
-/// ImUserCacheDao Provider
+/// VCardsDao Provider
 ///
-/// v7 新增：用户详情缓存（仅存储用户信息，不含关系数据）
+/// v18 重构：纯 XMPP vCard 数据存储
 ///
 /// 数据来源：
-/// - 通讯录 API：同步联系人信息
-/// - 班级成员 API：同步群成员信息
+/// - XMPP vCard：用户名片信息
+/// - 通讯录 API：作为 fallback
 ///
 /// 使用场景：
 /// - 消息显示发送者头像和昵称
 /// - 联系人列表展示
 /// - 群成员列表展示
 /// - @提及选择
-final imUserCacheDaoProvider = Provider<ImUserCacheDao>((ref) {
+final vCardsDaoProvider = Provider<VCardsDao>((ref) {
   final database = ref.watch(appDatabaseRequiredProvider);
-  return ImUserCacheDao(database);
+  return VCardsDao(database);
 });
 
-/// ImRosterDao Provider
+/// RosterDao Provider
 ///
-/// v7 新增：XMPP 好友关系管理（通讯录）
+/// v18 重构：纯 XMPP Roster 数据存储
 ///
 /// 数据来源：
 /// - XMPP Roster Push：服务端推送好友关系变化
@@ -269,89 +256,25 @@ final imUserCacheDaoProvider = Provider<ImUserCacheDao>((ref) {
 /// - 通讯录列表展示
 /// - 好友请求处理
 /// - XMPP 订阅状态管理
-final imRosterDaoProvider = Provider<ImRosterDao>((ref) {
+final rosterDaoProvider = Provider<RosterDao>((ref) {
   final database = ref.watch(appDatabaseRequiredProvider);
-  return ImRosterDao(database);
+  return RosterDao(database);
 });
 
-// ===========================================================================
-// SharedDatabase 相关 Providers
-// ===========================================================================
-
-/// SharedDatabase 缓存
-final Map<int, SharedDatabase> _sharedDatabaseCache = {};
-
-/// 关闭 SharedDatabase 缓存
+/// ApiUsersDao Provider
 ///
-/// 与 IM 数据库生命周期同步
-Future<void> closeSharedDatabaseCache() async {
-  if (_sharedDatabaseCache.isEmpty) {
-    imLog('closeSharedDatabaseCache: 缓存为空', tag: 'SharedDatabase');
-    return;
-  }
-
-  for (final key in _sharedDatabaseCache.keys.toList()) {
-    final db = _sharedDatabaseCache.remove(key);
-    if (db != null) {
-      imLog('closeSharedDatabaseCache: 关闭 userId=$key', tag: 'SharedDatabase');
-      await db.close();
-    }
-  }
-}
-
-/// SharedDatabase Provider
+/// v18 新增：业务 API 用户数据存储
 ///
-/// Phase 16: 用户信息统一存储
-/// 使用业务系统用户 ID (ImSession.userId) 进行隔离
-/// 目录结构: Documents/users/{userId}/db/shared.db
-final sharedDatabaseProvider = Provider<SharedDatabase?>((ref) {
-  // 从 ImSession 获取用户 ID（由 Auth 注入）
-  final userId = ref.watch(imUserIdProvider);
-
-  if (userId <= 0) {
-    return null;
-  }
-
-  if (_sharedDatabaseCache.containsKey(userId)) {
-    imLog('复用 SharedDatabase: userId=$userId', tag: 'SharedDatabase');
-    return _sharedDatabaseCache[userId];
-  }
-
-  // 如果缓存中还有旧实例（不同用户），不进行同步清理
-  // 因为 close() 是异步的，同步调用会导致文件冲突
-  if (_sharedDatabaseCache.isNotEmpty) {
-    imLogError(
-      '⚠️ SharedDatabase 缓存未清空，拒绝创建新实例！'
-      '已存在: ${_sharedDatabaseCache.keys.join(", ")}, 请求: $userId。'
-      '请先调用 closeSharedDatabaseCache() 并等待完成。',
-      tag: 'SharedDatabase',
-    );
-    // 返回 null，让上层处理
-    return null;
-  }
-
-  final db = SharedDatabase(userId: userId);
-  _sharedDatabaseCache[userId] = db;
-  imLog('创建 SharedDatabase: userId=$userId', tag: 'SharedDatabase');
-
-  return db;
-});
-
-/// SharedDatabase Provider（非空版本）
-final sharedDatabaseRequiredProvider = Provider<SharedDatabase>((ref) {
-  final db = ref.watch(sharedDatabaseProvider);
-  if (db == null) {
-    throw StateError('SharedDatabase 未初始化：IM 未连接');
-  }
-  return db;
-});
-
-/// UserProfilesDao Provider
+/// 数据来源：
+/// - 业务 API：用户信息接口（uid, name, avatar, role, gender）
 ///
-/// v12: 用户信息 DAO
-final userProfilesDaoProvider = Provider<UserProfilesDao>((ref) {
-  final database = ref.watch(sharedDatabaseRequiredProvider);
-  return database.userProfilesDao;
+/// 使用场景：
+/// - 用户详情展示（优先于 VCards）
+/// - 权限判断（role 字段）
+/// - 业务数据查询
+final apiUsersDaoProvider = Provider<ApiUsersDao>((ref) {
+  final database = ref.watch(appDatabaseRequiredProvider);
+  return ApiUsersDao(database);
 });
 
 /// GroupsDao Provider
@@ -395,14 +318,14 @@ final conversationSyncMetaDaoProvider = Provider<ConversationSyncMetaDao>((ref) 
 /// 使用 Shared 的 UserRepository 获取用户信息
 /// xmppDomain 从 ImConfig 统一获取
 ///
-/// v2.7.1 增强: 注入 ImUserCacheDao，优先查询缓存
+/// v18: 使用 ApiUsersDao 查询业务用户数据
 final getContactInfoUseCaseProvider = Provider<GetContactInfoUseCase>((ref) {
   final config = ref.watch(imConfigProvider);
-  final imUserCacheDao = ref.watch(imUserCacheDaoProvider);
+  final apiUsersDao = ref.watch(apiUsersDaoProvider);
 
   return GetContactInfoUseCase(
     xmppDomain: config.xmppDomain,
-    imUserCacheDao: imUserCacheDao, // v2.7.1: 优先查询缓存
+    apiUsersDao: apiUsersDao, // v18: 业务用户数据
   );
 });
 
@@ -434,26 +357,28 @@ final contactsApiDatasourceProvider = Provider<ContactsApiDatasource>((ref) {
 /// ContactRepository Provider
 ///
 /// v7 重构：使用新表结构
-/// - ImUserCacheDao: 用户详情缓存
-/// - UserProfilesDao (SharedDatabase): 补充信息（roles, email）
-/// - ImRosterDao: XMPP 好友关系（预留）
-/// 使用 GetContactInfoUseCase 从 Shared 获取用户数据
-/// 使用 ContactsApiDatasource 从业务 API 同步联系人列表
+/// v18 重构：分离 XMPP 和业务数据
+///
+/// - ApiUsersDao: 业务用户信息（bareJid, uid, name, avatar, role, gender）
+/// - VCardsDao: XMPP vCard 数据（可选，用于补充显示）
+/// - RosterDao: XMPP 好友关系（预留）
+///
+/// 数据优先级：业务数据（ApiUsers）> XMPP 数据（VCards）
 final contactRepositoryProvider = Provider<ContactRepository>((ref) {
-  final imUserCacheDao = ref.watch(imUserCacheDaoProvider);
-  final userProfilesDao = ref.watch(userProfilesDaoProvider);
+  final apiUsersDao = ref.watch(apiUsersDaoProvider);
+  final vCardsDao = ref.watch(vCardsDaoProvider);
   final getContactInfoUseCase = ref.watch(getContactInfoUseCaseProvider);
   final contactsApiDatasource = ref.watch(contactsApiDatasourceProvider);
   final imConfig = ref.watch(imConfigProvider);
-  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final rosterDao = ref.watch(rosterDaoProvider);
 
   return ContactRepositoryImpl(
-    imUserCacheDao: imUserCacheDao,
-    userProfilesDao: userProfilesDao,
+    apiUsersDao: apiUsersDao,
+    vCardsDao: vCardsDao,
     getContactInfoUseCase: getContactInfoUseCase,
     contactsApiDatasource: contactsApiDatasource,
     imConfig: imConfig,
-    imRosterDao: imRosterDao,
+    rosterDao: rosterDao,
   );
 });
 

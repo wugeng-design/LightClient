@@ -25,7 +25,7 @@ import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/data/cache/presence_cache.dart';
-import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show ImUserCacheCompanion;
+import 'package:arise_edx/features/im_v2/data/database/app_database.dart' show ApiUsersCompanion;
 import 'package:drift/drift.dart' show Value;
 // GroupsDao now imported via conversation_provider.dart
 import 'package:arise_edx/features/im_v2/data/parsers/message_parser.dart';
@@ -49,6 +49,7 @@ import 'package:arise_edx/features/im_v2/data/processors/processor_registry.dart
 import 'package:arise_edx/features/im_v2/data/mappers/message_mapper.dart';
 import 'package:arise_edx/shared/providers/shared_providers.dart' show networkInfoProvider;
 import 'package:arise_edx/shared/di/shared_dependency_injection.dart' show classRemoteDatasourceProvider, userRemoteDatasourceProvider, classRepositoryProvider;
+import 'package:arise_edx/features/auth/di/auth_dependency_injection.dart' show authRemoteDatasourceProvider;
 import 'package:arise_edx/shared/data/models/member_info_dto.dart';
 
 // 使用 hide 避免 imConfigProvider 冲突（已在 im_config.dart 定义）
@@ -60,6 +61,7 @@ import 'im_session_provider.dart';
 import 'messages_provider.dart';
 import 'subscription_provider.dart' show subscriptionHandlerProvider;
 import 'usecase_providers.dart';
+import 'api_data_providers.dart' show apiGroupsDaoProvider, apiGroupMembersDaoProvider;
 
 // ===========================================================================
 // 底层依赖 Providers
@@ -90,12 +92,12 @@ final presenceCacheProvider = Provider<PresenceCache>((ref) {
 /// Phase 15.1: 使用 appDatabaseRequiredProvider 确保数据库已初始化
 /// Phase 24: 添加 RetractedOriginalsDao 支持"重新编辑"功能
 /// MAM 完整性同步: 添加 ConversationSyncMetaDao 和 MamSyncTasksDao 支持会话删除清理
-/// v7: 使用 ImRosterDao 替代 ContactsDao
+/// v7: 使用 RosterDao 替代 ContactsDao
 final persistenceQueueProvider = Provider<PersistenceQueue>((ref) {
   final db = ref.watch(appDatabaseRequiredProvider);
   final messagesDao = ref.watch(messagesDaoProvider);
   final conversationsDao = ref.watch(conversationsDaoProvider);
-  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final rosterDao = ref.watch(rosterDaoProvider);
   final groupsDao = ref.watch(groupsDaoProvider);
   final retractedOriginalsDao = ref.watch(retractedOriginalsDaoProvider);
   final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
@@ -108,7 +110,7 @@ final persistenceQueueProvider = Provider<PersistenceQueue>((ref) {
     db: db,
     messagesDao: messagesDao,
     conversationsDao: conversationsDao,
-    imRosterDao: imRosterDao,
+    rosterDao: rosterDao,
     groupsDao: groupsDao,
     retractedOriginalsDao: retractedOriginalsDao,
     syncMetaDao: syncMetaDao,
@@ -450,13 +452,13 @@ final mucRejoinHandlerProvider = Provider<MucRejoinHandler>((ref) {
 final rosterManagerProvider = Provider<RosterManager>((ref) {
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
   final eventBus = ref.watch(eventBusProvider);
-  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final rosterDao = ref.watch(rosterDaoProvider);
   final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
 
   final manager = RosterManagerImpl(
     sendCoordinator: sendCoordinator,
     eventBus: eventBus,
-    imRosterDao: imRosterDao,
+    rosterDao: rosterDao,
     flushCallback: receiveCoordinator.flush,
   );
 
@@ -515,7 +517,7 @@ final mamManagerProvider = Provider<MamManager>((ref) {
   final conversationsDao = ref.watch(conversationsDaoProvider);
   final messagesDao = ref.watch(messagesDaoProvider);
   final groupsDao = ref.watch(groupsDaoProvider);
-  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final rosterDao = ref.watch(rosterDaoProvider);
   final networkInfo = ref.watch(networkInfoProvider);
   final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
 
@@ -528,7 +530,7 @@ final mamManagerProvider = Provider<MamManager>((ref) {
     conversationsDao: conversationsDao,
     messagesDao: messagesDao,
     groupsDao: groupsDao,
-    imRosterDao: imRosterDao,
+    rosterDao: rosterDao,
     networkInfo: networkInfo,
     flushCallback: receiveCoordinator.flush,
   );
@@ -570,19 +572,32 @@ final retryManagerProvider = Provider<RetryManager>((ref) {
 /// - 班级发现和书签补全
 /// - classId 映射管理
 /// - 班级成员同步
+///
+/// v18 重构：使用 ApiUsersDao 保存业务用户信息
+/// v18 重构：使用 ApiGroupsDao/ApiGroupMembersDao 保存业务群组/成员数据
 final classSyncManagerProvider = Provider<ClassSyncManager>((ref) {
   final groupsDao = ref.watch(groupsDaoProvider);
+  final apiGroupsDao = ref.watch(apiGroupsDaoProvider);
+  final apiGroupMembersDao = ref.watch(apiGroupMembersDaoProvider);
   final conversationsDao = ref.watch(conversationsDaoProvider);
-  final imUserCacheDao = ref.watch(imUserCacheDaoProvider);
+  final apiUsersDao = ref.watch(apiUsersDaoProvider);
   final config = ref.watch(imConfigProvider);
   final receiveCoordinator = ref.watch(receiveCoordinatorProvider);
   final classRemoteDatasource = ref.watch(classRemoteDatasourceProvider);
   final classRepository = ref.watch(classRepositoryProvider);
 
+  // v18: 这些 DAO 是可选的，如果数据库未初始化则跳过
+  if (apiGroupsDao == null || apiGroupMembersDao == null) {
+    imLogWarn('ClassSyncManager: ApiGroupsDao 或 ApiGroupMembersDao 未初始化', tag: 'Provider');
+    throw StateError('ApiGroupsDao 或 ApiGroupMembersDao 未初始化');
+  }
+
   final manager = ClassSyncManagerImpl(
     groupsDao: groupsDao,
+    apiGroupsDao: apiGroupsDao,
+    apiGroupMembersDao: apiGroupMembersDao,
     conversationsDao: conversationsDao,
-    imUserCacheDao: imUserCacheDao,
+    apiUsersDao: apiUsersDao,
     config: config,
     flushCallback: receiveCoordinator.flush,
     // 班级列表获取器
@@ -676,7 +691,7 @@ final dataSyncOrchestratorProvider = Provider<DataSyncOrchestrator>((ref) {
   final retractedOriginalsDao = ref.watch(retractedOriginalsDaoProvider);
   final perfCollector = ref.watch(initPerformanceProvider);
   final apiDeps = ref.watch(apiDependencyProvider);
-  final imUserCacheDao = ref.watch(imUserCacheDaoProvider);
+  final apiUsersDao = ref.watch(apiUsersDaoProvider);
 
   final orchestrator = DataSyncOrchestrator(
     rosterManager: rosterManager,
@@ -690,7 +705,7 @@ final dataSyncOrchestratorProvider = Provider<DataSyncOrchestrator>((ref) {
     currentUserBareJid: currentUserBareJid,
     retractedOriginalsDao: retractedOriginalsDao,
     perfCollector: perfCollector,
-    // 批量用户信息获取
+    // v18: 批量用户信息保存到 ApiUsers 表（业务数据）
     batchEnsureUsersInfo: apiDeps?.batchUsersByJidsFetcher != null
         ? (List<String> bareJids) async {
             try {
@@ -706,15 +721,14 @@ final dataSyncOrchestratorProvider = Provider<DataSyncOrchestrator>((ref) {
 
               if (users.isEmpty) return;
 
+              // v18: 保存到 ApiUsers 表（业务用户信息）
               for (final user in users) {
-                await imUserCacheDao.upsert(
-                  ImUserCacheCompanion.insert(
-                    bareJid: JidHelper.normalizeBareJid(user.bareJid),
-                    uid: Value(user.uid),
-                    nickname: Value(user.nickname),
-                    avatar: Value(user.avatar),
-                    gender: Value(user.gender),
-                  ),
+                await apiUsersDao.upsertFromApi(
+                  bareJid: JidHelper.normalizeBareJid(user.bareJid),
+                  uid: user.uid,
+                  name: user.nickname,
+                  avatar: user.avatar,
+                  gender: _genderIntToString(user.gender),
                 );
               }
             } catch (e) {
@@ -1069,3 +1083,22 @@ final imLifecycleCoordinatorProvider = Provider<ImLifecycleCoordinator>((ref) {
   return coordinator;
 });
 
+// ===========================================================================
+// 辅助函数
+// ===========================================================================
+
+/// 将性别 int 转换为字符串
+///
+/// API 返回: 0=未知, 1=男, 2=女
+/// ApiUsers.gender: 'unknown', 'male', 'female'
+String? _genderIntToString(int? gender) {
+  if (gender == null) return null;
+  switch (gender) {
+    case 1:
+      return 'male';
+    case 2:
+      return 'female';
+    default:
+      return 'unknown';
+  }
+}

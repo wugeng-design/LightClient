@@ -476,13 +476,15 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
               ], colors),
               const SizedBox(height: 16),
               // 用户缓存（使用 Consumer 监听异步数据）
+              // v18: VCard 只存储 XMPP 协议数据（nickname, fullName, avatar）
+              // 业务数据（uid, gender）存储在 ApiUsers 表
               Consumer(
                 builder: (context, ref, _) {
                   final userCacheAsync = ref.watch(userCacheByJidProvider(bareJid));
-                  return _buildDebugSection('User Cache', [
+                  return _buildDebugSection('VCard (XMPP)', [
                     userCacheAsync.when(
                       data: (cache) => cache != null
-                          ? 'nickname: ${cache.nickname}\navatar: ${cache.avatar ?? "null"}\ngender: ${cache.gender ?? "null"}\nuid: ${cache.uid ?? "null"}'
+                          ? 'nickname: ${cache.nickname}\nfullName: ${cache.fullName ?? "null"}\navatar: ${cache.avatar ?? "null"}'
                           : '❌ Not in cache',
                       loading: () => 'Loading...',
                       error: (e, _) => 'Error: $e',

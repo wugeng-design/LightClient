@@ -30,9 +30,9 @@ import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/connect_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/connection_repository.dart';
 import 'usecase_providers.dart';
-import 'conversation_provider.dart' show closeDatabaseCache, closeSharedDatabaseCache, needsCleanupForUser;
+import 'conversation_provider.dart' show closeDatabaseCache, needsCleanupForUser;
 import 'coordinator_providers.dart' show persistenceQueueProvider, dataSyncOrchestratorProvider;
-import 'im_session_provider.dart';
+import 'im_session_provider.dart' show imUserIdProvider, imUserBareJidProvider;
 
 /// 连接状态数据
 class ImConnectionState {
@@ -272,13 +272,14 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
     // 🧹 检查数据库缓存是否需要清理
     // 场景：登出后数据库缓存未清理完成就开始新登录
     // 此时 state.connectedJid 已为 null，但缓存中还有旧用户的实例
-    if (needsCleanupForUser(normalizedNewJid)) {
+    // v21: 使用 userId（由 ImSession 提供）作为缓存键
+    final userId = _ref.read(imUserIdProvider);
+    if (userId > 0 && needsCleanupForUser(userId)) {
       imLog(
-        '🧹 检测到数据库缓存中有其他用户实例，先清理',
+        '🧹 检测到数据库缓存中有其他用户实例，先清理 (userId=$userId)',
         tag: 'ConnectionProvider',
       );
       await closeDatabaseCache();
-      await closeSharedDatabaseCache();
       imLog('✅ 数据库缓存已清理', tag: 'ConnectionProvider');
     }
 
@@ -293,7 +294,8 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
             imLogWarn('断开操作超时（10s）', tag: 'ConnectionProvider');
             // 超时后检查是否仍需要清理
             // 如果数据库仍在关闭中，抛出异常阻止连接
-            if (needsCleanupForUser(normalizedNewJid)) {
+            // v21: 使用 userId 作为缓存键
+            if (userId > 0 && needsCleanupForUser(userId)) {
               throw TimeoutException(
                 '数据库关闭超时，请稍后重试',
                 const Duration(seconds: 10),
@@ -412,10 +414,6 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
       // 再关闭数据库
       imLog('   4. 关闭 IM 数据库缓存', tag: 'ConnectionProvider');
       await closeDatabaseCache();
-
-      // Phase: 同时清理 SharedDatabase（用户信息缓存）
-      imLog('   5. 关闭 SharedDatabase 缓存', tag: 'ConnectionProvider');
-      await closeSharedDatabaseCache();
 
       imLog('✅ 断开操作完成', tag: 'ConnectionProvider');
     } finally {

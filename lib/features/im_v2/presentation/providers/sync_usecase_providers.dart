@@ -28,7 +28,7 @@ import 'conversation_provider.dart'
     show
         mamSyncTasksDaoProvider,
         conversationSyncMetaDaoProvider,
-        imRosterDaoProvider;
+        rosterDaoProvider;
 
 // ===========================================================================
 // SyncRepository Provider
@@ -44,13 +44,13 @@ final syncRepositoryProvider = Provider<SyncRepository>((ref) {
   final dataSyncOrchestrator = ref.watch(dataSyncOrchestratorProvider);
   final tasksDao = ref.watch(mamSyncTasksDaoProvider);
   final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
-  final imRosterDao = ref.watch(imRosterDaoProvider);
+  final rosterDao = ref.watch(rosterDaoProvider);
 
   final repository = SyncRepositoryImpl(
     dataSyncOrchestrator: dataSyncOrchestrator,
     tasksDao: tasksDao,
     syncMetaDao: syncMetaDao,
-    imRosterDao: imRosterDao,
+    rosterDao: rosterDao,
   );
 
   ref.onDispose(() {

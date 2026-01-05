@@ -14,7 +14,7 @@ import 'package:arise_edx/features/im_v2/data/coordinators/subscription_handler.
 import 'package:arise_edx/features/im_v2/data/coordinators/senders/roster_sender.dart';
 
 import 'connection_provider.dart' show eventBusProvider;
-import 'conversation_provider.dart' show imRosterDaoProvider;
+import 'conversation_provider.dart' show rosterDaoProvider;
 import 'im_permission_provider.dart';
 
 // ===========================================================================
@@ -211,7 +211,7 @@ class ContactSubscriptionState {
 /// 返回 ContactSubscriptionState，可以判断是否已订阅
 final rosterSubscriptionProvider =
     FutureProvider.family<ContactSubscriptionState, String>((ref, bareJid) async {
-  final rosterDao = ref.watch(imRosterDaoProvider);
+  final rosterDao = ref.watch(rosterDaoProvider);
   final roster = await rosterDao.getByBareJid(bareJid);
   return ContactSubscriptionState(roster?.subscription);
 });
@@ -224,7 +224,7 @@ final rosterSubscriptionProvider =
 /// 当 ImRoster 表发生变化时自动更新
 final rosterSubscriptionStreamProvider =
     StreamProvider.family<ContactSubscriptionState, String>((ref, bareJid) async* {
-  final rosterDao = ref.watch(imRosterDaoProvider);
+  final rosterDao = ref.watch(rosterDaoProvider);
 
   // 首先获取当前值
   final initial = await rosterDao.getByBareJid(bareJid);
