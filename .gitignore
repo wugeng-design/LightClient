@@ -50,8 +50,6 @@ app.*.map.json
 *.keystore
 *.jks
 key.properties
-google-services.json
-GoogleService-Info.plist
 
 # Coverage
 coverage/
