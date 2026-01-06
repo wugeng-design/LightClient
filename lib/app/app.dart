@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/core.dart';
+import '../core/services/app_lifecycle_service.dart';
 import '../features/auth/presentation/pages/login_page.dart';
 import '../features/auth/presentation/pages/reset_password_page.dart';
 import '../features/auth/presentation/providers/auth_provider.dart';
@@ -43,6 +44,12 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
   @override
   void initState() {
     super.initState();
+
+    // 🔥 早期初始化全局生命周期服务
+    // 确保在应用启动时立即开始监听生命周期和网络状态
+    // 这样其他业务模块可以在任何时候订阅事件
+    ref.read(appLifecycleServiceProvider);
+
     _checkAgreement();
   }
 
