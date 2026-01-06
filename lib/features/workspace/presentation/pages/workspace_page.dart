@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/core.dart';
 import 'course_list_page.dart';
 import 'create_homework_page.dart';
+import 'feedback_list_page.dart';
 import 'homework_list_page.dart';
+import 'teaching_feedback_page.dart';
 
 /// 工作台/学习页面
 ///
@@ -22,6 +24,11 @@ class WorkspacePage extends ConsumerWidget {
     final theme = AppTheme.of(ref);
     final l10n = AppLocalizations.of(context);
     final isTeacher = ref.watch(isTeacherProvider);
+    final isAdmin = ref.watch(isAdminProvider);
+    final isSeniorTeacher = ref.watch(isSeniorTeacherProvider);
+
+    // 管理员和高级教师（大使）显示查看反馈视图
+    final showViewFeedback = isAdmin || isSeniorTeacher;
 
     return Scaffold(
       backgroundColor: theme.background,
@@ -47,16 +54,18 @@ class WorkspacePage extends ConsumerWidget {
         ),
       ),
       body: isTeacher
-          ? _buildTeacherView(context, theme, l10n)
-          : _buildStudentView(context, theme, l10n),
+          ? _buildTeacherView(context, ref, theme, l10n, showViewFeedback)
+          : _buildStudentView(context, ref, theme, l10n),
     );
   }
 
   /// 老师视图 - Figma 设计：分组图标按钮
   Widget _buildTeacherView(
     BuildContext context,
+    WidgetRef ref,
     AppThemeExtension theme,
     AppLocalizations l10n,
+    bool showViewFeedback,
   ) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -70,17 +79,7 @@ class WorkspacePage extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 学习统计分组
-            Text(
-              l10n.workspaceLearningStats,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w400,
-                color: theme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 16),
-            // 学习统计按钮行
+            // 按钮行
             Padding(
               padding: const EdgeInsets.only(bottom: 20),
               child: Row(
@@ -93,6 +92,23 @@ class WorkspacePage extends ConsumerWidget {
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const CourseListPage()),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 12),
+                  // 教学反馈或查看反馈按钮
+                  _buildIconButton(
+                    context: context,
+                    theme: theme,
+                    imageAsset: 'assets/workspace_icons/courses_list.png',
+                    label: showViewFeedback ? l10n.workspaceViewFeedback : l10n.workspaceTeachingFeedback,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => showViewFeedback
+                              ? const FeedbackListPage()
+                              : const TeachingFeedbackPage(),
+                        ),
                       );
                     },
                   ),
@@ -147,6 +163,7 @@ class WorkspacePage extends ConsumerWidget {
   /// 学生视图 - 课程列表入口
   Widget _buildStudentView(
     BuildContext context,
+    WidgetRef ref,
     AppThemeExtension theme,
     AppLocalizations l10n,
   ) {
@@ -162,16 +179,6 @@ class WorkspacePage extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 学习统计分组
-            Text(
-              l10n.workspaceLearningStats,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w400,
-                color: theme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 16),
             // 按钮行
             Row(
               children: [
@@ -183,6 +190,19 @@ class WorkspacePage extends ConsumerWidget {
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const CourseListPage()),
+                    );
+                  },
+                ),
+                const SizedBox(width: 12),
+                // 教学反馈按钮
+                _buildIconButton(
+                  context: context,
+                  theme: theme,
+                  imageAsset: 'assets/workspace_icons/courses_list.png',
+                  label: l10n.workspaceTeachingFeedback,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const TeachingFeedbackPage()),
                     );
                   },
                 ),
