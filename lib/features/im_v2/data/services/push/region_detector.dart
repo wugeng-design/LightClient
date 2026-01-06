@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'push_channel.dart';
@@ -70,7 +70,7 @@ class RegionDetector {
   /// 根据平台和用户地区返回推荐的推送通道：
   /// - iOS: 始终使用 APNs
   /// - Android 国内: 极光推送
-  /// - Android 海外: FCM
+  /// - Android 海外: FCM（如已配置），否则回退到极光
   static Future<PushChannel> detectPushChannel() async {
     // iOS 直接使用 APNs
     if (Platform.isIOS) {
@@ -79,7 +79,21 @@ class RegionDetector {
 
     // Android 根据地区选择
     final isChina = await isMainlandChina();
-    return isChina ? PushChannel.jpush : PushChannel.fcm;
+
+    if (isChina) {
+      return PushChannel.jpush;
+    }
+
+    // 海外设备：优先使用 FCM，但 Debug 模式下如果没有配置 Firebase，使用极光
+    // 注意：生产环境应该配置 google-services.json
+    if (kDebugMode) {
+      // Debug 模式下，暂时使用极光推送以便测试
+      // TODO: 配置 Firebase 后可移除此逻辑
+      debugPrint('Debug 模式：Android 海外设备使用极光推送进行测试');
+      return PushChannel.jpush;
+    }
+
+    return PushChannel.fcm;
   }
 
   /// 手动设置地区

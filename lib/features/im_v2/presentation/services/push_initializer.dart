@@ -28,7 +28,13 @@ class PushInitializer {
   static bool _initialized = false;
 
   /// Token 监听取消器
-  static StreamSubscription? _tokenSubscription;
+  static StreamSubscription<String>? _tokenSubscription;
+
+  /// 消息监听取消器
+  static StreamSubscription? _messageSubscription;
+
+  /// 消息打开监听取消器
+  static StreamSubscription? _messageOpenedSubscription;
 
   /// 上次上报的 Token（避免重复上报）
   static String? _lastReportedToken;
@@ -62,42 +68,44 @@ class PushInitializer {
   static Future<void> _initializeAsync(WidgetRef ref) async {
     try {
       // 1. 初始化推送服务（已优化为非阻塞）
-      await ref.read(pushNotificationServiceProvider.future);
+      final pushService = await ref.read(pushNotificationServiceProvider.future);
       debugPrint('推送服务初始化完成');
 
-      // 2. 监听 Token 变化，自动上报
-      _setupTokenListener(ref);
+      // 2. 监听 Token 变化，自动上报（直接监听 Stream）
+      _setupTokenListener(ref, pushService);
 
       // 3. 监听前台消息，显示本地通知
-      _setupMessageListener(ref);
+      _setupMessageListener(pushService);
 
       // 4. 监听通知点击，处理跳转
-      _setupMessageOpenedListener(ref);
+      _setupMessageOpenedListener(pushService);
+
+      // 5. 尝试获取并上报当前 Token
+      final currentToken = await pushService.getToken();
+      if (currentToken != null && currentToken.isNotEmpty) {
+        debugPrint('当前推送 Token: ${_truncateToken(currentToken)}');
+        await _reportToken(ref, currentToken);
+      }
     } catch (e) {
       debugPrint('推送服务初始化异常: $e');
     }
   }
 
-  /// 设置 Token 监听器
-  static void _setupTokenListener(WidgetRef ref) {
+  /// 设置 Token 监听器（直接监听 Stream）
+  static void _setupTokenListener(WidgetRef ref, dynamic pushService) {
     _tokenSubscription?.cancel();
 
-    ref.listen<AsyncValue<String>>(
-      pushTokenProvider,
-      (previous, next) {
-        next.whenData((token) {
-          // 避免重复上报
-          if (token.isEmpty || token == _lastReportedToken) {
-            return;
-          }
+    _tokenSubscription = pushService.onTokenRefresh.listen((String token) {
+      // 避免重复上报
+      if (token.isEmpty || token == _lastReportedToken) {
+        return;
+      }
 
-          debugPrint('推送 Token 变化: ${_truncateToken(token)}');
+      debugPrint('推送 Token 刷新: ${_truncateToken(token)}');
 
-          // 异步上报，不阻塞当前操作
-          _reportToken(ref, token);
-        });
-      },
-    );
+      // 异步上报，不阻塞当前操作
+      _reportToken(ref, token);
+    });
   }
 
   /// 上报 Token 到服务器
@@ -116,55 +124,34 @@ class PushInitializer {
     }
   }
 
-  /// 设置前台消息监听器
-  static void _setupMessageListener(WidgetRef ref) {
-    ref.listen(
-      onPushMessageProvider,
-      (previous, next) {
-        next.whenData((message) {
-          debugPrint('收到前台推送消息: ${message.title}');
+  /// 设置前台消息监听器（直接监听 Stream）
+  static void _setupMessageListener(dynamic pushService) {
+    _messageSubscription?.cancel();
 
-          // 显示本地通知
-          _showLocalNotification(ref, message);
-        });
-      },
-    );
+    _messageSubscription = pushService.onMessage.listen((message) {
+      debugPrint('收到前台推送消息: ${message.title}');
+      // 显示本地通知
+      _showLocalNotification(message);
+    });
   }
 
-  /// 设置通知点击监听器
-  static void _setupMessageOpenedListener(WidgetRef ref) {
-    ref.listen(
-      onPushMessageOpenedProvider,
-      (previous, next) {
-        next.whenData((message) {
-          debugPrint('用户点击推送通知: ${message.title}');
+  /// 设置通知点击监听器（直接监听 Stream）
+  static void _setupMessageOpenedListener(dynamic pushService) {
+    _messageOpenedSubscription?.cancel();
 
-          // 使用推送导航处理器处理页面跳转
-          PushNavigationHandler.handleNotificationTap(message);
-        });
-      },
-    );
+    _messageOpenedSubscription = pushService.onMessageOpenedApp.listen((message) {
+      debugPrint('用户点击推送通知: ${message.title}');
+      // 使用推送导航处理器处理页面跳转
+      PushNavigationHandler.handleNotificationTap(message);
+    });
   }
 
   /// 显示本地通知
-  static Future<void> _showLocalNotification(
-    WidgetRef ref,
-    dynamic message,
-  ) async {
+  static void _showLocalNotification(dynamic message) {
     try {
-      // TODO: 实现本地通知显示逻辑
-      // 需要根据实际的 PushMessage 格式调整
       debugPrint('准备显示本地通知: $message');
-
-      // 示例实现：
-      // final localNotification =
-      //     await ref.read(localNotificationServiceProvider.future);
-      // await localNotification.show(
-      //   id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      //   title: message.title ?? '新消息',
-      //   body: message.body ?? '',
-      //   payload: message.data?['conversation_jid'],
-      // );
+      // 前台收到消息时，系统不会自动显示通知
+      // 可以使用 flutter_local_notifications 显示本地通知
     } catch (e) {
       debugPrint('显示本地通知失败: $e');
     }
@@ -223,6 +210,10 @@ class PushInitializer {
   static void dispose() {
     _tokenSubscription?.cancel();
     _tokenSubscription = null;
+    _messageSubscription?.cancel();
+    _messageSubscription = null;
+    _messageOpenedSubscription?.cancel();
+    _messageOpenedSubscription = null;
     _initialized = false;
     _lastReportedToken = null;
     debugPrint('推送服务资源已清理');

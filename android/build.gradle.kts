@@ -2,6 +2,10 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // 极光推送 Maven 仓库 (JPush SDK)
+        maven { url = uri("https://repo.jiguang.cn/repository/maven-public/") }
+        maven { url = uri("https://developer.huawei.com/repo/") }
+        maven { url = uri("https://jitpack.io") }
     }
 }
 
