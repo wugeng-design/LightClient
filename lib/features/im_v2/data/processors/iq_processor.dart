@@ -178,6 +178,8 @@ class IQProcessor extends StanzaProcessor<ParsedIQ> {
   }
 
   /// 处理 vCard 响应（用户资料）
+  ///
+  /// ⭐ v19: 同时保存到数据库，确保 XMPP 数据完整性
   ProcessResult _processVCard(ParsedVCardIQ stanza) {
     if (!stanza.isSuccess) {
       return const ProcessResult.empty();
@@ -185,7 +187,13 @@ class IQProcessor extends StanzaProcessor<ParsedIQ> {
 
     // vCard 响应的 from 是用户的 bare JID
     final senderBareJid = stanza.from ?? '';
+    if (senderBareJid.isEmpty) {
+      return const ProcessResult.empty();
+    }
+
+    final normalizedJid = JidHelper.normalizeBareJid(senderBareJid);
     final events = <IMEvent>[];
+    final actions = <PersistenceAction>[];
 
     // 计算头像 hash（如果有头像数据）
     String? avatarHash;
@@ -204,7 +212,7 @@ class IQProcessor extends StanzaProcessor<ParsedIQ> {
 
     // 1. VCard 更新事件
     events.add(VCardUpdated(
-      senderBareJid,
+      normalizedJid,
       nickname: stanza.nickname,
       fullName: stanza.fullName,
       email: stanza.email,
@@ -213,10 +221,22 @@ class IQProcessor extends StanzaProcessor<ParsedIQ> {
 
     // 2. 如果有头像数据，生成 AvatarUpdated 事件
     if (avatarHash != null) {
-      events.add(AvatarUpdated(senderBareJid, avatarHash: avatarHash));
+      events.add(AvatarUpdated(normalizedJid, avatarHash: avatarHash));
     }
 
-    return ProcessResult(events: events, actions: const []);
+    // 3. ⭐ v19: 保存 VCard 到数据库
+    final vcard = VCardInfo(
+      bareJid: normalizedJid,
+      nickname: stanza.nickname,
+      fullName: stanza.fullName,
+      avatarHash: avatarHash,
+    );
+    actions.add(SaveVCard(vcard));
+
+    imLog('📇 VCard 已处理: jid=$normalizedJid, nickname=${stanza.nickname}, avatar=${avatarHash != null}',
+        tag: 'IQProcessor');
+
+    return ProcessResult(events: events, actions: actions);
   }
 
   /// 处理 Bookmarks 响应（收藏的群组）

@@ -172,19 +172,34 @@ class MessageProcessor extends StanzaProcessor<ParsedMessage>
   }
 
   /// 处理 MUC 邀请消息
+  ///
+  /// 同时生成事件（通知 UI）和持久化操作（防止重连丢失）
   ProcessResult _processMucInvitation(ParsedMessage stanza) {
     if (stanza.mucInviteRoomJid == null) {
       return const ProcessResult.empty();
     }
 
+    final roomBareJid = JidHelper.normalizeBareJid(stanza.mucInviteRoomJid!);
+    final inviterJid = stanza.mucInviteFromJid ?? stanza.from;
+
+    // 1. 生成事件通知 UI
     final event = GroupInvitationReceived(
-      stanza.mucInviteRoomJid!,
-      stanza.mucInviteFromJid ?? stanza.from,
+      roomBareJid,
+      inviterJid,
       reason: stanza.mucInviteReason,
       password: stanza.mucInvitePassword,
     );
 
-    return ProcessResult.single(event: event);
+    // 2. 持久化邀请，防止重连后丢失
+    final invitation = MucInvitation(
+      roomBareJid: roomBareJid,
+      inviterJid: inviterJid,
+      reason: stanza.mucInviteReason,
+      password: stanza.mucInvitePassword,
+    );
+    final action = SaveMucInvitation(invitation);
+
+    return ProcessResult.singlePair(event: event, action: action);
   }
 
   /// 处理群主题变更消息

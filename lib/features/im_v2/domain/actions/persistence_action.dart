@@ -546,6 +546,99 @@ class UpdateGroupSubject extends PersistenceAction {
   String toString() => 'UpdateGroupSubject(room: $roomBareJid, subject: $subject)';
 }
 
+/// 更新群成员昵称
+///
+/// 当收到 MUC 昵称变更 presence (status code 303) 时触发
+class UpdateGroupMemberNickname extends PersistenceAction {
+  final String roomBareJid;
+  final String memberBareJid;
+  final String newNickname;
+
+  const UpdateGroupMemberNickname({
+    required this.roomBareJid,
+    required this.memberBareJid,
+    required this.newNickname,
+  });
+
+  @override
+  String toString() =>
+      'UpdateGroupMemberNickname(room: $roomBareJid, member: $memberBareJid, nick: $newNickname)';
+}
+
+// =============================================================================
+// MUC 邀请相关操作
+// =============================================================================
+
+/// MUC 邀请信息
+class MucInvitation {
+  final String roomBareJid;
+  final String inviterJid;
+  final String? reason;
+  final String? password;
+
+  const MucInvitation({
+    required this.roomBareJid,
+    required this.inviterJid,
+    this.reason,
+    this.password,
+  });
+}
+
+/// 保存 MUC 邀请
+///
+/// 当收到群邀请消息时触发，防止重连后丢失
+class SaveMucInvitation extends PersistenceAction {
+  final MucInvitation invitation;
+
+  const SaveMucInvitation(this.invitation);
+
+  @override
+  String toString() =>
+      'SaveMucInvitation(room: ${invitation.roomBareJid}, from: ${invitation.inviterJid})';
+}
+
+/// 删除 MUC 邀请（接受或拒绝后）
+class DeleteMucInvitation extends PersistenceAction {
+  final String roomBareJid;
+
+  const DeleteMucInvitation(this.roomBareJid);
+
+  @override
+  String toString() => 'DeleteMucInvitation(room: $roomBareJid)';
+}
+
+// =============================================================================
+// VCard 相关操作
+// =============================================================================
+
+/// VCard 信息
+class VCardInfo {
+  final String bareJid;
+  final String? nickname;
+  final String? fullName;
+  final String? avatarHash;
+
+  const VCardInfo({
+    required this.bareJid,
+    this.nickname,
+    this.fullName,
+    this.avatarHash,
+  });
+}
+
+/// 保存 VCard 信息
+///
+/// 当收到 VCard IQ 响应时触发
+class SaveVCard extends PersistenceAction {
+  final VCardInfo vcard;
+
+  const SaveVCard(this.vcard);
+
+  @override
+  String toString() =>
+      'SaveVCard(jid: ${vcard.bareJid}, nickname: ${vcard.nickname})';
+}
+
 // =============================================================================
 // 批量操作
 // =============================================================================

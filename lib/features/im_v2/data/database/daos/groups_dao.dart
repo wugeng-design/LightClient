@@ -587,6 +587,19 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     );
   }
 
+  /// 更新成员昵称
+  ///
+  /// v19: 处理 MUC 昵称变更 presence (status code 303)
+  Future<void> updateMemberNickname(String groupBareJid, String memberJid, String nickname) async {
+    // ⭐ 入口规范化：确保 JID 小写化
+    final bareGroupJid = JidHelper.normalizeBareJid(groupBareJid);
+    final bareMemberJid = JidHelper.normalizeBareJid(memberJid);
+    await (update(groupMembers)..where((m) => m.roomBareJid.equals(bareGroupJid) & m.memberJid.equals(bareMemberJid))).write(
+      GroupMembersCompanion(nick: Value(nickname)),
+    );
+    Logger.info('🏷️ GroupsDao: 更新成员昵称 $bareMemberJid -> $nickname in $bareGroupJid');
+  }
+
   /// 删除群组成员
   Future<void> deleteMember(String groupBareJid, String memberJid) async {
     // ⭐ 入口规范化：确保 JID 小写化

@@ -40,6 +40,8 @@ import 'package:arise_edx/features/im_v2/data/database/daos/groups_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/retracted_originals_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/conversation_sync_meta_dao.dart';
 import 'package:arise_edx/features/im_v2/data/database/daos/mam_sync_tasks_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/vcards_dao.dart';
+import 'package:arise_edx/features/im_v2/data/database/daos/muc_invitations_dao.dart';
 import 'package:arise_edx/features/im_v2/data/mappers/message_mapper.dart';
 import 'package:arise_edx/features/im_v2/data/cache/presence_cache.dart';
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
@@ -63,6 +65,8 @@ class PersistenceQueue {
   final RetractedOriginalsDao _retractedOriginalsDao;
   final ConversationSyncMetaDao? _syncMetaDao;
   final MamSyncTasksDao? _mamSyncTasksDao;
+  final VCardsDao _vcardsDao;
+  final MucInvitationsDao _mucInvitationsDao;
   final PresenceCache _presenceCache;
   final EventBus? _eventBus;
   final ImMetricsCollector? _metrics;
@@ -91,6 +95,8 @@ class PersistenceQueue {
     required RosterDao rosterDao,
     required GroupsDao groupsDao,
     required RetractedOriginalsDao retractedOriginalsDao,
+    required VCardsDao vcardsDao,
+    required MucInvitationsDao mucInvitationsDao,
     required PresenceCache presenceCache,
     ConversationSyncMetaDao? syncMetaDao,
     MamSyncTasksDao? mamSyncTasksDao,
@@ -103,12 +109,44 @@ class PersistenceQueue {
        _rosterDao = rosterDao,
        _groupsDao = groupsDao,
        _retractedOriginalsDao = retractedOriginalsDao,
+       _vcardsDao = vcardsDao,
+       _mucInvitationsDao = mucInvitationsDao,
        _syncMetaDao = syncMetaDao,
        _mamSyncTasksDao = mamSyncTasksDao,
        _presenceCache = presenceCache,
        _eventBus = eventBus,
        _metrics = metrics,
        _config = config ?? const ImConfig();
+
+  /// 为 ImModuleManager 创建 PersistenceQueue
+  ///
+  /// 自动从 AppDatabase 创建所有必需的 DAO
+  /// 用于 ImModuleManager 内部，不依赖 Riverpod Provider
+  ///
+  /// [db] AppDatabase 实例
+  /// [eventBus] 事件总线（可选，用于发送事件）
+  /// [config] IM 配置（可选）
+  factory PersistenceQueue.forImModule({
+    required AppDatabase db,
+    EventBus? eventBus,
+    ImConfig? config,
+  }) {
+    return PersistenceQueue(
+      db: db,
+      messagesDao: MessagesDao(db),
+      conversationsDao: ConversationsDao(db),
+      rosterDao: RosterDao(db),
+      groupsDao: GroupsDao(db),
+      retractedOriginalsDao: RetractedOriginalsDao(db),
+      vcardsDao: VCardsDao(db),
+      mucInvitationsDao: MucInvitationsDao(db),
+      presenceCache: PresenceCache(),
+      syncMetaDao: ConversationSyncMetaDao(db),
+      mamSyncTasksDao: MamSyncTasksDao(db),
+      eventBus: eventBus,
+      config: config,
+    );
+  }
 
   /// 入队操作
   ///
@@ -652,6 +690,47 @@ class PersistenceQueue {
         final roomBareJid = JidHelper.normalizeBareJid(rawRoomBareJid);
         imLog('📝 更新群主题: jid=$roomBareJid, subject=$subject', tag: 'PersistenceQueue');
         await _groupsDao.updateSubject(roomBareJid, subject);
+
+      case UpdateGroupMemberNickname(
+        roomBareJid: final rawRoomBareJid,
+        memberBareJid: final rawMemberBareJid,
+        :final newNickname,
+      ):
+        // v19: 更新群成员昵称（MUC 昵称变更 presence）
+        final roomBareJid = JidHelper.normalizeBareJid(rawRoomBareJid);
+        final memberBareJid = JidHelper.normalizeBareJid(rawMemberBareJid);
+        imLog('🏷️ 更新群成员昵称: room=$roomBareJid, member=$memberBareJid, nick=$newNickname',
+            tag: 'PersistenceQueue');
+        await _groupsDao.updateMemberNickname(roomBareJid, memberBareJid, newNickname);
+
+      // ===== MUC 邀请相关 =====
+      case SaveMucInvitation(:final invitation):
+        // v19: 保存 MUC 邀请
+        imLog('📨 保存 MUC 邀请: room=${invitation.roomBareJid}, from=${invitation.inviterJid}',
+            tag: 'PersistenceQueue');
+        await _mucInvitationsDao.upsert(
+          roomBareJid: invitation.roomBareJid,
+          inviterJid: invitation.inviterJid,
+          reason: invitation.reason,
+          password: invitation.password,
+        );
+
+      case DeleteMucInvitation(:final roomBareJid):
+        // v19: 删除 MUC 邀请（接受或拒绝后）
+        imLog('🗑️ 删除 MUC 邀请: room=$roomBareJid', tag: 'PersistenceQueue');
+        await _mucInvitationsDao.deleteByRoomJid(roomBareJid);
+
+      // ===== VCard 相关 =====
+      case SaveVCard(:final vcard):
+        // v19: 保存 VCard 信息
+        imLog('📇 保存 VCard: jid=${vcard.bareJid}, nickname=${vcard.nickname}',
+            tag: 'PersistenceQueue');
+        await _vcardsDao.upsertVCard(
+          bareJid: vcard.bareJid,
+          nickname: vcard.nickname,
+          fullName: vcard.fullName,
+          avatar: vcard.avatarHash,
+        );
 
       // ===== MAM 同步相关 =====
       case RecordOnlineStanzaId(conversationBareJid: final rawBareJid, :final stanzaId):

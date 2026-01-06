@@ -33,6 +33,8 @@ part 'app_database.g.dart';
   ApiGroups,
   ApiGroupMembers,
   ApiUsers, // v18 业务用户信息
+  // v19 MUC 邀请表
+  MucInvitations, // MUC 群组邀请（防止重连丢失）
 ])
 class AppDatabase extends _$AppDatabase {
   /// 当前数据库关联的业务用户 ID
@@ -84,10 +86,15 @@ class AppDatabase extends _$AppDatabase {
   ///       - ApiUsers：业务用户信息（替代 SharedDatabase.UserProfiles）
   ///       - ApiGroupMembers 添加 businessRole 字段
   ///       设计原则：XMPP 表只存协议数据，业务数据存 Api* 表
+  /// - v19: XMPP 数据完整性增强
+  ///       - 新增 MucInvitations 表：MUC 群组邀请持久化（防止重连丢失）
+  ///       - 新增 SaveVCard action：VCard 响应入库
+  ///       - 新增 UpdateGroupMemberNickname action：MUC 昵称变更处理
+  ///       - 放宽 MUC 成员保存条件：role/affiliation 允许默认值
   ///
   /// ⚠️ 注意：版本号递增时，Debug 模式自动删库重建，Release 需要写迁移
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

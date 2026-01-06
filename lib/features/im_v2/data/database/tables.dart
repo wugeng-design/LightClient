@@ -832,6 +832,45 @@ class ApiGroupMembers extends Table {
   Set<Column> get primaryKey => {roomBareJid, memberJid};
 }
 
+/// MucInvitations 表 - MUC 群组邀请（待处理）
+///
+/// ## 设计原则：XMPP 数据完整性
+///
+/// 存储收到的 MUC 邀请，防止重连后丢失未处理的邀请。
+///
+/// ## 数据来源
+///
+/// - XEP-0249: Direct MUC Invitations
+/// - XEP-0045: Mediated Invitations (message with x element)
+///
+/// ## 生命周期
+///
+/// - 收到邀请时插入
+/// - 用户接受或拒绝后删除
+/// - 邀请过期后可清理（可选）
+class MucInvitations extends Table {
+  /// 自增主键
+  IntColumn get id => integer().autoIncrement()();
+
+  /// 群聊房间 JID（邀请目标）
+  TextColumn get roomBareJid => text()();
+
+  /// 邀请者 JID（发送邀请的人）
+  TextColumn get inviterJid => text()();
+
+  /// 邀请原因（可选）
+  TextColumn get reason => text().nullable()();
+
+  /// 房间密码（如果需要）
+  TextColumn get password => text().nullable()();
+
+  /// 收到时间
+  DateTimeColumn get receivedAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// 状态：pending, accepted, declined
+  TextColumn get status => text().withDefault(const Constant('pending'))();
+}
+
 /// ApiUsers 表 - 业务 API 用户信息
 ///
 /// ## 设计原则：业务用户数据

@@ -163,12 +163,24 @@ class PresenceProcessor extends StanzaProcessor<ParsedPresence> {
       //   )));
       // }
     } else if (stanza.isNicknameChange) {
-      // 昵称变更
+      // 昵称变更（状态码 303）
       events.add(GroupEventReceived(
         roomJid,
         GroupEventType.nicknameChanged,
         {'nickname': nickname},
       ));
+
+      // 更新 GroupMembers 表中的昵称
+      if (stanza.mucJid != null) {
+        final memberBareJid = JidHelper.normalizeBareJid(stanza.mucJid!);
+        actions.add(UpdateGroupMemberNickname(
+          roomBareJid: roomJid,
+          memberBareJid: memberBareJid,
+          newNickname: nickname,
+        ));
+        imLog('🏷️ MUC 昵称变更: room=$roomJid, member=$memberBareJid, newNick=$nickname',
+            tag: 'PresenceProcessor');
+      }
     } else if (stanza.isUnavailable) {
       // 成员离开
       events.add(GroupEventReceived(
@@ -214,56 +226,51 @@ class PresenceProcessor extends StanzaProcessor<ParsedPresence> {
       );
 
       // 保存/更新成员信息
-      if (stanza.mucRole != null && stanza.mucAffiliation != null) {
-        // 判断是否为匿名成员（半匿名群中无法获取真实 JID）
-        // 如果 mucJid 为空，说明服务器没有提供真实 JID，使用 occupant JID
-        final isAnonymous = stanza.mucJid == null;
-        final memberJid = stanza.mucJid ?? from;
+      // ⭐ v19: 放宽保存条件 - 只要有 memberJid 就保存，role/affiliation 使用默认值
+      // 判断是否为匿名成员（半匿名群中无法获取真实 JID）
+      // 如果 mucJid 为空，说明服务器没有提供真实 JID，使用 occupant JID
+      final isAnonymous = stanza.mucJid == null;
+      final memberJid = stanza.mucJid ?? from;
 
-        final member = GroupMember(
-          roomBareJid: roomJid,
-          memberBareJid: memberJid,
-          nickname: nickname,
-          role: stanza.mucRole!,
-          affiliation: stanza.mucAffiliation!,
-          isAnonymous: isAnonymous,
-        );
-        actions.add(SaveGroupMember(member));
+      // 使用服务器返回的值，如果为空则使用默认值
+      final mucRole = stanza.mucRole ?? 'participant';
+      final mucAffiliation = stanza.mucAffiliation ?? 'member';
 
-        // 🔍 调试：输出 MUC presence 信息
-        imLog(
-          '🏠 MUC Presence: room=$roomJid, nick=$nickname, '
-          'role=${stanza.mucRole}, affiliation=${stanza.mucAffiliation}, '
-          'isSelfPresence=${stanza.isSelfPresence}, '
-          'statusCodes=${stanza.mucStatusCodes}',
+      final member = GroupMember(
+        roomBareJid: roomJid,
+        memberBareJid: memberJid,
+        nickname: nickname,
+        role: mucRole,
+        affiliation: mucAffiliation,
+        isAnonymous: isAnonymous,
+      );
+      actions.add(SaveGroupMember(member));
+
+      // 🔍 调试：输出 MUC presence 信息
+      imLog(
+        '🏠 MUC Presence: room=$roomJid, nick=$nickname, '
+        'role=$mucRole (raw=${stanza.mucRole}), affiliation=$mucAffiliation (raw=${stanza.mucAffiliation}), '
+        'isSelfPresence=${stanza.isSelfPresence}, '
+        'statusCodes=${stanza.mucStatusCodes}',
+        tag: 'PresenceProcessor',
+      );
+
+      // 如果是 self-presence（状态码 110），更新自己在群中的角色
+      if (stanza.isSelfPresence) {
+        imLogSuccess(
+          '✅ 更新自己的群角色: room=$roomJid, myRole=$mucAffiliation',
           tag: 'PresenceProcessor',
         );
-
-        // 如果是 self-presence（状态码 110），更新自己在群中的角色
-        if (stanza.isSelfPresence) {
-          imLogSuccess(
-            '✅ 更新自己的群角色: room=$roomJid, myRole=${stanza.mucAffiliation}',
-            tag: 'PresenceProcessor',
-          );
-          actions.add(UpdateGroupMyRole(
-            roomBareJid: roomJid,
-            myRole: stanza.mucAffiliation!,
-            myNickname: nickname,
-          ));
-        } else {
-          // ⚠️ 调试：非 self-presence，不更新 myRole
-          imLogWarn(
-            '⚠️ MUC Presence 非 self-presence: room=$roomJid, nick=$nickname, '
-            'statusCodes=${stanza.mucStatusCodes} (需要包含 110)',
-            tag: 'PresenceProcessor',
-          );
-        }
+        actions.add(UpdateGroupMyRole(
+          roomBareJid: roomJid,
+          myRole: mucAffiliation,
+          myNickname: nickname,
+        ));
       } else {
-        // ⚠️ 调试：未保存成员，条件不满足
+        // ⚠️ 调试：非 self-presence，不更新 myRole
         imLogWarn(
-          '⚠️ MUC Presence 未保存成员: room=$roomJid, nick=$nickname, '
-          'mucRole=${stanza.mucRole}, mucAffiliation=${stanza.mucAffiliation} '
-          '(需要两者都不为 null)',
+          '⚠️ MUC Presence 非 self-presence: room=$roomJid, nick=$nickname, '
+          'statusCodes=${stanza.mucStatusCodes} (需要包含 110)',
           tag: 'PresenceProcessor',
         );
       }
