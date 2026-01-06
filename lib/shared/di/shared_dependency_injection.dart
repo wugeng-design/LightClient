@@ -27,6 +27,10 @@ import '../data/repositories/lesson_repository_impl.dart';
 import '../data/repositories/user_repository_impl.dart';
 import '../providers/shared_providers.dart';
 
+// 教学反馈 Repository
+import '../../features/workspace/domain/repositories/teaching_feedback_repository.dart';
+import '../../features/workspace/data/repositories/teaching_feedback_repository_impl.dart';
+
 /// 班级远程数据源 Provider
 final classRemoteDatasourceProvider = Provider<ClassRemoteDatasource>((ref) {
   final dio = ref.watch(dioProvider);
@@ -92,6 +96,16 @@ final userRepositoryProvider = Provider<UserRepository>((ref) {
 final feedbackRepositoryProvider = Provider<FeedbackRepository>((ref) {
   final dio = ref.watch(dioProvider);
   return FeedbackRepositoryImpl(dio);
+});
+
+/// 教学反馈Repository Provider
+/// API v2:
+/// - POST /api/v2/teaching-feedbacks
+/// - GET /api/v2/teaching-feedbacks
+final teachingFeedbackRepositoryProvider =
+    Provider<TeachingFeedbackRepository>((ref) {
+  final dio = ref.watch(dioProvider);
+  return TeachingFeedbackRepositoryImpl(dio);
 });
 
 /// 作业草稿服务 Provider

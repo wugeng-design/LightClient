@@ -10,6 +10,7 @@ class FeedbackItem {
     required this.submittedAt,
     this.type,
     this.teachingType,
+    this.submitterEmail,
     this.images = const [],
     this.logUrl,
     this.status = FeedbackStatus.pending,
@@ -29,6 +30,9 @@ class FeedbackItem {
 
   /// 提交人姓名
   final String submitterName;
+
+  /// 提交人邮箱
+  final String? submitterEmail;
 
   /// 提交时间 (Unix timestamp)
   final int submittedAt;
