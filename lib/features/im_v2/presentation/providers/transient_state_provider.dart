@@ -1,38 +1,100 @@
 /// 瞬态状态 Provider
 ///
 /// 职责：
-/// - 处理不持久化到数据库的瞬态事件
+/// - 提供瞬态状态的 Riverpod 接口
 /// - ChatState（正在输入...）
 /// - Presence（在线状态）
 /// - SystemError（系统错误通知）
 ///
+/// v19 重构：
+/// - 移除 EventBus 订阅（已迁移到 EventDispatcher）
+/// - 使用 TransientStateManager 的 ValueNotifier 作为数据源
+/// - UI 可直接使用 ValueListenableBuilder 订阅
+///
 /// 架构位置：
 /// ```
-/// Pipeline → EventBus → TransientStateProvider → UI
+/// ReceiveCoordinator → EventDispatcher → TransientStateManager
+///                                              ↓
+///                                     ValueNotifier<ChatState>
+///                                     ValueNotifier<ImPresence>
+///                                              ↓
+///                                    UI (ValueListenableBuilder)
 /// ```
-///
-/// 与 Database-driven 的区别：
-/// - 消息/会话：数据库 → Drift watch → UI
-/// - 瞬态事件：EventBus → TransientState → UI
-import 'dart:async';
-import 'dart:collection';
+library;
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/transient_state_manager.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/chat_state.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_presence.dart';
-import 'connection_provider.dart';
+import 'im_module_provider.dart' show imEventBusRequiredProvider, imTransientStateManagerProvider;
 
-/// 瞬态状态数据
+// ===========================================================================
+// ValueNotifier 方式（推荐）- 精准订阅，只刷新相关 UI
+// ===========================================================================
+
+/// 获取会话的输入状态 ValueNotifier
+///
+/// 使用 ValueListenableBuilder 订阅，只有该会话的 UI 会重建：
+/// ```dart
+/// ValueListenableBuilder<ChatState>(
+///   valueListenable: ref.watch(chatStateNotifierProvider(conversationId)),
+///   builder: (context, state, _) {
+///     if (state == ChatState.composing) {
+///       return Text('对方正在输入...');
+///     }
+///     return SizedBox.shrink();
+///   },
+/// )
+/// ```
+final chatStateNotifierProvider =
+    Provider.family<ValueNotifier<ChatState>, String>((ref, conversationId) {
+  final manager = ref.watch(imTransientStateManagerProvider);
+  if (manager == null) {
+    throw StateError('ImModuleManager 未初始化');
+  }
+  return manager.chatStateOf(conversationId);
+});
+
+/// 获取用户的在线状态 ValueNotifier
+///
+/// 使用 ValueListenableBuilder 订阅，只有该用户的 UI 会重建：
+/// ```dart
+/// ValueListenableBuilder<ImPresence>(
+///   valueListenable: ref.watch(presenceNotifierProvider(userBareJid)),
+///   builder: (context, presence, _) {
+///     return Icon(
+///       Icons.circle,
+///       size: 8,
+///       color: presence.isOnline ? Colors.green : Colors.grey,
+///     );
+///   },
+/// )
+/// ```
+final presenceNotifierProvider =
+    Provider.family<ValueNotifier<ImPresence>, String>((ref, userBareJid) {
+  final manager = ref.watch(imTransientStateManagerProvider);
+  if (manager == null) {
+    throw StateError('ImModuleManager 未初始化');
+  }
+  return manager.presenceOf(userBareJid);
+});
+
+// ===========================================================================
+// 兼容层 - 保留旧 API（逐步迁移）
+// ===========================================================================
+
+/// 瞬态状态数据（兼容旧 API）
+///
+/// 注意：推荐使用 ValueNotifier 方式（chatStateNotifierProvider/presenceNotifierProvider）
+/// 这个类保留是为了兼容现有代码，后续会逐步迁移
 class ImTransientState {
-  /// 聊天状态（JID → ChatState）
-  final Map<String, ChatState> chatStates;
-
-  /// 在线状态（JID → Presence）
-  final Map<String, ImPresence> presences;
+  final TransientStateManager _manager;
 
   /// 最近的系统错误（用于显示 toast/snackbar）
   final SystemError? lastError;
@@ -40,124 +102,62 @@ class ImTransientState {
   /// 错误计数（用于 UI 显示 badge）
   final int errorCount;
 
-  const ImTransientState({
-    this.chatStates = const {},
-    this.presences = const {},
+  const ImTransientState._({
+    required TransientStateManager manager,
     this.lastError,
     this.errorCount = 0,
-  });
+  }) : _manager = manager;
+
+  /// 获取用户的聊天状态
+  ChatState? getChatState(String userBareJid) => _manager.getChatState(userBareJid);
+
+  /// 获取用户的在线状态
+  ImPresence? getPresence(String userBareJid) => _manager.getPresence(userBareJid);
+
+  /// 用户是否正在输入
+  bool isTyping(String userBareJid) => _manager.isTyping(userBareJid);
+
+  /// 用户是否在线
+  bool isOnline(String userBareJid) => _manager.isOnline(userBareJid);
 
   ImTransientState copyWith({
-    Map<String, ChatState>? chatStates,
-    Map<String, ImPresence>? presences,
     SystemError? lastError,
     int? errorCount,
   }) {
-    return ImTransientState(
-      chatStates: chatStates ?? this.chatStates,
-      presences: presences ?? this.presences,
+    return ImTransientState._(
+      manager: _manager,
       lastError: lastError,
       errorCount: errorCount ?? this.errorCount,
     );
   }
-
-  /// 获取用户的聊天状态
-  ChatState? getChatState(String userBareJid) => chatStates[userBareJid];
-
-  /// 获取用户的在线状态
-  ImPresence? getPresence(String userBareJid) => presences[userBareJid];
-
-  /// 用户是否正在输入
-  bool isTyping(String userBareJid) {
-    final state = chatStates[userBareJid];
-    return state == ChatState.composing;
-  }
-
-  /// 用户是否在线
-  bool isOnline(String userBareJid) {
-    final presence = presences[userBareJid];
-    return presence?.isOnline ?? false;
-  }
 }
 
-/// 瞬态状态 Provider
+/// 瞬态状态 Provider（兼容旧 API）
 ///
-/// 订阅 EventBus 的瞬态事件，更新状态供 UI 使用。
+/// 注意：推荐使用 ValueNotifier 方式
+/// - chatStateNotifierProvider(conversationId) + ValueListenableBuilder
+/// - presenceNotifierProvider(userBareJid) + ValueListenableBuilder
 final transientStateProvider =
     StateNotifierProvider<TransientStateNotifier, ImTransientState>((ref) {
-      final eventBus = ref.watch(eventBusProvider);
-      return TransientStateNotifier(eventBus);
-    });
+  final manager = ref.watch(imTransientStateManagerProvider);
+  if (manager == null) {
+    throw StateError('ImModuleManager 未初始化');
+  }
+  final eventBus = ref.watch(imEventBusRequiredProvider);
+  return TransientStateNotifier(manager, eventBus);
+});
 
-/// 瞬态状态 Notifier
+/// 瞬态状态 Notifier（兼容旧 API）
+///
+/// v19: 只处理 SystemError，ChatState/Presence 已迁移到 TransientStateManager
 class TransientStateNotifier extends StateNotifier<ImTransientState> {
-  final EventBus _eventBus;
-
-  /// LRU 容量限制：避免内存无限增长
-  static const int maxPresences = 1000;
-  static const int maxChatStates = 500;
-
-  /// 聊天状态变化订阅
-  StreamSubscription<ChatStateChanged>? _chatStateSubscription;
-
-  /// 在线状态变化订阅
-  StreamSubscription<PresenceChanged>? _presenceSubscription;
-
-  /// 系统错误订阅
+  /// 系统错误订阅（仍需要 EventBus）
   StreamSubscription<SystemError>? _errorSubscription;
 
-  TransientStateNotifier(this._eventBus) : super(const ImTransientState()) {
-    // 订阅瞬态事件
-    _chatStateSubscription = _eventBus.on<ChatStateChanged>().listen(
-      _handleChatStateChanged,
-    );
-
-    _presenceSubscription = _eventBus.on<PresenceChanged>().listen(
-      _handlePresenceChanged,
-    );
-
-    _errorSubscription = _eventBus.on<SystemError>().listen(_handleSystemError);
-  }
-
-  /// 处理聊天状态变化
-  void _handleChatStateChanged(ChatStateChanged event) {
-    final newChatStates = LinkedHashMap<String, ChatState>.from(
-      state.chatStates,
-    );
-
-    // LRU: 移除后重新添加（移到最新位置）
-    newChatStates.remove(event.conversationBareJid);
-    newChatStates[event.conversationBareJid] = event.state;
-
-    // 超过容量限制，删除最旧的
-    if (newChatStates.length > maxChatStates) {
-      newChatStates.remove(newChatStates.keys.first);
-    }
-
-    state = state.copyWith(chatStates: newChatStates);
-  }
-
-  /// 处理在线状态变化
-  void _handlePresenceChanged(PresenceChanged event) {
-    final newPresences = LinkedHashMap<String, ImPresence>.from(
-      state.presences,
-    );
-
-    // 使用 bareJid 作为 key，确保 UI 查询时能匹配
-    // presence.from 可能是 fullJid (如 user@server/resource)
-    // conversation.id 是 bareJid (如 user@server)
-    final bareJid = JidHelper.toBareJid(event.presence.from);
-
-    // LRU: 移除后重新添加（移到最新位置）
-    newPresences.remove(bareJid);
-    newPresences[bareJid] = event.presence;
-
-    // 超过容量限制，删除最旧的
-    if (newPresences.length > maxPresences) {
-      newPresences.remove(newPresences.keys.first);
-    }
-
-    state = state.copyWith(presences: newPresences);
+  TransientStateNotifier(TransientStateManager manager, EventBus eventBus)
+      : super(ImTransientState._(manager: manager)) {
+    // 只订阅 SystemError，ChatState/Presence 由 EventDispatcher 直接更新 TransientStateManager
+    _errorSubscription = eventBus.on<SystemError>().listen(_handleSystemError);
   }
 
   /// 处理系统错误
@@ -175,38 +175,58 @@ class TransientStateNotifier extends StateNotifier<ImTransientState> {
     state = state.copyWith(errorCount: 0);
   }
 
-  /// 清除特定用户的聊天状态
-  void clearChatState(String userBareJid) {
-    final newChatStates = Map<String, ChatState>.from(state.chatStates);
-    newChatStates.remove(userBareJid);
-
-    state = state.copyWith(chatStates: newChatStates);
-  }
-
   @override
   void dispose() {
-    // 取消所有订阅
-    _chatStateSubscription?.cancel();
-    _presenceSubscription?.cancel();
     _errorSubscription?.cancel();
     super.dispose();
   }
 }
 
-/// 便捷 Provider：获取特定用户的在线状态
-final userPresenceProvider = Provider.family<ImPresence?, String>((ref, bareJid) {
-  final transientState = ref.watch(transientStateProvider);
-  return transientState.getPresence(bareJid);
+// ===========================================================================
+// 响应式 Providers（使用 StreamProvider 监听 ValueNotifier 变化）
+// ===========================================================================
+
+/// 便捷 Provider：获取特定用户的在线状态（响应式）
+///
+/// 使用 StreamProvider 监听 ValueNotifier 变化，自动更新 UI
+final userPresenceProvider =
+    StreamProvider.family<ImPresence, String>((ref, bareJid) {
+  final notifier = ref.watch(presenceNotifierProvider(bareJid));
+  return _valueNotifierToStream(notifier);
 });
 
-/// 便捷 Provider：获取特定用户的聊天状态
-final userChatStateProvider = Provider.family<ChatState?, String>((ref, bareJid) {
-  final transientState = ref.watch(transientStateProvider);
-  return transientState.getChatState(bareJid);
+/// 便捷 Provider：获取特定用户的聊天状态（响应式）
+///
+/// 使用 StreamProvider 监听 ValueNotifier 变化，自动更新 UI
+final userChatStateProvider =
+    StreamProvider.family<ChatState, String>((ref, bareJid) {
+  final notifier = ref.watch(chatStateNotifierProvider(bareJid));
+  return _valueNotifierToStream(notifier);
 });
 
-/// 便捷 Provider：用户是否正在输入
+/// 便捷 Provider：用户是否正在输入（响应式）
+///
+/// 使用 StreamProvider 监听 ValueNotifier 变化，自动更新 UI
 final isUserTypingProvider = Provider.family<bool, String>((ref, bareJid) {
-  final transientState = ref.watch(transientStateProvider);
-  return transientState.isTyping(bareJid);
+  final stateAsync = ref.watch(userChatStateProvider(bareJid));
+  return stateAsync.valueOrNull == ChatState.composing;
 });
+
+/// 将 ValueNotifier 转换为 Stream
+Stream<T> _valueNotifierToStream<T>(ValueNotifier<T> notifier) {
+  late final StreamController<T> controller;
+  void listener() => controller.add(notifier.value);
+
+  controller = StreamController<T>(
+    onListen: () {
+      // 立即发送当前值
+      controller.add(notifier.value);
+      notifier.addListener(listener);
+    },
+    onCancel: () {
+      notifier.removeListener(listener);
+    },
+  );
+
+  return controller.stream;
+}

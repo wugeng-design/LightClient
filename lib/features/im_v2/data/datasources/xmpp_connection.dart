@@ -297,6 +297,16 @@ class XmppConnection {
       return;
     }
 
+    // 防御性检查：如果已连接，警告并返回
+    // 正常流程不应该到达这里，但可以防止重复连接导致的资源泄漏
+    if (_connectionState == ConnectionState.connected && _whixp != null) {
+      imLogWarn(
+        '[L5] ⚠️ 已经连接，忽略重复请求 | state=$_connectionState, jid=$_currentJid',
+        tag: 'XMPP-Layer',
+      );
+      return;
+    }
+
     // 清理旧的 Whixp 实例（如果存在）
     // 这是为了避免资源泄漏和连接冲突
     // 🔑 关键：先清空引用，再 disconnect

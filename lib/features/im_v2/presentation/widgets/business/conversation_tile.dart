@@ -280,8 +280,8 @@ class ConversationTile extends ConsumerWidget {
     // 只有有权限时才获取和显示在线状态
     // conversation.id 对于单聊是对方的 userBareJid（如 "123@xmpp.server.com"）
     if (canViewPresence) {
-      final presence = ref.watch(userPresenceProvider(conversation.id));
-      final isOnline = presence?.isOnline ?? false;
+      final presenceAsync = ref.watch(userPresenceProvider(conversation.id));
+      final isOnline = presenceAsync.valueOrNull?.isOnline ?? false;
 
       return ImAvatar.medium(
         bareJid: conversation.id,

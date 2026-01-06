@@ -46,6 +46,25 @@ abstract class RetryManager {
   /// 返回重试结果统计
   Future<RetryResult> retryFailedMessages(CancellationToken token);
 
+  /// 发送待发送消息（pendingSend 状态）
+  ///
+  /// 处理上传完成但因断网未发送的消息
+  /// 连接恢复后调用，优先级高于失败消息重试
+  ///
+  /// [token] 取消令牌，支持中断
+  /// 返回发送结果统计
+  Future<RetryResult> sendPendingMessages(CancellationToken token);
+
+  /// 重试所有待处理消息（pendingSend + failed）
+  ///
+  /// 连接恢复后的统一入口：
+  /// 1. 先发送 pendingSend 消息（优先级高，上传已完成）
+  /// 2. 再重试 failed 消息
+  ///
+  /// [token] 取消令牌，支持中断
+  /// 返回合并的结果统计
+  Future<RetryResult> retryAllPendingMessages(CancellationToken token);
+
   /// 获取待重试消息数量
   ///
   /// 用于 UI 显示待重试徽章
@@ -181,6 +200,118 @@ class RetryManagerImpl implements RetryManager {
     } catch (e, stack) {
       imLogError('📨 重试异常', tag: _tag, error: e, stackTrace: stack);
       return const RetryResult(successCount: 0, failCount: 0);
+    }
+  }
+
+  @override
+  Future<RetryResult> sendPendingMessages(CancellationToken token) async {
+    try {
+      token.throwIfCancelled();
+
+      imLog('📤 开始检查待发送消息 (pendingSend)...', tag: _tag);
+
+      final pendingMessages = await _messagesDao.getPendingSendMessages(
+        limit: _maxRetryBatchSize,
+      );
+
+      if (pendingMessages.isEmpty) {
+        imLog('📤 无待发送消息', tag: _tag);
+        return const RetryResult(successCount: 0, failCount: 0);
+      }
+
+      imLog('📤 发现 ${pendingMessages.length} 条待发送消息', tag: _tag);
+
+      int successCount = 0;
+      int failCount = 0;
+
+      for (final message in pendingMessages) {
+        token.throwIfCancelled();
+
+        final success = await _sendPendingMessage(message);
+        if (success) {
+          successCount++;
+        } else {
+          failCount++;
+        }
+
+        // 间隔延迟，避免请求过于密集
+        if (pendingMessages.last != message) {
+          await Future.delayed(_retryDelay);
+        }
+      }
+
+      final result = RetryResult(successCount: successCount, failCount: failCount);
+
+      if (result.hasSuccess || failCount > 0) {
+        imLogSuccess('📤 待发送消息处理完成: $result', tag: _tag);
+      }
+
+      return result;
+    } on CancelledException {
+      imLog('📤 发送被取消', tag: _tag);
+      rethrow;
+    } catch (e, stack) {
+      imLogError('📤 发送异常', tag: _tag, error: e, stackTrace: stack);
+      return const RetryResult(successCount: 0, failCount: 0);
+    }
+  }
+
+  @override
+  Future<RetryResult> retryAllPendingMessages(CancellationToken token) async {
+    try {
+      token.throwIfCancelled();
+
+      imLog('🔄 开始处理所有待处理消息...', tag: _tag);
+
+      // 1. 先处理 pendingSend 消息（优先级高，上传已完成）
+      final pendingResult = await sendPendingMessages(token);
+
+      token.throwIfCancelled();
+
+      // 2. 再处理 failed 消息
+      final failedResult = await retryFailedMessages(token);
+
+      // 合并结果
+      final result = RetryResult(
+        successCount: pendingResult.successCount + failedResult.successCount,
+        failCount: pendingResult.failCount + failedResult.failCount,
+      );
+
+      if (!result.isEmpty) {
+        imLogSuccess('🔄 所有待处理消息处理完成: $result', tag: _tag);
+      }
+
+      return result;
+    } on CancelledException {
+      imLog('🔄 处理被取消', tag: _tag);
+      rethrow;
+    } catch (e, stack) {
+      imLogError('🔄 处理异常', tag: _tag, error: e, stackTrace: stack);
+      return const RetryResult(successCount: 0, failCount: 0);
+    }
+  }
+
+  /// 发送单条待发送消息
+  ///
+  /// 与 _retrySingleMessage 不同：
+  /// - 不增加 retryCount（这是首次发送，不是重试）
+  /// - 直接调用 sendMessage 而非 resendMessage
+  Future<bool> _sendPendingMessage(dynamic message) async {
+    final messageId = message.id as String;
+
+    try {
+      // 转换为 Domain 实体
+      final imMessage = MessageMapper.toDomain(message);
+
+      // 直接发送（不是重发，不增加 retryCount）
+      await _sendCoordinator.sendMessage(imMessage);
+
+      imLog('📤 ✓ 待发送消息已发送: $messageId', tag: _tag);
+      return true;
+    } catch (e) {
+      // 发送失败，SendCoordinator 会将状态更新为 failed
+      imLogWarn('📤 ✗ 待发送消息发送失败: $messageId - $e', tag: _tag);
+      return false;
     }
   }
 

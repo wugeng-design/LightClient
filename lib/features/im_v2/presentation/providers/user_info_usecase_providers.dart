@@ -22,8 +22,8 @@ import '../../data/repositories/presence_repository_impl.dart';
 import '../../domain/entities/im_presence.dart';
 import '../../domain/repositories/presence_repository.dart';
 import '../../domain/usecases/user/user_info_usecases.dart';
-import 'connection_provider.dart' show eventBusProvider;
 import 'conversation_provider.dart' show contactRepositoryProvider;
+import 'im_module_provider.dart' show imEventBusRequiredProvider;
 import 'coordinator_providers.dart' show sendCoordinatorProvider;
 
 // ===========================================================================
@@ -35,7 +35,7 @@ import 'coordinator_providers.dart' show sendCoordinatorProvider;
 /// 在线状态管理 Repository
 final presenceRepositoryProvider = Provider<PresenceRepository>((ref) {
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
-  final eventBus = ref.watch(eventBusProvider);
+  final eventBus = ref.watch(imEventBusRequiredProvider);
 
   final repository = PresenceRepositoryImpl(
     sendCoordinator: sendCoordinator,

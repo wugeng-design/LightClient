@@ -13,8 +13,8 @@ import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/subscription_handler.dart';
 import 'package:arise_edx/features/im_v2/data/coordinators/senders/roster_sender.dart';
 
-import 'connection_provider.dart' show eventBusProvider;
 import 'conversation_provider.dart' show rosterDaoProvider;
+import 'im_module_provider.dart' show imRosterSenderRequiredProvider, imSubscriptionHandlerProvider;
 import 'im_permission_provider.dart';
 
 // ===========================================================================
@@ -23,33 +23,23 @@ import 'im_permission_provider.dart';
 
 /// RosterSender Provider
 ///
-/// 提供 RosterSender 实例（用于发送订阅相关的 Presence）
+/// @deprecated 已迁移到 ImModuleManager，使用 imRosterSenderRequiredProvider 替代
+///
+/// 委托到 ImModuleManager 管理的 RosterSender
 final rosterSenderProvider = Provider<RosterSender>((ref) {
-  final eventBus = ref.watch(eventBusProvider);
-  return RosterSender(
-    eventBus: eventBus,
-    metrics: null, // TODO: inject metrics
-  );
+  return ref.watch(imRosterSenderRequiredProvider);
 });
 
 /// SubscriptionHandler Provider
 ///
-/// 创建并启动 SubscriptionHandler
+/// @deprecated 已迁移到 ImModuleManager，使用 imSubscriptionHandlerProvider 替代
+///
+/// 委托到 ImModuleManager 管理的 SubscriptionHandler
 final subscriptionHandlerProvider = Provider<SubscriptionHandler>((ref) {
-  final eventBus = ref.watch(eventBusProvider);
-  final rosterSender = ref.watch(rosterSenderProvider);
-
-  final handler = SubscriptionHandler(
-    eventBus: eventBus,
-    rosterSender: rosterSender,
-  );
-
-  // 自动启动
-  handler.start();
-
-  // 自动释放
-  ref.onDispose(() => handler.dispose());
-
+  final handler = ref.watch(imSubscriptionHandlerProvider);
+  if (handler == null) {
+    throw StateError('ImModuleManager 未初始化，SubscriptionHandler 不可用');
+  }
   return handler;
 });
 

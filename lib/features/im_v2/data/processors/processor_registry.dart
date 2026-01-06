@@ -1,20 +1,14 @@
 /// Processor Registry - 处理器注册表
 ///
-/// 职责：
-/// - 根据 Stanza 类型路由到对应的 Processor
-/// - 提供统一的处理入口
-/// - 处理未知 Stanza 类型
+/// @deprecated v20 架构重构后，此类不再需要。
+/// 三个独立的 Receiver 各自持有对应的 Processor，无需统一注册表。
 ///
-/// 架构位置：
-/// ```
-/// XmlElement (whixp)
-///    ↓
-/// Parser.parse() → ParsedXmppStanza
-///    ↓
-/// ProcessorRegistry.process() ← 本层（路由）
-///    ↓
-/// Processor.process() → ProcessResult
-/// ```
+/// 新架构：
+/// - MessageReceiver 直接使用 MessageProcessor
+/// - PresenceReceiver 直接使用 PresenceProcessor
+/// - IQReceiver 直接使用 IQProcessor
+///
+/// 此类保留用于向后兼容，将在未来版本中删除。
 library;
 
 import 'message_processor.dart';

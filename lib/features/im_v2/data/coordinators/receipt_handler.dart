@@ -13,6 +13,8 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
@@ -24,11 +26,21 @@ import 'senders/sender_types.dart';
 /// 回执处理器
 ///
 /// 监听 ReceiptRequested 事件，自动发送送达回执
+///
+/// 安全特性：
+/// - 构造时绑定 userBareJid，用于日志追踪
+/// - dispose 后不再处理事件，防止用户切换后的竞态问题
 class ReceiptHandler {
   final EventBus _eventBus;
   final MessageSerializer _serializer;
   final SendStanzaCallback _send;
   final ImConfig _config;
+
+  /// 当前绑定的用户 bare JID（用于日志标识和防护）
+  final String _boundUserBareJid;
+
+  /// 是否已销毁
+  bool _disposed = false;
 
   StreamSubscription<ReceiptRequested>? _subscription;
 
@@ -37,26 +49,48 @@ class ReceiptHandler {
     required MessageSerializer serializer,
     required SendStanzaCallback send,
     required ImConfig config,
+    required String userBareJid,
   })  : _eventBus = eventBus,
         _serializer = serializer,
         _send = send,
-        _config = config;
+        _config = config,
+        _boundUserBareJid = userBareJid;
 
   /// 启动回执处理
   ///
   /// 订阅 ReceiptRequested 事件流
   void start() {
+    if (_disposed) {
+      imLogError('已销毁，无法启动 (user=$_boundUserBareJid)', tag: 'ReceiptHandler');
+      if (kDebugMode) {
+        throw StateError('ReceiptHandler 已销毁，无法启动');
+      }
+      return;
+    }
+
     if (_subscription != null) {
-      imLogWarn('已经在运行', tag: 'ReceiptHandler');
+      imLogWarn('已经在运行 (user=$_boundUserBareJid)', tag: 'ReceiptHandler');
       return;
     }
 
     _subscription = _eventBus.on<ReceiptRequested>().listen(_handleReceiptRequested);
-    imLogSuccess('已启动，autoSendReceipt=${_config.autoSendReceipt}', tag: 'ReceiptHandler');
+    imLogSuccess('已启动 (user=$_boundUserBareJid, autoSendReceipt=${_config.autoSendReceipt})', tag: 'ReceiptHandler');
   }
 
   /// 处理回执请求事件
   Future<void> _handleReceiptRequested(ReceiptRequested event) async {
+    // 安全检查：是否已销毁
+    if (_disposed) {
+      imLogError(
+        '收到事件但已销毁，忽略 (user=$_boundUserBareJid, msg=${event.messageId})',
+        tag: 'ReceiptHandler',
+      );
+      if (kDebugMode) {
+        throw StateError('ReceiptHandler 已销毁但仍收到事件: ${event.messageId}');
+      }
+      return;
+    }
+
     // 检查配置是否启用自动发送回执
     if (!_config.autoSendReceipt) {
       imLog('自动回执已禁用，跳过 ${event.messageId}', tag: 'ReceiptHandler');
@@ -119,8 +153,9 @@ class ReceiptHandler {
 
   /// 停止回执处理
   void dispose() {
+    _disposed = true;
     _subscription?.cancel();
     _subscription = null;
-    imLog('已停止', tag: 'ReceiptHandler');
+    imLog('已停止 (user=$_boundUserBareJid)', tag: 'ReceiptHandler');
   }
 }

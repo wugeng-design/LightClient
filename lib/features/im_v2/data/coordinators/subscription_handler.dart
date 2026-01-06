@@ -14,6 +14,8 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
@@ -48,9 +50,19 @@ class PendingSubscription {
 /// 订阅请求处理器
 ///
 /// 监听 PresenceChanged 事件，处理订阅请求
+///
+/// 安全特性：
+/// - 构造时绑定 userBareJid，用于日志追踪
+/// - dispose 后不再处理事件，防止用户切换后的竞态问题
 class SubscriptionHandler {
   final EventBus _eventBus;
   final RosterSender _rosterSender;
+
+  /// 当前绑定的用户 bare JID（用于日志标识和防护）
+  final String _boundUserBareJid;
+
+  /// 是否已销毁
+  bool _disposed = false;
 
   /// 待处理的订阅请求
   final List<PendingSubscription> _pendingRequests = [];
@@ -63,8 +75,10 @@ class SubscriptionHandler {
   SubscriptionHandler({
     required EventBus eventBus,
     required RosterSender rosterSender,
+    required String userBareJid,
   })  : _eventBus = eventBus,
-        _rosterSender = rosterSender;
+        _rosterSender = rosterSender,
+        _boundUserBareJid = userBareJid;
 
   /// 获取待处理请求列表
   List<PendingSubscription> get pendingRequests => List.unmodifiable(_pendingRequests);
@@ -77,17 +91,37 @@ class SubscriptionHandler {
 
   /// 启动订阅处理
   void start() {
+    if (_disposed) {
+      imLogError('已销毁，无法启动 (user=$_boundUserBareJid)', tag: 'SubscriptionHandler');
+      if (kDebugMode) {
+        throw StateError('SubscriptionHandler 已销毁，无法启动');
+      }
+      return;
+    }
+
     if (_subscription != null) {
-      imLogWarn('已经在运行', tag: 'SubscriptionHandler');
+      imLogWarn('已经在运行 (user=$_boundUserBareJid)', tag: 'SubscriptionHandler');
       return;
     }
 
     _subscription = _eventBus.on<PresenceChanged>().listen(_handlePresenceChanged);
-    imLogSuccess('已启动，debugMode=$kImDebugBypassPermissions', tag: 'SubscriptionHandler');
+    imLogSuccess('已启动 (user=$_boundUserBareJid, debugMode=$kImDebugBypassPermissions)', tag: 'SubscriptionHandler');
   }
 
   /// 处理 PresenceChanged 事件
   void _handlePresenceChanged(PresenceChanged event) {
+    // 安全检查：是否已销毁
+    if (_disposed) {
+      imLogError(
+        '收到事件但已销毁，忽略 (user=$_boundUserBareJid, from=${event.userBareJid})',
+        tag: 'SubscriptionHandler',
+      );
+      if (kDebugMode) {
+        throw StateError('SubscriptionHandler 已销毁但仍收到事件: ${event.userBareJid}');
+      }
+      return;
+    }
+
     final presence = event.presence;
 
     // 只处理订阅请求 (type='subscribe')
@@ -96,7 +130,7 @@ class SubscriptionHandler {
     }
 
     final bareJid = JidHelper.normalizeBareJid(event.userBareJid);
-    imLog('收到订阅请求 - $bareJid', tag: 'SubscriptionHandler');
+    imLog('收到订阅请求 - $bareJid (owner=$_boundUserBareJid)', tag: 'SubscriptionHandler');
 
     // DEBUG 模式：存储待审批（允许手动测试）
     if (kImDebugBypassPermissions) {
@@ -185,9 +219,10 @@ class SubscriptionHandler {
 
   /// 停止处理
   void dispose() {
+    _disposed = true;
     _subscription?.cancel();
     _subscription = null;
     _pendingController.close();
-    imLog('已停止', tag: 'SubscriptionHandler');
+    imLog('已停止 (user=$_boundUserBareJid)', tag: 'SubscriptionHandler');
   }
 }

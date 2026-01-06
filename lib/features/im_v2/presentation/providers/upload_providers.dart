@@ -19,10 +19,10 @@ import 'package:arise_edx/features/im_v2/data/upload/media_upload_queue.dart';
 import 'package:arise_edx/features/im_v2/data/upload/media_uploader.dart';
 import 'package:arise_edx/features/im_v2/data/upload/media_validator.dart';
 
-import 'usecase_providers.dart';
 import 'coordinator_providers.dart';
-import 'connection_provider.dart';
+import 'connection_provider.dart' show connectionProvider;
 import 'conversation_provider.dart' show appDatabaseProvider;
+import 'im_module_provider.dart' show imEventBusRequiredProvider, imXmppConnectionRequiredProvider, imPersistenceQueueRequiredProvider;
 import 'messages_provider.dart' show messagesDaoProvider;
 
 // ===========================================================================
@@ -46,7 +46,7 @@ import 'messages_provider.dart' show messagesDaoProvider;
 /// ```
 final httpUploadServiceProvider = Provider<HttpUploadService>((ref) {
   final config = ref.watch(imConfigProvider);
-  final xmppConnection = ref.watch(xmppConnectionProvider);
+  final xmppConnection = ref.watch(imXmppConnectionRequiredProvider);
 
   final service = HttpUploadService(
     config: config,
@@ -375,11 +375,11 @@ final mediaUploadQueueProvider = Provider<MediaUploadQueue>((ref) {
 /// ```
 final mediaMessageSenderProvider = Provider<MediaMessageSender>((ref) {
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
-  final eventBus = ref.watch(eventBusProvider);
+  final eventBus = ref.watch(imEventBusRequiredProvider);
   final uploadQueue = ref.watch(mediaUploadQueueProvider);
   final validator = ref.watch(mediaValidatorProvider);
   final uploadTasksNotifier = ref.watch(uploadTasksProvider.notifier);
-  final queue = ref.watch(persistenceQueueProvider);
+  final queue = ref.watch(imPersistenceQueueRequiredProvider);
   final imageProcessor = ref.watch(imageProcessorProvider);
   final messagesDao = ref.watch(messagesDaoProvider);
 

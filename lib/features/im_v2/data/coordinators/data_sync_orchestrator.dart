@@ -541,13 +541,14 @@ class DataSyncOrchestrator {
       imLogWarn('👥 成员同步失败: $e', tag: _tag);
     });
 
-    // 失败消息重试（异步）
-    _retryManager.retryFailedMessages(token).then((result) {
+    // 待处理消息发送 + 失败消息重试（异步）
+    // 包括：pendingSend 状态（上传完成未发送）+ failed 状态（发送失败可重试）
+    _retryManager.retryAllPendingMessages(token).then((result) {
       if (result.hasSuccess || result.failCount > 0) {
-        imLog('📨 重试完成: $result', tag: _tag);
+        imLog('📨 消息处理完成: $result', tag: _tag);
       }
     }).catchError((e) {
-      imLogWarn('📨 重试失败: $e', tag: _tag);
+      imLogWarn('📨 消息处理失败: $e', tag: _tag);
     });
 
     // MAM 完整性同步（时间片分段补全 + Gap Detection）

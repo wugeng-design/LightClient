@@ -15,8 +15,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/usecases/connection/connection_usecases.dart';
-import 'connection_provider.dart' show eventBusProvider;
 import 'repository_providers.dart' show connectionRepositoryProvider;
+import 'im_module_provider.dart' show imEventBusRequiredProvider;
 
 // ===========================================================================
 // CheckConnectionStatusUseCase
@@ -75,7 +75,7 @@ final reconnectUseCaseProvider = Provider<ReconnectUseCase>((ref) {
 /// ```
 final handleNetworkChangeUseCaseProvider =
     Provider<HandleNetworkChangeUseCase>((ref) {
-  final eventBus = ref.watch(eventBusProvider);
+  final eventBus = ref.watch(imEventBusRequiredProvider);
   final repository = ref.watch(connectionRepositoryProvider);
   return HandleNetworkChangeUseCase(eventBus, repository);
 });
@@ -97,7 +97,7 @@ final handleNetworkChangeUseCaseProvider =
 /// ```
 final handleAppLifecycleUseCaseProvider =
     Provider<HandleAppLifecycleUseCase>((ref) {
-  final eventBus = ref.watch(eventBusProvider);
+  final eventBus = ref.watch(imEventBusRequiredProvider);
   final repository = ref.watch(connectionRepositoryProvider);
   return HandleAppLifecycleUseCase(eventBus, repository);
 });

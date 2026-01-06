@@ -32,10 +32,17 @@ typedef ConnectCallback = Future<bool> Function({
 /// IM Token 刷新处理器
 ///
 /// 监听 ImTokenExpiredEvent 事件，自动刷新 Token 并重连
+///
+/// 安全特性：
+/// - 构造时绑定 userBareJid，只处理匹配的用户事件
+/// - 防止用户切换后处理旧用户的 Token 刷新请求
 class ImTokenRefreshHandler {
   final EventBus _eventBus;
   final GetImTokenCallback _getImToken;
   final ConnectCallback _connect;
+
+  /// 当前绑定的用户 bare JID（用于验证事件）
+  final String _boundUserBareJid;
 
   StreamSubscription<ImTokenExpiredEvent>? _subscription;
 
@@ -51,9 +58,11 @@ class ImTokenRefreshHandler {
     required EventBus eventBus,
     required GetImTokenCallback getImToken,
     required ConnectCallback connect,
+    required String userBareJid,
   })  : _eventBus = eventBus,
         _getImToken = getImToken,
-        _connect = connect;
+        _connect = connect,
+        _boundUserBareJid = userBareJid;
 
   /// 启动 Token 刷新处理
   void start() {
@@ -69,6 +78,16 @@ class ImTokenRefreshHandler {
   /// 处理 Token 过期事件
   Future<void> _handleTokenExpired(ImTokenExpiredEvent event) async {
     imLog('收到 Token 过期事件: ${event.reason}', tag: 'TokenRefresh');
+
+    // 安全检查：验证事件是否属于当前用户
+    if (event.userBareJid != _boundUserBareJid) {
+      imLogWarn(
+        'Token 过期事件用户不匹配，忽略: '
+        'event=${event.userBareJid}, bound=$_boundUserBareJid',
+        tag: 'TokenRefresh',
+      );
+      return;
+    }
 
     // 防抖：短时间内不重复刷新
     final now = DateTime.now();

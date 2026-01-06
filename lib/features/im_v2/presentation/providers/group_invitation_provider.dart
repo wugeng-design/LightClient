@@ -18,8 +18,9 @@ import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
 import '../../domain/entities/group_invitation.dart';
 import '../../domain/events/im_event.dart';
-import 'connection_provider.dart'; // eventBusProvider, connectedImJidProvider
+import 'connection_provider.dart' show connectedImJidProvider;
 import 'coordinator_providers.dart'; // sendCoordinatorProvider, dataSyncOrchestratorProvider
+import 'im_module_provider.dart' show imEventBusRequiredProvider;
 import 'conversation_provider.dart' show groupsDaoProvider;
 import 'repository_providers.dart' show groupRepositoryProvider;
 
@@ -42,7 +43,7 @@ final _autoAcceptEnabledProvider = Provider<bool>((ref) {
 /// 不会添加到此列表中
 final groupInvitationsProvider =
     StateNotifierProvider<GroupInvitationsNotifier, AsyncValue<List<GroupInvitation>>>((ref) {
-  final eventBus = ref.watch(eventBusProvider);
+  final eventBus = ref.watch(imEventBusRequiredProvider);
   final autoAccept = ref.watch(_autoAcceptEnabledProvider);
   return GroupInvitationsNotifier(ref, eventBus, autoAccept: autoAccept);
 });

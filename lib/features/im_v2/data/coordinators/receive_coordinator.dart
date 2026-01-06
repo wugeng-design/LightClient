@@ -1,46 +1,20 @@
 /// 接收协调器 (Receive Coordinator)
 ///
-/// 职责：
+/// @deprecated v20 架构重构后，请使用独立的 Receiver 替代：
+/// - MessageReceiver: 处理 Message stanza
+/// - PresenceReceiver: 处理 Presence stanza
+/// - IQReceiver: 处理 IQ stanza
+///
+/// 此类保留用于向后兼容，将在未来版本中删除。
+///
+/// 原职责：
 /// - 处理从 XMPP 服务器接收的消息、状态和 IQ 请求
 /// - 流程: Parser → Processor → PersistenceQueue → EventBus
-/// - 提供入站消息的统一处理入口
-///
-/// 架构位置：
-/// ```
-/// whixp Message/Presence/IQ
-///           ↓
-/// ReceiveCoordinator.ingest*()
-///           ↓
-///   ┌───────┼───────┐
-///   ↓       ↓       ↓
-/// Parser  Processor  EventBus
-///           ↓
-///   PersistenceQueue
-///           ↓
-///        Database
-/// ```
 ///
 /// 历史说明：
 /// - 原名 InboundPipeline (Phase 11)
-/// - 重命名为 ReceiveCoordinator (Phase R1)，明确其"协调器"角色
-/// - 作为 Data 层内部实现，不暴露给 Domain/Presentation
-///
-/// 使用示例：
-/// ```dart
-/// final receiver = ReceiveCoordinator(
-///   messageParser: MessageParser(),
-///   presenceParser: PresenceParser(),
-///   iqParser: IQParser(),
-///   registry: ProcessorRegistry(...),
-///   persistenceQueue: PersistenceQueue(...),
-///   eventBus: EventBus(),
-/// );
-///
-/// // 在 DataSource 中使用
-/// whixp.on<Message>('message', (msg) {
-///   receiver.ingestMessage(msg.element);
-/// });
-/// ```
+/// - 重命名为 ReceiveCoordinator (Phase R1)
+/// - v20: 已弃用，使用三个独立 Receiver 替代
 library;
 
 import 'dart:async';
@@ -51,6 +25,7 @@ import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/message_journey.dart';
 
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/event_dispatcher.dart';
 import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/data/parsers/message_parser.dart';
 import 'package:arise_edx/features/im_v2/data/parsers/presence_parser.dart';
@@ -62,9 +37,10 @@ import 'package:arise_edx/features/im_v2/data/stanzas/parsed_xmpp_stanza.dart';
 
 /// 接收协调器
 ///
-/// 整合 Parser、Processor、PersistenceQueue、EventBus
+/// 整合 Parser、Processor、PersistenceQueue、EventDispatcher
 ///
 /// 历史：InboundPipeline → ReceiveCoordinator (Phase R1)
+/// v19: 使用 EventDispatcher 替代 EventBus.emitAll()，实现精准分发
 class ReceiveCoordinator {
   final MessageParser _messageParser;
   final PresenceParser _presenceParser;
@@ -72,6 +48,7 @@ class ReceiveCoordinator {
   final ProcessorRegistry _registry;
   final PersistenceQueue _persistenceQueue;
   final EventBus _eventBus;
+  final EventDispatcher? _eventDispatcher;
   final ImMetricsCollector? _metrics;
 
   /// 内部流控制器，用于串行化处理
@@ -96,6 +73,7 @@ class ReceiveCoordinator {
     required ProcessorRegistry registry,
     required PersistenceQueue persistenceQueue,
     required EventBus eventBus,
+    EventDispatcher? eventDispatcher,
     ImMetricsCollector? metrics,
   })  : _messageParser = messageParser,
         _presenceParser = presenceParser,
@@ -103,6 +81,7 @@ class ReceiveCoordinator {
         _registry = registry,
         _persistenceQueue = persistenceQueue,
         _eventBus = eventBus,
+        _eventDispatcher = eventDispatcher,
         _metrics = metrics;
 
   /// 初始化协调器
@@ -234,10 +213,19 @@ class ReceiveCoordinator {
         _persistenceQueue.enqueueAsync(result.actions);
       }
 
-      // 4. 发送事件
+      // 4. 发送事件（使用 EventDispatcher 精准分发）
       if (result.events.isNotEmpty) {
         journey.step('emit', data: {'events': result.events.length});
-        _eventBus.emitAll(result.events);
+        if (_eventDispatcher != null) {
+          // v19: 使用 EventDispatcher 精准分发
+          // - 瞬态事件 → TransientStateManager (ValueNotifier)
+          // - 控制信号 → EventBus 广播
+          // - 持久化相关 → 跳过（UI 监听 DB Stream）
+          _eventDispatcher.dispatchAll(result.events);
+        } else {
+          // 兼容模式：直接使用 EventBus 广播
+          _eventBus.emitAll(result.events);
+        }
       }
 
       // 埋点成功

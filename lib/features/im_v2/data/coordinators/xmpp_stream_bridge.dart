@@ -2,13 +2,19 @@
 ///
 /// 职责：
 /// - 订阅 XmppConnection 的 onMessage/onPresence/onIQ 事件流
-/// - 将 whixp Stanza 对象路由到 ReceiveCoordinator 的 ingest 方法
+/// - 将 whixp Stanza 对象路由到对应的 Receiver
 /// - 管理订阅生命周期
 ///
-/// 使用示例：
-/// ```dart
-/// // 在应用启动或连接建立后，确保桥接器被初始化
-/// ref.read(xmppStreamBridgeProvider);
+/// v20 重构：
+/// - 移除 ReceiveCoordinator 依赖
+/// - 直接使用三个独立的 Receiver（MessageReceiver, PresenceReceiver, IQReceiver）
+///
+/// 架构位置：
+/// ```
+/// XmppConnection
+///   ├─ onMessage → XmppStreamBridge → MessageReceiver.handle()
+///   ├─ onPresence → XmppStreamBridge → PresenceReceiver.handle()
+///   └─ onIQ → XmppStreamBridge → IQReceiver.handle()
 /// ```
 library;
 
@@ -17,7 +23,9 @@ import 'dart:async';
 import 'package:whixp/whixp.dart' show Message, Presence, IQ, MucUserX;
 
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
-import 'receive_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/receivers/message_receiver.dart';
+import 'package:arise_edx/features/im_v2/data/receivers/presence_receiver.dart';
+import 'package:arise_edx/features/im_v2/data/receivers/iq_receiver.dart';
 
 /// XMPP 流桥接器
 class XmppStreamBridge {
@@ -39,27 +47,27 @@ class XmppStreamBridge {
   /// - onMessage: whixp Message 流
   /// - onPresence: whixp Presence 流
   /// - onIQ: whixp IQ 流
-  /// - coordinator: 接收协调器
+  /// - messageReceiver: 消息接收器
+  /// - presenceReceiver: 在线状态接收器
+  /// - iqReceiver: IQ 查询接收器
   factory XmppStreamBridge.connect({
     required Stream<Message> onMessage,
     required Stream<Presence> onPresence,
     required Stream<IQ> onIQ,
-    required ReceiveCoordinator coordinator,
+    required MessageReceiver messageReceiver,
+    required PresenceReceiver presenceReceiver,
+    required IQReceiver iqReceiver,
   }) {
     imLog('正在订阅 XMPP 事件流...', tag: 'XmppStreamBridge');
 
     final messageSubscription = onMessage.listen((message) {
-      imLog('收到 Message (from: ${message.from}, id: ${message.id}), 转发给 ReceiveCoordinator', tag: 'XmppStreamBridge');
-      coordinator.ingestMessage(message);
+      messageReceiver.handle(message);
     });
 
     final presenceSubscription = onPresence.listen((presence) {
-      // 🔍 调试：详细输出 MUC Presence 信息
+      // 只在异常情况下打印 WARN
       final from = presence.from?.toString() ?? '';
       final isMucLike = from.contains('/') && from.contains('@conference');
-
-      // ❌ 删除：详细的 Presence 日志 - 冗余（已在处理完成时打印）
-      // 只在异常情况下打印 WARN
       if (isMucLike) {
         final mucUserX = presence.get<MucUserX>();
         if (mucUserX == null) {
@@ -70,12 +78,11 @@ class XmppStreamBridge {
         }
       }
 
-      coordinator.ingestPresence(presence);
+      presenceReceiver.handle(presence);
     });
 
     final iqSubscription = onIQ.listen((iq) {
-      // ❌ 删除：'收到 IQ' - 冗余日志（已在处理完成时打印）
-      coordinator.ingestIQ(iq);
+      iqReceiver.handle(iq);
     });
 
     imLogSuccess('事件流订阅已建立（等待 XMPP 连接）', tag: 'XmppStreamBridge');
