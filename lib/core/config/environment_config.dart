@@ -208,18 +208,18 @@ class EnvironmentConfig {
   /// MUC (群聊) 服务域名
   ///
   /// 群聊 JID 格式: {roomId}@{mucDomain}
-  static String get mucDomain => 'conference.$xmppDomain';
+  static String get mucDomain => 'conference.$xmppDomain';  //TODO: 这里可能有bug, 需要改为从user的bareJid动态获取mucDomain
 
   /// HTTP 文件上传服务域名 (XEP-0363)
   ///
   /// mod_http_upload 组件地址，用于请求上传 slot
   /// 格式: upload.{xmppDomain}（ejabberd 默认配置）
-  static String get httpUploadDomain => 'upload.$xmppDomain';
+  static String get httpUploadDomain => 'upload.$xmppDomain'; //TODO: 这里可能有bug, 需要改为从user的bareJid动态获取mucDomain
 
   // ===========================================================================
   // XMPP 端口配置
   // ===========================================================================
-
+  // TODO: 现在xmpp相关的配置太分散了，实际直接写死成6个url或许是更方便的方法，直接拼接url或许是更方便的方法，这样就不需要再写这么多配置了。尤其是在prod下websocket和tcp是完全不同的domain, port, path  而且底层也不再需要拼接参数了
   /// Native 端 TCP 端口 (STARTTLS)
   ///
   /// Mobile/Desktop 使用 TCP 连接

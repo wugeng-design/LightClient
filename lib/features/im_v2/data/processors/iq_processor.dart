@@ -1,3 +1,4 @@
+// TODO: 目录名叫processors，会和其它的目录名有点混，是不是加个xmpp前缀会好一点
 /// IQ Processor - IQ 查询处理器
 ///
 /// 负责处理 IQ 查询和响应的业务逻辑
