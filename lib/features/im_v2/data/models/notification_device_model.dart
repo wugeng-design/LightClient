@@ -12,8 +12,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 /// 请求路径: POST /api/v2/notification-devices
 /// 请求头: Authorization: Bearer <access_token>
 class NotificationDeviceRequest {
-  /// 设备唯一标识（必填）
-  final String deviceId;
+  /// 设备唯一标识（可选）
+  final String? deviceId;
 
   /// 平台（必填）
   ///
@@ -45,7 +45,7 @@ class NotificationDeviceRequest {
   final String? appVersion;
 
   const NotificationDeviceRequest({
-    required this.deviceId,
+    this.deviceId,
     required this.platform,
     required this.pushProvider,
     required this.pushToken,
@@ -179,8 +179,12 @@ class DeviceInfoHelper {
       );
     } else if (Platform.isAndroid) {
       final androidInfo = await _deviceInfo.androidInfo;
+      String deviceId = androidInfo.id;
+      if (deviceId.isEmpty) {
+        deviceId = 'test_id';
+      }
       return DeviceInfo(
-        deviceId: androidInfo.id,
+        deviceId: deviceId,
         platform: 'android',
         deviceName: androidInfo.device,
         deviceModel: androidInfo.model,
@@ -221,16 +225,16 @@ class DeviceInfoHelper {
 
 /// 设备信息
 class DeviceInfo {
-  final String deviceId;
   final String platform;
+  final String? deviceId;
   final String? deviceName;
   final String? deviceModel;
   final String? osVersion;
   final String? appVersion;
 
   const DeviceInfo({
-    required this.deviceId,
     required this.platform,
+    this.deviceId,
     this.deviceName,
     this.deviceModel,
     this.osVersion,
