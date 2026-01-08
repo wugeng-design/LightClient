@@ -1030,7 +1030,401 @@ Future<void> _startSession() async {
             差异策略    最大重试    快速检测   失败判定  幂等    增量同步
 ```
 
+#### 2.2.5 Phase R27: 架构根本性改进 (2026-01-08) ⭐
+
+> **问题诊断**: Phase R26 的妥协方案导致架构违反原则
+> **解决方案**: ImModuleManager 完全自包含 + 响应式架构
+
+##### 问题 1: ImModuleManager 无法完全管理组件
+
+**Phase R26 妥协方案的问题**:
+```dart
+ImModuleManager.shutdown() {
+  closeDatabase: () async {
+    // ❌ 空函数，无法关闭数据库（由 Provider 管理）
+  }
+}
+```
+
+**违反原则**: ImModuleManager 失去了完整的生命周期控制，违反"自包含"原则。
+
+##### 问题 2: UI 层赶着底层走（依赖倒置）
+
+**错误的流程**（命令式，Phase R26）:
+```
+AuthNotifier（上层）
+  ↓ 主动命令
+ImSession.initialize()
+  ↓ 主动命令
+ConnectionNotifier.connect()
+  ↓ 被迫响应
+ImModuleManager.initialize()（底层被赶着走）
+  ↓
+💥 时序问题频发
+```
+
+**正确的流程**（响应式，Phase R27）:
+```
+AuthNotifier 登录成功 → 更新 AuthState
+  ↓ 监听
+ImModuleManager 监听 AuthState → 自主决定何时初始化
+  ↓
+ImModuleManager 初始化完成 → 更新 ImState
+  ↓ 监听
+UI 监听 ImState → 显示相应界面
+```
+
+##### 解决方案: 方案 C (混合方案)
+
+结合两个改进：
+
+1. **ImModuleManager 完全自管理数据库**
+   - ImModuleManager 创建并拥有数据库
+   - UI 层从 ImModuleManager 获取数据库（通过 `database` getter）
+   - `shutdown()` 可以关闭数据库
+
+2. **响应式架构**
+   - ImModuleManager 监听 Auth 状态自动初始化
+   - Auth 层只负责认证，不命令 IM
+   - UI 层监听 IM 状态被动响应
+
+##### 实施修改
+
+**修改 1: DatabaseDependencies 结构**
+
+```dart
+// lib/features/im_v2/data/coordinators/im_module_manager.dart
+class DatabaseDependencies {
+  final PersistenceQueue persistenceQueue;
+
+  // ✅ Phase R27: 新增数据库实例字段
+  final dynamic database;
+
+  final Future<void> Function() closeDatabase;
+
+  const DatabaseDependencies({
+    required this.persistenceQueue,
+    required this.database,  // ✅ 必需字段
+    required this.closeDatabase,
+  });
+}
+```
+
+**修改 2: ImModuleManager 暴露 database getter**
+
+```dart
+class ImModuleManager {
+  // Phase R27: 拥有并管理数据库的完整生命周期
+  dynamic _database;
+
+  /// 数据库实例
+  ///
+  /// - initialize() 时创建（通过 databaseFactory）
+  /// - shutdown() 时关闭（通过 _closeDatabase）
+  /// - UI 层通过此 getter 访问（而非独立创建）
+  dynamic get database => _database;
+
+  Future<void> initialize(ImModuleParams params) async {
+    final dbDeps = await _databaseFactory(params.userId);
+    _persistenceQueue = dbDeps.persistenceQueue;
+    _database = dbDeps.database;  // ✅ 保存数据库引用
+    _closeDatabase = dbDeps.closeDatabase;
+    // ...
+  }
+
+  Future<void> shutdown() async {
+    await _closeDatabase?.call();
+    _database = null;  // ✅ 清理数据库引用
+    _closeDatabase = null;
+    // ...
+  }
+}
+```
+
+**修改 3: Provider 工厂统一模式（R27.1）**
+
+```dart
+// lib/features/im_v2/presentation/providers/repository_providers.dart
+
+/// 统一模式：13个 DAO Provider
+@riverpod
+ConversationsDao conversationsDao(ConversationsDaoRef ref) {
+  final database = ref.watch(imModuleManagerProvider).database;
+  if (database == null) {
+    throw StateError('IM database not initialized');
+  }
+  return database.conversationsDao;
+}
+
+@riverpod
+MessagesDao messagesDao(MessagesDaoRef ref) {
+  final database = ref.watch(imModuleManagerProvider).database;
+  if (database == null) {
+    throw StateError('IM database not initialized');
+  }
+  return database.messagesDao;
+}
+
+// ... 其他 11 个 DAO Provider 遵循相同模式
+```
+
+**修改 4: 响应式监听 AuthState**
+
+```dart
+// lib/features/im_v2/presentation/providers/im_module_provider.dart
+
+@riverpod
+class ImModuleManager extends _$ImModuleManager {
+  @override
+  im.ImModuleManager build() {
+    final manager = im.ImModuleManager(/* ... */);
+
+    // ✅ Phase R27: 监听 Auth 状态，自主初始化
+    ref.listen(authProvider, (previous, next) {
+      _handleAuthStateChange(manager, previous, next);
+    });
+
+    return manager;
+  }
+
+  void _handleAuthStateChange(
+    im.ImModuleManager manager,
+    AsyncValue? previous,
+    AsyncValue next,
+  ) {
+    next.whenData((authState) {
+      if (authState?.isLoggedIn == true) {
+        // 登录成功 → 自主初始化
+        manager.initialize(/* params */);
+      } else if (previous?.value?.isLoggedIn == true) {
+        // 登出 → 自主清理
+        manager.shutdown();
+      }
+    });
+  }
+}
+```
+
+##### 依赖方向图 (最终版本)
+
+```
+┌────────────────────────────────────────────────────────────┐
+│                     Presentation Layer                      │
+│  ┌───────────────┐  ┌────────────────┐  ┌──────────────┐  │
+│  │ AuthNotifier  │  │ ConnectionNotifier│  │ ConversationProviders │  │
+│  │ (登录/登出)   │  │ (监听 IM 状态)  │  │ (使用 DAO)   │  │
+│  └───────┬───────┘  └────────┬───────┘  └──────┬───────┘  │
+│          │                   │                   │           │
+│          │ 更新              │ 监听              │ 获取      │
+│          │ AuthState         │ ImState           │ Database  │
+│          ▼                   ▼                   ▼           │
+└──────────┼───────────────────┼───────────────────┼───────────┘
+           │                   │                   │
+┌──────────┼───────────────────┼───────────────────┼───────────┐
+│          │                   │                   │           │
+│  ┌───────▼──────┐   ┌────────▼──────────┐  ┌────▼──────┐  │
+│  │ authProvider │   │ imModuleManagerProvider │  │ DAOs     │  │
+│  └──────────────┘   └────────┬──────────┘  └───────────┘  │
+│                              │                              │
+│                    监听      │ 自主初始化                   │
+│                    AuthState │                              │
+│                              ▼                              │
+│                    ┌─────────────────┐                     │
+│                    │ ImModuleManager │                     │
+│                    │  (完全自包含)   │                     │
+│                    ├─────────────────┤                     │
+│                    │ - 拥有 Database │                     │
+│                    │ - 拥有 XmppConn │                     │
+│                    │ - 拥有所有组件   │                     │
+│                    │ - 监听 Auth 状态 │                     │
+│                    │ - 自主初始化/关闭 │                     │
+│                    └─────────────────┘                     │
+│                       Data/Lifecycle Layer                  │
+└────────────────────────────────────────────────────────────┘
+```
+
+**关键改进**:
+- ✅ **控制反转**: AuthNotifier 不再命令 IM，只负责更新状态
+- ✅ **自主管理**: ImModuleManager 监听状态，自主决定何时初始化
+- ✅ **完全自包含**: ImModuleManager 拥有并管理数据库的完整生命周期
+- ✅ **单向数据流**: 状态向下流动，事件向上冒泡
+
+##### 验证结果
+
+✅ **六大验证点全部通过** (2026-01-08):
+
+1. ✅ **数据库由 ImModuleManager 管理**
+   ```bash
+   grep -n "database;" im_module_manager.dart
+   # 363: dynamic _database;
+   # 364: dynamic get database => _database;
+   ```
+
+2. ✅ **监听 Auth 状态**
+   ```bash
+   grep -n "ref.listen(authProvider" im_module_provider.dart
+   # 找到监听代码
+   ```
+
+3. ✅ **DAO Provider 统一模式**
+   ```bash
+   grep -c "ref.watch(imModuleManagerProvider).database" repository_providers.dart
+   # 13 (所有 DAO Provider)
+   ```
+
+4. ✅ **无重复初始化**
+   - ConnectionNotifier 不再调用 `ImSession.initialize()`
+   - ImModuleManager 自主监听 AuthState
+
+5. ✅ **Provider 工厂无异常**
+   - 统一的 null 检查和错误处理
+   - 13 个 DAO Provider 模式一致
+
+6. ✅ **编译 0 错误**
+   ```bash
+   flutter analyze
+   # Analyzing arise_edx...  No issues found!
+   ```
+
+##### 相关文档
+
+- 完整实施细节: `docs/architecture/im_v2_phase_r27_summary.md` (已归档)
+- 架构改进方案对比: `docs/architecture/im_v2_architecture_improvement_proposal.md` (已归档)
+- Provider 工厂重构: `docs/architecture/provider_factory_refactor_summary.md` (已归档)
+
+---
+
 ### 2.3 Layer 3: Data
+
+#### 2.3.1 Manager 层设计决策 (ADR-003) ⭐
+
+> **决策日期**: 2026-01-03
+> **状态**: 已实施
+> **背景**: 解决 God Class 问题，在 Repository 和 Infrastructure 之间引入 Manager 层
+
+##### 架构演进历史
+
+IM 模块的数据同步层经历了三个阶段：
+
+| 阶段 | 结构 | 问题 |
+|------|------|------|
+| **V1** | 单一 `DataSyncCoordinator` | God Class (1691行)，职责过多 |
+| **V2** (尝试) | 拆分为多个 `*SyncService` | 服务间边界不清，与 Repository 职责重叠 |
+| **V3** (当前) | **Manager 层 + Orchestrator** | 按 XMPP 协议能力划分，清晰的分层 ✅ |
+
+##### 核心矛盾
+
+**Clean Architecture 的理想** vs **IM 业务的现实**
+
+| Clean Architecture 期望 | IM 业务现实 |
+|------------------------|-------------|
+| Repository 是数据访问抽象 | XMPP 同步涉及复杂的协议交互 |
+| UseCase 包含业务逻辑 | IM 的"业务逻辑"大部分是协议状态机 |
+| 层间边界清晰 | MAM/Roster/MUC 天然交织 |
+
+##### 解决方案：Manager 层
+
+在 Repository 和 Infrastructure 之间增加 Manager 层：
+
+```
+Domain Layer
+┌─────────────────────────────────────────┐
+│  UseCase → Repository (interface)       │
+└─────────────────────────────────────────┘
+                    ↓ implements
+Data Layer
+┌─────────────────────────────────────────┐
+│  Repository Impl                        │
+│       ↓ uses (optional)                 │
+│  DataSyncOrchestrator ←── 编排层        │
+│       ↓ delegates                       │
+│  Manager Layer ←─────── 能力层          │
+│   ├─ RosterManager     (XEP-0144)       │
+│   ├─ MucManager        (XEP-0045)       │
+│   ├─ MamManager        (XEP-0313)       │
+│   ├─ ClassSyncManager  (Business)       │
+│   └─ RetryManager      (Local)          │
+└─────────────────────────────────────────┘
+                    ↓ uses
+Infrastructure Layer
+┌─────────────────────────────────────────┐
+│  DAO, SendCoordinator, EventBus         │
+└─────────────────────────────────────────┘
+```
+
+##### Manager 的职责边界
+
+按 **XMPP 协议能力** 而非业务功能划分：
+
+| Manager | XMPP 能力 | 核心方法 | 行数 |
+|---------|----------|---------|------|
+| `RosterManager` | XEP-0144 Roster | `syncRoster()`, `addContact()` | 503 |
+| `MucManager` | XEP-0045 MUC + Bookmarks | `syncBookmarks()`, `joinGroups()` | 548 |
+| `MamManager` | XEP-0313 MAM | `requestChatMam()`, `fetchForConversations()` | 945 |
+| `ClassSyncManager` | 业务 API (班级) | `discoverAndSyncClasses()` | 768 |
+| `RetryManager` | 本地重试 | `retryFailedMessages()` | 386 |
+
+**总计**: 5 个 Manager，~3,150 行代码（替代了原 1,691 行的 God Class）
+
+##### Orchestrator 保持轻薄
+
+`DataSyncOrchestrator` (675 行) 只负责：
+- ✅ 同步流程编排（阶段顺序）
+- ✅ 进度状态管理
+- ✅ 取消令牌传递
+- ✅ 事件发射
+
+**不负责**：具体的同步逻辑（全部委托给 Manager）
+
+**示例**:
+```dart
+class DataSyncOrchestrator {
+  final RosterManager _rosterManager;
+  final MucManager _mucManager;
+  final MamManager _mamManager;
+
+  Future<void> performFullSync(CancellationToken token) async {
+    try {
+      _updateProgress(SyncStage.roster, 0.0);
+
+      // 阶段 1: Roster 同步 (委托给 RosterManager)
+      await _rosterManager.syncRoster(token);
+      _updateProgress(SyncStage.roster, 1.0);
+
+      // 阶段 2: MUC 同步 (委托给 MucManager)
+      await _mucManager.syncBookmarks(token);
+      _updateProgress(SyncStage.groups, 1.0);
+
+      // 阶段 3: MAM 同步 (委托给 MamManager)
+      await _mamManager.fetchForConversations(token);
+      _updateProgress(SyncStage.messages, 1.0);
+
+      _eventBus.emit(DataSyncCompleted());
+    } catch (e) {
+      _eventBus.emit(DataSyncFailed(e));
+    }
+  }
+}
+```
+
+##### 权衡点
+
+**优势**:
+- ✅ 职责单一：每个 Manager 对应一个 XMPP 能力
+- ✅ 易于测试：可单独 mock 和测试
+- ✅ 易于扩展：新增能力只需新增 Manager
+
+**劣势**:
+- ⚠️ 增加了一层抽象（但代价可接受）
+- ⚠️ Manager 之间可能有依赖（通过 Orchestrator 协调）
+
+##### 相关文档
+
+- 完整 ADR: `docs/architecture/ADR-003-manager-layer-design.md` (已归档)
+
+---
+
+#### 2.3.2 数据源与缓存
 
 ```dart
 /// 数据源工厂

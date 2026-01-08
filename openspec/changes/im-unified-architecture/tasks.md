@@ -434,3 +434,268 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 | Community API 定义 | 后端 | 待开发 | Phase 3.2 (二期) |
 | 群消息起点 API | 后端 | 待开发 | im-community |
 | 公告群配置 | 后端 | 待开发 | im-community |
+
+---
+
+## Phase 8: 技术债务清理和优化 (后续迭代)
+
+> **更新**: 2026-01-08
+> **来源**: docs/KNOWN-ISSUES.md
+> **状态**: 规划中
+
+### 8.1 高优先级 (P0) - 立即处理
+
+#### P0-1: 清理废弃代码 ⚠️
+
+- [ ] 检查 `ReceiveCoordinator` 的所有使用位置
+- [ ] 迁移到新的 `MessageReceiver`、`PresenceReceiver`、`IQReceiver`
+- [ ] 删除 `ReceiveCoordinator` 和 `ProcessorRegistry`
+
+**相关文件**:
+- `lib/features/im_v2/data/coordinators/receive_coordinator.dart` (@deprecated v20)
+- `lib/features/im_v2/data/processors/processor_registry.dart` (@deprecated v20)
+- `lib/features/im_v2/data/coordinators/im_module_manager.dart`
+
+**影响**: 代码冗余，维护成本高
+
+---
+
+#### P0-2: 合并重复的重试逻辑 ⚠️
+
+- [ ] 对比 `RetryManager` 和 `FailedMessageRetryService` 的逻辑
+- [ ] 确定哪个实现更合适
+- [ ] 合并或明确职责划分
+- [ ] 删除重复代码
+
+**相关文件**:
+- `lib/features/im_v2/data/managers/retry_manager.dart:386`
+- `lib/features/im_v2/data/coordinators/services/failed_message_retry_service.dart`
+
+**影响**: 代码重复，可能产生不一致的行为
+
+---
+
+#### P0-3: 整理目录结构 ⚠️
+
+- [ ] 重新整理 `core/` 目录：
+  - [ ] 创建 `core/logging/` - 日志相关
+  - [ ] 创建 `core/config/` - 配置管理
+  - [ ] 创建 `core/utils/` - 工具类
+  - [ ] 创建 `core/infrastructure/` - 基础设施
+  - [ ] 创建 `core/lifecycle/` - 生命周期监控
+- [ ] 明确 `data/services/` 和 `data/coordinators/services/` 的职责
+- [ ] 重命名混乱的文件
+
+**问题**: `data/services/` 目录命名混乱，`core/` 文件过多（18个）
+
+**影响**: 代码组织混乱，影响可维护性
+
+---
+
+### 8.2 高优先级 (P1) - 本月内处理
+
+#### P1-1: 实现 LocalNotificationService
+
+- [ ] 实现本地通知服务
+- [ ] 实现通知权限管理
+- [ ] 实现通知点击处理
+- [ ] 集成到 IM 消息流程
+
+**相关文件**:
+- `lib/features/im_v2/domain/usecases/notification/notification_usecases.dart`
+
+**影响**: 新消息无法推送本地通知
+
+---
+
+#### P1-2: 替换 IM Token 临时方案
+
+- [ ] 从认证服务获取 IM Token
+- [ ] 实现 Token 刷新机制
+- [ ] 实现 Token 过期处理
+- [ ] 更新配置和文档
+
+**相关文件**:
+- `lib/features/im_v2/core/im_config.dart`
+- `lib/features/auth/presentation/providers/auth_provider.dart`
+
+**影响**: 安全风险，MVP 临时方案不适合生产环境
+
+---
+
+#### P1-3: 实现群组 API 数据源
+
+- [ ] 替换为真实 API 调用
+- [ ] 实现数据同步逻辑
+- [ ] 实现错误处理
+- [ ] 测试 API 集成
+
+**相关文件**:
+- `lib/features/im_v2/data/datasources/impl/group_list_data_source_impl.dart`
+
+**影响**: 群组数据可能不准确（当前使用本地缓存）
+
+---
+
+#### P1-4: 更新生产配置
+
+- [ ] 设置 `allowSelfSignedCert = false`
+- [ ] 调整日志级别
+- [ ] 更新性能优化参数
+- [ ] 创建生产环境配置文档
+
+**相关文件**:
+- `lib/features/im_v2/core/im_config.dart`
+- `lib/core/logging/log_config.dart`
+
+**影响**: 安全风险，性能问题
+
+---
+
+#### P1-5: FCM/APNs 集成
+
+- [ ] 集成 FCM (Firebase Cloud Messaging)
+- [ ] 集成 APNs (Apple Push Notification service)
+- [ ] 实现 Token 注册
+- [ ] 实现推送处理
+
+**相关文件**:
+- `lib/features/im_v2/domain/usecases/notification/notification_usecases.dart`
+
+**影响**: 应用后台时无法接收消息通知
+
+---
+
+### 8.3 中优先级 (P2) - 本季度处理
+
+#### P2-1: 清理代码警告
+
+- [ ] 清理 dead code
+- [ ] 移除 unused variables
+- [ ] 优化 import 语句
+- [ ] 修复文档格式问题
+
+**当前状态**: 35 个 warnings, 24 个 info messages
+
+**影响**: 代码质量问题，影响可读性
+
+---
+
+#### P2-2: 统一消息会话更新逻辑
+
+- [ ] 分析两种方式的优缺点
+- [ ] 确定统一的架构模式
+- [ ] 迁移所有消息类型到统一模式
+- [ ] 更新文档
+
+**问题**:
+- 文本消息在 UseCase 层管理会话更新
+- 媒体消息在 Coordinator 层管理会话更新
+
+**相关文件**:
+- `lib/features/im_v2/domain/usecases/message/send_message_usecase.dart`
+- `lib/features/im_v2/data/coordinators/send_coordinator.dart`
+
+**影响**: 架构不一致，维护困难
+
+---
+
+#### P2-3: 优化超大文件
+
+- [ ] 分析 `chat_settings_page.dart` (31K 行) 的结构
+- [ ] 拆分为多个子组件
+- [ ] 分析 `messages_dao.dart` (39K 行) 的结构
+- [ ] 考虑拆分DAO或优化查询
+- [ ] 分析 `groups_dao.dart` (30K 行) 的结构
+
+**影响**: 文件过大，难以维护
+
+---
+
+#### P2-4: 启用角色变更系统消息
+
+- [ ] 与产品团队确认需求
+- [ ] 如需启用，移除禁用代码
+- [ ] 测试角色变更消息显示
+- [ ] 更新文档
+
+**当前状态**: 角色变更系统消息被禁用（3处）
+
+**相关文件**:
+- `lib/features/im_v2/data/coordinators/receive_coordinator.dart`
+
+**影响**: 功能缺失，用户体验问题
+
+---
+
+### 8.4 低优先级 (P3) - 长期优化
+
+#### P3-1: 完善测试覆盖率
+
+- [ ] 运行测试覆盖率报告
+- [ ] 识别覆盖率低的模块
+- [ ] 增加单元测试
+- [ ] 增加集成测试
+- [ ] 增加 Widget 测试
+
+**当前状态**: 50+ 测试文件，覆盖率待评估
+
+**影响**: 回归风险
+
+---
+
+#### P3-2: 性能优化
+
+- [ ] 性能分析和基准测试
+- [ ] 优化数据库查询（索引、批量操作）
+- [ ] 优化消息加载逻辑
+- [ ] 优化 UI 渲染性能
+
+**问题**:
+- 数据库查询可能存在性能问题
+- 消息加载可能较慢
+- UI 渲染可能卡顿
+
+**影响**: 用户体验问题
+
+---
+
+#### P3-3: 文档完善
+
+- [ ] 为 `DataSyncOrchestrator` 添加分段注释
+- [ ] 为 `MamTaskExecutor` 添加分段注释
+- [ ] 完善 API 文档
+- [ ] 更新架构图
+
+**问题**: 部分大型文件（>30K）缺少分段说明
+
+**影响**: 新开发者理解困难
+
+---
+
+## Phase 8 进度统计
+
+| 优先级 | 任务数 | 完成 | 进度 | 备注 |
+|--------|--------|------|------|------|
+| P0 (立即处理) | 3 | 0 | 0% | 代码清理、重构 |
+| P1 (本月内) | 5 | 0 | 0% | 功能补全、生产准备 |
+| P2 (本季度) | 4 | 0 | 0% | 代码质量、架构一致性 |
+| P3 (长期) | 3 | 0 | 0% | 测试、性能、文档 |
+| **Total** | **15** | **0** | **0%** | 技术债务清理 |
+
+---
+
+## 整体进度统计（更新）
+
+| Phase | 总数 | 完成 | 进度 | 备注 |
+|-------|------|------|------|------|
+| Phase 1 (Transport) | 46 | 41 | 89% | ✅ whixp 实现完成 |
+| Phase 2 (Lifecycle) | 42 | 42 | 100% | ✅ 全部完成（含 R27） |
+| Phase 3 (Data) | 52 | 14 | 27% | ✅ 3.4 Coordinator 重构完成 |
+| Phase 4 (Business) | 15 | 0 | 0% | 4.4 已合并到 3.4 |
+| Phase 5 (UI) | 14 | 3 | 21% | 可并行 |
+| Phase 6 (Test) | 10 | 0 | 0% | 最后阶段 |
+| Phase 7 (Doc) | 9 | 0 | 0% | 最后阶段 |
+| **Phase 8 (债务清理)** | **15** | **0** | **0%** | **新增** ⭐ |
+| **Total** | **203** | **100** | **49%** | 核心架构完成 ✅ |
+

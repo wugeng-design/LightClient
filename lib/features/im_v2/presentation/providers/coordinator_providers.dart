@@ -1,10 +1,11 @@
 /// Coordinator Providers
 ///
-/// 集中管理 ReceiveCoordinator 和 SendCoordinator 的 Provider
+/// 集中管理 SendCoordinator 和相关 Coordinator 的 Provider
 ///
 /// 历史说明：
 /// - 原名 pipeline_providers.dart (Phase 11)
 /// - 重命名为 coordinator_providers.dart (Phase R1)
+/// - ReceiveCoordinator 已废弃，由三个独立的 Receiver 替代 (Phase R20)
 ///
 /// 架构位置：
 /// ```
@@ -14,9 +15,9 @@
 ///
 /// XmppConnection.onMessage/onPresence/onIQ
 ///                  ↓
-///          XmppStreamBridge (桥接)
+///          MessageReceiver / PresenceReceiver / IQReceiver
 ///                  ↓
-///          ReceiveCoordinator.ingest*()
+///          Parser → Processor → PersistenceQueue
 /// ```
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

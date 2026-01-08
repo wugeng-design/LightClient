@@ -253,13 +253,13 @@ class XmppConnection {
   // 公开接口 - 事件流
   // ===========================================================================
 
-  /// Message 事件流（供 ReceiveCoordinator 订阅）
+  /// Message 事件流（供 MessageReceiver 订阅）
   Stream<Message> get onMessage => _messageController.stream;
 
-  /// Presence 事件流（供 ReceiveCoordinator 订阅）
+  /// Presence 事件流（供 PresenceReceiver 订阅）
   Stream<Presence> get onPresence => _presenceController.stream;
 
-  /// IQ 事件流（供 ReceiveCoordinator 订阅）
+  /// IQ 事件流（供 IQReceiver 订阅）
   Stream<IQ> get onIQ => _iqController.stream;
 
   // ===========================================================================
