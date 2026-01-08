@@ -18,7 +18,7 @@ import 'package:shake/shake.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 
 import '../../../app/router/app_router.dart';
-import '../../../core/config/app_config.dart';
+import '../../../core/config/app_constants.dart';
 import '../../../core/logging/log_config.dart';
 import '../../../core/logging/talker_logger_adapter.dart';
 
@@ -78,7 +78,7 @@ class _ShakeDebugWrapperState extends State<ShakeDebugWrapper> {
         MaterialPageRoute(
           builder: (context) => TalkerScreen(
             talker: TalkerLoggerAdapter.instance,
-            appBarTitle: '${AppConfig.appName} Debug Logs (Shake)',
+            appBarTitle: '${AppBrand.name} Debug Logs (Shake)',
           ),
         ),
       );

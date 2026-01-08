@@ -1,4 +1,4 @@
-import '../../core/config/app_config.dart';
+import '../../core/config/app_constants.dart';
 import '../domain/entities/lesson.dart';
 import '../domain/enums/lesson_type.dart';
 
@@ -17,7 +17,7 @@ enum LessonTimeStatus {
 /// 课节时间工具类
 ///
 /// 统一处理直播课和讨论课的时间判断逻辑：
-/// - 提前 30 分钟可进入（由 [AppConfig.liveEarlyEntryMinutes] 配置）
+/// - 提前 30 分钟可进入（由 [AppLimits.liveEarlyEntryMinutes] 配置）
 /// - 超过结束时间不可进入
 ///
 /// 适用场景：
@@ -36,7 +36,7 @@ class LessonTimeUtils {
     required int endTime,
   }) {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final earlyEntrySeconds = AppConfig.liveEarlyEntryMinutes * 60;
+    final earlyEntrySeconds = AppLimits.liveEarlyEntryMinutes * 60;
     final earlyStartTime = startTime - earlyEntrySeconds;
 
     if (now < earlyStartTime) {

@@ -53,7 +53,7 @@ prepare_build_context() {
     fi
 
     # Dart defines
-    BUILD_DART_DEFINES="--dart-define=ENV=$SERVER_ENV"
+    BUILD_DART_DEFINES="--dart-define=SERVER_ENV=$SERVER_ENV"
     BUILD_DART_DEFINES="$BUILD_DART_DEFINES --dart-define=DIST=$DIST_CHANNEL"
     BUILD_DART_DEFINES="$BUILD_DART_DEFINES --dart-define=GIT_COMMIT=$BUILD_COMMIT"
     if [[ "$mode" != "release" ]]; then

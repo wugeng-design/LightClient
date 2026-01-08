@@ -13,7 +13,7 @@
 import 'package:flutter/material.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 
-import '../../../core/config/app_config.dart';
+import '../../../core/config/app_constants.dart';
 
 import '../../../app/router/app_router.dart';
 import '../../../core/logging/log_config.dart';
@@ -69,7 +69,7 @@ class DebugFloatingButton extends StatelessWidget {
       MaterialPageRoute(
         builder: (context) => TalkerScreen(
           talker: TalkerLoggerAdapter.instance,
-          appBarTitle: '${AppConfig.appName} Debug Logs',
+          appBarTitle: '${AppBrand.name} Debug Logs',
         ),
       ),
     );

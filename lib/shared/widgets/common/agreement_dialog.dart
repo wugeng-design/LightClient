@@ -7,7 +7,9 @@ import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_settings.dart';
 import '../../../core/core.dart';
+import '../../../core/storage/app_config_storage.dart';
 import '../../../features/profile/presentation/pages/agreement_page.dart';
 
 /// 首次启动协议弹窗
@@ -338,7 +340,7 @@ class _AgreementContentViewState extends ConsumerState<_AgreementContentView> {
   }
 
   Future<void> _openInBrowser() async {
-    final url = '${AppConfig.apiBaseUrl}${widget.type.endpoint}';
+    final url = '${AppSettings.apiBaseUrl}${widget.type.endpoint}';
     final uri = Uri.parse(url);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);

@@ -1,8 +1,8 @@
 /// 环境切换调试页面
 ///
 /// 功能职责：
-/// - 显示当前环境状态（编译时/运行时）
-/// - 提供三个环境选项（开发/预发/正式）
+/// - 显示当前服务器状态（编译时/运行时）
+/// - 提供三个服务器选项（开发/预发/正式）
 /// - 🔧 v2.8: 支持热切换，无需重启
 ///
 /// 限制条件：
@@ -15,10 +15,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/config/environment_config.dart';
+import '../../core/config/app_settings.dart';
 import '../../core/core.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
-import '../../features/im_v2/core/im_config.dart';
+import '../../features/im_v2/core/im_config.dart' show imConfigProvider;
 import '../providers/shared_providers.dart' show baseDioProvider;
 
 /// 环境切换页面
@@ -61,6 +61,10 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
           _buildEnvironmentSelector(theme),
           const SizedBox(height: 16),
 
+          // XMPP 传输类型选择卡片
+          _buildTransportSelector(theme),
+          const SizedBox(height: 16),
+
           // 说明卡片
           _buildInfoCard(theme),
         ],
@@ -69,62 +73,188 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
   }
 
   Widget _buildCurrentStatusCard(AppThemeExtension theme) {
-    final current = EnvironmentConfig.current;
-    final compiled = EnvironmentConfig.compiledEnvironment;
-    final isStoredEnv = EnvironmentConfig.isStoredEnvironment;
+    final current = AppSettings.current;
+    final compiled = AppSettings.compiledServer;
+    final isStoredEnv = AppSettings.isServerOverridden;
 
     return _buildCard(
       theme: theme,
       title: '当前状态',
       icon: Icons.info_outline,
       children: [
-        _buildInfoRow(theme, '当前环境', _getEnvDisplayName(current)),
-        _buildInfoRow(theme, '编译时环境', _getEnvDisplayName(compiled)),
-        _buildInfoRow(theme, '已切换环境', isStoredEnv ? '是' : '否'),
-        _buildInfoRow(theme, 'API 地址', EnvironmentConfig.apiBaseUrl),
-        _buildInfoRow(theme, 'XMPP 域名', EnvironmentConfig.xmppDomain),
+        _buildInfoRow(theme, '当前服务器', _getServerDisplayName(current)),
+        _buildInfoRow(theme, '编译时服务器', _getServerDisplayName(compiled)),
+        _buildInfoRow(theme, '已切换服务器', isStoredEnv ? '是' : '否'),
+        _buildInfoRow(theme, 'API 地址', AppSettings.apiBaseUrl),
+        _buildInfoRow(theme, 'XMPP 传输', AppSettings.currentTransport.displayName),
+        _buildInfoRow(
+          theme,
+          'XMPP URL',
+          AppSettings.currentTransport == XmppTransport.websocket
+              ? AppSettings.xmppWebsocketUrl
+              : AppSettings.xmppTcpUrl,
+        ),
       ],
     );
   }
 
   Widget _buildEnvironmentSelector(AppThemeExtension theme) {
-    final current = EnvironmentConfig.current;
+    final current = AppSettings.current;
 
     return _buildCard(
       theme: theme,
-      title: '选择环境',
+      title: '选择服务器',
       icon: Icons.swap_horiz,
       children: [
         _buildEnvOption(
           theme: theme,
-          env: Environment.development,
-          name: '开发环境',
+          env: ServerEnv.dev,
+          name: '开发服务器',
           subtitle: 'DEV - 114.55.60.47:7799',
-          isSelected: current == Environment.development,
+          isSelected: current == ServerEnv.dev,
         ),
         const Divider(height: 1),
         _buildEnvOption(
           theme: theme,
-          env: Environment.staging,
-          name: '预发环境',
+          env: ServerEnv.staging,
+          name: '预发服务器',
           subtitle: 'STAGING - 114.55.60.47:9933',
-          isSelected: current == Environment.staging,
+          isSelected: current == ServerEnv.staging,
         ),
         const Divider(height: 1),
         _buildEnvOption(
           theme: theme,
-          env: Environment.production,
-          name: '正式环境',
+          env: ServerEnv.prod,
+          name: '正式服务器',
           subtitle: 'PROD - light.walkinlight.ai',
-          isSelected: current == Environment.production,
+          isSelected: current == ServerEnv.prod,
         ),
       ],
     );
   }
 
+  Widget _buildTransportSelector(AppThemeExtension theme) {
+    final current = AppSettings.currentTransport;
+
+    return _buildCard(
+      theme: theme,
+      title: 'XMPP 传输协议',
+      icon: Icons.swap_vert,
+      children: [
+        _buildTransportOption(
+          theme: theme,
+          transport: XmppTransport.tcp,
+          isSelected: current == XmppTransport.tcp,
+        ),
+        const Divider(height: 1),
+        _buildTransportOption(
+          theme: theme,
+          transport: XmppTransport.websocket,
+          isSelected: current == XmppTransport.websocket,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTransportOption({
+    required AppThemeExtension theme,
+    required XmppTransport transport,
+    required bool isSelected,
+  }) {
+    return InkWell(
+      onTap: _isSwitching ? null : () => _onTransportSelected(transport),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            // 选中指示器
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isSelected ? theme.primary : Colors.transparent,
+                border: Border.all(
+                  color: isSelected ? theme.primary : theme.border,
+                  width: 2,
+                ),
+              ),
+              child: isSelected
+                  ? const Icon(Icons.check, size: 16, color: Colors.white)
+                  : null,
+            ),
+            const SizedBox(width: 12),
+            // 名称和描述
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    transport.displayName,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: theme.textPrimary,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    transport.description,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onTransportSelected(XmppTransport transport) async {
+    final current = AppSettings.currentTransport;
+    if (transport == current) return;
+
+    setState(() => _isSwitching = true);
+
+    try {
+      // 1. 保存新传输类型到持久化存储并更新内存
+      await AppSettings.xmppTransport.save(transport);
+      Logger.info('🔧 XMPP 传输已保存: ${transport.key}');
+      Logger.info('🔧 内存传输已更新: ${AppSettings.currentTransport.displayName}');
+
+      // 3. Invalidate imConfigProvider，强制重建
+      ref.invalidate(imConfigProvider);
+      Logger.info('🔧 imConfigProvider 已 invalidate');
+
+      // 4. 显示成功提示
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('已切换到 ${transport.displayName}'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+        setState(() {}); // 刷新 UI
+      }
+    } catch (e) {
+      Logger.error('传输类型切换失败: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('切换失败: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSwitching = false);
+      }
+    }
+  }
+
   Widget _buildEnvOption({
     required AppThemeExtension theme,
-    required Environment env,
+    required ServerEnv env,
     required String name,
     required String subtitle,
     required bool isSelected,
@@ -208,10 +338,10 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
       icon: Icons.help_outline,
       children: [
         Text(
-          '• 切换环境后需要重启应用才能生效\n'
-          '• 切换环境会自动登出当前账号\n'
+          '• 切换服务器后需要重启应用才能生效\n'
+          '• 切换服务器会自动登出当前账号\n'
           '• 此功能仅在 Debug/Profile 模式可用\n'
-          '• Release 包只能使用正式环境',
+          '• Release 包只能使用正式服务器',
           style: AppTypography.bodySmall.copyWith(
             color: theme.textSecondary,
             height: 1.6,
@@ -302,39 +432,28 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
     );
   }
 
-  String _getEnvDisplayName(Environment env) {
+  String _getServerDisplayName(ServerEnv env) {
     switch (env) {
-      case Environment.development:
-        return '开发环境 (DEV)';
-      case Environment.staging:
-        return '预发环境 (STAGING)';
-      case Environment.production:
-        return '正式环境 (PROD)';
+      case ServerEnv.dev:
+        return '开发服务器 (DEV)';
+      case ServerEnv.staging:
+        return '预发服务器 (STAGING)';
+      case ServerEnv.prod:
+        return '正式服务器 (PROD)';
     }
   }
 
-  String _getEnvKey(Environment env) {
-    switch (env) {
-      case Environment.development:
-        return 'dev';
-      case Environment.staging:
-        return 'staging';
-      case Environment.production:
-        return 'production';
-    }
-  }
-
-  Future<void> _onEnvSelected(Environment env) async {
-    final current = EnvironmentConfig.current;
+  Future<void> _onEnvSelected(ServerEnv env) async {
+    final current = AppSettings.current;
     if (env == current) return;
 
     // 确认切换
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('切换环境'),
+        title: const Text('切换服务器'),
         content: Text(
-          '确定要切换到 ${_getEnvDisplayName(env)} 吗？\n\n'
+          '确定要切换到 ${_getServerDisplayName(env)} 吗？\n\n'
           '切换后将自动登出当前账号。',
         ),
         actions: [
@@ -355,13 +474,9 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
     setState(() => _isSwitching = true);
 
     try {
-      // 1. 保存新环境到持久化存储
-      await AppConfigStorage.saveRuntimeEnvironment(_getEnvKey(env));
-      Logger.info('🔧 环境已保存: ${_getEnvKey(env)}');
-
-      // 2. 🔥 更新内存中的环境配置（立即生效）
-      EnvironmentConfig.setEnvironment(env);
-      Logger.info('🔧 内存环境已更新: ${EnvironmentConfig.envTag}');
+      // 1. 保存新服务器到持久化存储并更新内存
+      await AppSettings.server.save(env);
+      Logger.info('🔧 服务器已保存并更新: ${AppSettings.serverTag}');
 
       // 3. 🔥 Invalidate 相关 Provider，强制重建
       ref.invalidate(baseDioProvider);  // Dio 会使用新的 baseUrl 重建
@@ -381,11 +496,12 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
           context: context,
           barrierDismissible: false,
           builder: (context) => AlertDialog(
-            title: const Text('环境已切换'),
+            title: const Text('服务器已切换'),
             content: Text(
-              '已切换到 ${_getEnvDisplayName(env)}\n\n'
-              'API: ${EnvironmentConfig.apiBaseUrl}\n'
-              'XMPP: ${EnvironmentConfig.xmppDomain}',
+              '已切换到 ${_getServerDisplayName(env)}\n\n'
+              'API: ${AppSettings.apiBaseUrl}\n'
+              'XMPP (${AppSettings.currentTransport.displayName}): '
+              '${AppSettings.currentTransport == XmppTransport.websocket ? AppSettings.xmppWebsocketUrl : AppSettings.xmppTcpUrl}',
             ),
             actions: [
               TextButton(
@@ -412,7 +528,7 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
         );
       }
     } catch (e) {
-      Logger.error('🔧 环境切换失败', error: e);
+      Logger.error('🔧 服务器切换失败', error: e);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('切换失败: $e'), backgroundColor: Colors.red),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/config/app_review_config.dart';
+import '../../../core/config/dist_config.dart';
 import '../../../core/i18n/app_localizations.dart';
 
 /// 通用加载组件
@@ -112,7 +112,7 @@ class _AppErrorWidgetState extends State<AppErrorWidget> {
               ),
             ],
             // 内部测试模式显示原始错误详情
-            if (AppReviewConfig.isInternalDist && widget.rawError != null) ...[
+            if (DistConfig.isInternalDist && widget.rawError != null) ...[
               const SizedBox(height: 24),
               _buildDebugSection(theme),
             ],

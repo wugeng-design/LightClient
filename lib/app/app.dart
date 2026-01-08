@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/config/app_constants.dart';
 import '../core/core.dart';
 import '../core/services/app_lifecycle_service.dart';
 import '../features/auth/presentation/pages/login_page.dart';
@@ -99,7 +100,7 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
         // 用于在任何地方显示 SnackBar/Toast，不依赖局部 context
         // 特别适用于第三方库（image_picker、file_picker）回调后显示提示
         scaffoldMessengerKey: AppRouter.scaffoldMessengerKey,
-        title: AppConfig.appName, // 应用名称，用于任务管理器显示
+        title: AppBrand.name, // 应用名称，用于任务管理器显示
         debugShowCheckedModeBanner: false, // 隐藏调试横幅，生产环境更美观
         theme: AppThemeData.light, // 亮色主题配置
         darkTheme: AppThemeData.dark, // 暗色主题配置

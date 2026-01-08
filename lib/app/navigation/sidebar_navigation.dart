@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/config/app_constants.dart';
 import '../../core/core.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import 'navigation_constants.dart';
@@ -141,7 +142,7 @@ class SidebarNavigation extends ConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        AppConfig.appName,
+                        AppBrand.name,
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -149,7 +150,7 @@ class SidebarNavigation extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        AppConfig.appTagline,
+                        AppBrand.tagline,
                         style: TextStyle(
                           fontSize: 12,
                           color: theme.textSecondary,

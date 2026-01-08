@@ -32,9 +32,8 @@ import 'shared/providers/shared_providers.dart' show sharedPreferencesProvider;
 import 'shared/debug/debug_tools_setup.dart';
 
 // ⚙️ 环境配置
-import 'core/config/app_review_config.dart';
-import 'core/config/environment_config.dart';
-// AppConfigStorage 不再在 main.dart 直接使用，环境配置直接从 prefs 读取
+import 'core/config/app_settings.dart';
+import 'core/config/dist_config.dart';
 
 /// 允许自签名证书的 HttpOverrides
 ///
@@ -61,17 +60,17 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // 🔍 调试：验证分发配置（仅内部测试模式）
-  if (AppReviewConfig.isInternalDist) {
+  if (DistConfig.isInternal) {
     // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
     // ignore: avoid_print
     print('🔍 分发配置 (DIST=${const String.fromEnvironment('DIST', defaultValue: 'appstore')})');
     // ignore: avoid_print
-    print('   isInternalDist: ${AppReviewConfig.isInternalDist}');
+    print('   isInternal: ${DistConfig.isInternal}');
     // ignore: avoid_print
-    print('   enableDebugPanel: ${AppReviewConfig.enableFloatingButton}');
+    print('   enableDebugPanel: ${DistConfig.enableFloatingButton}');
     // ignore: avoid_print
-    print('   canSwitchEnvironment: ${EnvironmentConfig.canSwitchEnvironment}');
+    print('   canModifyConfig: ${AppSettings.canModifyConfig}');
     // ignore: avoid_print
     print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   }
@@ -88,15 +87,13 @@ void main() async {
     final prefs = await SharedPreferences.getInstance();
     Logger.info('✅ SharedPreferences 初始化完成');
 
-    // ⚙️ 🔥 环境配置必须最先初始化（在任何可能访问 API URL 的组件之前）
-    // 直接从 prefs 读取，避免 AppConfigStorage 的额外初始化
-    // Key 与 AppConfigStorage._keyRuntimeEnv 保持一致
-    final savedEnv = prefs.getString('debug_runtime_env');
-    EnvironmentConfig.initEnvironment(savedEnv);
-    Logger.info('🔧 当前环境: ${EnvironmentConfig.envTag} (存储: ${savedEnv ?? "未设置"})');
-
-    // 📋 打印环境配置（尽早打印，便于调试）
-    EnvironmentConfig.printConfig();
+    // ⚙️ 🔥 应用设置统一初始化（在任何可能访问 API URL 的组件之前）
+    // 一行搞定：服务器环境 + XMPP 传输类型 + 打印配置
+    AppSettings.initialize(prefs);
+    Logger.info(
+      '🔧 服务器: ${AppSettings.serverTag} | '
+      'XMPP: ${AppSettings.currentTransport.displayName}',
+    );
 
     // 🔥 初始化 Talker 日志系统
     await TalkerLoggerAdapter.init();

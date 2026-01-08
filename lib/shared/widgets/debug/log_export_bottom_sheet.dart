@@ -6,7 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../../../core/config/app_config.dart';
+import '../../../core/config/app_constants.dart';
 import '../../../core/logging/talker_logger_adapter.dart';
 import '../overlay/overlay.dart';
 
@@ -258,7 +258,7 @@ class _LogExportBottomSheetState extends State<LogExportBottomSheet> {
       // ignore: deprecated_member_use
       final result = await Share.shareXFiles(
         [XFile(zipPath)],
-        subject: '${AppConfig.appName} 日志文件',
+        subject: '${AppBrand.name} 日志文件',
         text: '设备: $_deviceInfo\n版本: $_appVersion',
       );
 

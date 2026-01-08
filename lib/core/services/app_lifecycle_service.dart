@@ -10,6 +10,7 @@
 /// - 数据刷新：前台时刷新数据
 /// - 埋点：记录用户使用时长
 /// - 推送：前台时静默处理推送
+/// - 应用退出：持久化队列刷新、发送 XMPP 下线消息（Phase R24）
 ///
 /// ⚠️ 迁移指南：
 /// 当前项目中还有部分地方直接使用 WidgetsBindingObserver：
@@ -37,6 +38,8 @@
 ///   service.events.listen((event) {
 ///     if (event is AppResumedLifecycleEvent) {
 ///       // 处理应用回前台
+///     } else if (event is AppDetachingLifecycleEvent) {
+///       // 处理应用即将退出
 ///     }
 ///   });
 /// });
@@ -92,6 +95,18 @@ class NetworkLostLifecycleEvent extends AppLifecycleEvent {
 
   @override
   String toString() => 'NetworkLostLifecycleEvent()';
+}
+
+/// 应用即将销毁事件
+///
+/// 🔧 Phase R24: 应用退出时的最后通知
+/// 触发时机：应用进入 detached 或 hidden 状态
+/// 用途：持久化队列刷新、发送 XMPP 下线消息
+class AppDetachingLifecycleEvent extends AppLifecycleEvent {
+  const AppDetachingLifecycleEvent();
+
+  @override
+  String toString() => 'AppDetachingLifecycleEvent()';
 }
 
 // ============================================================================
@@ -192,7 +207,10 @@ class AppLifecycleService with WidgetsBindingObserver {
 
       case AppLifecycleState.detached:
       case AppLifecycleState.hidden:
-        // 忽略
+        // 🔧 Phase R24: 应用即将销毁，发送事件通知
+        // 用于持久化队列刷新、XMPP 下线消息等清理工作
+        onLog?.call('[LifecycleService] 应用即将销毁');
+        _eventController.add(const AppDetachingLifecycleEvent());
         break;
     }
   }
@@ -279,6 +297,18 @@ class AppLifecycleService with WidgetsBindingObserver {
         .cast<NetworkLostLifecycleEvent>()
         .listen(callback);
   }
+
+  /// 订阅应用即将销毁事件
+  ///
+  /// 🔧 Phase R24: 用于应用退出时的清理工作
+  StreamSubscription<AppDetachingLifecycleEvent> onAppDetaching(
+    void Function(AppDetachingLifecycleEvent event) callback,
+  ) {
+    return events
+        .where((e) => e is AppDetachingLifecycleEvent)
+        .cast<AppDetachingLifecycleEvent>()
+        .listen(callback);
+  }
 }
 
 // ============================================================================
@@ -305,6 +335,8 @@ class AppLifecycleService with WidgetsBindingObserver {
 ///   switch (event) {
 ///     case AppResumedLifecycleEvent():
 ///       // ...
+///     case AppDetachingLifecycleEvent():
+///       // 应用退出前的清理工作
 ///     case NetworkRestoredLifecycleEvent():
 ///       // ...
 ///     // ...

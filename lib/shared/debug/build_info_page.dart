@@ -19,14 +19,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../../core/config/app_review_config.dart';
-import '../../core/config/environment_config.dart';
+import '../../core/config/app_settings.dart';
+import '../../core/config/dist_config.dart';
 import '../../core/core.dart';
 
 /// 是否显示编译信息入口
 ///
 /// 条件：内部测试模式（DIST=internal）
-bool get shouldShowBuildInfo => AppReviewConfig.isInternalDist;
+bool get shouldShowBuildInfo => DistConfig.isInternal;
 
 /// 编译信息页面
 class BuildInfoPage extends ConsumerWidget {
@@ -136,7 +136,7 @@ class BuildInfoPage extends ConsumerWidget {
             title: 'Dart 定义参数',
             icon: Icons.code,
             children: [
-              _InfoRow('ENV', const String.fromEnvironment('ENV', defaultValue: '(未设置)')),
+              _InfoRow('SERVER_ENV', const String.fromEnvironment('SERVER_ENV', defaultValue: '(未设置)')),
               _InfoRow('DIST', const String.fromEnvironment('DIST', defaultValue: 'appstore')),
               _InfoRow('GIT_COMMIT', const String.fromEnvironment('GIT_COMMIT', defaultValue: '(未设置)')),
             ],
@@ -149,10 +149,10 @@ class BuildInfoPage extends ConsumerWidget {
             title: '分发模式状态',
             icon: Icons.verified_user,
             children: [
-              _InfoRow('isInternalDist', AppReviewConfig.isInternalDist.toString()),
-              _InfoRow('isAppStoreDist', AppReviewConfig.isAppStoreDist.toString()),
-              _InfoRow('canSwitchEnvironment', EnvironmentConfig.canSwitchEnvironment.toString()),
-              _InfoRow('enableFloatingButton', AppReviewConfig.enableFloatingButton.toString()),
+              _InfoRow('isInternal', DistConfig.isInternal.toString()),
+              _InfoRow('isAppStore', DistConfig.isAppStore.toString()),
+              _InfoRow('canModifyConfig', AppSettings.canModifyConfig.toString()),
+              _InfoRow('enableFloatingButton', DistConfig.enableFloatingButton.toString()),
             ],
           ),
           const SizedBox(height: 16),
@@ -163,14 +163,14 @@ class BuildInfoPage extends ConsumerWidget {
             title: '服务器环境',
             icon: Icons.cloud,
             children: [
-              _InfoRow('当前环境', EnvironmentConfig.envName),
-              _InfoRow('环境标签', EnvironmentConfig.envTag),
-              _InfoRow('编译时环境', EnvironmentConfig.compiledEnvironment.name),
-              _InfoRow('已切换环境', EnvironmentConfig.isStoredEnvironment.toString()),
-              _InfoRow('API Base URL', EnvironmentConfig.apiBaseUrl),
-              _InfoRow('XMPP Domain', EnvironmentConfig.xmppDomain),
-              _InfoRow('XMPP TCP Port', EnvironmentConfig.xmppTcpPort.toString()),
-              _InfoRow('允许自签名证书', EnvironmentConfig.allowSelfSignedCert.toString()),
+              _InfoRow('当前服务器', AppSettings.serverName),
+              _InfoRow('服务器标签', AppSettings.serverTag),
+              _InfoRow('编译时服务器', AppSettings.compiledServer.displayName),
+              _InfoRow('已切换服务器', AppSettings.isServerOverridden.toString()),
+              _InfoRow('API Base URL', AppSettings.apiBaseUrl),
+              _InfoRow('XMPP TCP URL', AppSettings.xmppTcpUrl),
+              _InfoRow('XMPP WebSocket URL', AppSettings.xmppWebsocketUrl),
+              _InfoRow('允许自签名证书', AppSettings.allowSelfSignedCert.toString()),
             ],
           ),
           const SizedBox(height: 32),
@@ -275,21 +275,22 @@ class BuildInfoPage extends ConsumerWidget {
     buffer.writeln();
 
     buffer.writeln('=== Dart 定义参数 ===');
-    buffer.writeln('ENV: ${const String.fromEnvironment('ENV', defaultValue: '(未设置)')}');
+    buffer.writeln('SERVER_ENV: ${const String.fromEnvironment('SERVER_ENV', defaultValue: '(未设置)')}');
     buffer.writeln('DIST: ${const String.fromEnvironment('DIST', defaultValue: 'appstore')}');
     buffer.writeln('GIT_COMMIT: ${const String.fromEnvironment('GIT_COMMIT', defaultValue: '(未设置)')}');
     buffer.writeln();
 
     buffer.writeln('=== 分发模式状态 ===');
-    buffer.writeln('isInternalDist: ${AppReviewConfig.isInternalDist}');
-    buffer.writeln('isAppStoreDist: ${AppReviewConfig.isAppStoreDist}');
-    buffer.writeln('canSwitchEnvironment: ${EnvironmentConfig.canSwitchEnvironment}');
+    buffer.writeln('isInternal: ${DistConfig.isInternal}');
+    buffer.writeln('isAppStore: ${DistConfig.isAppStore}');
+    buffer.writeln('canModifyConfig: ${AppSettings.canModifyConfig}');
     buffer.writeln();
 
     buffer.writeln('=== 服务器环境 ===');
-    buffer.writeln('当前环境: ${EnvironmentConfig.envName}');
-    buffer.writeln('API Base URL: ${EnvironmentConfig.apiBaseUrl}');
-    buffer.writeln('XMPP Domain: ${EnvironmentConfig.xmppDomain}');
+    buffer.writeln('当前服务器: ${AppSettings.serverName}');
+    buffer.writeln('API Base URL: ${AppSettings.apiBaseUrl}');
+    buffer.writeln('XMPP TCP URL: ${AppSettings.xmppTcpUrl}');
+    buffer.writeln('XMPP WebSocket URL: ${AppSettings.xmppWebsocketUrl}');
 
     Clipboard.setData(ClipboardData(text: buffer.toString()));
     ScaffoldMessenger.of(context).showSnackBar(

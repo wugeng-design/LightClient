@@ -22,15 +22,16 @@ import '../../core/http/network_info.dart';
 import '../../core/http/http_client_factory.dart';
 import '../../core/http/auth/auth_interceptor.dart';
 import '../../core/logging/talker_logger_adapter.dart';
-import '../../core/config/app_config.dart';
+import '../../core/config/app_constants.dart';
+import '../../core/config/app_settings.dart';
 
 /// API Base URL
 ///
-/// 服务器地址统一在 EnvironmentConfig 中配置
+/// 服务器地址统一在 AppSettings 中配置
 /// 本地 Mock: flutter run --dart-define=USE_MOCK=true
-/// 环境切换: flutter run --dart-define=ENV=dev/staging/production
+/// 环境切换: flutter run --dart-define=ENV=dev/staging/prod
 const bool _useMockServer = bool.fromEnvironment('USE_MOCK', defaultValue: false);
-String get _apiBaseUrl => _useMockServer ? AppConfig.mockServerUrl : AppConfig.apiBaseUrl;
+String get _apiBaseUrl => _useMockServer ? AppDev.mockServerUrl : AppSettings.apiBaseUrl;
 
 // ============================================================================
 // 网络相关基础设施
