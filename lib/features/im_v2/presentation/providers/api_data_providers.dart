@@ -27,7 +27,8 @@ import 'messages_provider.dart' show messagesDaoProvider;
 /// 业务 API 群组数据访问
 /// 依赖 appDatabaseProvider，未连接时返回 null
 final apiGroupsDaoProvider = Provider<ApiGroupsDao?>((ref) {
-  final db = ref.watch(appDatabaseProvider);
+  // Phase R27.1: appDatabaseProvider 现在是 StreamProvider，使用 valueOrNull
+  final db = ref.watch(appDatabaseProvider).valueOrNull;
   if (db == null) return null;
   return ApiGroupsDao(db);
 });
@@ -47,7 +48,8 @@ final apiGroupsDaoRequiredProvider = Provider<ApiGroupsDao>((ref) {
 ///
 /// 业务 API 群成员数据访问
 final apiGroupMembersDaoProvider = Provider<ApiGroupMembersDao?>((ref) {
-  final db = ref.watch(appDatabaseProvider);
+  // Phase R27.1: appDatabaseProvider 现在是 StreamProvider，使用 valueOrNull
+  final db = ref.watch(appDatabaseProvider).valueOrNull;
   if (db == null) return null;
   return ApiGroupMembersDao(db);
 });

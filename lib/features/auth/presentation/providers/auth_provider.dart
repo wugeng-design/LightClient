@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,8 +7,6 @@ import '../../../../core/storage/secure_storage_service.dart';
 import '../../../../shared/domain/entities/auth_result.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../shared/providers/shared_providers.dart' show globalAuthInterceptorProvider;
-import '../../../im_v2/core/im_debug_settings.dart';
-import '../../../im_v2/presentation/providers/connection_provider.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../di/auth_dependency_injection.dart';
 import '../../../im_v2/presentation/providers/im_session_provider.dart';
@@ -110,13 +107,11 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
 
         // Auth 已登录，初始化 IM 会话并命令 IM 连接
         final bareJid = session.user.bareJid;
+        // Phase R27: Auth 不再主动命令 IM 连接
+        // ImModuleManager 会监听 Auth 状态并自动初始化/连接
+        // 依赖方向：IM → Auth（正确），而非 Auth → IM（倒置）
         if (bareJid != null && bareJid.isNotEmpty) {
-          // 先初始化 ImSession（供 IM 模块使用）
-          _ref.read(imSessionProvider.notifier).initialize(
-            userId: session.user.id,
-            userBareJid: bareJid,
-          );
-          _connectIm(bareJid);
+          Logger.info('AuthNotifier: 登录成功，bareJid=$bareJid (IM 将自动连接)');
         } else {
           Logger.error('AuthNotifier: Cannot connect IM - bareJid not provided by backend');
         }
@@ -130,83 +125,9 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     }
   }
 
-  // ===========================================================================
-  // IM 连接管理（主从模式：Auth 是主，IM 是从）
-  // ===========================================================================
-
-  /// 命令 IM 连接
-  ///
-  /// Auth 登录成功后调用，不阻塞 Auth 流程。
-  /// IM 连接失败不影响 Auth 状态，仅记录日志。
-  /// IM 内部负责重连逻辑。
-  ///
-  /// 设计原则：
-  /// - Auth 主导何时连接/断开
-  /// - IM 被动响应，不监听 Auth 状态
-  /// - IM 连接状态独立展示，供 UI 显示
-  Future<void> _connectIm(String bareJid) async {
-    // 非 Release 模式可通过设置关闭自动登录
-    if (!kReleaseMode && !ImDebugSettings.autoLoginEnabled) {
-      Logger.info('AuthNotifier: IM auto-login disabled in debug settings');
-      return;
-    }
-
-    Logger.info('AuthNotifier: Commanding IM to connect, bareJid=$bareJid');
-
-    // 延迟到下一帧执行，避免在 Provider build 过程中触发其他 Provider 的 read
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      try {
-        // 检查是否已连接或正在连接
-        final connectionState = _ref.read(connectionProvider);
-        if (connectionState.isConnected) {
-          Logger.info('AuthNotifier: IM already connected, skip');
-          return;
-        }
-        if (connectionState.isConnecting || connectionState.isReconnecting) {
-          Logger.info('AuthNotifier: IM connecting, skip');
-          return;
-        }
-
-        // =====================================================================
-        // MVP 临时方案：使用用户登录密码替代 IM Token
-        // TODO: 服务器 IM Token 支持修复后，恢复使用 getImToken()
-        // =====================================================================
-        final secureStorage = _ref.read(secureStorageServiceProvider);
-        final storedPassword = await secureStorage.read(
-          AuthRepositoryImpl.imAuthPasswordKey,
-        );
-
-        if (storedPassword == null || storedPassword.isEmpty) {
-          Logger.warning('AuthNotifier: No stored password found for IM login');
-          return;
-        }
-
-        // 缓存用于手动重试
-        _ref.read(lastUsedImTokenProvider.notifier).state = storedPassword;
-        Logger.info('AuthNotifier: IM credential fetched (MVP: using stored password)');
-
-        // 原代码（IM Token 方案）- 服务器支持后恢复
-        // final authDatasource = _ref.read(authRemoteDatasourceProvider);
-        // final tokenResult = await authDatasource.getImToken();
-        // _ref.read(lastUsedImTokenProvider.notifier).state = tokenResult.token;
-
-        // 命令 IM 连接
-        final connectionNotifier = _ref.read(connectionProvider.notifier);
-        final result = await connectionNotifier.connect(
-          userBareJid: bareJid,
-          password: storedPassword,
-        );
-
-        if (result.success) {
-          Logger.info('AuthNotifier: IM connected successfully');
-        } else {
-          Logger.warning('AuthNotifier: IM connection failed: ${result.errorMessage}');
-        }
-      } catch (e) {
-        Logger.error('AuthNotifier: Failed to connect IM', error: e);
-      }
-    });
-  }
+  // Phase R27: Auth 不再主动命令 IM 连接
+  // ImModuleManager 会监听 Auth 状态并自动初始化/连接
+  // 详见：lib/features/im_v2/presentation/providers/im_module_provider.dart
 
   Future<void> _refreshToken() async {
     final refreshToken = state.refreshToken;
@@ -299,15 +220,11 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
 
     Logger.info('AuthNotifier: Login successful, isFirstLogin: ${session.isFirstLogin}');
 
-    // Auth 登录成功，初始化 IM 会话并命令 IM 连接
+    // Phase R27: Auth 不再主动命令 IM 连接
+    // ImModuleManager 会监听 Auth 状态并自动初始化/连接
     final bareJid = session.user.bareJid;
     if (bareJid != null && bareJid.isNotEmpty) {
-      // 先初始化 ImSession（供 IM 模块使用）
-      _ref.read(imSessionProvider.notifier).initialize(
-        userId: session.user.id,
-        userBareJid: bareJid,
-      );
-      _connectIm(bareJid);
+      Logger.info('AuthNotifier: 登录成功，bareJid=$bareJid (IM 将自动连接)');
     } else {
       Logger.error('AuthNotifier: Cannot connect IM - bareJid not provided by backend');
     }
@@ -315,45 +232,23 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
 
   /// Logout
   ///
-  /// 🔧 修复：先完成 IM 清理，再切换 Auth 状态
+  /// Phase R27: Auth 只负责认证状态管理，IM 自己监听并响应
   ///
-  /// 之前的问题：
-  /// - 先设置 unauthenticated → UI 立刻跳转 → Provider 可能被 dispose
-  /// - _performLogoutCleanup() 在后台运行，可能被页面销毁打断
-  ///
-  /// 正确顺序：
-  /// 1. 先断开 IM 连接（必须完成，确保数据库正确关闭）
-  /// 2. 清理 IM Session
-  /// 3. 清理用户业务缓存（防止数据泄漏）
-  /// 4. 设置 auth state 为 unauthenticated（触发 UI 导航）
-  /// 5. API logout 可以 fire-and-forget
+  /// 流程：
+  /// 1. 清理 IM 会话状态（告知 IM 用户已登出）
+  /// 2. 清理用户业务缓存
+  /// 3. 设置 auth state 为 unauthenticated（ImModuleManager 会监听并自动 shutdown）
+  /// 4. API logout（fire-and-forget）
   Future<void> logout() async {
     Logger.info('AuthNotifier: Starting logout...');
 
-    // 1. 🔌 先断开 IM 连接（必须等待完成）
-    //    这确保：unavailable presence 已发送、数据已保存、数据库已关闭
-    try {
-      final connectionState = _ref.read(connectionProvider);
-      if (connectionState.isConnected ||
-          connectionState.isConnecting ||
-          connectionState.isReconnecting) {
-        Logger.info('AuthNotifier: Step 1 - Disconnecting IM...');
-        await _ref.read(connectionProvider.notifier).disconnect();
-        Logger.info('AuthNotifier: IM disconnected successfully');
-      } else {
-        Logger.info('AuthNotifier: Step 1 - IM not connected, skip');
-      }
-    } catch (e) {
-      Logger.warning('AuthNotifier: Failed to disconnect IM', error: e);
-      // 继续执行，不阻塞 logout
-    }
-
-    // 2. 🧹 清理 IM 会话状态
-    Logger.info('AuthNotifier: Step 2 - Cleanup IM session');
+    // 1. 🧹 清理 IM 会话状态
+    //    ImModuleManager 会监听 Auth 状态变化并自动 shutdown
+    Logger.info('AuthNotifier: Step 1 - Cleanup IM session');
     _ref.read(imSessionProvider.notifier).cleanup();
 
-    // 3. 🧹 清理用户业务缓存（班级、作业草稿等）
-    Logger.info('AuthNotifier: Step 3 - Cleanup user business cache');
+    // 2. 🧹 清理用户业务缓存（班级、作业草稿等）
+    Logger.info('AuthNotifier: Step 2 - Cleanup user business cache');
     try {
       await _ref.read(userCacheManagerProvider).clearAllUserCache();
       Logger.info('AuthNotifier: User cache cleared successfully');
@@ -362,12 +257,13 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
       // 继续执行，不阻塞 logout
     }
 
-    // 4. 🚪 设置状态为 unauthenticated，触发 UI 导航
-    Logger.info('AuthNotifier: Step 4 - Set auth state to unauthenticated');
+    // 3. 🚪 设置状态为 unauthenticated，触发 UI 导航
+    //    ImModuleManager 监听到此状态变化会自动 shutdown
+    Logger.info('AuthNotifier: Step 3 - Set auth state to unauthenticated (IM 将自动断开)');
     state = const AuthState(status: AuthStatus.unauthenticated);
     _syncTokenToInterceptor();
 
-    // 5. 📡 API logout（fire-and-forget，不阻塞）
+    // 4. 📡 API logout（fire-and-forget，不阻塞）
     _callLogoutApi();
   }
 
@@ -439,26 +335,13 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     try {
       state = state.copyWith(isOperationLoading: true, error: null);
 
-      // 1. 🔌 先断开 IM 连接（必须等待完成）
-      try {
-        final connectionState = _ref.read(connectionProvider);
-        if (connectionState.isConnected ||
-            connectionState.isConnecting ||
-            connectionState.isReconnecting) {
-          Logger.info('AuthNotifier: Step 1 - Disconnecting IM...');
-          await _ref.read(connectionProvider.notifier).disconnect();
-          Logger.info('AuthNotifier: IM disconnected successfully');
-        }
-      } catch (e) {
-        Logger.warning('AuthNotifier: Failed to disconnect IM', error: e);
-      }
-
-      // 2. 🧹 清理 IM 会话状态
-      Logger.info('AuthNotifier: Step 2 - Cleanup IM session');
+      // 1. 🧹 清理 IM 会话状态
+      //    ImModuleManager 会监听 Auth 状态变化并自动 shutdown
+      Logger.info('AuthNotifier: Step 1 - Cleanup IM session');
       _ref.read(imSessionProvider.notifier).cleanup();
 
-      // 3. 🧹 清理用户业务缓存
-      Logger.info('AuthNotifier: Step 3 - Cleanup user business cache');
+      // 2. 🧹 清理用户业务缓存
+      Logger.info('AuthNotifier: Step 2 - Cleanup user business cache');
       try {
         await _ref.read(userCacheManagerProvider).clearAllUserCache();
         Logger.info('AuthNotifier: User cache cleared successfully');
@@ -466,13 +349,13 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
         Logger.warning('AuthNotifier: Failed to clear user cache', error: e);
       }
 
-      // 4. 🗑️ 调用删除账号 API
-      Logger.info('AuthNotifier: Step 4 - Calling delete account API');
+      // 3. 🗑️ 调用删除账号 API
+      Logger.info('AuthNotifier: Step 3 - Calling delete account API');
       final authUseCases = _ref.read(authUseCasesProvider);
       await authUseCases.deleteAccountUseCase.execute();
 
-      // 5. 🚪 设置状态为 unauthenticated
-      Logger.info('AuthNotifier: Step 5 - Set auth state to unauthenticated');
+      // 4. 🚪 设置状态为 unauthenticated（ImModuleManager 会监听并自动 shutdown）
+      Logger.info('AuthNotifier: Step 4 - Set auth state to unauthenticated (IM 将自动断开)');
       state = const AuthState(status: AuthStatus.unauthenticated);
 
       Logger.info('AuthNotifier: Account deletion completed successfully');

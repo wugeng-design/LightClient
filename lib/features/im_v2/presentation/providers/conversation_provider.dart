@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/im_config.dart';
 import '../../core/im_logger.dart';
 import 'conversation_usecase_providers.dart';
+import 'im_module_provider.dart' show imModuleManagerProvider;
 import '../../domain/usecases/conversation/conversation_usecases.dart'
     show PinConversationParams;
 import '../../data/database/app_database.dart' hide Conversation;
@@ -39,7 +40,7 @@ import '../../domain/usecases/get_contact_info_usecase.dart';
 // - AppDatabase: users/{userId}/im/db/im.db
 // - SharedDatabase: users/{userId}/db/shared.db
 // ===========================================================================
-import 'im_session_provider.dart' show imUserIdProvider, imUserBareJidProvider;
+import 'im_session_provider.dart' show imUserIdProvider, imUserBareJidProvider, imXmppDomainRequiredProvider;
 import 'im_user_info_provider.dart' show imUserInfoServiceProvider;
 import '../services/im_user_info_service.dart' show ImUserInfoService;
 
@@ -70,83 +71,59 @@ final imConfigProvider = Provider<ImConfig>((ref) {
 // 6. 数据库版本升级：迁移逻辑在 AppDatabase，此处不涉及
 // ===========================================================================
 
-/// 数据库单例实例
-AppDatabase? _database;
-
-/// 当前数据库对应的用户 ID
-int? _databaseUserId;
-
-/// 关闭数据库
+/// 数据库 Provider（响应式版本）
 ///
-/// 在用户登出时调用，释放数据库资源
-/// 下次登录会重新创建新实例
-Future<void> closeDatabase() async {
-  if (_database == null) {
-    imLog('closeDatabase: 数据库未打开，无需关闭', tag: 'AppDatabase');
-    return;
-  }
-
-  final userId = _databaseUserId;
-  imLog('closeDatabase: 关闭数据库 userId=$userId', tag: 'AppDatabase');
-
-  try {
-    await _database!.close();
-  } catch (e) {
-    imLogError('closeDatabase: 关闭失败 $e', tag: 'AppDatabase');
-  } finally {
-    _database = null;
-    _databaseUserId = null;
-  }
-}
-
-/// 数据库 Provider
+/// Phase R27.1: 修复状态同步问题
+/// 监听 ImModuleManager.databaseStream，当数据库状态变化时实时同步
 ///
-/// v22 简化版：单例管理，一个用户一个数据库
+/// 架构改进：
+/// - ImModuleManager 拥有数据库的完整生命周期
+/// - 通过 databaseStream 监听数据库状态变化
+/// - UI 层通过此 Provider 访问数据库，实时响应 initialize/shutdown
+/// - 数据库由 ImModuleManager.shutdown() 关闭
 ///
 /// 路径: Documents/users/{userId}/im/db/im.db
-final appDatabaseProvider = Provider<AppDatabase?>((ref) {
-  final userId = ref.watch(imUserIdProvider);
+final appDatabaseProvider = StreamProvider<AppDatabase?>((ref) async* {
+  final manager = ref.watch(imModuleManagerProvider);
 
-  // 未登录时返回 null
-  if (userId <= 0) {
-    imLog('appDatabaseProvider: 无有效 userId，返回 null', tag: 'AppDatabase');
-    return null;
+  // 首先返回当前数据库状态
+  yield manager.database as AppDatabase?;
+
+  // 然后监听状态变化，每次数据库变化都重新获取
+  await for (final db in manager.databaseStream) {
+    yield db as AppDatabase?;
   }
-
-  // 复用已有实例（同一用户）
-  if (_database != null && _databaseUserId == userId) {
-    return _database;
-  }
-
-  // 用户切换检测（异常情况，正常流程应先调用 closeDatabase）
-  if (_database != null && _databaseUserId != userId) {
-    imLogWarn(
-      'appDatabaseProvider: 用户切换但数据库未关闭！'
-      '旧用户=$_databaseUserId, 新用户=$userId',
-      tag: 'AppDatabase',
-    );
-    // 不在这里同步关闭，避免异步问题，返回 null 让上层重试
-    return null;
-  }
-
-  // 创建新实例
-  imLog('appDatabaseProvider: 创建数据库 userId=$userId', tag: 'AppDatabase');
-  _database = AppDatabase(userId: userId);
-  _databaseUserId = userId;
-
-  return _database;
 });
 
 /// 数据库 Provider（非空版本）
 ///
-/// Phase 15.4: 用于已连接 IM 状态下的数据库访问
+/// Phase R27.1: 适配 StreamProvider，处理 AsyncValue
+/// 用于已连接 IM 状态下的数据库访问
 /// 如果未连接 IM 会抛出异常，调用前应确保 IM 已连接
 final appDatabaseRequiredProvider = Provider<AppDatabase>((ref) {
-  final db = ref.watch(appDatabaseProvider);
-  if (db == null) {
-    throw StateError('数据库未初始化：IM 未连接');
-  }
-  return db;
+  final dbAsync = ref.watch(appDatabaseProvider);
+
+  // StreamProvider 返回 AsyncValue，需要处理三种状态
+  return dbAsync.when(
+    data: (db) {
+      if (db == null) {
+        throw StateError('数据库未初始化：IM 未连接');
+      }
+      return db;
+    },
+    // Phase R27.1.1: Hot reload 修复 - loading 状态时尝试获取当前值
+    loading: () {
+      // Hot reload 时，可能还在 loading 状态，但 manager.database 可能已经有值
+      // 尝试直接从 manager 获取当前数据库
+      final manager = ref.read(imModuleManagerProvider);
+      final db = manager.database as AppDatabase?;
+      if (db == null) {
+        throw StateError('数据库正在初始化');
+      }
+      return db;
+    },
+    error: (err, stack) => throw err,
+  );
 });
 
 /// ConversationsDao Provider
@@ -248,15 +225,15 @@ final conversationSyncMetaDaoProvider = Provider<ConversationSyncMetaDao>((ref) 
 /// GetContactInfoUseCase Provider
 ///
 /// 使用 Shared 的 UserRepository 获取用户信息
-/// xmppDomain 从 ImConfig 统一获取
+/// xmppDomain 从 ImSession（用户 JID）动态获取
 ///
 /// v18: 使用 ApiUsersDao 查询业务用户数据
 final getContactInfoUseCaseProvider = Provider<GetContactInfoUseCase>((ref) {
-  final config = ref.watch(imConfigProvider);
+  final xmppDomain = ref.watch(imXmppDomainRequiredProvider);
   final apiUsersDao = ref.watch(apiUsersDaoProvider);
 
   return GetContactInfoUseCase(
-    xmppDomain: config.xmppDomain,
+    xmppDomain: xmppDomain,
     apiUsersDao: apiUsersDao, // v18: 业务用户数据
   );
 });
@@ -301,7 +278,7 @@ final contactRepositoryProvider = Provider<ContactRepository>((ref) {
   final vCardsDao = ref.watch(vCardsDaoProvider);
   final getContactInfoUseCase = ref.watch(getContactInfoUseCaseProvider);
   final contactsApiDatasource = ref.watch(contactsApiDatasourceProvider);
-  final imConfig = ref.watch(imConfigProvider);
+  final xmppDomain = ref.watch(imXmppDomainRequiredProvider);
   final rosterDao = ref.watch(rosterDaoProvider);
 
   return ContactRepositoryImpl(
@@ -309,7 +286,7 @@ final contactRepositoryProvider = Provider<ContactRepository>((ref) {
     vCardsDao: vCardsDao,
     getContactInfoUseCase: getContactInfoUseCase,
     contactsApiDatasource: contactsApiDatasource,
-    imConfig: imConfig,
+    xmppDomain: xmppDomain,
     rosterDao: rosterDao,
   );
 });

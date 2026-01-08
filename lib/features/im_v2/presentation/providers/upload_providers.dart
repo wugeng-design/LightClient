@@ -22,6 +22,7 @@ import 'package:arise_edx/features/im_v2/data/upload/media_validator.dart';
 import 'coordinator_providers.dart';
 import 'connection_provider.dart' show connectionProvider;
 import 'conversation_provider.dart' show appDatabaseProvider;
+import 'im_session_provider.dart' show imSessionProvider;
 import 'im_module_provider.dart' show imEventBusRequiredProvider, imXmppConnectionRequiredProvider, imPersistenceQueueRequiredProvider;
 import 'messages_provider.dart' show messagesDaoProvider;
 
@@ -47,11 +48,15 @@ import 'messages_provider.dart' show messagesDaoProvider;
 final httpUploadServiceProvider = Provider<HttpUploadService>((ref) {
   final config = ref.watch(imConfigProvider);
   final xmppConnection = ref.watch(imXmppConnectionRequiredProvider);
+  // 从 ImSession 获取 httpUploadDomain（统一来源）
+  final session = ref.watch(imSessionProvider);
+  final httpUploadDomain = session?.httpUploadDomain ?? '';
 
   final service = HttpUploadService(
     config: config,
     send: xmppConnection.send,
     iqStream: xmppConnection.onIQ,
+    httpUploadDomain: httpUploadDomain,
   );
 
   ref.onDispose(() {
@@ -90,7 +95,8 @@ final imageProcessorProvider = Provider<ImageProcessor>((ref) {
 /// 上传任务数据访问对象
 /// 用于持久化上传任务状态（媒体消息乐观更新）
 final uploadTasksDaoProvider = Provider<UploadTasksDao?>((ref) {
-  final db = ref.watch(appDatabaseProvider);
+  // Phase R27.1: appDatabaseProvider 现在是 StreamProvider，使用 valueOrNull
+  final db = ref.watch(appDatabaseProvider).valueOrNull;
   if (db == null) return null;
   return UploadTasksDao(db);
 });

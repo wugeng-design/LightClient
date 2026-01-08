@@ -2,8 +2,13 @@
 ///
 /// 职责：
 /// - 管理 XMPP 连接状态
-/// - 提供连接/断开操作
-/// - 监听连接状态变化
+/// - 提供连接/断开操作（主要用于 Debug 工具）
+/// - 监听连接状态变化（EventBus 驱动）
+///
+/// Phase R27 架构说明：
+/// - **生产流程（响应式）**：Auth 登录 → im_module_provider 监听 → ImModuleManager 自动初始化和连接
+/// - **Debug 流程（手动）**：im_connection_banner → connectionProvider.connect() → ImModuleManager
+/// - connect() 方法会检查 ImModuleManager 状态，避免重复初始化
 ///
 /// 架构位置（Phase R8 更新）：
 /// ```
@@ -23,7 +28,6 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
-import 'package:arise_edx/features/im_v2/core/im_environment.dart';
 import 'package:arise_edx/features/im_v2/core/im_lifecycle_monitor.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
@@ -207,11 +211,23 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
   /// 连接到 XMPP 服务器
   ///
   /// v23 重构：委托给 ImModuleManager
+  /// Phase R27: 兼容响应式架构和 Debug 工具手动连接
+  ///
+  /// 使用场景：
+  /// 1. **Debug 工具手动连接**（im_connection_banner.dart）
+  ///    - 开发测试时手动触发连接
+  ///    - 会检查 ImModuleManager 状态，避免重复初始化
+  /// 2. **历史兼容**（旧代码可能仍调用此方法）
   ///
   /// 流程：
   /// 1. 获取 ImModuleManager
-  /// 2. 调用 initialize()（创建 Layer 0-6 组件）
-  /// 3. 调用 connect()（建立 XMPP 连接）
+  /// 2. 检查是否已初始化（Phase R27 防止重复）
+  /// 3. 如需要，调用 initialize()（创建 Layer 0-6 组件）
+  /// 4. 调用 connect()（建立 XMPP 连接）
+  ///
+  /// ⚠️ 注意：
+  /// - Phase R27 响应式架构下，正常登录流程由 im_module_provider 自动处理
+  /// - 本方法主要用于 Debug 工具，生产环境不应手动调用
   ///
   /// [resource] XMPP 资源名，默认根据平台自动设置
   /// [useTLS] 是否使用 TLS（仅 Web 端有效）
@@ -254,32 +270,55 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
     }
 
     try {
-      // Phase 1: 初始化 ImModuleManager（创建 Layer 0-6 组件）
-      perfCollector.startPhase(InitPhase.dbPreCreate);
-      imLog('🚀 Phase 1: 初始化 ImModuleManager...', tag: 'ConnectionProvider');
+      // Phase R27: 检查 ImModuleManager 状态，避免重复初始化
+      // 场景：用户已通过 Auth 登录（触发 Phase R27 自动初始化），然后使用 Debug 工具手动连接
+      final currentState = moduleManager.state;
+      final alreadyInitialized = currentState == ImModuleState.initialized ||
+          currentState == ImModuleState.connecting ||
+          currentState == ImModuleState.connected;
 
-      final dataSyncOrchestrator = _ref.read(dataSyncOrchestratorProvider);
-      final initSuccess = await moduleManager.initialize(ImModuleInitParams(
-        userId: userId,
-        userBareJid: userBareJid,
-        onConnectedCallback: () async {
-          imLog('✅ 连接成功回调，启动数据同步', tag: 'ConnectionProvider');
-          await dataSyncOrchestrator.startSync();
-        },
-        onDisconnectedCallback: () async {
-          imLog('🔌 断开连接回调，停止数据同步', tag: 'ConnectionProvider');
-          await dataSyncOrchestrator.stopSync();
-        },
-      ));
+      if (alreadyInitialized) {
+        imLog('⏭️ ImModuleManager 已初始化 (state=$currentState)，跳过 Phase 1',
+            tag: 'ConnectionProvider');
+      } else {
+        // Phase 1: 初始化 ImModuleManager（创建 Layer 0-6 组件）
+        perfCollector.startPhase(InitPhase.dbPreCreate);
+        imLog('🚀 Phase 1: 初始化 ImModuleManager...', tag: 'ConnectionProvider');
 
-      perfCollector.endPhase(InitPhase.dbPreCreate);
+        // 🔧 Phase R26: 在 ImModuleManager.initialize() 之后再读取 dataSyncOrchestratorProvider
+        // 原因：
+        // 1. ImModuleManager.initialize() 会通过 databaseFactory 读取 appDatabaseRequiredProvider
+        // 2. 这确保了数据库已经初始化（imUserIdProvider 已设置，appDatabaseProvider 已创建数据库）
+        // 3. dataSyncOrchestratorProvider 依赖数据库（conversationsDaoProvider 等），必须在数据库就绪后读取
+        //
+        // 旧方案（错误）：在 initialize() 之前读取 dataSyncOrchestrator，导致 StateError
+        // 新方案（正确）：在回调中延迟读取，此时数据库已就绪
+        final initSuccess = await moduleManager.initialize(ImModuleInitParams(
+          userId: userId,
+          userBareJid: userBareJid,
+          onConnectedCallback: () async {
+            imLog('✅ 连接成功回调，启动数据同步', tag: 'ConnectionProvider');
+            // 在回调中读取 dataSyncOrchestrator（此时数据库已就绪）
+            final dataSyncOrchestrator = _ref.read(dataSyncOrchestratorProvider);
+            await dataSyncOrchestrator.startSync();
+          },
+          onDisconnectedCallback: () async {
+            imLog('🔌 断开连接回调，停止数据同步', tag: 'ConnectionProvider');
+            // 在回调中读取 dataSyncOrchestrator（此时数据库已就绪）
+            final dataSyncOrchestrator = _ref.read(dataSyncOrchestratorProvider);
+            await dataSyncOrchestrator.stopSync();
+          },
+        ));
 
-      if (!initSuccess) {
-        perfCollector.endInit(success: false, errorMessage: '模块初始化失败');
-        return ConnectResult.failure('ImModuleManager 初始化失败');
+        perfCollector.endPhase(InitPhase.dbPreCreate);
+
+        if (!initSuccess) {
+          perfCollector.endInit(success: false, errorMessage: '模块初始化失败');
+          return ConnectResult.failure('ImModuleManager 初始化失败');
+        }
+
+        imLog('✅ Phase 1: ImModuleManager 初始化完成', tag: 'ConnectionProvider');
       }
-
-      imLog('✅ Phase 1: ImModuleManager 初始化完成', tag: 'ConnectionProvider');
 
       // Phase 2: 建立 XMPP 连接
       perfCollector.startPhase(InitPhase.xmppConnect);
@@ -343,9 +382,6 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
       // 委托给 ImModuleManager.shutdown()
       // 内部会按正确顺序关闭所有组件
       await moduleManager.shutdown();
-
-      // 清理 IM 环境（保留，用于清理全局状态）
-      await imEnvironment.cleanup();
 
       totalStopwatch.stop();
       monitor.endDisconnect();

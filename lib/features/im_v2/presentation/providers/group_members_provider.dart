@@ -18,13 +18,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/im_config.dart' show ImConfig;
 import '../../core/jid_helper.dart';
 import '../../data/database/app_database.dart' show VCard;
 import '../../domain/entities/group.dart';
 import '../../domain/entities/group_member.dart';
-import 'conversation_provider.dart' show imConfigProvider, vCardsDaoProvider;
+import 'conversation_provider.dart' show vCardsDaoProvider;
 import 'coordinator_providers.dart';
+import 'im_session_provider.dart' show imXmppDomainRequiredProvider;
 import 'usecase_providers.dart';
 
 /// 群组成员 Provider (family, 按 groupBareJid 区分)
@@ -187,10 +187,10 @@ final cachedUserCacheProvider =
 ///    → 提取 nickname → 构造 `{nickname}@{xmppDomain}`
 ///
 /// [memberXmppJid] 群成员的 XMPP JID（可能是 bareJid 或 occupantFullJid）
-/// [config] IM 配置，用于构造 bareJid
+/// [xmppDomain] XMPP 域名（从当前用户 JID 获取）
 ///
 /// 返回推断的 bareJid，如果无法推断则返回 null
-String? resolveBareJidFromMemberXmppJid(String memberXmppJid, ImConfig config) {
+String? resolveBareJidFromMemberXmppJid(String memberXmppJid, String xmppDomain) {
   // 1. 如果是 bareJid → 直接返回
   if (JidHelper.isBareJid(memberXmppJid)) {
     return JidHelper.normalizeBareJid(memberXmppJid);
@@ -201,7 +201,7 @@ String? resolveBareJidFromMemberXmppJid(String memberXmppJid, ImConfig config) {
     final nickname = JidHelper.getNickname(memberXmppJid);
     if (nickname != null && nickname.isNotEmpty) {
       // 构造 bareJid: {nickname}@{xmppDomain}
-      final inferredBareJid = config.buildJid(nickname);
+      final inferredBareJid = '$nickname@$xmppDomain';
       return JidHelper.normalizeBareJid(inferredBareJid);
     }
   }
@@ -226,11 +226,11 @@ String? resolveBareJidFromMemberXmppJid(String memberXmppJid, ImConfig config) {
 final smartUserCacheProvider = FutureProvider.family<
     ({String? resolvedBareJid, VCard? userCache}), String>(
   (ref, memberXmppJid) async {
-    final config = ref.watch(imConfigProvider);
+    final xmppDomain = ref.watch(imXmppDomainRequiredProvider);
     final dao = ref.watch(vCardsDaoProvider);
 
     // 推断 bareJid
-    final resolvedBareJid = resolveBareJidFromMemberXmppJid(memberXmppJid, config);
+    final resolvedBareJid = resolveBareJidFromMemberXmppJid(memberXmppJid, xmppDomain);
 
     if (resolvedBareJid == null) {
       return (resolvedBareJid: null, userCache: null);

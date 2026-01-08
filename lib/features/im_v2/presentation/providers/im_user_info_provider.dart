@@ -29,7 +29,8 @@ import 'conversation_provider.dart'
 import 'coordinator_providers.dart' show apiDependencyProvider;
 import 'group_members_provider.dart'
     show groupMemberMapProvider, cachedUserCacheProvider;
-import 'im_session_provider.dart' show imUserBareJidProvider;
+import 'im_session_provider.dart'
+    show imUserBareJidProvider, imSessionProvider, imXmppDomainRequiredProvider;
 
 // ===========================================================================
 // ImUserInfoService Provider
@@ -52,12 +53,11 @@ import 'im_session_provider.dart' show imUserBareJidProvider;
 final imUserInfoServiceProvider = Provider<ImUserInfoService>((ref) {
   // 监听业务用户变化，用户切换时 Service 会被重建
   // 此时 onDispose 会被调用，清理旧的 Timer 和 Completer 队列
-  ref.watch(imUserBareJidProvider);
+  final xmppDomain = ref.watch(imXmppDomainRequiredProvider);
 
   final userCacheDao = ref.watch(apiUsersDaoProvider);
   final apiGroupsDao = ref.watch(apiGroupsDaoRequiredProvider);
   final apiGroupMembersDao = ref.watch(apiGroupMembersDaoRequiredProvider);
-  final config = ref.watch(imConfigProvider);
 
   // 获取 API 依赖（可能为 null）
   final apiDeps = ref.watch(apiDependencyProvider);
@@ -66,7 +66,7 @@ final imUserInfoServiceProvider = Provider<ImUserInfoService>((ref) {
     userCacheDao: userCacheDao,
     apiGroupsDao: apiGroupsDao,
     apiGroupMembersDao: apiGroupMembersDao,
-    config: config,
+    xmppDomain: xmppDomain,
     classMembersFetcher: apiDeps?.classMembersFetcher,
     batchUsersFetcher: apiDeps?.batchUsersFetcher,
     batchUsersByJidsFetcher: apiDeps?.batchUsersByJidsFetcher, // v2.7.1: 新增
@@ -155,7 +155,9 @@ String _resolveGroupMemberNickname(
       }
 
       // 未找到：从 xmppNickname 推断 bareJid 并查缓存
-      final inferredBareJid = config.buildJid(xmppNickname);
+      final session = ref.read(imSessionProvider);
+      if (session == null) return xmppNickname;
+      final inferredBareJid = session.buildJid(xmppNickname);
       return _resolveBareJidNickname(ref, inferredBareJid, config);
     },
     loading: () => xmppNickname,
@@ -218,7 +220,8 @@ String _extractFallbackNickname(String jidOrOccupantJid) {
     }
   }
 
-  // 从 bareJid 提取 localpart
+  // TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
+  // 从 bareJid 提取 localpart 作为临时 fallback
   return JidHelper.getJidLocalpart(jidOrOccupantJid) ?? jidOrOccupantJid;
 }
 

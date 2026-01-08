@@ -16,6 +16,7 @@
 /// ref.read(imSessionProvider.notifier).initialize(
 ///   userId: user.id,
 ///   userBareJid: user.bareJid!,
+///   nickname: user.nickname ?? 'user',  // ⚠️ 必须从业务系统获取
 /// );
 ///
 /// // Auth 登出时
@@ -24,7 +25,8 @@
 /// // IM 模块使用
 /// final session = ref.watch(imSessionProvider);
 /// if (session != null) {
-///   final myJid = session.userBareJid;
+///   final nickname = session.nickname;    // ✅ 从 session 获取
+///   final mucDomain = session.mucDomain;  // ✅ 从 session 获取
 /// }
 /// ```
 library;
@@ -32,6 +34,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/im_logger.dart';
+import '../../core/jid_helper.dart';
 
 // =============================================================================
 // 状态定义
@@ -55,21 +58,92 @@ class ImSession {
   /// - 消息发送者识别
   final String userBareJid;
 
+  /// 用户昵称（从业务系统获取）
+  ///
+  /// 用于：
+  /// - 群聊中显示的昵称
+  /// - 群成员列表显示名称
+  ///
+  /// ⚠️ 不要从 JID 提取 localpart 作为昵称！
+  final String nickname;
+
   /// 会话初始化时间
   final DateTime initializedAt;
 
   const ImSession({
     required this.userId,
     required this.userBareJid,
+    required this.nickname,
     required this.initializedAt,
   });
 
   /// 是否已初始化（有效会话）
   bool get isValid => userId > 0 && userBareJid.isNotEmpty;
 
+  // ===========================================================================
+  // JID 相关便捷方法
+  // ===========================================================================
+  //
+  // 设计决策：
+  // 登录后从后端获取的 userBareJid 已包含正确的 domain，
+  // 需要构建其他 JID 时应从 userBareJid 提取 domain，
+  // 而不是从环境配置读取，确保一致性。
+  // ===========================================================================
+
+  /// XMPP 域名（从 userBareJid 提取）
+  ///
+  /// 示例: user@lightim.walkinlight.ai → lightim.walkinlight.ai
+  String get xmppDomain => JidHelper.getJidDomain(userBareJid);
+
+  /// MUC (群聊) 服务域名
+  ///
+  /// 格式: conference.{xmppDomain}
+  String get mucDomain => JidHelper.getMucDomain(userBareJid);
+
+  /// HTTP 上传服务域名
+  ///
+  /// 格式: upload.{xmppDomain}
+  String get httpUploadDomain => JidHelper.getHttpUploadDomain(userBareJid);
+
+  /// 根据用户 ID 构建完整 JID
+  ///
+  /// 示例: buildJid('teacher1') → 'teacher1@lightim.walkinlight.ai'
+  String buildJid(String otherId) => '$otherId@$xmppDomain';
+
+  /// 判断 JID 是否是当前用户
+  ///
+  /// 支持 bareJid、fullJid 和群聊 occupantJid 匹配
+  /// - bareJid: user@domain → 提取 localpart 比较
+  /// - fullJid: user@domain/resource → 提取 localpart 比较
+  /// - occupantJid: room@conference/nickname → 提取 nickname 比较
+  ///
+  /// 示例:
+  /// ```dart
+  /// session.isFromMe('user70@domain');           // true (bareJid)
+  /// session.isFromMe('user70@domain/mobile');    // true (fullJid)
+  /// session.isFromMe('room@conference/user70');  // true (occupantJid, nickname 匹配)
+  /// ```
+  bool isFromMe(String jid) {
+    final myLocalpart = JidHelper.getJidLocalpart(userBareJid);
+    if (myLocalpart == null) return false;
+
+    // 1. 尝试作为普通 JID 解析
+    final jidLocalpart = JidHelper.getJidLocalpart(jid);
+    if (jidLocalpart == myLocalpart) return true;
+
+    // 2. 尝试作为 occupantJid 解析（群聊消息）
+    final resource = JidHelper.getJidResource(jid);
+    if (resource == myLocalpart) return true;
+
+    // 3. 尝试匹配 nickname
+    if (resource == nickname) return true;
+
+    return false;
+  }
+
   @override
   String toString() =>
-      'ImSession(userId: $userId, userBareJid: $userBareJid)';
+      'ImSession(userId: $userId, nickname: $nickname, userBareJid: $userBareJid)';
 
   @override
   bool operator ==(Object other) =>
@@ -77,10 +151,11 @@ class ImSession {
       other is ImSession &&
           runtimeType == other.runtimeType &&
           userId == other.userId &&
-          userBareJid == other.userBareJid;
+          userBareJid == other.userBareJid &&
+          nickname == other.nickname;
 
   @override
-  int get hashCode => userId.hashCode ^ userBareJid.hashCode;
+  int get hashCode => userId.hashCode ^ userBareJid.hashCode ^ nickname.hashCode;
 }
 
 // =============================================================================
@@ -113,6 +188,7 @@ class ImSessionNotifier extends StateNotifier<ImSession?> {
   void initialize({
     required int userId,
     required String userBareJid,
+    required String nickname,
   }) {
     // 检查是否是同一用户（避免重复初始化）
     if (state != null &&
@@ -133,11 +209,12 @@ class ImSessionNotifier extends StateNotifier<ImSession?> {
     state = ImSession(
       userId: userId,
       userBareJid: userBareJid,
+      nickname: nickname,
       initializedAt: DateTime.now(),
     );
 
     imLog(
-      'ImSession 已初始化: userId=$userId, bareJid=$userBareJid',
+      'ImSession 已初始化: userId=$userId, nickname=$nickname',
       tag: 'ImSession',
     );
   }
@@ -185,6 +262,36 @@ final imUserIdProvider = Provider<int>((ref) {
 final imUserBareJidProvider = Provider<String>((ref) {
   final session = ref.watch(imSessionProvider);
   return session?.userBareJid ?? '';
+});
+
+/// 当前 XMPP 域名 Provider（可空版本）
+///
+/// 返回当前用户的 XMPP 域名（从 userBareJid 提取）
+/// 未初始化时返回空字符串
+///
+/// ⚠️ 注意：仅用于 UI 显示等允许空值的场景
+/// 对于必须有值的场景，请使用 imSessionProvider 并检查 session != null
+@Deprecated('使用 imSessionProvider?.xmppDomain 或 watch(imSessionProvider) 替代')
+final imXmppDomainProvider = Provider<String>((ref) {
+  final session = ref.watch(imSessionProvider);
+  return session?.xmppDomain ?? '';
+});
+
+/// 当前 XMPP 域名（必须已登录）
+///
+/// 返回当前用户的 XMPP 域名
+/// 如果未登录会抛出 StateError
+///
+/// 用于 IM 核心功能（必须已登录才能使用）
+final imXmppDomainRequiredProvider = Provider<String>((ref) {
+  final session = ref.watch(imSessionProvider);
+  if (session == null || !session.isValid) {
+    throw StateError(
+      'IM 会话未初始化。xmppDomain 仅在用户登录后可用。'
+      '请确保 imSessionProvider.initialize() 已被调用。',
+    );
+  }
+  return session.xmppDomain;
 });
 
 /// IM 会话是否已初始化 Provider

@@ -51,6 +51,14 @@ import 'package:arise_edx/features/im_v2/data/outbound/message_serializer.dart';
 
 import 'package:arise_edx/features/auth/di/auth_dependency_injection.dart'
     show authRemoteDatasourceProvider;
+import 'package:arise_edx/features/auth/presentation/providers/auth_provider.dart'
+    show authProvider, AuthState, AuthStatus;
+import 'package:arise_edx/features/auth/data/repositories/auth_repository_impl.dart'
+    show AuthRepositoryImpl;
+import 'package:arise_edx/core/storage/secure_storage_service.dart'
+    show secureStorageServiceProvider;
+
+import 'im_session_provider.dart' show imSessionProvider;
 
 // ===========================================================================
 // ImModuleManager Provider
@@ -78,20 +86,30 @@ final imModuleManagerProvider = Provider<ImModuleManager>((ref) {
     config: config,
     // 注入全局生命周期服务（共享，不需要自己创建和销毁）
     lifecycleService: lifecycleService,
-    // 数据库工厂：创建 AppDatabase 并包装为 DatabaseDependencies
+    // 🔧 Phase R27: 数据库工厂 - ImModuleManager 创建并拥有数据库（完全自包含）
+    // 架构改进：
+    // 1. ImModuleManager 拥有数据库的完整生命周期（创建→使用→关闭）
+    // 2. UI 层通过 ImModuleManager.database getter 访问（而非独立创建）
+    // 3. 符合"高内聚、低耦合"原则
     databaseFactory: (int userId) async {
       imLog('ImModuleManager: 创建数据库 userId=$userId', tag: 'ImModule');
-      final db = AppDatabase(userId: userId);
 
-      // 创建 PersistenceQueue（需要 DAO 和其他依赖）
-      // 注意：这里创建的是 ImModuleManager 内部使用的 PersistenceQueue
-      // 与 Riverpod Provider 层的 persistenceQueueProvider 独立
+      // ✅ ImModuleManager 创建数据库（拥有所有权）
+      final db = AppDatabase(userId: userId);
+      imLog('ImModuleManager: 创建数据库实例 hashCode=${db.hashCode}', tag: 'ImModule');
+
+      // 创建 PersistenceQueue（使用 ImModuleManager 的数据库）
       final persistenceQueue = PersistenceQueue.forImModule(db: db);
 
       return DatabaseDependencies(
         persistenceQueue: persistenceQueue,
+        database: db,  // ✅ 返回数据库实例，供 UI 层使用
+        // ✅ ImModuleManager 负责关闭数据库
         closeDatabase: () async {
-          imLog('ImModuleManager: 关闭数据库 userId=$userId', tag: 'ImModule');
+          imLog(
+            'ImModuleManager: 关闭数据库 userId=$userId (hashCode=${db.hashCode})',
+            tag: 'ImModule',
+          );
           await db.close();
         },
       );
@@ -112,12 +130,206 @@ final imModuleManagerProvider = Provider<ImModuleManager>((ref) {
     },
   );
 
+  // =========================================================================
+  // Phase R27: 响应式架构 - ImModuleManager 监听 Auth 状态自主初始化
+  // =========================================================================
+  //
+  // 架构改进：
+  // 1. Auth 层只负责认证，不命令 IM
+  // 2. ImModuleManager 监听 Auth 状态，自主决定何时初始化/连接/断开
+  // 3. UI 层监听 IM 状态，被动响应
+  //
+  // 依赖方向（正确）：
+  //   UI 层 → 监听 → IM 状态
+  //   IM 层 → 监听 → Auth 状态
+  //   Auth 层 → 独立 → 只负责认证
+  // =========================================================================
+
+  ref.listen<AuthState>(authProvider, (previous, next) async {
+    // === Auth 登录成功 → 自动初始化 IM ===
+    if (next.status == AuthStatus.authenticated &&
+        previous?.status != AuthStatus.authenticated) {
+      final user = next.user;
+      if (user == null || user.bareJid == null || user.bareJid!.isEmpty) {
+        imLogWarn(
+          'ImModuleManager: Auth 登录成功但用户信息不完整，跳过 IM 初始化',
+          tag: 'ImModule',
+        );
+        return;
+      }
+
+      imLog(
+        'ImModuleManager: Auth 登录成功，自动初始化 IM (userId=${user.id})',
+        tag: 'ImModule',
+      );
+
+      try {
+        // 1. 设置 ImSession（供 DAO 等使用）
+        ref.read(imSessionProvider.notifier).initialize(
+          userId: user.id,
+          userBareJid: user.bareJid!,
+          nickname: user.nickname,
+        );
+
+        // 2. 初始化 ImModuleManager
+        final initSuccess = await manager.initialize(ImModuleInitParams(
+          userId: user.id,
+          userBareJid: user.bareJid!,
+        ));
+
+        if (!initSuccess) {
+          imLogError('ImModuleManager: 初始化失败', tag: 'ImModule');
+          return;
+        }
+
+        imLog('ImModuleManager: 初始化成功', tag: 'ImModule');
+
+        // 3. 获取密码并连接（MVP 方案：使用登录密码）
+        final secureStorage = ref.read(secureStorageServiceProvider);
+        final password = await secureStorage.read(
+          AuthRepositoryImpl.imAuthPasswordKey,
+        );
+
+        if (password == null || password.isEmpty) {
+          imLogWarn(
+            'ImModuleManager: 无存储密码，无法连接 IM',
+            tag: 'ImModule',
+          );
+          return;
+        }
+
+        // 4. 连接 IM
+        final connectSuccess = await manager.connect(ImConnectParams(
+          fullJid: '${user.bareJid}/mobile',
+          password: password,
+          websocketUrl: _buildWebsocketUrl(user.bareJid!, useTLS: true),
+        ));
+
+        if (connectSuccess) {
+          imLogSuccess('ImModuleManager: 连接成功', tag: 'ImModule');
+        } else {
+          imLogWarn('ImModuleManager: 连接失败', tag: 'ImModule');
+        }
+      } catch (e, stack) {
+        imLogError(
+          'ImModuleManager: 初始化或连接失败',
+          tag: 'ImModule',
+          error: e,
+          stackTrace: stack,
+        );
+      }
+    }
+
+    // === Auth 登出 → 自动清理 IM ===
+    else if (next.status == AuthStatus.unauthenticated &&
+        previous?.status == AuthStatus.authenticated) {
+      imLog('ImModuleManager: Auth 登出，自动清理 IM', tag: 'ImModule');
+
+      try {
+        await manager.shutdown();
+        ref.read(imSessionProvider.notifier).cleanup();
+        imLogSuccess('ImModuleManager: 清理完成', tag: 'ImModule');
+      } catch (e, stack) {
+        imLogError(
+          'ImModuleManager: 清理失败',
+          tag: 'ImModule',
+          error: e,
+          stackTrace: stack,
+        );
+      }
+    }
+  });
+
+  // Phase R27.1.1: Hot reload 修复 - 检查当前 Auth 状态
+  // ref.listen 只监听状态变化，hot reload 时状态没变化不会触发
+  // 所以需要检查当前状态，如果已登录则立即初始化
+  final currentAuthState = ref.read(authProvider);
+  if (currentAuthState.status == AuthStatus.authenticated) {
+    final user = currentAuthState.user;
+    if (user != null && user.bareJid != null && user.bareJid!.isNotEmpty) {
+      // 延迟执行，避免在 Provider 创建过程中执行异步操作
+      Future.microtask(() async {
+        imLog(
+          'ImModuleManager: Hot reload 检测到已登录，自动初始化 IM (userId=${user.id})',
+          tag: 'ImModule',
+        );
+
+        try {
+          // 1. 设置 ImSession
+          ref.read(imSessionProvider.notifier).initialize(
+            userId: user.id,
+            userBareJid: user.bareJid!,
+            nickname: user.nickname,
+          );
+
+          // 2. 初始化 ImModuleManager
+          final initSuccess = await manager.initialize(ImModuleInitParams(
+            userId: user.id,
+            userBareJid: user.bareJid!,
+          ));
+
+          if (!initSuccess) {
+            imLogWarn('ImModuleManager: Hot reload 初始化失败', tag: 'ImModule');
+            return;
+          }
+
+          // 3. 获取密码并连接（MVP 方案：使用登录密码）
+          final secureStorage = ref.read(secureStorageServiceProvider);
+          final password = await secureStorage.read(
+            AuthRepositoryImpl.imAuthPasswordKey,
+          );
+
+          if (password == null || password.isEmpty) {
+            imLogWarn(
+              'ImModuleManager: Hot reload 无存储密码，无法连接 IM',
+              tag: 'ImModule',
+            );
+            return;
+          }
+
+          // 4. 连接 IM
+          final connectSuccess = await manager.connect(ImConnectParams(
+            fullJid: '${user.bareJid}/mobile',
+            password: password,
+            websocketUrl: _buildWebsocketUrl(user.bareJid!, useTLS: true),
+          ));
+
+          if (connectSuccess) {
+            imLogSuccess('ImModuleManager: Hot reload 连接成功', tag: 'ImModule');
+          } else {
+            imLogWarn('ImModuleManager: Hot reload 连接失败', tag: 'ImModule');
+          }
+        } catch (e, stack) {
+          imLogError(
+            'ImModuleManager: Hot reload 初始化或连接失败',
+            tag: 'ImModule',
+            error: e,
+            stackTrace: stack,
+          );
+        }
+      });
+    }
+  }
+
   ref.onDispose(() {
     manager.dispose();
   });
 
   return manager;
 });
+
+// =========================================================================
+// 工具函数
+// =========================================================================
+
+/// 构建 WebSocket URL
+///
+/// 与 ConnectionRepositoryImpl 逻辑一致
+String _buildWebsocketUrl(String userBareJid, {required bool useTLS}) {
+  final domain = userBareJid.split('@').last;
+  final protocol = useTLS ? 'wss' : 'ws';
+  return '$protocol://$domain:5443/ws';
+}
 
 /// ImModuleManager 状态流 Provider
 ///
@@ -138,19 +350,48 @@ final imModuleHealthProvider = Provider<ImModuleHealth>((ref) {
 });
 
 // ===========================================================================
+// Provider 工厂函数
+// ===========================================================================
+
+/// 创建组件访问 Provider（统一模式）
+///
+/// Phase R27.1: 统一管理组件访问，确保状态同步
+///
+/// 用法：
+/// ```dart
+/// final imEventBusProvider = _createComponentProvider<EventBus>(
+///   (manager) => manager.eventBus,
+/// );
+/// ```
+///
+/// 特点：
+/// - 自动监听 imModuleStateProvider，确保组件变化时重新计算
+/// - 统一模式，减少代码重复
+/// - 类型安全（泛型）
+Provider<T?> _createComponentProvider<T>(
+  T? Function(ImModuleManager) getter,
+) {
+  return Provider<T?>((ref) {
+    // 监听状态变化，确保组件变化时重新计算（如 initialize/shutdown）
+    ref.watch(imModuleStateProvider);
+    final manager = ref.watch(imModuleManagerProvider);
+    return getter(manager);
+  });
+}
+
+// ===========================================================================
 // 组件访问 Provider（从 ImModuleManager 获取）
 // ===========================================================================
-// 这些 Provider 用于向后兼容，逐步迁移后可删除
+// Phase R27.1: 使用工厂函数统一创建，自动监听状态变化
 // ===========================================================================
 
 /// EventBus Provider（从 ImModuleManager 获取）
 ///
 /// 注意：如果 ImModuleManager 未初始化，返回 null
 /// 使用 imEventBusRequiredProvider 获取非空版本
-final imEventBusProvider = Provider<EventBus?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.eventBus;
-});
+final imEventBusProvider = _createComponentProvider<EventBus>(
+  (manager) => manager.eventBus,
+);
 
 /// EventBus Required Provider
 ///
@@ -164,10 +405,9 @@ final imEventBusRequiredProvider = Provider<EventBus>((ref) {
 });
 
 /// XmppConnection Provider（从 ImModuleManager 获取）
-final imXmppConnectionProvider = Provider<XmppConnection?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.xmppConnection;
-});
+final imXmppConnectionProvider = _createComponentProvider<XmppConnection>(
+  (manager) => manager.xmppConnection,
+);
 
 /// XmppConnection Required Provider
 final imXmppConnectionRequiredProvider = Provider<XmppConnection>((ref) {
@@ -179,10 +419,9 @@ final imXmppConnectionRequiredProvider = Provider<XmppConnection>((ref) {
 });
 
 /// PersistenceQueue Provider（从 ImModuleManager 获取）
-final imPersistenceQueueProvider = Provider<PersistenceQueue?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.persistenceQueue;
-});
+final imPersistenceQueueProvider = _createComponentProvider<PersistenceQueue>(
+  (manager) => manager.persistenceQueue,
+);
 
 /// PersistenceQueue Required Provider
 final imPersistenceQueueRequiredProvider = Provider<PersistenceQueue>((ref) {
@@ -194,34 +433,29 @@ final imPersistenceQueueRequiredProvider = Provider<PersistenceQueue>((ref) {
 });
 
 /// TransientStateManager Provider（从 ImModuleManager 获取）
-final imTransientStateManagerProvider = Provider<TransientStateManager?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.transientStateManager;
-});
+final imTransientStateManagerProvider = _createComponentProvider<TransientStateManager>(
+  (manager) => manager.transientStateManager,
+);
 
 /// EventDispatcher Provider（从 ImModuleManager 获取）
-final imEventDispatcherProvider = Provider<EventDispatcher?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.eventDispatcher;
-});
+final imEventDispatcherProvider = _createComponentProvider<EventDispatcher>(
+  (manager) => manager.eventDispatcher,
+);
 
 /// MessageReceiver Provider（从 ImModuleManager 获取）
-final imMessageReceiverProvider = Provider<MessageReceiver?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.messageReceiver;
-});
+final imMessageReceiverProvider = _createComponentProvider<MessageReceiver>(
+  (manager) => manager.messageReceiver,
+);
 
 /// PresenceReceiver Provider（从 ImModuleManager 获取）
-final imPresenceReceiverProvider = Provider<PresenceReceiver?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.presenceReceiver;
-});
+final imPresenceReceiverProvider = _createComponentProvider<PresenceReceiver>(
+  (manager) => manager.presenceReceiver,
+);
 
 /// IQReceiver Provider（从 ImModuleManager 获取）
-final imIQReceiverProvider = Provider<IQReceiver?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.iqReceiver;
-});
+final imIQReceiverProvider = _createComponentProvider<IQReceiver>(
+  (manager) => manager.iqReceiver,
+);
 
 // ===========================================================================
 // 连接状态 Provider
@@ -261,10 +495,9 @@ final isImInitializedProvider = Provider<bool>((ref) {
 // ===========================================================================
 
 /// SendCoordinator Provider（从 ImModuleManager 获取）
-final imSendCoordinatorProvider = Provider<SendCoordinator?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.sendCoordinator;
-});
+final imSendCoordinatorProvider = _createComponentProvider<SendCoordinator>(
+  (manager) => manager.sendCoordinator,
+);
 
 /// SendCoordinator Required Provider
 final imSendCoordinatorRequiredProvider = Provider<SendCoordinator>((ref) {
@@ -276,20 +509,18 @@ final imSendCoordinatorRequiredProvider = Provider<SendCoordinator>((ref) {
 });
 
 /// MessageSerializer Provider（从 ImModuleManager 获取）
-final imMessageSerializerProvider = Provider<MessageSerializer?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.messageSerializer;
-});
+final imMessageSerializerProvider = _createComponentProvider<MessageSerializer>(
+  (manager) => manager.messageSerializer,
+);
 
 // ===========================================================================
 // Sender 和 Handler Provider
 // ===========================================================================
 
 /// RosterSender Provider（从 ImModuleManager 获取）
-final imRosterSenderProvider = Provider<RosterSender?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.rosterSender;
-});
+final imRosterSenderProvider = _createComponentProvider<RosterSender>(
+  (manager) => manager.rosterSender,
+);
 
 /// RosterSender Required Provider
 final imRosterSenderRequiredProvider = Provider<RosterSender>((ref) {
@@ -301,16 +532,14 @@ final imRosterSenderRequiredProvider = Provider<RosterSender>((ref) {
 });
 
 /// ReceiptHandler Provider（从 ImModuleManager 获取）
-final imReceiptHandlerProvider = Provider<ReceiptHandler?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.receiptHandler;
-});
+final imReceiptHandlerProvider = _createComponentProvider<ReceiptHandler>(
+  (manager) => manager.receiptHandler,
+);
 
 /// SubscriptionHandler Provider（从 ImModuleManager 获取）
-final imSubscriptionHandlerProvider = Provider<SubscriptionHandler?>((ref) {
-  final manager = ref.watch(imModuleManagerProvider);
-  return manager.subscriptionHandler;
-});
+final imSubscriptionHandlerProvider = _createComponentProvider<SubscriptionHandler>(
+  (manager) => manager.subscriptionHandler,
+);
 
 /// 待处理订阅请求数量 Provider
 ///

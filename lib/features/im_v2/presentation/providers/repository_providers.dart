@@ -13,6 +13,7 @@ import '../../domain/repositories/message_repository.dart';
 import 'api_data_providers.dart' show apiGroupsDaoProvider;
 import 'connection_provider.dart';
 import 'conversation_provider.dart';
+import 'im_session_provider.dart' show imSessionProvider;
 import 'coordinator_providers.dart';
 import 'messages_provider.dart';
 import 'upload_providers.dart';
@@ -63,8 +64,12 @@ final groupRepositoryProvider = Provider<GroupRepository>((ref) {
   final groupsDao = ref.watch(groupsDaoProvider);
   final apiGroupsDao = ref.watch(apiGroupsDaoProvider);
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
-  final imConfig = ref.watch(imConfigProvider);
-  final currentUserBareJid = ref.watch(connectedImJidProvider) ?? '';
+
+  // 从 ImSession 获取（统一来源）
+  final session = ref.watch(imSessionProvider);
+  final mucDomain = session?.mucDomain ?? '';
+  final currentUserNickname = session?.nickname ?? 'user';
+  final currentUserBareJid = session?.userBareJid ?? '';
 
   // v18: apiGroupsDao 可能为 null（数据库未初始化时）
   if (apiGroupsDao == null) {
@@ -75,7 +80,8 @@ final groupRepositoryProvider = Provider<GroupRepository>((ref) {
     groupsDao,
     apiGroupsDao: apiGroupsDao,
     sendCoordinator: sendCoordinator,
-    config: imConfig,
+    mucDomain: mucDomain,
+    currentUserNickname: currentUserNickname,
     currentUserBareJid: currentUserBareJid,
   );
 });

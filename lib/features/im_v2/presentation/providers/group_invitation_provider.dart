@@ -104,6 +104,8 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
         return;
       }
 
+      // 使用 bareJid 的 localpart 作为 nickname（用于群内身份识别）
+      // 注意：不能使用业务昵称，因为群聊通过 localpart 反向解析 JID
       final nickname = JidHelper.getJidLocalpart(currentJid) ?? 'user';
       imLog('使用 JID localpart 作为昵称加入群组: $nickname', tag: 'GroupInvitation');
 
