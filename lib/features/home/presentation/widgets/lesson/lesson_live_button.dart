@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../../core/config/app_constants.dart';
 import '../../../../../core/core.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 
@@ -24,10 +25,10 @@ class LessonLiveButton extends StatelessWidget {
 
   /// 判断是否可以进入直播（提前 N 分钟可进入，直到下课）
   ///
-  /// 提前进入时间由 [AppConfig.liveEarlyEntryMinutes] 配置
+  /// 提前进入时间由 [AppLimits.liveEarlyEntryMinutes] 配置
   static bool canEnterLive(Lesson detail) {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final earlyEntrySeconds = AppConfig.liveEarlyEntryMinutes * 60;
+    final earlyEntrySeconds = AppLimits.liveEarlyEntryMinutes * 60;
     final earlyStartTime = detail.startTime - earlyEntrySeconds;
     final endTime = detail.endTime;
     return now >= earlyStartTime && now <= endTime;

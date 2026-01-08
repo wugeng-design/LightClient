@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_constants.dart';
+import '../../../../core/config/app_settings.dart';
 import '../../../../core/core.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../shared/utils/timezone_utils.dart';
@@ -139,7 +141,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
     super.initState();
     _uploadService = UploadService(
       dio: ref.read(dioProvider),
-      baseUrl: AppConfig.uploadServiceBaseUrl,
+      baseUrl: AppSettings.uploadServiceBaseUrl,
       allowSelfSignedCert: !kReleaseMode, // 非 Release 模式允许自签名证书
     );
     _draftService = ref.read(homeworkDraftServiceProvider);
@@ -592,7 +594,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
               HomeworkFormAttachmentRow(
                 label: l10n.homeworkAttachments,
                 uploadService: _uploadService,
-                maxFiles: AppConfig.maxHomeworkAttachments,
+                maxFiles: AppLimits.maxHomeworkAttachments,
                 onFilesChanged: (files) => setState(() => _attachments = files),
               ),
             ],

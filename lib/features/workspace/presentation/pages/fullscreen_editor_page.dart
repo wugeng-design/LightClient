@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/config/app_config.dart';
+import '../../../../core/config/app_settings.dart';
 import '../../../../shared/providers/shared_providers.dart';
 import '../../../../shared/services/upload_service.dart';
 import '../../../../shared/widgets/editor/rich_text_editor_widget.dart';
@@ -42,7 +42,7 @@ class _FullscreenEditorPageState extends ConsumerState<FullscreenEditorPage> {
   UploadService get uploadService {
     _uploadService ??= UploadService(
       dio: ref.read(dioProvider),
-      baseUrl: AppConfig.uploadServiceBaseUrl,
+      baseUrl: AppSettings.uploadServiceBaseUrl,
       allowSelfSignedCert: !kReleaseMode,
     );
     return _uploadService!;

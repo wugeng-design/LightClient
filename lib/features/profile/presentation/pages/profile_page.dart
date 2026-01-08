@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/config/app_review_config.dart';
-import '../../../../core/config/environment_config.dart';
+import '../../../../core/config/dist_config.dart';
+import '../../../../core/config/app_settings.dart';
 import '../../../../core/core.dart';
 import '../../../../shared/debug/env_switch_page.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -123,18 +123,18 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     ),
 
                     // 调试选项（非 Release 且非审核模式显示）
-                    if (AppReviewConfig.shouldShowDebugFeatures) ...[
+                    if (DistConfig.shouldShowDebugFeatures) ...[
                       const SizedBox(height: 16),
                       ProfileSettingsSection(
                         theme: theme,
                         title: l10n.debugOptions,
                         items: [
                           // 环境切换（显示当前环境）
-                          if (EnvironmentConfig.canSwitchEnvironment)
+                          if (AppSettings.canModifyConfig)
                             ProfileSettingItem(
                               icon: Icons.swap_horiz,
                               title: '环境切换',
-                              subtitle: EnvironmentConfig.envTag,
+                              subtitle: AppSettings.serverTag,
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => const EnvSwitchPage(),

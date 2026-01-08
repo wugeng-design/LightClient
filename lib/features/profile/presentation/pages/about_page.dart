@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_constants.dart';
 import '../../../../core/core.dart';
 import '../../../../shared/widgets/debug/debug_trigger_area.dart';
 import '../widgets/about/about_contact_section.dart';
@@ -44,7 +45,7 @@ class AboutPage extends ConsumerWidget {
 
                     // 应用名称
                     Text(
-                      AppConfig.appName,
+                      AppBrand.name,
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
@@ -55,7 +56,7 @@ class AboutPage extends ConsumerWidget {
 
                     // 应用简介
                     Text(
-                      AppConfig.appSlogan,
+                      AppBrand.slogan,
                       style: TextStyle(
                         fontSize: 16,
                         color: theme.textSecondary,
@@ -73,7 +74,7 @@ class AboutPage extends ConsumerWidget {
                         border: Border.all(color: theme.border),
                       ),
                       child: Text(
-                        AppConfig.appDescription,
+                        AppBrand.description,
                         style: TextStyle(
                           fontSize: 15,
                           height: 1.6,
@@ -279,7 +280,7 @@ class AboutPage extends ConsumerWidget {
 
           // 版权信息
           Text(
-            AppConfig.copyright,
+            AppBrand.copyright,
             style: TextStyle(
               fontSize: 12,
               color: theme.textTertiary,

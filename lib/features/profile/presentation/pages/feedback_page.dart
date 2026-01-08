@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
 
+import '../../../../core/config/app_settings.dart';
 import '../../../../core/core.dart';
 import '../../../../core/logging/talker_logger_adapter.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
@@ -42,7 +43,7 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage> {
   UploadService get uploadService {
     _uploadService ??= UploadService(
       dio: ref.read(dioProvider),
-      baseUrl: AppConfig.uploadServiceBaseUrl,
+      baseUrl: AppSettings.uploadServiceBaseUrl,
       allowSelfSignedCert: !kReleaseMode,
     );
     return _uploadService!;

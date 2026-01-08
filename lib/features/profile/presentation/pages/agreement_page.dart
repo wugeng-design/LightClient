@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/config/app_settings.dart';
 import '../../../../core/core.dart';
 
 /// 协议类型
@@ -83,7 +84,7 @@ class _AgreementPageState extends ConsumerState<AgreementPage> {
 
   Future<void> _openInBrowser() async {
     // 使用 API 端点作为网页地址（API 直接返回 HTML）
-    final url = '${AppConfig.apiBaseUrl}${widget.type.endpoint}';
+    final url = '${AppSettings.apiBaseUrl}${widget.type.endpoint}';
 
     final uri = Uri.parse(url);
     if (await canLaunchUrl(uri)) {

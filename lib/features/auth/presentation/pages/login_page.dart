@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/config/environment_config.dart';
+import '../../../../core/config/app_settings.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/debug/build_info_page.dart';
 import '../../../../shared/debug/env_switch_page.dart';
@@ -53,7 +53,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 : _buildMobileLayout(context),
           ),
           // 内部测试模式显示环境切换入口
-          if (EnvironmentConfig.canSwitchEnvironment)
+          if (AppSettings.canModifyConfig)
             _buildEnvSwitchButton(context),
           // 编译信息入口（非审核模式，Release 也显示）
           if (shouldShowBuildInfo) _buildBuildInfoButton(context),
@@ -66,16 +66,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   /// 构建环境切换按钮 - 仅内部测试模式可见 (DIST=internal)
   Widget _buildEnvSwitchButton(BuildContext context) {
-    final env = EnvironmentConfig.current;
+    final env = AppSettings.current;
     final envLabel = switch (env) {
-      Environment.development => 'DEV',
-      Environment.staging => 'STG',
-      Environment.production => 'PROD',
+      ServerEnv.dev => 'DEV',
+      ServerEnv.staging => 'STG',
+      ServerEnv.prod => 'PROD',
     };
     final envColor = switch (env) {
-      Environment.development => Colors.orange,
-      Environment.staging => Colors.purple,
-      Environment.production => Colors.green,
+      ServerEnv.dev => Colors.orange,
+      ServerEnv.staging => Colors.purple,
+      ServerEnv.prod => Colors.green,
     };
 
     return Positioned(

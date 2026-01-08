@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/config/app_constants.dart';
 import '../../../../../core/core.dart';
 
 /// 联系我们区块组件
@@ -38,26 +39,26 @@ class AboutContactSection extends StatelessWidget {
             theme: theme,
             icon: Icons.email_outlined,
             label: l10n.email,
-            value: AppConfig.supportEmail,
+            value: AppBrand.supportEmail,
           ),
           // 只在有官网时显示
-          if (AppConfig.websiteUrl != null) ...[
+          if (AppBrand.websiteUrl != null) ...[
             const SizedBox(height: 8),
             _AboutContactItem(
               theme: theme,
               icon: Icons.language_outlined,
               label: l10n.website,
-              value: AppConfig.websiteUrl!,
+              value: AppBrand.websiteUrl!,
             ),
           ],
           // 只在有客服电话时显示
-          if (AppConfig.supportPhone != null) ...[
+          if (AppBrand.supportPhone != null) ...[
             const SizedBox(height: 8),
             _AboutContactItem(
               theme: theme,
               icon: Icons.phone_outlined,
               label: l10n.phone,
-              value: AppConfig.supportPhone!,
+              value: AppBrand.supportPhone!,
             ),
           ],
         ],
