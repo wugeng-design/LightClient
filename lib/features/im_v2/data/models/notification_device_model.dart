@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:uuid/uuid.dart';
 
@@ -163,91 +162,39 @@ class NotificationDeviceResponse {
 ///
 /// 用于收集设备信息，构建注册请求
 ///
-/// deviceId 获取策略：
-/// - iOS: 使用 identifierForVendor，如果为空则生成 UUID 并持久化
-/// - Android: 优先使用 androidId，如果为空则生成 UUID 并持久化
+/// deviceId 获取策略（简化版）：
+/// - iOS: 使用 identifierForVendor（卸载重装会变化，符合隐私预期）
+/// - Android: 使用 androidId，如果为空则生成 UUID
+/// - 仅使用 SharedPreferences 缓存（App 生命周期内保持一致）
 ///
-/// 持久化策略（双重保障）：
-/// 1. **安全存储（Keychain/Keystore）**：App 卸载重装后仍可恢复
-///    - iOS: Keychain（默认在卸载后保留）
-///    - Android: EncryptedSharedPreferences（Android 6.0+）
-/// 2. **普通存储（SharedPreferences）**：作为备份，快速读取
-///
-/// 这确保：
-/// - 同一设备每次获取的 deviceId 一致
-/// - 卸载重装后仍保持一致
-/// - 多设备场景下每个设备有唯一标识
+/// 设计原则：
+/// - 卸载重装后生成新的 deviceId（符合用户隐私预期）
+/// - 不使用 Keychain/Keystore（避免冷启动访问问题）
+/// - 服务端会自动清理失效的旧设备记录
 class DeviceInfoHelper {
   DeviceInfoHelper._();
 
   static final DeviceInfoPlugin _deviceInfo = DeviceInfoPlugin();
   static PackageInfo? _packageInfo;
 
-  /// 安全存储实例（Keychain/Keystore）
-  ///
-  /// iOS 访问级别说明：
-  /// - first_unlock: 设备首次解锁后可访问（重启后需解锁一次）
-  /// - first_unlock_this_device: 同上，但不会备份到 iCloud
-  /// - unlocked: 仅当设备解锁时可访问（最安全但可能导致后台访问失败）
-  /// - always: 始终可访问（最不安全，但兼容性最好）
-  /// - always_this_device: 同上，但不会备份到 iCloud
-  ///
-  /// 选择 first_unlock_this_device：
-  /// - 设备首次解锁后即可访问，解决冷启动闪退问题
-  /// - 不备份到 iCloud，保护用户隐私
-  /// - 比 always 更安全
-  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
-    aOptions: AndroidOptions(
-      encryptedSharedPreferences: true,
-      // 设置为 true 可以在卸载后保留数据（Android 11+）
-      // 但需要注意隐私合规，用户期望卸载后数据被清除
-    ),
-    iOptions: IOSOptions(
-      // 使用 first_unlock_this_device 而非 first_unlock
-      // 确保设备解锁后即可访问，避免冷启动时 Keychain 不可访问导致崩溃
-      accessibility: KeychainAccessibility.first_unlock_this_device,
-    ),
-  );
-
-  /// 安全存储的 deviceId 键名
-  static const String _secureDeviceIdKey = 'push_device_unique_id_secure';
-
-  /// 普通存储的 deviceId 键名（备份）
+  /// 普通存储的 deviceId 键名
   static const String _deviceIdKey = 'push_device_unique_id';
 
   /// 获取或生成设备唯一标识
   ///
-  /// 优先级策略：
-  /// 1. 优先从安全存储（Keychain/Keystore）读取
-  /// 2. 其次从普通存储（SharedPreferences）读取
-  /// 3. 尝试获取系统提供的设备 ID
-  /// 4. 生成 UUID 作为最终回退
-  ///
-  /// 所有情况都会同时写入安全存储和普通存储，确保双重备份
+  /// 策略：
+  /// 1. 从 SharedPreferences 读取缓存
+  /// 2. 获取系统设备 ID（iOS: identifierForVendor, Android: androidId）
+  /// 3. 生成 UUID 作为回退
   static Future<String> _getOrCreateDeviceId() async {
-    // 1. 优先从安全存储读取（卸载重装后仍可恢复）
-    try {
-      final secureDeviceId = await _secureStorage.read(key: _secureDeviceIdKey);
-      if (secureDeviceId != null && secureDeviceId.isNotEmpty) {
-        // 同步到普通存储（如果不存在）
-        await _syncToNormalStorage(secureDeviceId);
-        debugPrint('DeviceId 从安全存储恢复: ${_truncateId(secureDeviceId)}');
-        return secureDeviceId;
-      }
-    } catch (e) {
-      debugPrint('读取安全存储失败: $e');
+    // 1. 从普通存储读取缓存
+    final cachedDeviceId = await AppConfigStorage.getString(_deviceIdKey);
+    if (cachedDeviceId != null && cachedDeviceId.isNotEmpty) {
+      debugPrint('DeviceId 从缓存读取: ${_truncateId(cachedDeviceId)}');
+      return cachedDeviceId;
     }
 
-    // 2. 从普通存储读取（快速读取）
-    final savedDeviceId = await AppConfigStorage.getString(_deviceIdKey);
-    if (savedDeviceId != null && savedDeviceId.isNotEmpty) {
-      // 同步到安全存储（如果之前没有）
-      await _syncToSecureStorage(savedDeviceId);
-      debugPrint('DeviceId 从普通存储读取: ${_truncateId(savedDeviceId)}');
-      return savedDeviceId;
-    }
-
-    // 3. 尝试获取系统提供的设备 ID
+    // 2. 获取系统设备 ID
     String? systemDeviceId;
 
     if (Platform.isIOS) {
@@ -255,63 +202,27 @@ class DeviceInfoHelper {
       systemDeviceId = iosInfo.identifierForVendor;
     } else if (Platform.isAndroid) {
       final androidInfo = await _deviceInfo.androidInfo;
-      // Android 优先使用 androidId（更稳定）
-      // androidInfo.id 是 Build.ID，可能在系统更新后变化
+      // Android 使用 androidId
       final androidId = androidInfo.data['androidId'] as String?;
       if (androidId != null && androidId.isNotEmpty && androidId != 'unknown') {
         systemDeviceId = androidId;
-      } else {
-        // 回退到 Build.ID + 设备特征组合
-        final buildId = androidInfo.id;
-        final model = androidInfo.model;
-        final brand = androidInfo.brand;
-        if (buildId.isNotEmpty) {
-          // 使用设备特征组合生成相对稳定的 ID
-          systemDeviceId = '${brand}_${model}_$buildId'.replaceAll(' ', '_');
-        }
       }
     }
 
-    // 4. 如果系统 ID 有效，保存并返回
+    // 3. 如果系统 ID 有效，保存并返回
     if (systemDeviceId != null && systemDeviceId.isNotEmpty) {
-      await _saveDeviceId(systemDeviceId);
+      await AppConfigStorage.saveString(_deviceIdKey, systemDeviceId);
       debugPrint('DeviceId 从系统获取: ${_truncateId(systemDeviceId)}');
       return systemDeviceId;
     }
 
-    // 5. 生成 UUID 作为最终回退方案
+    // 4. 生成 UUID 作为回退方案
     final uuid = const Uuid().v4();
     final fallbackDeviceId = 'uuid_$uuid';
-    await _saveDeviceId(fallbackDeviceId);
+    await AppConfigStorage.saveString(_deviceIdKey, fallbackDeviceId);
     debugPrint('DeviceId 生成 UUID: ${_truncateId(fallbackDeviceId)}');
 
     return fallbackDeviceId;
-  }
-
-  /// 保存 deviceId 到双重存储
-  static Future<void> _saveDeviceId(String deviceId) async {
-    // 同时保存到安全存储和普通存储
-    await Future.wait([
-      _syncToSecureStorage(deviceId),
-      AppConfigStorage.saveString(_deviceIdKey, deviceId),
-    ]);
-  }
-
-  /// 同步到安全存储
-  static Future<void> _syncToSecureStorage(String deviceId) async {
-    try {
-      await _secureStorage.write(key: _secureDeviceIdKey, value: deviceId);
-    } catch (e) {
-      debugPrint('写入安全存储失败: $e');
-    }
-  }
-
-  /// 同步到普通存储
-  static Future<void> _syncToNormalStorage(String deviceId) async {
-    final existing = await AppConfigStorage.getString(_deviceIdKey);
-    if (existing == null || existing.isEmpty) {
-      await AppConfigStorage.saveString(_deviceIdKey, deviceId);
-    }
   }
 
   /// 截断 ID 用于日志输出
@@ -325,7 +236,7 @@ class DeviceInfoHelper {
   /// 获取完整设备信息
   ///
   /// 返回用于注册推送设备的所有设备信息
-  /// deviceId 保证非空且在同一设备上保持一致
+  /// deviceId 保证非空且在 App 生命周期内保持一致
   static Future<DeviceInfo> getDeviceInfo() async {
     _packageInfo ??= await PackageInfo.fromPlatform();
 
