@@ -27,7 +27,7 @@
 - [x] Token 变化自动更新
 - [x] 上报间隔控制 (24小时内不重复)
 - [x] 注册失败自动重试 (指数退避: 2s → 4s → 8s)
-- [x] deviceId 持久化 (Keychain/Keystore + SharedPreferences 双重备份)
+- [x] deviceId 使用 SharedPreferences 缓存（卸载重装会生成新 ID）
 
 ## Phase 2: 推送消息处理 (P0) ✅
 - [x] 前台推送接收
@@ -41,10 +41,10 @@
 - [x] 深度链接处理
 
 ## Phase 4: 用户体验优化 (P1) ✅
-- [x] 通知权限引导弹窗 (首次登录时)
-- [x] 静默权限请求
+- [x] 通知权限引导弹窗（**用户登录时**请求，非首次安装时）
+- [x] 静默权限请求（无 context 时）
 - [x] 权限状态检查
-- [x] iOS 冷启动闪退修复 (Keychain 访问级别优化)
+- [x] iOS 冷启动闪退修复（移除 Keychain 依赖）
 
 ## Phase 5: 测试 (进行中)
 - [ ] 推送送达测试（前台/后台/杀死）
@@ -92,7 +92,6 @@ lib/features/im_v2/
 ### iOS
 - APNs Auth Key: 已配置
 - Capabilities: Push Notifications ✅
-- Keychain Accessibility: `first_unlock_this_device`
 
 ### Android
 - 极光 AppKey: `c1b5a8ca873592d19dded846`
@@ -116,8 +115,26 @@ lib/features/im_v2/
 
 ### iOS 冷启动闪退 (2026-01-08)
 - **问题**: 杀死 App 后再次启动闪退
-- **原因**: `FlutterSecureStorage` 使用 `first_unlock` 访问级别，设备锁定时 Keychain 不可访问
-- **修复**: 改为 `first_unlock_this_device`，设备首次解锁后即可访问
+- **原因**: `FlutterSecureStorage` 使用 Keychain，冷启动时可能不可访问
+- **修复**: 移除 Keychain 依赖，deviceId 仅用 SharedPreferences 缓存
+
+---
+
+## 设计说明
+
+### 通知权限请求时机
+- **时机**: 用户登录成功后（`onUserLogin`）
+- **原因**:
+  - 登录后才需要推送功能
+  - 在用户明确需要时请求，转化率更高
+  - 符合 Apple 最佳实践（不在启动时立即请求）
+
+### deviceId 策略
+- **存储**: 仅 SharedPreferences（不用 Keychain/Keystore）
+- **生命周期**:
+  - 退登再登录 → 同一 deviceId
+  - 卸载重装 → 新 deviceId
+- **原因**: 符合用户隐私预期，卸载=数据清除
 
 ---
 
