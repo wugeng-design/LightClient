@@ -47,28 +47,39 @@ class _AppInitializationExampleState
 
 /// 示例：用户登录后绑定推送
 ///
-/// 在用户登录成功后调用
-void _loginExample(WidgetRef ref, String userId) async {
-  // 1. 执行登录逻辑
-  // await authService.login(username, password);
-
-  // 2. 登录成功后，绑定推送服务
-  await PushInitializer.onUserLogin(ref, userId);
-
-  // 3. 其他登录后操作...
-}
-
-/// 示例：用户登出后解绑推送
+/// 在 AuthNotifier 或其他 Notifier 中调用
+/// 注意：需要传入 Ref（而非 WidgetRef），通常在 Notifier 内部使用
 ///
-/// 在用户登出时调用
-void _logoutExample(WidgetRef ref) async {
-  // 1. 解绑推送服务
-  await PushInitializer.onUserLogout(ref);
-
-  // 2. 执行登出逻辑
-  // await authService.logout();
-
-  // 3. 清理其他数据...
+/// ```dart
+/// class AuthNotifier extends Notifier<AuthState> {
+///   @override
+///   AuthState build() => AuthState.initial();
+///
+///   Future<void> login(String username, String password) async {
+///     // 1. 执行登录逻辑
+///     final user = await authService.login(username, password);
+///
+///     // 2. 登录成功后，绑定推送服务
+///     await PushInitializer.onUserLogin(ref, user.id);
+///
+///     // 3. 更新状态
+///     state = AuthState.authenticated(user);
+///   }
+///
+///   Future<void> logout() async {
+///     // 1. 解绑推送服务
+///     await PushInitializer.onUserLogout(ref);
+///
+///     // 2. 执行登出逻辑
+///     await authService.logout();
+///
+///     // 3. 更新状态
+///     state = AuthState.unauthenticated();
+///   }
+/// }
+/// ```
+void _notifierUsageExample() {
+  // 此函数仅为文档说明，实际代码见上方注释
 }
 
 /// 完整的 main.dart 集成示例

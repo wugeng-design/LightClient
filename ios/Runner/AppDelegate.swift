@@ -111,9 +111,32 @@ import UIKit
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
+        // 检查是否有有效的推送数据
+        guard !userInfo.isEmpty else {
+            completionHandler(.noData)
+            return
+        }
+
+        // 检查是否有 aps 字段（标准 APNs 负载）
+        let hasAps = userInfo["aps"] != nil
+
+        // 检查是否有自定义数据字段
+        let hasCustomData = userInfo.keys.contains { key in
+            guard let keyString = key as? String else { return false }
+            return keyString != "aps"
+        }
+
+        // 如果既没有 aps 也没有自定义数据，返回 noData
+        guard hasAps || hasCustomData else {
+            completionHandler(.noData)
+            return
+        }
+
         // 通知 Flutter 端收到消息
         apnsChannel?.invokeMethod("onMessage", arguments: userInfo)
 
+        // 根据实际数据情况返回结果
+        // 只有确实有新数据时才返回 .newData
         completionHandler(.newData)
     }
 }

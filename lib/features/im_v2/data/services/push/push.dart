@@ -31,3 +31,4 @@ export 'jpush_service.dart';
 export 'region_detector.dart';
 export 'push_service_factory.dart';
 export 'local_notification_service_impl.dart';
+export 'notification_permission_service.dart';

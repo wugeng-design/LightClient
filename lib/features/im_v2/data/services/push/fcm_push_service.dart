@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'push_channel.dart';
 import 'push_message.dart';
@@ -38,6 +39,12 @@ class FcmPushService implements PushNotificationService {
   final _tokenController = StreamController<String>.broadcast();
   final _messageController = StreamController<PushMessage>.broadcast();
   final _messageOpenedController = StreamController<PushMessage>.broadcast();
+
+  /// 已订阅的 Topic 列表（用于 clearTags）
+  final Set<String> _subscribedTopics = {};
+
+  /// Topic 持久化存储 key
+  static const String _topicsStorageKey = 'fcm_subscribed_topics';
 
   bool _initialized = false;
 
@@ -178,15 +185,60 @@ class FcmPushService implements PushNotificationService {
     // FCM 使用 Topic 实现标签功能
     for (final tag in tags) {
       await _messaging.subscribeToTopic(tag);
+      _subscribedTopics.add(tag);
       debugPrint('FCM 订阅 Topic: $tag');
     }
+    // 持久化已订阅的 Topic 列表
+    await _saveSubscribedTopics();
   }
 
   @override
   Future<void> clearTags() async {
-    // FCM 需要记录已订阅的 Topic 才能取消
-    // 这里仅做提示，实际需要维护订阅列表
-    debugPrint('FCM clearTags: 需要维护 Topic 订阅列表');
+    // 先从持久化存储恢复（确保列表完整）
+    await _loadSubscribedTopics();
+
+    if (_subscribedTopics.isEmpty) {
+      debugPrint('FCM clearTags: 无已订阅的 Topic');
+      return;
+    }
+
+    // 逐个取消订阅
+    for (final topic in _subscribedTopics.toList()) {
+      try {
+        await _messaging.unsubscribeFromTopic(topic);
+        debugPrint('FCM 取消订阅 Topic: $topic');
+      } catch (e) {
+        debugPrint('FCM 取消订阅 Topic 失败: $topic, $e');
+      }
+    }
+
+    // 清空列表并持久化
+    _subscribedTopics.clear();
+    await _saveSubscribedTopics();
+    debugPrint('FCM clearTags: 已清除所有 Topic 订阅');
+  }
+
+  /// 保存已订阅的 Topic 列表到本地存储
+  Future<void> _saveSubscribedTopics() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_topicsStorageKey, _subscribedTopics.toList());
+    } catch (e) {
+      debugPrint('保存 FCM Topic 列表失败: $e');
+    }
+  }
+
+  /// 从本地存储加载已订阅的 Topic 列表
+  Future<void> _loadSubscribedTopics() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final topics = prefs.getStringList(_topicsStorageKey);
+      if (topics != null) {
+        _subscribedTopics.addAll(topics);
+      }
+    } catch (e) {
+      debugPrint('加载 FCM Topic 列表失败: $e');
+    }
   }
 
   @override

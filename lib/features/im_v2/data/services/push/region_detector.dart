@@ -15,8 +15,9 @@ import 'push_channel.dart';
 /// 检测优先级：
 /// 1. 平台检测 (iOS 直接使用 APNs)
 /// 2. 用户手动设置（如有）
-/// 3. 设备地区设置
-/// 4. 时区检测
+/// 3. 设备地区设置（最可靠）
+/// 4. 系统语言检测
+/// 5. 时区检测（仅作为辅助参考）
 class RegionDetector {
   /// SharedPreferences key
   static const String _pushRegionKey = 'push_region';
@@ -24,44 +25,71 @@ class RegionDetector {
   /// 中国大陆地区代码
   static const String _chinaRegionCode = 'CN';
 
+  /// 其他使用 UTC+8 但非中国大陆的地区代码
+  /// 这些地区应使用 FCM 而非极光推送
+  static const Set<String> _nonChinaUtc8Regions = {
+    'SG', // 新加坡
+    'MY', // 马来西亚
+    'PH', // 菲律宾
+    'HK', // 香港
+    'MO', // 澳门
+    'TW', // 台湾
+    'BN', // 文莱
+    'ID', // 印度尼西亚（部分地区）
+    'AU', // 澳大利亚（西澳）
+  };
+
   /// 检测是否在中国大陆
   ///
   /// 返回 true 表示用户在中国大陆，Android 应使用极光推送
   static Future<bool> isMainlandChina() async {
-    // 1. 检查用户手动设置
+    // 1. 检查用户手动设置（最高优先级）
     final prefs = await SharedPreferences.getInstance();
     final manualRegion = prefs.getString(_pushRegionKey);
     if (manualRegion != null) {
       return manualRegion == _chinaRegionCode;
     }
 
-    // 2. 设备地区设置
+    // 2. 设备地区设置（最可靠）
     final locale = PlatformDispatcher.instance.locale;
-    if (locale.countryCode == _chinaRegionCode) {
+    final countryCode = locale.countryCode;
+
+    // 明确是中国大陆
+    if (countryCode == _chinaRegionCode) {
       return true;
     }
 
-    // 3. 时区检测
-    // 中国使用 UTC+8 时区
+    // 明确是其他 UTC+8 地区，使用 FCM
+    if (countryCode != null && _nonChinaUtc8Regions.contains(countryCode)) {
+      return false;
+    }
+
+    // 3. 系统语言检测（辅助判断）
+    final languageCode = locale.languageCode;
+    // 简体中文 + 未知地区，倾向于中国大陆
+    if (languageCode == 'zh' && countryCode == null) {
+      // 进一步检查时区
+      final timeZoneName = DateTime.now().timeZoneName;
+      if (timeZoneName.contains('Asia/Shanghai') ||
+          timeZoneName.contains('Asia/Chongqing') ||
+          timeZoneName.contains('Asia/Harbin') ||
+          timeZoneName.contains('CST')) {
+        return true;
+      }
+    }
+
+    // 4. 时区检测（仅作为最后手段）
     final timeZoneName = DateTime.now().timeZoneName;
-    final timeZoneOffset = DateTime.now().timeZoneOffset;
 
-    // 检查时区名称
-    if (timeZoneName.contains('CST') ||
-        timeZoneName.contains('Asia/Shanghai') ||
+    // 仅匹配明确的中国大陆时区名称
+    if (timeZoneName.contains('Asia/Shanghai') ||
         timeZoneName.contains('Asia/Chongqing') ||
-        timeZoneName.contains('Asia/Harbin') ||
-        timeZoneName.contains('Asia/Urumqi')) {
+        timeZoneName.contains('Asia/Harbin')) {
       return true;
     }
 
-    // 检查时区偏移 (UTC+8)
-    if (timeZoneOffset.inHours == 8) {
-      // 还需要排除其他 UTC+8 地区（新加坡、马来西亚、菲律宾等）
-      // 但这些地区也可以使用极光推送，所以暂时不做区分
-      return true;
-    }
-
+    // UTC+8 但无法确定地区时，默认使用 FCM（更通用）
+    // 这样可以避免海外用户误用极光推送
     return false;
   }
 
