@@ -122,6 +122,26 @@ class AppLocalizations {
   String get studyComingSoon =>
       _localizedValues[locale.languageCode]?['studyComingSoon'] ?? '学习功能即将上线';
 
+  // 课程表相关
+  String get mySchedule =>
+      _localizedValues[locale.languageCode]?['mySchedule'] ?? '我的课程表';
+  String get teacherSchedule =>
+      _localizedValues[locale.languageCode]?['teacherSchedule'] ?? '教师课程表';
+  String get classCourseList =>
+      _localizedValues[locale.languageCode]?['classCourseList'] ?? '班级课程列表';
+  String get noTeachingLessons =>
+      _localizedValues[locale.languageCode]?['noTeachingLessons'] ?? '你没有授课的课节';
+  String get noTeachingLessonsOther =>
+      _localizedValues[locale.languageCode]?['noTeachingLessonsOther'] ?? '没有授课的课节';
+  String get noTeachingStaff =>
+      _localizedValues[locale.languageCode]?['noTeachingStaff'] ?? '暂无数据';
+  String get noCourses =>
+      _localizedValues[locale.languageCode]?['noCourses'] ?? '暂无课程';
+  String get roleAdminTeaching =>
+      _localizedValues[locale.languageCode]?['roleAdminTeaching'] ?? '大使长';
+  String get roleSeniorTeacher =>
+      _localizedValues[locale.languageCode]?['roleSeniorTeacher'] ?? '大使';
+
   // 小节类型
   String get lessonTypeLive =>
       _localizedValues[locale.languageCode]?['lessonTypeLive'] ?? '直播课';
