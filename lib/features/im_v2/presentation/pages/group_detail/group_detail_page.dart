@@ -13,7 +13,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../../core/config/app_review_config.dart';
+import '../../../../../core/config/dist_config.dart';
 import '../../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../core/utils/error_utils.dart';
@@ -202,7 +202,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
       ),
       centerTitle: true,
       actions: [
-        if (AppReviewConfig.shouldShowDebugFeatures)
+        if (DistConfig.shouldShowDebugFeatures)
           IconButton(
             icon: Icon(Icons.bug_report, color: colors.textSecondary),
             onPressed: () => _showDebugInfo(colors),
@@ -533,7 +533,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
 
   /// 点击群标题时打印群信息到控制台（仅非审核非 Release 模式）
   void _printGroupDebugInfo(List<ImGroupMember> members, GroupRole displayedMyRole) {
-    if (AppReviewConfig.shouldHideDebugFeatures) return;
+    if (DistConfig.shouldHideDebugFeatures) return;
 
     final groupAsync = ref.read(groupInfoProvider(widget.groupBareJid));
     final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';

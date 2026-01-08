@@ -16,7 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
-import '../../../../../core/config/app_review_config.dart';
+import '../../../../../core/config/dist_config.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../core/jid_helper.dart';
@@ -410,7 +410,7 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
   /// 群聊中 authorId 是 occupant JID，展示原始信息和匹配结果
   /// 仅在非审核非 Release 模式下显示
   void handleAvatarLongPress(String authorId) {
-    if (AppReviewConfig.shouldHideDebugFeatures) return;
+    if (DistConfig.shouldHideDebugFeatures) return;
 
     String? resolvedBareJid;
     String? nickname;

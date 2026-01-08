@@ -11,8 +11,9 @@ import '../../../core/im_logger.dart';
 import '../../../core/jid_helper.dart';
 import '../../../domain/entities/contact_info.dart';
 import '../../providers/contact_list_provider.dart';
-import '../../providers/conversation_provider.dart'; // v18: apiUsersDaoProvider, imConfigProvider
+import '../../providers/conversation_provider.dart'; // v18: apiUsersDaoProvider
 import '../../providers/im_permission_provider.dart';
+import '../../providers/im_session_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../pages/chat_detail_page.dart';
 
@@ -154,7 +155,15 @@ class _StartChatByIdDialogState extends State<_StartChatByIdDialog> {
 
     try {
       final input = _controller.text.trim();
-      final config = widget.ref.read(imConfigProvider);
+      final session = widget.ref.read(imSessionProvider);
+
+      if (session == null) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = 'IM 会话未初始化，请重新登录';
+        });
+        return;
+      }
 
       // v2.7.1: 解析输入并构建 bareJid
       String userBareJid;
@@ -163,11 +172,8 @@ class _StartChatByIdDialogState extends State<_StartChatByIdDialog> {
         // 完整JID格式
         userBareJid = JidHelper.normalizeBareJid(input);
       } else {
-        // 纯数字或用户名：构建JID
-        userBareJid = JidHelper.buildFullJid(
-          jidLocalpart: input,
-          jidDomain: config.xmppDomain,
-        );
+        // 纯数字或用户名：构建JID（从当前用户 JID 获取 domain）
+        userBareJid = session.buildJid(input);
       }
 
       // v18: 从 ApiUsers 查询 uid（业务数据）

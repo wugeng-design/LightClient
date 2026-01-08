@@ -61,6 +61,9 @@ class MockPersistenceQueue implements PersistenceQueue {
   int get queueLength => 0;
 
   @override
+  Future<void> prepareShutdown() async {}
+
+  @override
   void dispose() {}
 }
 

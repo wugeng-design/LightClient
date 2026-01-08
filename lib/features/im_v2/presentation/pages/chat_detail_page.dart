@@ -15,7 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart' show Chat;
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
-import '../../../../core/config/app_review_config.dart';
+import '../../../../core/config/dist_config.dart';
 import '../../core/im_logger.dart';
 import '../../domain/entities/conversation.dart';
 import '../../domain/entities/im_message.dart';
@@ -306,7 +306,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
 
     // 使用 ChatBuildersFactory 构建 builders
     // IM Debug 开关: 使用统一的审核模式配置
-    const enableImDebug = AppReviewConfig.shouldShowDebugFeatures;
+    const enableImDebug = DistConfig.shouldShowDebugFeatures;
 
     final buildersFactory = ChatBuildersFactory(
       scrollController: chatScrollController,

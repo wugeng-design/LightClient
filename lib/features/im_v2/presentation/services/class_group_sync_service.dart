@@ -600,7 +600,6 @@ class ClassGroupSyncService {
     // 3. 立即返回，不等待后台任务 ⭐
     imLog('✅ 群聊准备完成（非阻塞返回，后台处理中）', tag: 'ClassGroupSync');
   }
-
 }
 
 /// 同步结果
@@ -621,8 +620,7 @@ class ClassGroupSyncResult {
   });
 
   /// 成功
-  const ClassGroupSyncResult.success(int count)
-      : this._(status: ClassGroupSyncStatus.success, joinedCount: count);
+  const ClassGroupSyncResult.success(int count) : this._(status: ClassGroupSyncStatus.success, joinedCount: count);
 
   /// 部分成功
   const ClassGroupSyncResult.partial(int count, String message)
@@ -633,23 +631,19 @@ class ClassGroupSyncResult {
         );
 
   /// 失败
-  const ClassGroupSyncResult.failure(String message)
-      : this._(status: ClassGroupSyncStatus.failure, message: message);
+  const ClassGroupSyncResult.failure(String message) : this._(status: ClassGroupSyncStatus.failure, message: message);
 
   /// 跳过（时间间隔不足或正在同步）
-  const ClassGroupSyncResult.skipped(String reason)
-      : this._(status: ClassGroupSyncStatus.skipped, message: reason);
+  const ClassGroupSyncResult.skipped(String reason) : this._(status: ClassGroupSyncStatus.skipped, message: reason);
 
   /// 是否成功或部分成功
-  bool get isSuccessful =>
-      status == ClassGroupSyncStatus.success ||
-      status == ClassGroupSyncStatus.partial;
+  bool get isSuccessful => status == ClassGroupSyncStatus.success || status == ClassGroupSyncStatus.partial;
 }
 
 /// 同步状态
 enum ClassGroupSyncStatus {
-  success,  // 完全成功
-  partial,  // 部分成功
-  failure,  // 失败
-  skipped,  // 跳过
+  success, // 完全成功
+  partial, // 部分成功
+  failure, // 失败
+  skipped, // 跳过
 }

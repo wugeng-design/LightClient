@@ -19,6 +19,7 @@ import '../../theme/im_design_tokens.dart';
 /// [config] - IM 配置
 /// [joinGroupUseCase] - 加入群聊用例
 /// [defaultNickname] - 默认昵称
+/// [mucDomain] - MUC 服务域名（从 ImSession.mucDomain 获取）
 void showJoinGroupDialog({
   required BuildContext context,
   required WidgetRef ref,
@@ -26,6 +27,7 @@ void showJoinGroupDialog({
   required ImConfig config,
   required JoinGroupUseCase joinGroupUseCase,
   required String defaultNickname,
+  required String mucDomain,
 }) {
   final controller = TextEditingController();
 
@@ -37,6 +39,7 @@ void showJoinGroupDialog({
       config: config,
       joinGroupUseCase: joinGroupUseCase,
       defaultNickname: defaultNickname,
+      mucDomain: mucDomain,
       parentContext: context,
       ref: ref,
     ),
@@ -50,6 +53,10 @@ class JoinGroupDialogContent extends StatefulWidget {
   final ImConfig config;
   final JoinGroupUseCase joinGroupUseCase;
   final String defaultNickname;
+
+  /// MUC 服务域名（从 ImSession.mucDomain 获取）
+  final String mucDomain;
+
   final BuildContext parentContext;
   final WidgetRef ref;
 
@@ -60,6 +67,7 @@ class JoinGroupDialogContent extends StatefulWidget {
     required this.config,
     required this.joinGroupUseCase,
     required this.defaultNickname,
+    required this.mucDomain,
     required this.parentContext,
     required this.ref,
   });
@@ -93,7 +101,7 @@ class _JoinGroupDialogContentState extends State<JoinGroupDialogContent> {
     // 构建完整的群 JID: groupId@mucDomain
     final groupBareJid = JidHelper.buildFullJid(
       jidLocalpart: groupId,
-      jidDomain: widget.config.mucDomain,
+      jidDomain: widget.mucDomain,
     );
 
     final result = await widget.joinGroupUseCase.execute(

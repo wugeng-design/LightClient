@@ -40,7 +40,6 @@ library;
 
 import 'dart:async';
 
-import '../../core/im_config.dart';
 import '../../core/im_logger.dart';
 import '../../core/jid_helper.dart';
 import '../../core/progressive_display_config.dart';
@@ -118,7 +117,7 @@ class ImUserInfoService {
   final ApiUsersDao _userCacheDao;
   final ApiGroupsDao _apiGroupsDao;
   final ApiGroupMembersDao _apiGroupMembersDao;
-  final ImConfig _config;
+  final String _xmppDomain;
 
   /// 班级成员获取器
   ///
@@ -212,7 +211,7 @@ class ImUserInfoService {
     required ApiUsersDao userCacheDao,
     required ApiGroupsDao apiGroupsDao,
     required ApiGroupMembersDao apiGroupMembersDao,
-    required ImConfig config,
+    required String xmppDomain,
     // v11: classId 改为 int 类型
     Future<List<ClassMemberBrief>> Function(int classId)?
         classMembersFetcher,
@@ -222,7 +221,7 @@ class ImUserInfoService {
   })  : _userCacheDao = userCacheDao,
         _apiGroupsDao = apiGroupsDao,
         _apiGroupMembersDao = apiGroupMembersDao,
-        _config = config,
+        _xmppDomain = xmppDomain,
         _classMembersFetcher = classMembersFetcher,
         _batchUsersFetcher = batchUsersFetcher,
         _batchUsersByJidsFetcher = batchUsersByJidsFetcher;
@@ -276,8 +275,8 @@ class ImUserInfoService {
       return (resolvedBareJid: null, userInfo: null);
     }
 
-    // 构造 bareJid
-    final inferredBareJid = _config.buildJid(nickname);
+    // 构造 bareJid（从当前用户 JID 的 domain 获取）
+    final inferredBareJid = '$nickname@$_xmppDomain';
     final normalizedJid = JidHelper.normalizeBareJid(inferredBareJid);
 
     // 查询用户信息

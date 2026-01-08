@@ -192,6 +192,7 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
     // 从 Provider 获取会话的真实名称
     final conversation = ref.watch(conversationByIdProvider(result.conversationBareJid));
     // 优先使用会话名称，其次从用户缓存获取昵称（单聊），最后 fallback 到 JID localpart
+    // TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
     String displayName;
     if (conversation?.name != null && conversation!.name.isNotEmpty) {
       displayName = conversation.name;
@@ -320,6 +321,7 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
     if (conversation == null) {
       // 尝试从 provider 获取名称
       final cachedConversation = ref.read(conversationByIdProvider(result.conversationBareJid));
+      // TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
       String name;
       if (cachedConversation?.name != null && cachedConversation!.name.isNotEmpty) {
         name = cachedConversation.name;

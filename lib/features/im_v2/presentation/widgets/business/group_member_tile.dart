@@ -11,7 +11,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../../core/config/app_review_config.dart';
+import '../../../../../core/config/dist_config.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/entities/group_member.dart';
@@ -116,7 +116,7 @@ class GroupMemberTile extends ConsumerWidget {
   /// 处理长按事件（仅非审核非 Release 模式）
   void _handleLongPress(BuildContext context) {
     // 审核/Release 模式下禁用 Debug 功能
-    if (AppReviewConfig.shouldHideDebugFeatures) return;
+    if (DistConfig.shouldHideDebugFeatures) return;
 
     if (onLongPressAvatar != null) {
       onLongPressAvatar!();

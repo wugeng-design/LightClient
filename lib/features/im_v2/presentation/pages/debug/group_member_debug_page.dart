@@ -14,9 +14,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/jid_helper.dart';
 import '../../../domain/entities/group_member.dart';
-import '../../providers/conversation_provider.dart' show imConfigProvider;
 import '../../providers/group_members_provider.dart'
     show resolveBareJidFromMemberXmppJid, smartUserCacheProvider;
+import '../../providers/im_session_provider.dart' show imXmppDomainRequiredProvider;
 import '../../theme/im_design_tokens.dart';
 
 /// 群成员调试页面
@@ -36,7 +36,7 @@ class GroupMemberDebugPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ImDesignTokens.colorSchemeOf(context);
-    final config = ref.watch(imConfigProvider);
+    final xmppDomain = ref.watch(imXmppDomainRequiredProvider);
     final smartCacheAsync = ref.watch(smartUserCacheProvider(member.memberXmppJid));
 
     return Scaffold(
@@ -58,7 +58,7 @@ class GroupMemberDebugPage extends ConsumerWidget {
           const SizedBox(height: 16),
 
           // JID 解析信息
-          _buildJidAnalysisCard(colors, config),
+          _buildJidAnalysisCard(colors, xmppDomain),
           const SizedBox(height: 16),
 
           // 业务信息
@@ -104,11 +104,11 @@ class GroupMemberDebugPage extends ConsumerWidget {
   }
 
   /// JID 解析信息卡片
-  Widget _buildJidAnalysisCard(ImColorScheme colors, dynamic config) {
+  Widget _buildJidAnalysisCard(ImColorScheme colors, String xmppDomain) {
     final memberJid = member.memberXmppJid;
     final isBareJid = JidHelper.isBareJid(memberJid);
     final isOccupantFullJid = JidHelper.isOccupantFullJid(memberJid);
-    final resolvedBareJid = resolveBareJidFromMemberXmppJid(memberJid, config);
+    final resolvedBareJid = resolveBareJidFromMemberXmppJid(memberJid, xmppDomain);
 
     String? nickname;
     if (isOccupantFullJid) {
@@ -290,8 +290,8 @@ class GroupMemberDebugPage extends ConsumerWidget {
 
   /// 复制全部信息
   void _copyAll(BuildContext context, WidgetRef ref) {
-    final config = ref.read(imConfigProvider);
-    final resolvedBareJid = resolveBareJidFromMemberXmppJid(member.memberXmppJid, config);
+    final xmppDomain = ref.read(imXmppDomainRequiredProvider);
+    final resolvedBareJid = resolveBareJidFromMemberXmppJid(member.memberXmppJid, xmppDomain);
 
     final buffer = StringBuffer();
     buffer.writeln('=== 群成员调试信息 ===\n');

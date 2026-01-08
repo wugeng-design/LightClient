@@ -287,7 +287,7 @@ class _InvitationCard extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final nicknameController = TextEditingController();
 
-    // 获取当前用户 JID 作为默认昵称
+    // 使用 bareJid 的 localpart 作为默认昵称（用于群内身份识别）
     final currentJid = ref.read(currentUserBareJidForInvitationProvider);
     if (currentJid != null) {
       nicknameController.text = JidHelper.getJidLocalpart(currentJid) ?? currentJid;

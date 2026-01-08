@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../../core/config/app_review_config.dart';
+import '../../../../../core/config/dist_config.dart';
 import '../../../../../core/storage/secure_storage_service.dart';
 import '../../../../../features/auth/data/repositories/auth_repository_impl.dart';
 // MVP 临时方案：注释掉 authRemoteDatasourceProvider 导入
@@ -12,12 +12,10 @@ import '../../../../../features/auth/data/repositories/auth_repository_impl.dart
 // import '../../../../../features/auth/di/auth_dependency_injection.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../providers/im_session_provider.dart';
-import '../../../core/im_config.dart';
 import '../../../core/im_logger.dart';
 import '../../../core/jid_helper.dart';
 import '../../providers/connection_provider.dart' show connectionProvider, ImConnectionState;
-import '../../providers/coordinator_providers.dart'
-    show syncProgressProvider, dataSyncOrchestratorProvider;
+import '../../providers/coordinator_providers.dart' show syncProgressProvider, dataSyncOrchestratorProvider;
 import '../../providers/im_module_provider.dart' show imModuleManagerProvider;
 import '../../theme/im_design_tokens.dart';
 
@@ -28,8 +26,8 @@ import '../../theme/im_design_tokens.dart';
 /// - 未连接时提供快速登录入口（仅 Debug 模式）
 ///
 /// 设计说明:
-/// - 输入用户 ID 后自动拼接 @domain
-/// - 密码从 ImConfig.debugCredentials 自动查找
+/// - 输入用户 ID 后自动拼接 @domain（从 ImSession 获取）
+/// - 密码从业务系统登录凭证获取
 /// - 连接成功后自动隐藏
 class ImConnectionBanner extends ConsumerStatefulWidget {
   const ImConnectionBanner({super.key});
@@ -82,25 +80,50 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
   /// 初始化默认凭据
   ///
   /// 优先级：
-  /// 1. ImSession 已初始化 → 使用 ImSession 的 bareJid（提取 localpart 作为用户 ID）
+  /// 1. ImSession 已初始化 → 使用 ImSession 的 nickname
   /// 2. Debug 模式 → 回退到 test1
   void _initDefaultCredentials() {
     final session = ref.read(imSessionProvider);
     if (session != null && session.isValid) {
-      // 从 bareJid 提取 localpart 作为用户 ID
-      final bareJid = session.userBareJid;
-      final localpart = JidHelper.getJidLocalpart(bareJid);
-      if (localpart != null && localpart.isNotEmpty) {
-        _userIdController.text = localpart;
-        imLog('使用 ImSession 的 JID localpart: $localpart', tag: 'ConnectionBanner');
-        return;
-      }
+      // 使用 ImSession 的 nickname（从业务系统获取）
+      _userIdController.text = session.nickname;
+      imLog('使用 ImSession 的 nickname: ${session.nickname}', tag: 'ConnectionBanner');
+      return;
     }
 
     // 回退：非审核非 Release 模式默认填充 XMPP 测试账号
-    if (AppReviewConfig.shouldShowDebugFeatures) {
+    if (DistConfig.shouldShowDebugFeatures) {
       _userIdController.text = 'test1';
       imLog('回退到测试账号: test1', tag: 'ConnectionBanner');
+    }
+  }
+
+  /// Phase R27.1.1: 从 session 更新凭据（响应式）
+  ///
+  /// 监听 ImSession 变化，当 session 可用时自动更新表单
+  /// 解决 hot reload 时 session 恢复导致的表单不同步问题
+  void _updateCredentialsFromSession(ImSession? session) {
+    if (session != null && session.isValid) {
+      // 只在值不同时更新，避免不必要的 rebuild
+      if (_userIdController.text != session.nickname) {
+        // 使用 addPostFrameCallback 避免在 build 中修改状态
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _userIdController.text != session.nickname) {
+            _userIdController.text = session.nickname;
+            imLog('Session 变化，更新表单: ${session.nickname}', tag: 'ConnectionBanner');
+          }
+        });
+      }
+    } else if (_userIdController.text.isEmpty) {
+      // Session 无效且表单为空时，回退到测试账号（仅 Debug 模式）
+      if (DistConfig.shouldShowDebugFeatures) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _userIdController.text.isEmpty) {
+            _userIdController.text = 'test1';
+            imLog('Session 无效，回退到测试账号: test1', tag: 'ConnectionBanner');
+          }
+        });
+      }
     }
   }
 
@@ -118,6 +141,10 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
   Widget build(BuildContext context) {
     final connectionState = ref.watch(connectionProvider);
     final colors = ImDesignTokens.colorSchemeOf(context);
+
+    // Phase R27.1.1: 监听 session 变化，hot reload 后自动更新表单
+    final session = ref.watch(imSessionProvider);
+    _updateCredentialsFromSession(session);
 
     // Phase R10: 初始化逻辑已迁移到 ImLifecycleCoordinator
     // 协调器通过 EventBus 监听 ConnectionStateChanged 事件自动处理
@@ -166,7 +193,9 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
 
   /// 登录表单（Debug 模式使用）
   Widget _buildLoginForm(ImColorScheme colors) {
-    final config = ref.read(imConfigProvider);
+    final session = ref.watch(imSessionProvider);
+    // 从 ImSession 获取 xmppDomain，未登录时显示占位符
+    final xmppDomain = session?.xmppDomain ?? '(未登录)';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,9 +247,9 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
               ),
             ),
             const SizedBox(width: 8),
-            // 域名后缀显示
+            // 域名后缀显示（从 ImSession 获取）
             Text(
-              '@${config.xmppDomain}',
+              '@$xmppDomain',
               style: TextStyle(
                 fontSize: 12,
                 color: colors.textTertiary,
@@ -273,8 +302,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(Colors.white),
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                         ),
                       )
                     : const Text('连接'),
@@ -345,9 +373,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
                 height: 24,
                 child: Switch(
                   value: _useTLS,
-                  onChanged: _isConnecting
-                      ? null
-                      : (value) => setState(() => _useTLS = value),
+                  onChanged: _isConnecting ? null : (value) => setState(() => _useTLS = value),
                   activeThumbColor: colors.primary,
                 ),
               ),
@@ -357,14 +383,6 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
                 style: TextStyle(fontSize: 11, color: colors.textTertiary),
               ),
             ],
-          ),
-        ],
-        // Debug 提示（仅非审核非 Release 模式）
-        if (AppReviewConfig.shouldShowDebugFeatures) ...[
-          const SizedBox(height: 4),
-          Text(
-            '预设账号: ${config.debugCredentials.keys.join(', ')}',
-            style: TextStyle(fontSize: 11, color: colors.textTertiary),
           ),
         ],
       ],
@@ -383,7 +401,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
         final bool isSyncing = progress.isSyncing;
 
         // 基础组件：非同步中且非 Debug 模式 → 隐藏
-        if (!isSyncing && !AppReviewConfig.shouldShowDebugFeatures) {
+        if (!isSyncing && !DistConfig.shouldShowDebugFeatures) {
           return const SizedBox.shrink();
         }
 
@@ -425,7 +443,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
               const Spacer(),
 
               // Debug 额外：同步/断开按钮
-              if (AppReviewConfig.shouldShowDebugFeatures) ...[
+              if (DistConfig.shouldShowDebugFeatures) ...[
                 TextButton.icon(
                   onPressed: _triggerManualSync,
                   icon: Icon(Icons.sync, size: 16, color: colors.primary),
@@ -471,8 +489,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
         _buildConnectionStatusBanner(connectionState, colors),
 
         // Debug 额外：登录表单
-        if (AppReviewConfig.shouldShowDebugFeatures)
-          _buildDebugLoginForm(connectionState, colors),
+        if (DistConfig.shouldShowDebugFeatures) _buildDebugLoginForm(connectionState, colors),
       ],
     );
   }
@@ -640,8 +657,13 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
       return;
     }
 
-    final config = ref.read(imConfigProvider);
-    final bareJid = config.buildJid(userId);
+    // 从 ImSession 获取 xmppDomain（需要先登录业务系统）
+    final session = ref.read(imSessionProvider);
+    if (session == null || !session.isValid) {
+      setState(() => _errorMessage = '请先登录业务系统');
+      return;
+    }
+    final bareJid = session.buildJid(userId);
 
     // 获取密码的优先级：
     // 1. 手动输入的密码
@@ -655,14 +677,10 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
       password = manualPassword;
       imLog('使用手动输入的密码', tag: 'ConnectionBanner');
     } else {
-      // 检查是否是 ImSession 用户（通过比较 bareJid）
-      final session = ref.read(imSessionProvider);
-      final sessionBareJid = session?.userBareJid;
+      // 检查是否使用当前登录用户的凭证（通过比较 bareJid）
+      final sessionBareJid = session.userBareJid;
 
-      if (session != null &&
-          session.isValid &&
-          sessionBareJid != null &&
-          JidHelper.equalsBareJid(bareJid, sessionBareJid)) {
+      if (JidHelper.equalsBareJid(bareJid, sessionBareJid)) {
         // =====================================================================
         // MVP 临时方案：使用用户登录密码替代 IM Token
         // TODO: 服务器 IM Token 支持修复后，恢复使用 getImToken()
@@ -705,13 +723,9 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
           return;
         }
       } else {
-        // 非 ImSession 用户，尝试从预设配置获取密码
-        password = config.getDebugPassword(userId);
-        if (password == null) {
-          setState(() => _errorMessage = '未找到预设密码，请点击🔑输入密码');
-          return;
-        }
-        imLog('使用预设密码', tag: 'ConnectionBanner');
+        // 非当前登录用户，需要手动输入密码
+        setState(() => _errorMessage = '请点击🔑输入密码');
+        return;
       }
     }
 

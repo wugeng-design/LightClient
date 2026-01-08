@@ -8,7 +8,7 @@
 /// - 左滑操作：置顶/取消置顶、删除
 import 'package:flutter/material.dart';
 
-import '../../../../core/config/app_review_config.dart';
+import '../../../../core/config/dist_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
@@ -17,7 +17,8 @@ import '../../../../shared/di/shared_dependency_injection.dart' show classReposi
 import '../../core/im_config.dart';
 import '../../core/jid_helper.dart';
 import '../providers/conversation_provider.dart' hide imConfigProvider;
-import '../providers/connection_provider.dart' show connectionProvider, connectedImJidProvider;
+import '../providers/connection_provider.dart' show connectionProvider;
+import '../providers/im_session_provider.dart' show imSessionProvider;
 import '../providers/coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import '../providers/class_group_sync_provider.dart';
 import '../providers/im_permission_provider.dart';
@@ -164,7 +165,7 @@ class ConversationListPage extends ConsumerWidget {
             onPressed: () => _navigateToContacts(context),
           ),
         // Debug 工具入口（仅非审核非 Release 模式显示）
-        if (AppReviewConfig.shouldShowDebugFeatures)
+        if (DistConfig.shouldShowDebugFeatures)
           IconButton(
             icon: Icon(Icons.build_outlined, color: colors.textPrimary),
             tooltip: 'Debug 工具',
@@ -289,8 +290,14 @@ class ConversationListPage extends ConsumerWidget {
   void _showJoinGroupDialog(BuildContext context, WidgetRef ref, ImColorScheme colors) {
     final config = ref.read(imConfigProvider);
     final joinGroupUseCase = ref.read(joinGroupUseCaseProvider);
-    final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
-    final defaultNickname = JidHelper.getJidLocalpart(currentUserBareJid) ?? 'user';
+
+    // 从 ImSession 获取 domain（统一来源）
+    final session = ref.read(imSessionProvider);
+    final mucDomain = session?.mucDomain ?? '';
+    // 使用 bareJid 的 localpart 作为默认昵称（用于群内身份识别）
+    final defaultNickname = session != null
+        ? JidHelper.getJidLocalpart(session.userBareJid) ?? 'user'
+        : 'user';
 
     showJoinGroupDialog(
       context: context,
@@ -299,6 +306,7 @@ class ConversationListPage extends ConsumerWidget {
       config: config,
       joinGroupUseCase: joinGroupUseCase,
       defaultNickname: defaultNickname,
+      mucDomain: mucDomain,
     );
   }
 
@@ -408,7 +416,7 @@ class ConversationListPage extends ConsumerWidget {
     ImColorScheme colors,
   ) {
     // IM Debug 开关: 使用统一的审核模式配置
-    const enableImDebug = AppReviewConfig.shouldShowDebugFeatures;
+    const enableImDebug = DistConfig.shouldShowDebugFeatures;
 
     return Slidable(
       key: ValueKey(conversation.id),

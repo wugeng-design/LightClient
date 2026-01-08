@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/config/app_review_config.dart';
+import '../../../../core/config/dist_config.dart';
 import '../../core/jid_helper.dart';
 import '../../domain/entities/conversation.dart';
 import '../pages/chat_detail_page.dart';
@@ -56,7 +56,7 @@ class ImNavigationService {
     // 群组 JID 为空时的处理
     if (groupBareJid == null || groupBareJid.isEmpty) {
       // 仅在调试模式下跳转到测试群组
-      if (AppReviewConfig.shouldShowDebugFeatures) {
+      if (DistConfig.shouldShowDebugFeatures) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('⚠️ 调试模式：classBareJid 为空，跳转到测试群组'),

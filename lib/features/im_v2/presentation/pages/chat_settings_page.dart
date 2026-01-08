@@ -12,7 +12,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/config/app_review_config.dart';
+import '../../../../core/config/dist_config.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../core/jid_helper.dart';
@@ -83,7 +83,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
         centerTitle: true,
         actions: [
           // Debug 按钮（仅非审核非 Release 模式显示）
-          if (AppReviewConfig.shouldShowDebugFeatures)
+          if (DistConfig.shouldShowDebugFeatures)
             IconButton(
               icon: Icon(Icons.bug_report, color: colors.textSecondary),
               onPressed: () => _showDebugInfo(colors, l10n),
