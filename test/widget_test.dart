@@ -7,13 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/app/app.dart';
-import 'package:arise_edx/core/config/environment_config.dart';
+import 'package:arise_edx/core/config/app_settings.dart';
 
 void main() {
   setUp(() {
-    // 每个测试前重置并初始化环境配置
-    EnvironmentConfig.resetForTesting();
-    EnvironmentConfig.initEnvironment('dev');
+    // 每个测试前重置配置
+    AppSettings.resetForTesting();
   });
 
   testWidgets('AriseEdx 应用启动测试', (WidgetTester tester) async {

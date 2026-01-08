@@ -6,7 +6,9 @@
 // - 保持模块化结构，便于维护
 
 // 配置模块
-export 'config/app_config.dart';
+export 'config/app_constants.dart'; // 品牌 + 业务限制
+export 'config/app_settings.dart';  // 运行时设置（服务器、XMPP传输）
+export 'config/dist_config.dart';   // 分发配置（编译时常量）
 
 // 常量模块
 export 'constants/app_assets.dart';

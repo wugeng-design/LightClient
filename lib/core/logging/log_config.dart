@@ -13,7 +13,7 @@
 
 import 'package:flutter/foundation.dart';
 
-import '../config/app_review_config.dart';
+import '../config/dist_config.dart';
 
 /// 日志配置类
 class LogConfig {
@@ -33,7 +33,8 @@ class LogConfig {
   /// 苹果审核模式
   ///
   /// 审核模式下 UI 表现等同 Release
-  static const bool isAppleReviewMode = AppReviewConfig.isAppleReviewMode;
+  @Deprecated('Use DistConfig.isAppStore instead')
+  static const bool isAppleReviewMode = DistConfig.isAppStore;
 
   // ========================================
   // UI 入口配置
@@ -41,12 +42,12 @@ class LogConfig {
 
   /// 启用浮动按钮 (仅非审核 Debug 模式)
   /// 桌面开发时使用，方便快速打开日志界面
-  static const bool enableFloatingButton = AppReviewConfig.enableFloatingButton;
+  static const bool enableFloatingButton = DistConfig.enableFloatingButton;
 
   /// 启用摇一摇手势 (非审核 Debug + Profile 模式)
   /// 移动设备上摇动打开日志界面
   /// ⚠️ Release 或审核模式禁用，避免用户误触
-  static const bool enableShakeGesture = AppReviewConfig.enableShakeGesture;
+  static const bool enableShakeGesture = DistConfig.enableShakeGesture;
 
   /// 启用隐藏触发区 (所有环境)
   /// 关于我们页面 - 点击版本号 5 次打开
@@ -92,17 +93,17 @@ class LogConfig {
   // ========================================
 
   /// 记录请求头 (非 Release 且非审核模式)
-  static const bool logRequestHeaders = AppReviewConfig.enableDetailedNetworkLogs;
+  static const bool logRequestHeaders = DistConfig.enableDetailedNetworkLogs;
 
   /// 记录响应头 (非 Release 且非审核模式)
-  static const bool logResponseHeaders = AppReviewConfig.enableDetailedNetworkLogs;
+  static const bool logResponseHeaders = DistConfig.enableDetailedNetworkLogs;
 
   /// 记录响应体 (非 Release 且非审核模式)
   /// Release/审核模式只记录状态码，节省空间
-  static const bool logResponseBody = AppReviewConfig.enableDetailedNetworkLogs;
+  static const bool logResponseBody = DistConfig.enableDetailedNetworkLogs;
 
   /// 记录请求体
-  static const bool logRequestBody = AppReviewConfig.enableDetailedNetworkLogs;
+  static const bool logRequestBody = DistConfig.enableDetailedNetworkLogs;
 
   // ========================================
   // 控制台输出配置
@@ -110,7 +111,7 @@ class LogConfig {
 
   /// 控制台日志输出 (仅非审核 Debug 模式)
   /// Release/审核模式不输出到控制台，避免性能影响
-  static const bool useConsoleLogs = AppReviewConfig.enableConsoleLogs;
+  static const bool useConsoleLogs = DistConfig.enableConsoleLogs;
 
   // ========================================
   // Hive 数据库配置
@@ -118,7 +119,7 @@ class LogConfig {
 
   /// 启用 Hive 数据库存储 (非 Release 且非审核模式)
   /// 用于快速查询和过滤，Release/审核模式只用文件
-  static const bool enableHiveStorage = AppReviewConfig.enableHiveStorage;
+  static const bool enableHiveStorage = DistConfig.enableHiveStorage;
 
   /// Hive 数据库最大容量
   static const int hiveMaxCapacity = 5000;
@@ -175,7 +176,7 @@ class LogConfig {
 
   /// 打印当前配置 (调试用，审核模式下不打印)
   static void printConfig() {
-    if (AppReviewConfig.shouldShowDebugFeatures) {
+    if (DistConfig.shouldShowDebugFeatures) {
       // ignore: avoid_print
       print('''
 ========================================

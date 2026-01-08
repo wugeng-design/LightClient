@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../config/app_config.dart';
+import '../config/app_constants.dart';
 import 'talker_logger_adapter.dart';
 
 /// 专业日志系统
@@ -13,7 +13,7 @@ import 'talker_logger_adapter.dart';
 /// - 支持文件日志和 UI 查看
 /// - 保持现有调用接口不变
 class Logger {
-  static const String _tag = AppConfig.logTag;
+  static const String _tag = AppBrand.logTag;
 
   /// 调试日志 - 仅在开发环境输出
   static void debug(String message, {String? tag, Object? error, StackTrace? stackTrace}) {
