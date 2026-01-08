@@ -30,6 +30,7 @@ import 'package:whixp/whixp.dart'
 
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 
 import 'upload_types.dart';
 export 'upload_types.dart';
@@ -39,6 +40,9 @@ class HttpUploadService {
   final ImConfig _config;
   final Future<void> Function(Stanza) _send;
   final Stream<IQ> _iqStream;
+
+  /// HTTP 上传服务域名（从 ImSession.httpUploadDomain 获取）
+  final String _httpUploadDomain;
 
   /// 等待 slot 响应的 Completer 映射
   final Map<String, Completer<UploadSlot>> _pendingSlotRequests = {};
@@ -50,9 +54,11 @@ class HttpUploadService {
     required ImConfig config,
     required Future<void> Function(Stanza) send,
     required Stream<IQ> iqStream,
+    required String httpUploadDomain,
   })  : _config = config,
         _send = send,
-        _iqStream = iqStream {
+        _iqStream = iqStream,
+        _httpUploadDomain = httpUploadDomain {
     _iqSubscription = _iqStream.listen(_handleIQ);
   }
 
@@ -127,13 +133,12 @@ class HttpUploadService {
     );
 
     // 使用 whixp IQ 构建完整请求
-    final uploadDomain = _config.httpUploadDomain;
-    imLog('🔗 HTTP Upload Domain: $uploadDomain', tag: 'HttpUpload');
+    imLog('🔗 HTTP Upload Domain: $_httpUploadDomain', tag: 'HttpUpload');
 
     final iq = IQ()
       ..type = 'get'
       ..id = id
-      ..to = JabberID(uploadDomain)
+      ..to = JabberID(_httpUploadDomain)
       ..payload = uploadRequest;
 
     // 创建 Completer 等待响应
@@ -143,7 +148,7 @@ class HttpUploadService {
     // 发送请求（直接发送 IQ 对象，由 whixp 内部处理 XML 序列化）
     try {
       await _send(iq);
-      imLog('请求 slot - $filename ($size bytes) -> $uploadDomain', tag: 'HttpUpload');
+      imLog('请求 slot - $filename ($size bytes) -> $_httpUploadDomain', tag: 'HttpUpload');
     } catch (e) {
       _pendingSlotRequests.remove(id);
       rethrow;

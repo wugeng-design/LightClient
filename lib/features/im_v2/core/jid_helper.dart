@@ -1,21 +1,79 @@
-/// JID (Jabber ID) utility functions
+/// JID (Jabber ID) 工具函数
 ///
-/// Pure functions for parsing and manipulating XMPP JIDs.
-/// JID format: [jidLocalpart@]jidDomain[/jidResource]
+/// 提供 XMPP JID 的解析和操作功能。
+/// JID 格式: [jidLocalpart@]jidDomain[/jidResource]
 ///
-/// 命名规范（RFC 6122）：
+/// ## ⚠️ 重要：使用规范
+///
+/// ### 1. Domain 获取规范
+///
+/// **业务层代码请使用 `ImSession` 获取 domain，不要直接调用 `JidHelper` 的 domain 方法！**
+///
+/// ```dart
+/// // ✅ 正确：从 ImSession 获取
+/// final session = ref.watch(imSessionProvider);
+/// final xmppDomain = session?.xmppDomain;
+/// final mucDomain = session?.mucDomain;
+/// final httpUploadDomain = session?.httpUploadDomain;
+///
+/// // ❌ 错误：直接调用 JidHelper
+/// final domain = JidHelper.getJidDomain(bareJid);  // 不要这样做
+/// ```
+///
+/// `JidHelper` 的 domain 方法仅供以下场景使用：
+/// - `ImSession` 内部实现
+/// - XMPP 连接层（`XmppConnection`、`ConnectionRepository`）
+///
+/// ### 2. 用户显示名规范
+///
+/// **UI 显示场景不能使用 JID localpart，应匹配业务系统的用户名！**
+///
+/// ```dart
+/// // ❌ 错误：用 JID localpart 作为显示名
+/// final displayName = JidHelper.getJidLocalpart(bareJid);
+///
+/// // ✅ 正确：从业务系统获取用户名（通过用户缓存或 API）
+/// final userCache = ref.watch(cachedUserCacheProvider(bareJid));
+/// final displayName = userCache?.nickname ?? '未知用户';
+/// ```
+///
+/// **getJidLocalpart 仅适用于：**
+/// - MUC 群聊加入时的 nickname（用于身份识别，localpart 固定不变）
+/// - XMPP 协议层的 JID 解析和比较
+/// - 技术标识符提取（非显示用途）
+///
+/// **原因：** 业务系统中的用户名/群名可能会变化，但 JID 是固定标识符。
+/// 显示时需要实时匹配业务系统的最新名称。
+///
+/// ### 3. 群名/会话名规范
+///
+/// **群名和会话名也遵循同样规则：JID 只作为标识，显示名称应从业务 API 获取！**
+///
+/// ```dart
+/// // ❌ 错误：用 JID localpart 作为群名/会话名
+/// final groupName = JidHelper.getJidLocalpart(roomBareJid);
+///
+/// // ✅ 正确：从业务 API 或数据库获取
+/// final group = await groupsDao.getGroup(roomBareJid);
+/// final groupName = group?.businessName ?? group?.xmppName ?? '';
+/// ```
+///
+/// ## 命名规范（RFC 6122）
+///
 /// - fullJid: 完整 JID，含 resource，如 user@server/mobile
 /// - bareJid: 裸 JID，不含 resource，如 user@server
 /// - jidLocalpart: @ 前面的部分，如 user
 /// - jidDomain: 域名部分，如 server.com
 /// - jidResource: / 后面的部分，如 mobile
 ///
-/// 群聊特殊命名（XEP-0045 MUC）：
+/// ## 群聊特殊命名（XEP-0045 MUC）
+///
 /// - roomBareJid: 群聊裸 JID，如 room@conference.server
 /// - occupantFullJid: 群成员完整 JID，如 room@conference.server/nickname
 /// - nickname: 群成员昵称（技术上是 jidResource）
 ///
-/// Examples:
+/// ## 示例
+///
 /// - user@example.com (bareJid)
 /// - user@example.com/mobile (fullJid)
 /// - conference.example.com (jidDomain only)
@@ -368,6 +426,54 @@ class JidHelper {
       }
       return true;
     }());
+  }
+
+  // ===========================================================================
+  // XMPP 服务域名动态构建（从用户 JID domain 派生）
+  // ===========================================================================
+  //
+  // 设计决策：
+  // 这些域名不再写死在配置中，而是从用户登录后的 JID domain 动态构建。
+  // 这样可以正确处理：
+  // 1. 不同环境使用不同 XMPP 域名
+  // 2. 服务器返回的 JID 可能与配置的域名不同（如负载均衡场景）
+  // ===========================================================================
+
+  /// 从用户 JID 获取 MUC (群聊) 服务域名
+  ///
+  /// 格式: conference.{jidDomain}
+  ///
+  /// 用途: 构建群聊房间 JID: {roomId}@{mucDomain}
+  ///
+  /// [userBareJid] 用户的 bareJid，如 user@example.com
+  /// 返回: conference.example.com
+  static String getMucDomain(String userBareJid) {
+    final jidDomain = getJidDomain(userBareJid);
+    return 'conference.$jidDomain';
+  }
+
+  /// 从用户 JID 获取 HTTP 上传服务域名 (XEP-0363)
+  ///
+  /// 格式: upload.{jidDomain}
+  ///
+  /// 用途: HTTP 上传服务的 JID: upload.example.com
+  ///
+  /// [userBareJid] 用户的 bareJid，如 user@example.com
+  /// 返回: upload.example.com
+  static String getHttpUploadDomain(String userBareJid) {
+    final jidDomain = getJidDomain(userBareJid);
+    return 'upload.$jidDomain';
+  }
+
+  /// 从用户 JID 构建群聊房间 JID
+  ///
+  /// [roomId] 房间 ID（localpart）
+  /// [userBareJid] 用户的 bareJid，用于获取 MUC 域名
+  ///
+  /// 返回: {roomId}@conference.{jidDomain}
+  static String buildRoomJid(String roomId, String userBareJid) {
+    final mucDomain = getMucDomain(userBareJid);
+    return '$roomId@$mucDomain';
   }
 
 }

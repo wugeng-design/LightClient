@@ -28,13 +28,14 @@ import 'package:path_provider/path_provider.dart';
 import 'package:whixp/src/transport.dart';
 import 'package:whixp/whixp.dart' hide Log;
 
-import 'package:arise_edx/core/config/app_review_config.dart';
+import 'package:arise_edx/core/config/dist_config.dart';
 import 'package:arise_edx/features/im_v2/core/im_logger.dart';
 // ignore: implementation_imports
 import 'package:whixp/src/log/log.dart' show Log;
 
 import 'package:arise_edx/features/im_v2/core/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 
 import 'package:arise_edx/features/im_v2/core/im_lifecycle_monitor.dart';
@@ -343,12 +344,8 @@ class XmppConnection {
 
       imLog('🗄️ 数据库路径 - $dbPath', tag: 'XMPP');
 
-      // 构建连接参数（统一处理 TCP/WebSocket、完整URL/纯域名）
-      final params = XmppConnectionParams.build(
-        serverUrl: websocketUrl,
-        bareJid: fullJid,
-        config: _config,
-      );
+      // 构建连接参数（从 ImConfig 的预定义 URL 解析）
+      final params = XmppConnectionParams.fromConfig(_config);
 
       imLog('🔌 连接参数: $params', tag: 'XMPP');
       imLog('🔐 allowSelfSignedCert=${_config.allowSelfSignedCert}', tag: 'XMPP');
@@ -361,11 +358,11 @@ class XmppConnection {
 
       // 创建日志配置（TCP 和 WebSocket 共用）
       final whixpLogger = Log(
-        enableDebug: AppReviewConfig.shouldShowDebugFeatures,
-        enableInfo: AppReviewConfig.shouldShowDebugFeatures,
-        enableWarning: AppReviewConfig.shouldShowDebugFeatures,
-        enableError: AppReviewConfig.shouldShowDebugFeatures,
-        includeTimestamp: AppReviewConfig.shouldShowDebugFeatures,
+        enableDebug: DistConfig.shouldShowDebugFeatures,
+        enableInfo: DistConfig.shouldShowDebugFeatures,
+        enableWarning: DistConfig.shouldShowDebugFeatures,
+        enableError: DistConfig.shouldShowDebugFeatures,
+        includeTimestamp: DistConfig.shouldShowDebugFeatures,
       );
 
       // 证书验证回调（TCP 和 WebSocket 共用）
@@ -1153,9 +1150,10 @@ class XmppConnection {
 
   /// 发送 Ping（由 HeartbeatManager 调用）
   void _sendPing(String pingId) {
-    if (!isConnected || _whixp == null) return;
+    if (!isConnected || _whixp == null || _currentJid == null) return;
 
-    final serverDomain = _config.xmppDomain;
+    // 从当前用户 JID 获取服务器域名
+    final serverDomain = JidHelper.getJidDomain(_currentJid!);
     final iq = IQ()
       ..type = 'get'
       ..id = pingId

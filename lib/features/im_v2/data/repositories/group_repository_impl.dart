@@ -1,7 +1,6 @@
 import 'package:whixp/whixp.dart' show MucAffiliation;
 
 import '../../core/jid_helper.dart';
-import '../../core/im_config.dart';
 import '../../core/im_logger.dart';
 import '../../domain/entities/group.dart';
 import '../../domain/entities/group_member.dart';
@@ -26,18 +25,29 @@ class GroupRepositoryImpl implements GroupRepository {
   final GroupsDao _dao;
   final ApiGroupsDao _apiGroupsDao;
   final SendCoordinator _sendCoordinator;
-  final ImConfig _config;
+
+  /// MUC 服务域名（从 ImSession.mucDomain 获取）
+  final String _mucDomain;
+
+  /// 当前用户昵称（从 ImSession.nickname 获取）
+  ///
+  /// ⚠️ 不要从 JID 提取 localpart 作为昵称！
+  final String _currentUserNickname;
+
+  /// 当前用户 bare JID（用于成员 JID 标识）
   final String _currentUserBareJid;
 
   GroupRepositoryImpl(
     this._dao, {
     required ApiGroupsDao apiGroupsDao,
     required SendCoordinator sendCoordinator,
-    required ImConfig config,
+    required String mucDomain,
+    required String currentUserNickname,
     required String currentUserBareJid,
   })  : _apiGroupsDao = apiGroupsDao,
         _sendCoordinator = sendCoordinator,
-        _config = config,
+        _mucDomain = mucDomain,
+        _currentUserNickname = currentUserNickname,
         _currentUserBareJid = currentUserBareJid;
 
   // ============ 群组查询 ============
@@ -104,10 +114,10 @@ class GroupRepositoryImpl implements GroupRepository {
     // 1. 生成群组 JID (room@conference.domain)
     final roomId = _generateRoomId();
     // ⭐ 规范化 JID：确保小写化
-    final groupBareJid = JidHelper.normalizeBareJid('$roomId@${_config.mucDomain}');
+    final groupBareJid = JidHelper.normalizeBareJid('$roomId@$_mucDomain');
 
-    // 2. 使用当前用户名作为昵称
-    final nickname = _extractLocalPart(_currentUserBareJid);
+    // 2. 使用当前用户昵称（从 ImSession 获取）
+    final nickname = _currentUserNickname;
 
     // 3. 发送 presence 创建/加入房间
     await _sendCoordinator.joinRoom(groupBareJid, nickname);
@@ -172,7 +182,7 @@ class GroupRepositoryImpl implements GroupRepository {
       ));
     } else {
       // 新群组，创建基础记录
-      // 优先使用 displayName，否则使用 JID localpart
+      // TODO(business-name): JID localpart 仅作为临时占位，群名应从业务 API 获取
       await saveGroup(ImGroup(
         roomBareJid: groupBareJid,
         name: displayName ?? JidHelper.getJidLocalpart(groupBareJid) ?? groupBareJid,
@@ -189,15 +199,10 @@ class GroupRepositoryImpl implements GroupRepository {
 
     // Phase 13.2.4: XMPP MUC 离开群组
     final group = await getGroupByJid(groupBareJid);
-    final nickname = group?.myNickname ?? _extractLocalPart(_currentUserBareJid);
+    final nickname = group?.myNickname ?? _currentUserNickname;
 
     await _sendCoordinator.leaveRoom(groupBareJid, nickname);
     await _dao.markGroupLeft(groupBareJid);
-  }
-
-  /// 从 JID 提取本地部分作为默认昵称
-  String _extractLocalPart(String bareJid) {
-    return JidHelper.getJidLocalpart(bareJid) ?? bareJid;
   }
 
   @override

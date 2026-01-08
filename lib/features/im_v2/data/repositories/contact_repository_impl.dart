@@ -1,5 +1,4 @@
 import '../../core/jid_helper.dart';
-import '../../core/im_config.dart';
 import '../../core/im_logger.dart';
 import '../../domain/entities/contact_info.dart';
 import '../../domain/repositories/contact_repository.dart';
@@ -26,7 +25,7 @@ class ContactRepositoryImpl implements ContactRepository {
     required ApiUsersDao apiUsersDao,
     required GetContactInfoUseCase getContactInfoUseCase,
     required ContactsApiDatasource contactsApiDatasource,
-    required ImConfig imConfig,
+    required String xmppDomain,
     // 可选：用于补充 XMPP vCard 数据
     VCardsDao? vCardsDao,
     // 预留给 XMPP Roster 同步使用
@@ -35,14 +34,14 @@ class ContactRepositoryImpl implements ContactRepository {
         _vCardsDao = vCardsDao,
         _getContactInfoUseCase = getContactInfoUseCase,
         _contactsApiDatasource = contactsApiDatasource,
-        _imConfig = imConfig,
+        _xmppDomain = xmppDomain,
         _rosterDao = rosterDao;
 
   final ApiUsersDao _apiUsersDao;
   final VCardsDao? _vCardsDao;
   final GetContactInfoUseCase _getContactInfoUseCase;
   final ContactsApiDatasource _contactsApiDatasource;
-  final ImConfig _imConfig;
+  final String _xmppDomain;
 
   // 预留给 XMPP Roster 同步使用
   // ignore: unused_field
@@ -216,7 +215,7 @@ class ContactRepositoryImpl implements ContactRepository {
         if (response.data.isNotEmpty) {
           // 转换为 Domain Entity
           final contacts = response.data
-              .map((model) => model.toEntity(_imConfig.xmppDomain))
+              .map((model) => model.toEntity(_xmppDomain))
               .toList();
 
           // v18: 保存到 ApiUsers 表（业务数据）
@@ -316,7 +315,7 @@ class ContactRepositoryImpl implements ContactRepository {
 
       // 转换为 Domain Entity
       final contacts = response.data
-          .map((model) => model.toEntity(_imConfig.xmppDomain))
+          .map((model) => model.toEntity(_xmppDomain))
           .toList();
 
       // v18: 保存到 ApiUsers 表（业务数据）

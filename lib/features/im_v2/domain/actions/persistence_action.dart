@@ -33,8 +33,95 @@ import 'package:arise_edx/features/im_v2/domain/entities/im_presence.dart';
 /// 持久化操作基类
 ///
 /// Sealed class 支持穷尽匹配，确保所有操作都被处理
+///
+/// 🔧 Phase R24: 优雅关闭 - 区分关键操作和可恢复操作
+/// - 关键操作：用户主动发送、本地操作，关闭时必须写入
+/// - 可恢复操作：接收消息、状态更新，可通过 MAM 或重连恢复
 sealed class PersistenceAction {
   const PersistenceAction();
+
+  /// 是否是关键操作（关闭时不能丢弃）
+  ///
+  /// **关键操作**（丢失不可恢复）：
+  /// - 用户正在发送的消息（未确认送达）
+  /// - 用户的主动操作（标记已读、删除、编辑、撤回）
+  /// - 本地状态变更
+  ///
+  /// **可恢复操作**（可以安全丢弃）：
+  /// - 接收到的消息 → MAM 重新拉取
+  /// - 在线状态更新 → 重连后重新获取
+  /// - 会话元数据更新 → 重新计算
+  /// - 群成员变更 → 重新查询
+  bool get isCritical {
+    return switch (this) {
+      // ===== 关键操作（用户主动触发，丢失不可恢复）=====
+
+      // 用户发送且未送达的消息
+      SaveMessage(:final message) =>
+        message.isSentByMe && message.status != MessageStatus.sent,
+
+      // 发送状态更新
+      UpdateMessageStatus() => true,
+
+      // 用户主动标记已读
+      MarkMessageAsRead() => true,
+      MarkConversationAsRead() => true,
+
+      // 用户编辑/上传/撤回/删除消息
+      UpdateMessageContent() => true,
+      UpdateMessageMedia() => true,
+      RetractMessage() => true,
+      DeleteMessage() => true,
+      DeleteConversationMessages() => true,
+
+      // 用户删除会话
+      DeleteConversation() => true,
+
+      // 用户接受/拒绝群邀请
+      DeleteMucInvitation() => true,
+
+      // 批量操作：检查内部是否有关键操作
+      BatchActions(:final actions) => actions.any((a) => a.isCritical),
+
+      // ===== 可恢复操作（服务器数据，可通过 MAM 或重连恢复）=====
+
+      // 接收消息（MAM 可恢复）
+      SaveMessageWithUnread() => false,
+
+      // 会话元数据（可重新计算）
+      UpdateConversationMetadata() => false,
+      IncrementUnreadCount() => false,
+      UpsertConversation() => false,
+
+      // 在线状态（重连后更新）
+      SavePresence() => false,
+      DeletePresence() => false,
+
+      // 联系人（重新查询 Roster）
+      SaveRosterItem() => false,
+      DeleteRosterItem() => false,
+      UpdateRosterItemName() => false,
+
+      // 群聊（重新查询）
+      SaveGroupInfo() => false,
+      SaveGroupMember() => false,
+      UpdateGroupMyRole() => false,
+      DeleteGroupMember() => false,
+      SetGroupMemberOffline() => false,
+      DeleteGroup() => false,
+      UpdateGroupSubject() => false,
+      UpdateGroupMemberNickname() => false,
+
+      // MUC 邀请（可能重新收到）
+      SaveMucInvitation() => false,
+
+      // VCard（重新查询）
+      SaveVCard() => false,
+
+      // MAM 同步标记（可重新拉取）
+      RecordOnlineStanzaId() => false,
+    };
+  }
 }
 
 // =============================================================================

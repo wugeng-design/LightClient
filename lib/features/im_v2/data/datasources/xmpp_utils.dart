@@ -14,18 +14,16 @@ import 'package:arise_edx/features/im_v2/core/im_config.dart';
 
 /// XMPP 连接参数
 ///
-/// 封装 TCP 和 WebSocket 两种传输模式的参数处理，统一处理：
-/// - 后端下发完整 URL（如 `wss://light.walkinlight.ai/im/ws`）
-/// - 后端下发纯域名（如 `light.walkinlight.ai`）
-/// - 从 JID 提取域名（兜底）
+/// 从 ImConfig 的预定义 URL 解析连接参数，底层直接使用。
+///
+/// 设计决策：
+/// 1. URL 在 AppSettings 中定义（6 个 = 3 环境 × 2 传输类型）
+/// 2. 本类仅解析 URL，不再拼接参数
+/// 3. MUC/Upload 域名从用户 JID 动态获取（见 JidHelper）
 ///
 /// 使用示例：
 /// ```dart
-/// final params = XmppConnectionParams.build(
-///   serverUrl: 'wss://light.walkinlight.ai/im/ws',
-///   bareJid: 'user@domain.com',
-///   config: imConfig,
-/// );
+/// final params = XmppConnectionParams.fromConfig(config);
 ///
 /// _whixp = Whixp(
 ///   host: params.host,
@@ -47,7 +45,7 @@ class XmppConnectionParams {
 
   /// WebSocket URL（仅 WebSocket 模式有值）
   ///
-  /// - WebSocket 模式：完整的 `wss://` 或 `ws://` URL
+  /// - WebSocket 模式：完整的 `wss://` URL
   /// - TCP 模式：null
   final String? websocketUrl;
 
@@ -65,49 +63,34 @@ class XmppConnectionParams {
   /// 是否使用 WebSocket 传输
   bool get isWebSocket => websocketUrl != null;
 
-  /// 构建连接参数
+  /// 从 ImConfig 构建连接参数
   ///
-  /// [serverUrl] 后端下发的 URL（完整 wss:// URL 或纯域名）
-  /// [bareJid] 用户 bare JID（用于提取域名作为兜底）
-  /// [config] IM 配置（包含端口和传输类型）
+  /// 根据 transportType 选择 TCP 或 WebSocket URL，并解析为连接参数
+  factory XmppConnectionParams.fromConfig(ImConfig config) {
+    if (config.transportType == XmppTransport.websocket) {
+      return _buildWebSocketParams(config.xmppWebsocketUrl);
+    } else {
+      return _buildTcpParams(config.xmppTcpUrl);
+    }
+  }
+
+  /// 兼容旧 API（逐步废弃）
+  ///
+  /// [serverUrl] 被忽略，使用 config 中的预定义 URL
+  @Deprecated('使用 XmppConnectionParams.fromConfig(config) 替代')
   factory XmppConnectionParams.build({
     required String serverUrl,
     required String bareJid,
     required ImConfig config,
   }) {
-    // 1. 解析 host
-    final host = _extractHost(serverUrl, bareJid);
-
-    // 2. 根据传输类型构建参数
-    if (config.transportType == TransportType.websocket) {
-      return _buildWebSocketParams(serverUrl, host, config);
-    } else {
-      return _buildTcpParams(host, config);
-    }
+    return XmppConnectionParams.fromConfig(config);
   }
 
   /// 构建 WebSocket 模式参数
-  static XmppConnectionParams _buildWebSocketParams(
-    String serverUrl,
-    String host,
-    ImConfig config,
-  ) {
-    // WebSocket URL 处理：
-    // - 完整 URL（wss://...）：直接使用
-    // - 纯域名：拼接为 wss://host:port/ws
-    final String wsUrl;
-    final int port;
-
-    if (serverUrl.startsWith('wss://') || serverUrl.startsWith('ws://')) {
-      // 后端下发完整 URL（如 wss://light.walkinlight.ai/im/ws）
-      wsUrl = serverUrl;
-      final uri = Uri.parse(serverUrl);
-      port = uri.hasPort ? uri.port : (serverUrl.startsWith('wss://') ? 443 : 80);
-    } else {
-      // 纯域名，拼接 URL
-      wsUrl = 'wss://$host:${config.xmppWssPort}/ws';
-      port = config.xmppWssPort;
-    }
+  static XmppConnectionParams _buildWebSocketParams(String wsUrl) {
+    final uri = Uri.parse(wsUrl);
+    final host = uri.host;
+    final port = uri.hasPort ? uri.port : 443;
 
     return XmppConnectionParams._(
       host: host,
@@ -119,40 +102,19 @@ class XmppConnectionParams {
   }
 
   /// 构建 TCP 模式参数
-  static XmppConnectionParams _buildTcpParams(
-    String host,
-    ImConfig config,
-  ) {
+  static XmppConnectionParams _buildTcpParams(String tcpUrl) {
+    // 格式: host:port
+    final parts = tcpUrl.split(':');
+    final host = parts[0];
+    final port = parts.length > 1 ? int.tryParse(parts[1]) ?? 5222 : 5222;
+
     return XmppConnectionParams._(
       host: host,
-      port: config.xmppTcpPort,
+      port: port,
       useTLS: false,  // TCP + STARTTLS 模式，初始不加密
       websocketUrl: null,
       disableStartTLS: false,
     );
-  }
-
-  /// 从 URL 或域名中提取 host
-  static String _extractHost(String url, String bareJid) {
-    // 完整 URL：解析 host
-    if (url.startsWith('wss://') || url.startsWith('ws://')) {
-      return Uri.parse(url).host;
-    }
-
-    // 纯域名：直接使用
-    if (url.isNotEmpty) {
-      return url;
-    }
-
-    // 兜底：从 JID 提取域名
-    if (bareJid.contains('@')) {
-      final parts = bareJid.split('@');
-      if (parts.length >= 2) {
-        return parts[1];
-      }
-    }
-
-    return '';
   }
 
   @override

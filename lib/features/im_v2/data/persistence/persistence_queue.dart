@@ -88,6 +88,10 @@ class PersistenceQueue {
   /// 当检测到数据库关闭错误时设为 false，防止继续操作
   bool _isDatabaseAvailable = true;
 
+  /// 🔧 Phase R24: 是否正在关闭（优雅关闭模式）
+  /// 关闭阶段只接受关键操作，丢弃可恢复操作
+  bool _isShuttingDown = false;
+
   PersistenceQueue({
     required AppDatabase db,
     required MessagesDao messagesDao,
@@ -220,12 +224,33 @@ class PersistenceQueue {
   /// - 不保证返回时已持久化
   /// - App 退出前需调用 [flush] 确保队列清空
   /// - 发送消息仍应使用阻塞的 [enqueue]
+  ///
+  /// 🔧 Phase R24: 关闭阶段只接受关键操作
   void enqueueAsync(List<PersistenceAction> actions) {
     if (actions.isEmpty) return;
 
     // 数据库不可用时静默返回
     if (!_isDatabaseAvailable) {
       imLogWarn('数据库不可用，跳过异步入队 ${actions.length} 个操作', tag: 'PersistenceQueue');
+      return;
+    }
+
+    // 🔧 Phase R24: 关闭阶段过滤非关键操作
+    if (_isShuttingDown) {
+      final criticalActions = actions.where((a) => a.isCritical).toList();
+      if (criticalActions.isEmpty) {
+        imLog(
+          '关闭阶段：丢弃 ${actions.length} 个可恢复操作',
+          tag: 'PersistenceQueue',
+        );
+        return;
+      }
+      imLog(
+        '关闭阶段：接受 ${criticalActions.length}/${actions.length} 个关键操作',
+        tag: 'PersistenceQueue',
+      );
+      _queue.addAll(criticalActions);
+      _scheduleProcess();
       return;
     }
 
@@ -289,6 +314,23 @@ class PersistenceQueue {
       if (_isDatabaseClosedError(errorStr)) {
         _isDatabaseAvailable = false;
         imLogWarn('检测到数据库已关闭，标记为不可用', tag: 'PersistenceQueue');
+
+        // 🔧 Phase R24: 发送数据库不可用事件，通知上层进行恢复
+        _eventBus?.emit(
+          SystemError(
+            source: 'PersistenceQueue.database',
+            error: Exception(
+              '数据库不可用：${e.toString()}。'
+              '可能原因：用户切换、重连竞态、应用后台被杀、数据库迁移失败。'
+              '已清空 ${_queue.length} 个待处理操作。'
+              '待处理操作数: ${_queue.length}',
+            ),
+            stackTrace: stack,
+            severity: ErrorSeverity.error,
+            recoverable: true,
+          ),
+        );
+
         // 清空队列，防止后续继续尝试
         _queue.clear();
         // 数据库关闭错误不向外传播，静默处理
@@ -945,6 +987,79 @@ class PersistenceQueue {
     }
   }
 
+  /// 准备关闭：过滤队列，只保留关键操作
+  ///
+  /// 🔧 Phase R24: 优雅关闭 - 两阶段关闭的第一阶段
+  ///
+  /// 作用：
+  /// 1. 进入关闭模式，后续 enqueueAsync 只接受关键操作
+  /// 2. 过滤当前队列，丢弃可恢复操作
+  /// 3. 快速处理剩余的关键操作
+  ///
+  /// 使用场景：
+  /// - 用户登出
+  /// - 用户切换
+  /// - 应用退出前
+  ///
+  /// 数据保证：
+  /// - 关键操作（用户发送、本地操作）完整写入
+  /// - 可恢复操作（接收消息、状态更新）通过 MAM 或重连恢复
+  Future<void> prepareShutdown() async {
+    if (_isShuttingDown) return; // 避免重复调用
+
+    _isShuttingDown = true;
+    imLog('进入关闭模式，开始过滤队列', tag: 'PersistenceQueue');
+
+    // 等待当前处理完成
+    if (_processingCompleter != null) {
+      await _processingCompleter!.future;
+    }
+
+    // 过滤队列：只保留关键操作
+    final originalCount = _queue.length;
+    final criticalActions = _queue.where((action) => action.isCritical).toList();
+    final droppedCount = originalCount - criticalActions.length;
+
+    _queue.clear();
+    _queue.addAll(criticalActions);
+
+    imLogSuccess(
+      '关闭准备完成：保留 ${criticalActions.length} 个关键操作，'
+      '丢弃 $droppedCount 个可恢复操作',
+      tag: 'PersistenceQueue',
+    );
+
+    // 发送统计事件
+    if (droppedCount > 0 || criticalActions.isNotEmpty) {
+      _eventBus?.emit(
+        SystemError(
+          source: 'PersistenceQueue.shutdown',
+          error: Exception(
+            '关闭准备：$droppedCount 个可恢复操作被丢弃，'
+            '${criticalActions.length} 个关键操作将写入'
+            '（droppedCount=$droppedCount, criticalCount=${criticalActions.length}）',
+          ),
+          severity: ErrorSeverity.info,
+          recoverable: true,
+        ),
+      );
+    }
+
+    // 快速处理关键操作（最多等待 5 秒）
+    if (_queue.isNotEmpty) {
+      imLog('快速处理 ${_queue.length} 个关键操作', tag: 'PersistenceQueue');
+      await _processQueue().timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {
+          imLogWarn(
+            '关键操作处理超时，剩余 ${_queue.length} 个操作未完成',
+            tag: 'PersistenceQueue',
+          );
+        },
+      );
+    }
+  }
+
   /// 等待队列处理完成
   ///
   /// 用于测试和关闭应用时确保所有操作已完成
@@ -987,11 +1102,31 @@ class PersistenceQueue {
   /// 重置数据库可用状态
   ///
   /// 当数据库重新打开时调用此方法，恢复队列功能。
-  /// 通常在重连成功、数据库重新初始化后调用。
+  /// 通常在以下场景调用：
+  /// - ImModuleManager.initialize(): 数据库初始化完成
+  /// - 重连成功：连接恢复后数据库可用
+  /// - 用户切换：新用户数据库初始化完成
+  ///
+  /// 🔧 Phase R24: 自动恢复机制，解决数据库不可用后无法恢复的问题
   void resetDatabaseAvailability() {
     if (!_isDatabaseAvailable) {
       _isDatabaseAvailable = true;
-      imLog('数据库可用状态已重置', tag: 'PersistenceQueue');
+      imLogSuccess(
+        '✅ 数据库可用状态已恢复，持久化队列可以继续工作',
+        tag: 'PersistenceQueue',
+      );
+
+      // 发送恢复事件（可选，用于监控）
+      _eventBus?.emit(
+        SystemError(
+          source: 'PersistenceQueue.database',
+          error: Exception('数据库已恢复可用状态（recovered=true）'),
+          severity: ErrorSeverity.info,
+          recoverable: true,
+        ),
+      );
+    } else {
+      imLog('数据库状态正常，无需重置', tag: 'PersistenceQueue');
     }
   }
 
@@ -1001,8 +1136,9 @@ class PersistenceQueue {
   void dispose() {
     imLog('释放资源...', tag: 'PersistenceQueue');
 
-    // 标记数据库不可用，阻止新操作入队
+    // 🔧 Phase R24: 重置状态标志，阻止新操作入队
     _isDatabaseAvailable = false;
+    _isShuttingDown = false;
 
     // 清空待处理队列
     _queue.clear();

@@ -120,6 +120,8 @@ class ImMessage with Debuggable {
   /// 获取发送者显示名称
   /// - 群组消息：使用 senderNickname
   /// - 单聊消息：使用 fromJid 的用户名部分
+  ///
+  /// TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
   String get senderDisplayName {
     if (isGroupMessage && senderNickname != null) {
       return senderNickname!;

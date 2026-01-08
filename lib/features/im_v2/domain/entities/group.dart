@@ -207,12 +207,17 @@ class ImGroup extends Equatable {
     );
   }
 
-  /// 从群组 JID 中提取房间名
+  /// 从群组 JID 中提取房间名（仅作为技术标识，非显示用）
   ///
   /// 例如：chatroom@conference.example.com → chatroom
+  ///
+  /// ⚠️ 注意：此字段仅用于技术标识，不应用于 UI 显示！
+  /// UI 显示请使用 [displayName]（从业务 API 获取）
   String get roomName => JidHelper.getJidLocalpart(roomBareJid) ?? roomBareJid;
 
   /// 显示名称（优先使用主题，其次使用名称）
+  ///
+  /// TODO(business-name): 如果 subject 和 name 都为空，应从业务 API 获取群名
   String get displayName => subject?.isNotEmpty == true ? subject! : name;
 
   /// 是否为群主

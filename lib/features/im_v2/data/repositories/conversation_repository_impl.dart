@@ -213,6 +213,7 @@ class ConversationRepositoryImpl implements ConversationRepository {
           }
         } else {
           // 非班级群：使用 XMPP xmppName
+          // TODO(business-name): 群名应从业务 API 获取，xmppName 可能是 JID localpart
           name = groupInfo.xmppName;
         }
       }

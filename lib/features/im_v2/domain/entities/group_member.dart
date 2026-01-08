@@ -119,10 +119,14 @@ class ImGroupMember extends Equatable {
     );
   }
 
-  /// 从成员 XMPP JID 中提取用户 ID
+  /// 从成员 XMPP JID 中提取用户 ID（技术标识符）
   ///
   /// 例如：123@example.com → 123
-  /// 注意：半匿名群时返回的是昵称，不是真实用户 ID
+  ///
+  /// ⚠️ 注意：
+  /// - 此字段仅用于技术标识和协议匹配，不应用于 UI 显示！
+  /// - 半匿名群时返回的是昵称，不是真实用户 ID
+  /// - UI 显示请使用 [displayName]
   String get userId => JidHelper.getJidLocalpart(memberXmppJid) ?? memberXmppJid;
 
   /// 显示名称（使用昵称）

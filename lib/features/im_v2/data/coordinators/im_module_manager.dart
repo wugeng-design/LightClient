@@ -155,11 +155,21 @@ class ImModuleInitParams {
 
 /// 数据库依赖（由 databaseFactory 返回）
 class DatabaseDependencies {
+  /// 持久化队列
   final PersistenceQueue persistenceQueue;
+
+  /// 数据库实例
+  ///
+  /// Phase R27: ImModuleManager 拥有并管理数据库生命周期
+  /// UI 层通过 ImModuleManager.database getter 访问
+  final dynamic database;  // 使用 dynamic 避免循环依赖
+
+  /// 关闭数据库回调
   final Future<void> Function() closeDatabase;
 
   const DatabaseDependencies({
     required this.persistenceQueue,
+    required this.database,
     required this.closeDatabase,
   });
 }
@@ -302,7 +312,13 @@ class ImModuleManager {
         _connectionFactory = connectionFactory,
         _injectedConfig = config,
         _injectedGetImTokenCallback = getImTokenCallback,
-        _injectedLifecycleService = lifecycleService;
+        _injectedLifecycleService = lifecycleService {
+    // 🔥 Phase R25: 在构造时就创建 EventBus
+    // EventBus 是轻量级对象，提前创建可以让 connectionProvider 等组件
+    // 在 ImModuleManager.initialize() 之前就能访问它
+    _eventBus = EventBus();
+    imLog('ImModuleManager 构造完成，EventBus 已就绪', tag: 'ImModule');
+  }
   // =========================================================================
   // 状态
   // =========================================================================
@@ -343,6 +359,22 @@ class ImModuleManager {
   // =========================================================================
   // Layer 1: 数据层
   // =========================================================================
+
+  /// 数据库实例
+  ///
+  /// Phase R27: ImModuleManager 拥有并管理数据库的完整生命周期
+  /// - initialize() 时创建（通过 databaseFactory）
+  /// - shutdown() 时关闭（通过 _closeDatabase）
+  /// - UI 层通过此 getter 访问（而非独立创建）
+  dynamic _database;
+  dynamic get database => _database;
+
+  /// 数据库状态流
+  ///
+  /// Phase R27.1: 修复状态同步问题
+  /// 通知 UI 层数据库状态变化，确保 appDatabaseProvider 实时同步
+  final _databaseController = StreamController<dynamic>.broadcast();
+  Stream<dynamic> get databaseStream => _databaseController.stream;
 
   /// 持久化队列
   PersistenceQueue? _persistenceQueue;
@@ -486,8 +518,13 @@ class ImModuleManager {
       _getImTokenCallback = _injectedGetImTokenCallback; // 使用构造时注入的回调
 
       // === Layer 0: 基础设施 ===
-      imLog('Layer 0: 创建 EventBus 和 LifecycleService', tag: 'ImModule');
-      _eventBus = EventBus();
+      // 🔥 Phase R25: EventBus 已在构造函数中创建，但 shutdown 后可能为 null
+      if (_eventBus == null) {
+        _eventBus = EventBus();
+        imLog('Layer 0: 重新创建 EventBus（shutdown 后）', tag: 'ImModule');
+      } else {
+        imLog('Layer 0: EventBus 已就绪（构造时创建）', tag: 'ImModule');
+      }
 
       // 使用注入的生命周期服务或创建新的
       if (_injectedLifecycleService != null) {
@@ -511,6 +548,7 @@ class ImModuleManager {
             onNetworkRestored();
           case AppPausedLifecycleEvent():
           case NetworkLostLifecycleEvent():
+          case AppDetachingLifecycleEvent():
             // 目前不需要处理
             break;
         }
@@ -520,7 +558,12 @@ class ImModuleManager {
       imLog('Layer 1: 创建数据库和持久化队列', tag: 'ImModule');
       final dbDeps = await _databaseFactory(params.userId); // 使用构造时注入的工厂
       _persistenceQueue = dbDeps.persistenceQueue;
+      _database = dbDeps.database;  // Phase R27: 保存数据库引用
       _closeDatabase = dbDeps.closeDatabase;
+
+      // Phase R27.1: 通知数据库状态变化
+      _databaseController.add(_database);
+      imLog('Layer 1: 数据库状态已发送到 databaseStream', tag: 'ImModule');
 
       // === Layer 2: 状态管理 ===
       imLog('Layer 2: 创建状态管理器', tag: 'ImModule');
@@ -624,6 +667,11 @@ class ImModuleManager {
       // 订阅连接状态变化
       _subscribeToConnectionState();
 
+      // 🔧 Phase R24: 数据库初始化完成，重置可用状态
+      // 场景：用户切换、应用重启、数据库迁移后，确保持久化队列可以正常工作
+      _persistenceQueue?.resetDatabaseAvailability();
+      imLog('数据库可用状态已重置', tag: 'ImModule');
+
       _setState(ImModuleState.initialized);
       imLogSuccess('初始化完成', tag: 'ImModule');
       return true;
@@ -662,10 +710,9 @@ class ImModuleManager {
       // 订阅 XMPP 流（在连接前订阅，确保不丢消息）
       _subscribeToXmppStreams();
 
-      // 启动 Handler
-      _receiptHandler?.start();
-      _subscriptionHandler?.start();
-      _tokenRefreshHandler?.start();
+      // 🔧 Phase R24: Handler 在连接成功后启动
+      // 原因：Handler 可能需要发送消息，应该在连接建立后再启动
+      // 启动逻辑移至 _onConnectionStateChanged(connected)
 
       // 连接
       await _xmppConnection!.connect(
@@ -697,19 +744,30 @@ class ImModuleManager {
     imLog('开始断开连接', tag: 'ImModule');
 
     try {
-      // 调用断开回调
-      await _onDisconnectedCallback?.call();
+      // 🔧 Phase R24: 修复断开顺序
+      // 正确顺序：先停止接收和发送 → 断开连接 → 停止数据同步
+      //
+      // 注意：流订阅的取消由 _cleanupComponents() 统一处理
+      //      这样 shutdown() 调用 disconnect() 时不会重复清理
 
-      // 停止 Handler
+      // 1. 停止 Handler（不再发送新请求）
       _tokenRefreshHandler?.dispose();
       _subscriptionHandler?.dispose();
       _receiptHandler?.dispose();
 
-      // 取消流订阅
-      _cancelXmppStreamSubscriptions();
+      // 🔧 Phase R24: TODO - 发送 XMPP 下线消息
+      // 在断开连接前，向服务器发送 unavailable presence
+      // 格式: <presence type="unavailable"/>
+      // 目的: 通知好友用户已下线
+      // await _xmppConnection?.sendUnavailablePresence();
 
-      // 断开 XMPP
+      // 2. 断开 XMPP 连接（发送 unavailable presence）
+      //    whixp 内部会停止接收新消息
       await _xmppConnection?.disconnect();
+
+      // 3. 调用断开回调（此时确保不会再有新消息）
+      //    停止 DataSyncOrchestrator，确保不再处理同步任务
+      await _onDisconnectedCallback?.call();
 
       _connectedJid = null;
       _setState(ImModuleState.disconnected);
@@ -725,6 +783,10 @@ class ImModuleManager {
   // =========================================================================
 
   /// 完全关闭 IM 模块
+  ///
+  /// 🔧 Phase R24: 两阶段优雅关闭
+  /// - 第一阶段：停止接收、过滤队列、写入关键操作
+  /// - 第二阶段：断开连接、清理组件
   Future<void> shutdown() async {
     if (_state == ImModuleState.uninitialized ||
         _state == ImModuleState.shutdown) {
@@ -732,14 +794,32 @@ class ImModuleManager {
     }
 
     _setState(ImModuleState.shuttingDown);
-    imLog('开始关闭', tag: 'ImModule');
+    imLog('开始两阶段关闭', tag: 'ImModule');
 
     try {
+      // ===== 第一阶段：优雅关闭准备 =====
+      imLog('第一阶段：准备关闭（停止接收、过滤队列）', tag: 'ImModule');
+
+      // 1. 停止 Receiver 接收新消息（清空缓冲区）
+      _messageReceiver?.prepareShutdown();
+      _presenceReceiver?.prepareShutdown();
+      _iqReceiver?.prepareShutdown();
+      imLog('Receiver 已停止接收', tag: 'ImModule');
+
+      // 2. 持久化队列过滤并处理关键操作（最多等待 5 秒）
+      await _persistenceQueue?.prepareShutdown();
+      imLog('关键操作已处理', tag: 'ImModule');
+
+      // ===== 第二阶段：断开和清理 =====
+      imLog('第二阶段：断开连接和清理组件', tag: 'ImModule');
+
+      // 3. 断开 XMPP 连接
       if (_state == ImModuleState.connected ||
           _state == ImModuleState.connecting) {
         await disconnect();
       }
 
+      // 4. 统一清理所有组件（包括流订阅）
       await _cleanupComponents();
 
       _currentUserId = null;
@@ -747,7 +827,7 @@ class ImModuleManager {
       _connectedJid = null;
 
       _setState(ImModuleState.shutdown);
-      imLogSuccess('已关闭', tag: 'ImModule');
+      imLogSuccess('两阶段关闭完成', tag: 'ImModule');
     } catch (e, stack) {
       imLogError('关闭出错', tag: 'ImModule', error: e, stackTrace: stack);
       _setState(ImModuleState.error);
@@ -761,7 +841,7 @@ class ImModuleManager {
   ImModuleHealth getHealth() {
     return ImModuleHealth(
       eventBusReady: _eventBus != null,
-      databaseReady: _persistenceQueue != null,
+      databaseReady: _database != null,  // Phase R27: 检查数据库而非队列
       persistenceQueueReady: _persistenceQueue != null,
       receiversReady: _messageReceiver != null &&
           _presenceReceiver != null &&
@@ -814,6 +894,18 @@ class ImModuleManager {
         _connectedJid = event.connectedJid;
         _setState(ImModuleState.connected);
         imLogSuccess('已连接: $_connectedJid', tag: 'ImModule');
+
+        // 🔧 Phase R24: 连接成功后启动 Handler
+        // 此时连接已建立，Handler 可以安全发送消息
+        _receiptHandler?.start();
+        _subscriptionHandler?.start();
+        _tokenRefreshHandler?.start();
+        imLog('Handler 已启动', tag: 'ImModule');
+
+        // 🔧 Phase R24: 重连成功后重置数据库可用状态
+        // 场景：重连竞态导致数据库不可用，重连成功后恢复持久化功能
+        _persistenceQueue?.resetDatabaseAvailability();
+        imLog('数据库可用状态已重置（重连后）', tag: 'ImModule');
 
         // 触发连接成功回调（启动数据同步等）
         _onConnectedCallback?.call();
@@ -914,6 +1006,17 @@ class ImModuleManager {
     // Layer 5: 通信层
     _sendCoordinator = null;
     _messageSerializer = null;
+
+    // 🔧 Phase R24: 显式断开 XmppConnection
+    // 即使 shutdown() 已调用 disconnect()，这里仍需防御性清理
+    // 场景：initialized 或 error 状态下直接 shutdown，不会走 disconnect 分支
+    if (_xmppConnection != null) {
+      try {
+        await _xmppConnection!.disconnect();
+      } catch (e) {
+        imLogWarn('断开 XmppConnection 时出错: $e', tag: 'ImModule');
+      }
+    }
     _xmppConnection = null;
 
     // Layer 4: 接收层
@@ -951,6 +1054,11 @@ class ImModuleManager {
       imLogWarn('关闭数据库出错: $e', tag: 'ImModule');
     }
     _closeDatabase = null;
+    _database = null;  // Phase R27: 清理数据库引用
+
+    // Phase R27.1: 通知数据库状态变化
+    _databaseController.add(null);
+    imLog('Layer 1: 数据库关闭状态已发送到 databaseStream', tag: 'ImModule');
 
     // Layer 0: 基础设施
     _lifecycleSubscription?.cancel();
@@ -1053,5 +1161,6 @@ class ImModuleManager {
   /// 释放资源
   void dispose() {
     _stateController.close();
+    _databaseController.close();  // Phase R27.1: 关闭数据库状态流
   }
 }

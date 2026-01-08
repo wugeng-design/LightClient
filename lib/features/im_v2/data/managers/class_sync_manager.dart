@@ -14,7 +14,7 @@
 ///          ↓
 /// ClassSyncManager.discoverAndSyncClasses()
 ///          ↓
-/// GroupsDao + ConversationsDao + ImContactsDao + BookmarksManager
+/// GroupsDao + ConversationsDao + ApiUsersDao + BookmarksManager
 /// ```
 ///
 /// 与 ClassMemberSyncService 的关系：

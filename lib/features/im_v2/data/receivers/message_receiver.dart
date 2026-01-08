@@ -106,6 +106,19 @@ class MessageReceiver {
       // 缓冲到初始化完成
       if (_pendingBuffer.length >= _maxPendingSize) {
         imLogWarn('缓冲区已满，丢弃最旧的消息', tag: 'MessageReceiver');
+
+        // 🔧 Phase R24: 缓冲区满时发送系统告警
+        // 这表明消息接收速度超过初始化速度，可能需要优化启动流程
+        _eventBus.emit(SystemError(
+          source: 'MessageReceiver.buffer',
+          error: Exception(
+            '消息缓冲区已满($_maxPendingSize)，丢弃最旧消息。'
+            '可能原因：初始化过慢、消息接收速率过高',
+          ),
+          severity: ErrorSeverity.warning,
+          recoverable: true,
+        ));
+
         _pendingBuffer.removeAt(0);
       }
       _pendingBuffer.add(message);
@@ -167,6 +180,33 @@ class MessageReceiver {
   /// 等待所有待处理的操作完成
   Future<void> flush() async {
     await _persistenceQueue.flush();
+  }
+
+  /// 准备关闭：停止接收新消息，清空缓冲区
+  ///
+  /// 🔧 Phase R24: 优雅关闭 - 停止接收新消息
+  ///
+  /// 作用：
+  /// 1. 清空待处理缓冲区（这些消息可通过 MAM 恢复）
+  /// 2. 标记为已释放，后续消息直接丢弃
+  ///
+  /// 注意：在调用此方法前应先断开 XMPP 连接，
+  /// 确保不会再有新消息进入。
+  void prepareShutdown() {
+    if (_isDisposed) return;
+
+    final bufferedCount = _pendingBuffer.length;
+    _pendingBuffer.clear();
+
+    if (bufferedCount > 0) {
+      imLog(
+        '关闭准备：清空 $bufferedCount 条缓冲消息（MAM 可恢复）',
+        tag: 'MessageReceiver',
+      );
+    }
+
+    // 标记为已释放，后续消息直接丢弃
+    _isDisposed = true;
   }
 
   /// 是否已初始化

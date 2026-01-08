@@ -1,7 +1,7 @@
 /// IM 模块统一配置
 ///
 /// 收集所有可配置参数，支持环境差异化配置
-/// XMPP 服务器地址和端口由 EnvironmentConfig 统一管理
+/// XMPP 服务器地址和端口由 AppSettings 统一管理
 ///
 /// 使用方式:
 /// ```dart
@@ -14,46 +14,35 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import 'package:arise_edx/core/config/app_review_config.dart';
-import 'package:arise_edx/core/config/environment_config.dart';
+import 'package:arise_edx/core/config/app_settings.dart';
+import 'package:arise_edx/core/config/dist_config.dart';
 
-/// XMPP 传输类型
-///
-/// 决定与 XMPP 服务器通信的底层传输协议
-enum TransportType {
-  /// TCP Socket (传统 XMPP)
-  ///
-  /// 使用 TCP 直连，端口通常为 5222 (STARTTLS) 或 5223 (TLS)
-  /// 优点: 延迟低，协议标准
-  /// 缺点: 国内访问海外服务器可能被阻断
-  tcp,
+// XmppTransport 已移至 core/config/app_settings.dart
+// 此处重新导出以保持向后兼容
+export 'package:arise_edx/core/config/app_settings.dart' show XmppTransport;
 
-  /// WebSocket (RFC 7395)
-  ///
-  /// 使用 WebSocket 连接，端口通常为 443 (WSS)
-  /// 优点: 可穿透防火墙，国内访问海外更可靠
-  /// 缺点: 需要服务器支持 XMPP over WebSocket
-  ///
-  /// 测试结论 (2025-01-03):
-  /// - TCP 端口 6222: 超时失败 (30s+)
-  /// - WSS 端口 443: 成功 (~4s)
-  websocket,
-}
+// 兼容别名
+@Deprecated('Use XmppTransport instead')
+typedef TransportType = XmppTransport;
 
 /// IM 模块配置
 class ImConfig {
-  // === XMPP 服务器相关 ===
+  // === XMPP 连接相关 ===
+  //
+  // 设计决策：
+  // 1. 连接 URL 直接定义（不再分散为 host/port/path）
+  // 2. MUC/Upload 等服务域名从用户 JID 动态获取（见 JidHelper）
+  //
 
-  /// XMPP 域名（用于 JID 构建）
+  /// XMPP TCP 连接 URL
   ///
-  /// JID 格式: {uid}@{xmppDomain}
-  final String xmppDomain;
+  /// 格式: host:port（底层使用 STARTTLS 加密）
+  final String xmppTcpUrl;
 
-  /// MUC (Multi-User Chat) 服务域名
+  /// XMPP WebSocket 连接 URL
   ///
-  /// 群聊 JID 格式: {roomId}@{mucDomain}
-  /// 默认: conference.{xmppDomain}
-  final String mucDomain;
+  /// 格式: wss://domain:port/path（完整 URL）
+  final String xmppWebsocketUrl;
 
   // === 连接相关 ===
 
@@ -256,41 +245,17 @@ class ImConfig {
   final bool discoverAffiliatedGroups;
 
   // === 文件上传相关 (XEP-0363) ===
-
-  /// HTTP 上传服务域名
-  ///
-  /// 格式: upload.{xmppDomain}
-  /// 用于请求上传 slot
-  final String httpUploadDomain;
-
-  // === XMPP 端口配置 ===
-
-  /// Native 端 TCP 端口 (STARTTLS)
-  ///
-  /// Mobile/Desktop 使用 TCP 连接
-  /// 开发环境: 5222, 预发环境: 6222
-  final int xmppTcpPort;
-
-  /// Web 端 WebSocket 端口 (非 TLS)
-  ///
-  /// ws://domain:{port}/ws
-  /// 开发环境: 5280, 预发环境: 6280
-  final int xmppWsPort;
-
-  /// Web 端 WebSocket 端口 (TLS)
-  ///
-  /// wss://domain:{port}/ws
-  /// 开发环境: 5443, 预发环境: 6443
-  final int xmppWssPort;
+  //
+  // 注意: httpUploadDomain 从 ImSession.httpUploadDomain 获取（统一来源）
 
   /// 传输类型
   ///
   /// 决定使用 TCP 还是 WebSocket 连接 XMPP 服务器
-  /// - [TransportType.tcp]: 传统 TCP 连接，延迟低
-  /// - [TransportType.websocket]: WebSocket 连接，可穿透防火墙
+  /// - [XmppTransport.tcp]: 传统 TCP 连接，延迟低
+  /// - [XmppTransport.websocket]: WebSocket 连接，可穿透防火墙
   ///
   /// 默认使用 TCP，国内访问海外服务器建议使用 WebSocket
-  final TransportType transportType;
+  final XmppTransport transportType;
 
   /// 文件上传超时（秒）
   final int fileUploadTimeoutSec;
@@ -298,7 +263,7 @@ class ImConfig {
   /// IM 最大文件大小（MB）
   ///
   /// IM 聊天中发送文件的大小限制
-  /// 与 AppConfig.maxFileSizeMB 保持一致
+  /// 与 AppLimits.maxFileSizeMB 保持一致
   final int imMaxFileSizeMb;
 
   /// IM 最大图片大小（MB）
@@ -332,7 +297,7 @@ class ImConfig {
 
   /// 启用 IM Debug UI 功能
   ///
-  /// 使用统一的 AppReviewConfig.shouldShowDebugFeatures 编译时常量
+  /// 使用统一的 DistConfig.shouldShowDebugFeatures 编译时常量
   ///
   /// 为什么使用编译时常量?
   /// - 苹果审核: 如果 debug 代码在二进制包中（即使被禁用），可能被拒
@@ -346,18 +311,12 @@ class ImConfig {
   ///
   /// ⚠️ 不包括: 关于页点5次导出日志（该功能始终启用，用于收集测试反馈）
   ///
-  /// 控制逻辑: AppReviewConfig.shouldShowDebugFeatures
+  /// 控制逻辑: DistConfig.shouldShowDebugFeatures
   /// - Debug 开发: 启用
   /// - Profile 内测: 启用
-  /// - Profile 审核: 禁用（APPLE_REVIEW_MODE=true 构建）
+  /// - Profile 审核: 禁用（DIST=appstore 构建）
   /// - Release 正式: 强制禁用
   final bool enableImDebugFeatures;
-
-  /// Debug 凭证映射 (userId → password)
-  ///
-  /// 用于快速登录测试，输入用户 ID 后自动填充密码
-  /// 仅在 kDebugMode 下有效
-  final Map<String, String> debugCredentials;
 
   // === 统计相关 ===
 
@@ -374,14 +333,10 @@ class ImConfig {
   final double warnErrorRate;
 
   const ImConfig({
-    // XMPP 服务器（默认值为占位符，实际值由 EnvironmentConfig 提供）
-    this.xmppDomain = '114.55.60.47',
-    this.mucDomain = 'conference.114.55.60.47',
-    // XMPP 端口（默认值为开发环境端口，实际值由 EnvironmentConfig 提供）
-    this.xmppTcpPort = 5222,
-    this.xmppWsPort = 5280,
-    this.xmppWssPort = 5443,
-    this.transportType = TransportType.tcp, // 默认 TCP，国内访问海外可切换为 websocket
+    // XMPP 连接 URL（默认值为开发环境，实际值由 AppSettings 提供）
+    this.xmppTcpUrl = '114.55.60.47:5222',
+    this.xmppWebsocketUrl = 'wss://114.55.60.47:5443/ws',
+    this.transportType = XmppTransport.tcp, // 默认 TCP，国内访问海外可切换为 websocket
     // 连接
     this.maxReconnectAttempts = 5, // 拍照等短时前后台切换需要足够重连次数
     this.reconnectBaseDelaySec = 2,
@@ -427,18 +382,16 @@ class ImConfig {
     this.memberSyncExpiryDays = 30, // 成员同步缓存 30 天
     // MUC 群组发现
     this.discoverAffiliatedGroups = true, // 启用客户端回退方案
-    // 文件上传 (XEP-0363)
-    this.httpUploadDomain = 'upload.114.55.60.47',
+    // 文件上传 (XEP-0363) - httpUploadDomain 从用户 JID 动态获取
     this.fileUploadTimeoutSec = 120,
-    this.imMaxFileSizeMb = 50, // 与 AppConfig.maxFileSizeMB 一致
+    this.imMaxFileSizeMb = 50, // 与 AppLimits.maxFileSizeMB 一致
     this.imMaxImageSizeMb = 15, // 图片压缩后限制 15MB（适应高端手机大图）
     this.imMaxVideoSizeMb = 50, // 视频不压缩，限制 50MB
     this.imImageCompressionQuality = 85, // 约等于 AppConfig 的 'medium'
     this.imThumbnailMaxSize = 200,
     this.allowSelfSignedCert = true, // TODO: 正式证书后改为 false
-    // Debug - 使用统一的 AppReviewConfig
-    this.enableImDebugFeatures = AppReviewConfig.shouldShowDebugFeatures,
-    this.debugCredentials = const {},
+    // Debug - 使用统一的 DistConfig
+    this.enableImDebugFeatures = DistConfig.shouldShowDebugFeatures,
     // 统计
     this.warnTotalLatencyMs = 500,
     this.warnPersistLatencyMs = 100,
@@ -452,9 +405,6 @@ class ImConfig {
     maxReconnectAttempts: 5, // 拍照等前后台切换场景需要足够重连次数
     messageSendTimeoutSec: 10, // 更短发送超时
     fileUploadTimeoutSec: 300, // 大文件上传需要更长时间 (5分钟)
-    // Debug 凭证 - XMPP 测试服务器
-    // IM 账号由业务系统统一管理，此处留空
-    debugCredentials: {},
   );
 
   /// 生产环境配置
@@ -472,32 +422,29 @@ class ImConfig {
 
   /// 根据当前环境获取配置
   ///
-  /// 从 EnvironmentConfig 获取 XMPP 服务器地址和端口配置
+  /// 从 AppSettings 获取 XMPP 连接 URL 和传输类型
   /// 其他配置根据 Debug/Release 模式选择
   ///
   /// 环境切换方式: --dart-define=ENV=dev/staging/production
+  /// 传输类型切换: env_switch_page UI 或 AppSettings.xmppTransport.save()
   factory ImConfig.forCurrentEnvironment() {
     // 基础配置：Release 模式使用 prod，其他使用 dev
     final baseConfig = kReleaseMode ? prod : dev;
 
-    // 从 EnvironmentConfig 获取环境相关配置
+    // 从 AppSettings 获取所有 XMPP 连接参数
     return baseConfig.copyWith(
-      xmppDomain: EnvironmentConfig.xmppDomain,
-      mucDomain: EnvironmentConfig.mucDomain,
-      httpUploadDomain: EnvironmentConfig.httpUploadDomain,
-      xmppTcpPort: EnvironmentConfig.xmppTcpPort,
-      xmppWsPort: EnvironmentConfig.xmppWsPort,
-      xmppWssPort: EnvironmentConfig.xmppWssPort,
-      allowSelfSignedCert: EnvironmentConfig.allowSelfSignedCert,
+      xmppTcpUrl: AppSettings.xmppTcpUrl,
+      xmppWebsocketUrl: AppSettings.xmppWebsocketUrl,
+      transportType: AppSettings.currentTransport,
+      allowSelfSignedCert: AppSettings.allowSelfSignedCert,
     );
   }
 
   // === 便捷方法 ===
-
-  /// 根据用户 ID 构建完整 JID
-  ///
-  /// 示例: buildJid('teacher1') → 'teacher1@xmpp.server.com'
-  String buildJid(String userId) => '$userId@$xmppDomain';
+  //
+  // 注意: buildJid() 已移至 ImSession，因为 domain 应从登录后的 userBareJid 获取
+  // 使用: ref.watch(imSessionProvider)?.buildJid(userId)
+  //
 
   /// 运行时实例唯一 ID（应用启动时生成，整个生命周期不变）
   ///
@@ -536,22 +483,11 @@ class ImConfig {
     return 'unknown';
   }
 
-  /// 获取 debug 密码（非 Release 模式）
-  ///
-  /// 返回 null 表示未配置该用户
-  String? getDebugPassword(String userId) {
-    if (kReleaseMode) return null;
-    return debugCredentials[userId];
-  }
-
   /// 复制并修改配置
   ImConfig copyWith({
-    String? xmppDomain,
-    String? mucDomain,
-    int? xmppTcpPort,
-    int? xmppWsPort,
-    int? xmppWssPort,
-    TransportType? transportType,
+    String? xmppTcpUrl,
+    String? xmppWebsocketUrl,
+    XmppTransport? transportType,
     int? maxReconnectAttempts,
     int? reconnectBaseDelaySec,
     int? connectionTimeoutSec,
@@ -588,7 +524,6 @@ class ImConfig {
     int? mamCatchupMaxMessages,
     int? memberSyncExpiryDays,
     bool? discoverAffiliatedGroups,
-    String? httpUploadDomain,
     int? fileUploadTimeoutSec,
     int? imMaxFileSizeMb,
     int? imMaxImageSizeMb,
@@ -597,18 +532,14 @@ class ImConfig {
     int? imThumbnailMaxSize,
     bool? allowSelfSignedCert,
     bool? enableImDebugFeatures,
-    Map<String, String>? debugCredentials,
     int? warnTotalLatencyMs,
     int? warnPersistLatencyMs,
     int? warnQueueDepth,
     double? warnErrorRate,
   }) {
     return ImConfig(
-      xmppDomain: xmppDomain ?? this.xmppDomain,
-      mucDomain: mucDomain ?? this.mucDomain,
-      xmppTcpPort: xmppTcpPort ?? this.xmppTcpPort,
-      xmppWsPort: xmppWsPort ?? this.xmppWsPort,
-      xmppWssPort: xmppWssPort ?? this.xmppWssPort,
+      xmppTcpUrl: xmppTcpUrl ?? this.xmppTcpUrl,
+      xmppWebsocketUrl: xmppWebsocketUrl ?? this.xmppWebsocketUrl,
       transportType: transportType ?? this.transportType,
       maxReconnectAttempts: maxReconnectAttempts ?? this.maxReconnectAttempts,
       reconnectBaseDelaySec:
@@ -658,7 +589,6 @@ class ImConfig {
       memberSyncExpiryDays: memberSyncExpiryDays ?? this.memberSyncExpiryDays,
       discoverAffiliatedGroups:
           discoverAffiliatedGroups ?? this.discoverAffiliatedGroups,
-      httpUploadDomain: httpUploadDomain ?? this.httpUploadDomain,
       fileUploadTimeoutSec: fileUploadTimeoutSec ?? this.fileUploadTimeoutSec,
       imMaxFileSizeMb: imMaxFileSizeMb ?? this.imMaxFileSizeMb,
       imMaxImageSizeMb: imMaxImageSizeMb ?? this.imMaxImageSizeMb,
@@ -669,7 +599,6 @@ class ImConfig {
       allowSelfSignedCert: allowSelfSignedCert ?? this.allowSelfSignedCert,
       enableImDebugFeatures:
           enableImDebugFeatures ?? this.enableImDebugFeatures,
-      debugCredentials: debugCredentials ?? this.debugCredentials,
       warnTotalLatencyMs: warnTotalLatencyMs ?? this.warnTotalLatencyMs,
       warnPersistLatencyMs: warnPersistLatencyMs ?? this.warnPersistLatencyMs,
       warnQueueDepth: warnQueueDepth ?? this.warnQueueDepth,
@@ -680,13 +609,10 @@ class ImConfig {
   /// 导出为 JSON（用于调试）
   Map<String, dynamic> toJson() => {
     'xmpp': {
-      'domain': xmppDomain,
-      'mucDomain': mucDomain,
-      'httpUploadDomain': httpUploadDomain,
-      'tcpPort': xmppTcpPort,
-      'wsPort': xmppWsPort,
-      'wssPort': xmppWssPort,
+      'tcpUrl': xmppTcpUrl,
+      'websocketUrl': xmppWebsocketUrl,
       'transportType': transportType.name,
+      'note': 'domain/MUC/Upload 从用户 JID 动态获取 (ImSession)',
     },
     'connection': {
       'maxReconnectAttempts': maxReconnectAttempts,
@@ -724,7 +650,7 @@ class ImConfig {
       'discoverAffiliatedGroups': discoverAffiliatedGroups,
     },
     'fileUpload': {
-      'httpUploadDomain': httpUploadDomain,
+      'note': 'httpUploadDomain 从用户 JID 动态获取',
       'fileUploadTimeoutSec': fileUploadTimeoutSec,
       'imMaxFileSizeMb': imMaxFileSizeMb,
       'imMaxImageSizeMb': imMaxImageSizeMb,

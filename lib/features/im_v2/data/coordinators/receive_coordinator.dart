@@ -1,5 +1,3 @@
-// TODO: 废弃了就清理一下吧，还有对称的SendCOordinator也要考虑是否有必要
-
 /// 接收协调器 (Receive Coordinator)
 ///
 /// @deprecated v20 架构重构后，请使用独立的 Receiver 替代：

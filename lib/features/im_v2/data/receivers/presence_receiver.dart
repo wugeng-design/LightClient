@@ -168,6 +168,25 @@ class PresenceReceiver {
   /// 是否已初始化
   bool get isInitialized => _initialized;
 
+  /// 准备关闭：停止接收新 Presence，清空缓冲区
+  ///
+  /// 🔧 Phase R24: 优雅关闭 - 停止接收新 Presence
+  void prepareShutdown() {
+    if (_isDisposed) return;
+
+    final bufferedCount = _pendingBuffer.length;
+    _pendingBuffer.clear();
+
+    if (bufferedCount > 0) {
+      imLog(
+        '关闭准备：清空 $bufferedCount 条缓冲 Presence（重连后更新）',
+        tag: 'PresenceReceiver',
+      );
+    }
+
+    _isDisposed = true;
+  }
+
   /// 释放资源
   void dispose() {
     _isDisposed = true;
