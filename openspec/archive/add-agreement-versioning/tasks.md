@@ -1,5 +1,13 @@
 # Tasks: Add Agreement Versioning
 
+> **状态: 📋 已归档 (移交甲方)**
+> 归档日期: 2026-01-09
+>
+> 此功能需要服务端 API 支持，已移交甲方处理。
+> 相关 API 设计文档: `docs/brand/agreements/agreement-version-api-design.md`
+
+---
+
 ## Prerequisites
 
 - [ ] 服务端完成 `GET /api/v1/agreement/versions` API
