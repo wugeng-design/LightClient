@@ -28,10 +28,44 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 
 flutter_ios_podfile_setup
 
+# iOS 使用原生 APNs，不需要极光推送
+# 从 iOS 构建中移除 jpush_flutter
+def remove_jpush_from_ios
+  # 1. 移除 symlink
+  jpush_symlink = File.join(__dir__, '.symlinks', 'plugins', 'jpush_flutter')
+  if File.exist?(jpush_symlink) || File.symlink?(jpush_symlink)
+    FileUtils.rm_rf(jpush_symlink)
+    puts "✅ Removed jpush_flutter symlink"
+  end
+
+  # 2. 从 .flutter-plugins-dependencies 移除 jpush_flutter (iOS 部分)
+  flutter_plugins_deps_file = File.join(__dir__, '..', '.flutter-plugins-dependencies')
+  if File.exist?(flutter_plugins_deps_file)
+    require 'json'
+    begin
+      content = File.read(flutter_plugins_deps_file)
+      deps = JSON.parse(content)
+      if deps['plugins'] && deps['plugins']['ios']
+        original_count = deps['plugins']['ios'].length
+        deps['plugins']['ios'].reject! { |p| p['name'] == 'jpush_flutter' }
+        if deps['plugins']['ios'].length < original_count
+          File.write(flutter_plugins_deps_file, JSON.generate(deps))
+          puts "✅ Removed jpush_flutter from iOS plugins"
+        end
+      end
+    rescue => e
+      puts "⚠️ Could not modify .flutter-plugins-dependencies: #{e.message}"
+    end
+  end
+end
+
+remove_jpush_from_ios
+
 target 'Runner' do
   use_frameworks!
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+
   target 'RunnerTests' do
     inherit! :search_paths
   end
