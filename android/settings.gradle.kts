@@ -13,6 +13,21 @@ pluginManagement {
         google()
         mavenCentral()
         gradlePluginPortal()
+        // 极光推送 Maven 仓库
+        maven { url = uri("https://repo.jiguang.cn/repository/maven-public/") }
+    }
+}
+
+// 依赖解析管理 (Gradle 8.x)
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+    repositories {
+        // 极光推送 Maven 仓库 (JPush SDK) - 放在最前面优先匹配
+        maven { url = uri("https://repo.jiguang.cn/repository/maven-public/") }
+        google()
+        mavenCentral()
+        maven { url = uri("https://developer.huawei.com/repo/") }
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

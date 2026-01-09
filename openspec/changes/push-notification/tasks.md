@@ -98,6 +98,25 @@ lib/features/im_v2/
 - FCM: `google-services.json` 已配置
 - compileSdk: 36
 
+### Android 推送注意事项
+
+**国产定制系统限制**：
+- MIUI、Flyme、EMUI 等定制系统可能限制后台推送
+- 用户需在系统设置中：
+  - 将 App 加入"自启动"白名单
+  - 关闭"省电模式"对 App 的限制
+  - 在"后台管理"中允许 App 后台运行
+
+**通知渠道 (Android 8.0+)**：
+- Android 8.0 及以上需要设置通知渠道才能显示通知
+- 极光 SDK 会自动创建默认渠道
+- 如需自定义渠道，参考极光文档配置
+
+**通知权限**：
+- 用户可能手动禁用了推送通知权限
+- App 中可引导用户到系统设置开启权限
+- 使用 `NotificationPermissionService.requestPermissionWithGuide()` 显示引导
+
 ---
 
 ## Dependencies (非我方任务)
@@ -135,6 +154,20 @@ lib/features/im_v2/
   - 退登再登录 → 同一 deviceId
   - 卸载重装 → 新 deviceId
 - **原因**: 符合用户隐私预期，卸载=数据清除
+- **生成保证**: deviceId 必定非空（接口必填字段）
+  ```
+  获取优先级：
+  1. SharedPreferences 缓存 → 有值直接返回
+  2. 系统设备 ID:
+     - iOS: identifierForVendor（极少为空）
+     - Android: androidId（某些 ROM 可能为空）
+  3. UUID 回退（保底方案，永不为空）
+  ```
+
+| 平台 | 系统 ID | 可能为空？ | 回退方案 |
+|------|---------|-----------|---------|
+| iOS | `identifierForVendor` | 极少 | UUID ✅ |
+| Android | `androidId` | 可能 | UUID ✅ |
 
 ---
 
