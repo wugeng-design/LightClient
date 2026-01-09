@@ -100,7 +100,7 @@
 - `myNickname`: 我在群中的昵称
 - `myRole`: 我的角色（owner/admin/member/visitor）
 - `memberCount`: 成员数量
-- `classId`: 关联的班级 ID（可选，用于班级群）
+
 
 #### Scenario: 更新群组信息
 - **GIVEN** 用户是管理员
