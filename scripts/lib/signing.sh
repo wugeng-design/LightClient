@@ -113,7 +113,7 @@ upload_to_testflight() {
 
     if ! check_asc_config; then
         echo "[$(date +%H:%M:%S)] ❌ 未配置 App Store Connect API" >> "$log_file"
-        echo "[$(date +%H:%M:%S)]    配置方法: ./scripts/ci/quick_build.sh setup-asc" >> "$log_file"
+        echo "[$(date +%H:%M:%S)]    配置方法: ./scripts/quick_build.sh setup-asc" >> "$log_file"
         return 1
     fi
 
@@ -335,7 +335,7 @@ notarize_macos() {
     # 检查配置
     if ! check_notarization_config; then
         echo "[$(date +%H:%M:%S)] ⚠️ 未配置公证凭据，跳过公证" >> "$log_file"
-        echo "[$(date +%H:%M:%S)]    运行: ./scripts/ci/quick_build.sh setup-notary" >> "$log_file"
+        echo "[$(date +%H:%M:%S)]    运行: ./scripts/quick_build.sh setup-notary" >> "$log_file"
         return 1
     fi
 
@@ -353,7 +353,7 @@ notarize_macos() {
     if [[ $notary_result -eq 0 && -n "$NOTARY_SUBMISSION_ID" ]]; then
         echo "[$(date +%H:%M:%S)] ✅ 已提交公证" >> "$log_file"
         echo "[$(date +%H:%M:%S)]    Submission ID: $NOTARY_SUBMISSION_ID" >> "$log_file"
-        echo "[$(date +%H:%M:%S)]    查看状态: ./scripts/ci/quick_build.sh notary-status" >> "$log_file"
+        echo "[$(date +%H:%M:%S)]    查看状态: ./scripts/quick_build.sh notary-status" >> "$log_file"
         echo "[$(date +%H:%M:%S)]    公证完成后运行: xcrun stapler staple \"$dmg_path\"" >> "$log_file"
         return 0
     else

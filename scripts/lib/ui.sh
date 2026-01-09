@@ -94,7 +94,7 @@ interactive_menu() {
             start_build macos "$BUILD_MODE"
             echo ""
             echo -e "${GREEN}所有平台已开始后台构建 (${BUILD_MODE} + ${SERVER_ENV})${NC}"
-            echo -e "${CYAN}查看状态: ./scripts/ci/quick_build.sh status${NC}"
+            echo -e "${CYAN}查看状态: ./scripts/quick_build.sh status${NC}"
             ;;
         5)
             quick_verify
@@ -166,7 +166,7 @@ select_upload() {
     else
         echo ""
         echo -e "  ${YELLOW}💡 提示: 可配置自动上传 TestFlight${NC}"
-        echo -e "     运行: ${CYAN}./scripts/ci/quick_build.sh setup-asc${NC}"
+        echo -e "     运行: ${CYAN}./scripts/quick_build.sh setup-asc${NC}"
     fi
 }
 
@@ -187,7 +187,7 @@ select_notarize() {
                 echo -e "  ${GREEN}→ 命令行自动公证${NC}"
             else
                 echo -e "  ${YELLOW}⚠️ 未配置公证凭据，改用 Xcode 公证${NC}"
-                echo -e "     配置命令行公证: ${CYAN}./scripts/ci/quick_build.sh setup-notary${NC}"
+                echo -e "     配置命令行公证: ${CYAN}./scripts/quick_build.sh setup-notary${NC}"
                 XCODE_HANDOFF=true
                 FORCE_DEVID=false
                 echo -e "  ${GREEN}→ 只编译，请用 Xcode 完成签名公证${NC}"

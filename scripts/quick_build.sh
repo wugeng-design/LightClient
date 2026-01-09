@@ -11,10 +11,10 @@
 #   - 支持自动递增构建号 (--increment)
 #
 # 用法:
-#   ./scripts/ci/quick_build.sh                  # 交互式
-#   ./scripts/ci/quick_build.sh all --release --internal  # 内测包
-#   ./scripts/ci/quick_build.sh all --release    # 正式发布
-#   ./scripts/ci/quick_build.sh status           # 查看构建状态
+#   ./scripts/quick_build.sh                  # 交互式
+#   ./scripts/quick_build.sh all --release --internal  # 内测包
+#   ./scripts/quick_build.sh all --release    # 正式发布
+#   ./scripts/quick_build.sh status           # 查看构建状态
 #
 # 构建模式:
 #   --debug      本地调试 (不可分发)
@@ -200,7 +200,7 @@ start_build() {
             echo -e "    ~/Library/Developer/Xcode/UserData/Provisioning Profiles/"
         else
             echo -e "    • 构建可能因签名问题失败"
-            echo -e "    • 建议先运行: ./scripts/ci/quick_build.sh check"
+            echo -e "    • 建议先运行: ./scripts/quick_build.sh check"
         fi
         echo ""
         read -r -p "  是否继续构建？[y/N]: " confirm
@@ -218,7 +218,7 @@ start_build() {
     local pid=$!
     echo $pid > "$pid_file"
 
-    echo -e "${CYAN}   PID: $pid | 日志: ./scripts/ci/quick_build.sh logs $platform${NC}"
+    echo -e "${CYAN}   PID: $pid | 日志: ./scripts/quick_build.sh logs $platform${NC}"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────

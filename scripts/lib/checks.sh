@@ -181,7 +181,7 @@ pre_build_check() {
 
     if [[ -z "$devices" ]]; then
         echo -e "  ${RED}❌ 未找到匹配的 $profile_type Profile${NC}"
-        echo -e "  ${YELLOW}   构建可能失败，建议先运行: ./scripts/ci/quick_build.sh check${NC}"
+        echo -e "  ${YELLOW}   构建可能失败，建议先运行: ./scripts/quick_build.sh check${NC}"
         echo ""
         return 1
     fi
@@ -464,11 +464,11 @@ check_signing() {
     echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════════╝${NC}"
     echo ""
     [[ "$found_adhoc" == "true" ]] && \
-        echo -e "  ${GREEN}Ad Hoc 内测:${NC}   ./scripts/ci/quick_build.sh ios --release → 限 $(echo $adhoc_devices | wc -w | xargs) 台设备"
+        echo -e "  ${GREEN}Ad Hoc 内测:${NC}   ./scripts/quick_build.sh ios --release → 限 $(echo $adhoc_devices | wc -w | xargs) 台设备"
     [[ "$found_appstore" == "true" ]] && \
-        echo -e "  ${GREEN}TestFlight:${NC}    ./scripts/ci/quick_build.sh ios --release --prod --increment"
+        echo -e "  ${GREEN}TestFlight:${NC}    ./scripts/quick_build.sh ios --release --prod --increment"
     [[ -n "$devid_cert" ]] && \
-        echo -e "  ${GREEN}macOS 分发:${NC}    ./scripts/ci/quick_build.sh macos --release --notarize"
+        echo -e "  ${GREEN}macOS 分发:${NC}    ./scripts/quick_build.sh macos --release --notarize"
     echo ""
 }
 

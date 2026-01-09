@@ -41,9 +41,9 @@ acquire_lock() {
         echo -e "  正在运行的构建:$running_builds"
         echo ""
         echo -e "  ${CYAN}操作建议:${NC}"
-        echo -e "    查看状态: ./scripts/ci/quick_build.sh status"
-        echo -e "    查看日志: ./scripts/ci/quick_build.sh logs <platform>"
-        echo -e "    停止构建: ./scripts/ci/quick_build.sh kill"
+        echo -e "    查看状态: ./scripts/quick_build.sh status"
+        echo -e "    查看日志: ./scripts/quick_build.sh logs <platform>"
+        echo -e "    停止构建: ./scripts/quick_build.sh kill"
         echo ""
         exit 1
     fi

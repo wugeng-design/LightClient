@@ -11,7 +11,7 @@ LOG_FILE=".flutter_run.log"
 
 if [ ! -f "$LOG_FILE" ]; then
   echo "日志文件不存在: $LOG_FILE"
-  echo "请先运行 ./arise run"
+  echo "请先运行 flutter run"
   exit 1
 fi
 
