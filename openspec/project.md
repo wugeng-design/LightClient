@@ -118,8 +118,7 @@ Data (Repository Impl/DataSources/Models)
 
 ### XMPP 服务器
 - ejabberd 部署
-- WebSocket: `ws://domain:5280/ws`
-- TCP: `port 5222`
+
 
 ### 设计资源
 - Figma 设计稿 (53 页)
