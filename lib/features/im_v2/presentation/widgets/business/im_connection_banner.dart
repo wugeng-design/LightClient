@@ -4,16 +4,14 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../core/config/app_settings.dart';
 import '../../../../../core/config/dist_config.dart';
 import '../../../../../core/storage/secure_storage_service.dart';
 import '../../../../../features/auth/data/repositories/auth_repository_impl.dart';
-// MVP 临时方案：注释掉 authRemoteDatasourceProvider 导入
-// TODO: 服务器 IM Token 支持修复后恢复
-// import '../../../../../features/auth/di/auth_dependency_injection.dart';
+import '../../../../../features/auth/di/auth_dependency_injection.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../providers/im_session_provider.dart';
 import '../../../core/im_logger.dart';
-import '../../../core/jid_helper.dart';
 import '../../providers/connection_provider.dart' show connectionProvider, ImConnectionState;
 import '../../providers/coordinator_providers.dart' show syncProgressProvider, dataSyncOrchestratorProvider;
 import '../../providers/im_module_provider.dart' show imModuleManagerProvider;
@@ -26,8 +24,8 @@ import '../../theme/im_design_tokens.dart';
 /// - 未连接时提供快速登录入口（仅 Debug 模式）
 ///
 /// 设计说明:
-/// - 输入用户 ID 后自动拼接 @domain（从 ImSession 获取）
-/// - 密码从业务系统登录凭证获取
+/// - 直接使用当前登录用户的凭证（从 ImSession 获取）
+/// - 认证方式由 AppSettings.imAuthMethod 配置（密码/Token）
 /// - 连接成功后自动隐藏
 class ImConnectionBanner extends ConsumerStatefulWidget {
   const ImConnectionBanner({super.key});
@@ -37,19 +35,11 @@ class ImConnectionBanner extends ConsumerStatefulWidget {
 }
 
 class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
-  final _userIdController = TextEditingController();
-  final _passwordController = TextEditingController();
   bool _isConnecting = false;
   String? _errorMessage;
 
   /// 是否使用 TLS（仅 Web 端显示开关）
   bool _useTLS = false; // 默认关闭，测试服务器通常用 ws
-
-  /// 是否显示密码输入框（点击展开）
-  bool _showPasswordField = false;
-
-  /// 是否已自动填充过 Token
-  bool _hasAutoFilledToken = false;
 
   /// 错误状态防抖：避免短暂错误闪烁
   /// - 错误状态需要持续超过此时间才显示
@@ -59,81 +49,8 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
   static const _errorDebounceDelay = Duration(seconds: 2);
 
   @override
-  void initState() {
-    super.initState();
-
-    // v20: 生命周期和网络监听已迁移到 ImLifecycleObserver
-    // ImConnectionBanner 只负责显示状态和 Debug 登录表单
-
-    // 使用 addPostFrameCallback 确保在 build 后执行
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        // 初始化默认值：优先使用 Auth 下发的 bareJid
-        _initDefaultCredentials();
-      }
-    });
-  }
-
-  // v20: 生命周期和网络监听已迁移到 ImLifecycleObserver
-  // ImConnectionBanner 只负责显示状态和 Debug 登录表单
-
-  /// 初始化默认凭据
-  ///
-  /// 优先级：
-  /// 1. ImSession 已初始化 → 使用 ImSession 的 nickname
-  /// 2. Debug 模式 → 回退到 test1
-  void _initDefaultCredentials() {
-    final session = ref.read(imSessionProvider);
-    if (session != null && session.isValid) {
-      // 使用 ImSession 的 nickname（从业务系统获取）
-      _userIdController.text = session.nickname;
-      imLog('使用 ImSession 的 nickname: ${session.nickname}', tag: 'ConnectionBanner');
-      return;
-    }
-
-    // 回退：非审核非 Release 模式默认填充 XMPP 测试账号
-    if (DistConfig.shouldShowDebugFeatures) {
-      _userIdController.text = 'test1';
-      imLog('回退到测试账号: test1', tag: 'ConnectionBanner');
-    }
-  }
-
-  /// Phase R27.1.1: 从 session 更新凭据（响应式）
-  ///
-  /// 监听 ImSession 变化，当 session 可用时自动更新表单
-  /// 解决 hot reload 时 session 恢复导致的表单不同步问题
-  void _updateCredentialsFromSession(ImSession? session) {
-    if (session != null && session.isValid) {
-      // 只在值不同时更新，避免不必要的 rebuild
-      if (_userIdController.text != session.nickname) {
-        // 使用 addPostFrameCallback 避免在 build 中修改状态
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _userIdController.text != session.nickname) {
-            _userIdController.text = session.nickname;
-            imLog('Session 变化，更新表单: ${session.nickname}', tag: 'ConnectionBanner');
-          }
-        });
-      }
-    } else if (_userIdController.text.isEmpty) {
-      // Session 无效且表单为空时，回退到测试账号（仅 Debug 模式）
-      if (DistConfig.shouldShowDebugFeatures) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _userIdController.text.isEmpty) {
-            _userIdController.text = 'test1';
-            imLog('Session 无效，回退到测试账号: test1', tag: 'ConnectionBanner');
-          }
-        });
-      }
-    }
-  }
-
-  @override
   void dispose() {
-    // v20: 生命周期和网络监听已迁移到 ImLifecycleObserver
-    // 取消错误防抖定时器
     _errorDebounceTimer?.cancel();
-    _userIdController.dispose();
-    _passwordController.dispose();
     super.dispose();
   }
 
@@ -141,13 +58,6 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
   Widget build(BuildContext context) {
     final connectionState = ref.watch(connectionProvider);
     final colors = ImDesignTokens.colorSchemeOf(context);
-
-    // Phase R27.1.1: 监听 session 变化，hot reload 后自动更新表单
-    final session = ref.watch(imSessionProvider);
-    _updateCredentialsFromSession(session);
-
-    // Phase R10: 初始化逻辑已迁移到 ImLifecycleCoordinator
-    // 协调器通过 EventBus 监听 ConnectionStateChanged 事件自动处理
 
     // 错误状态防抖处理：避免短暂错误闪烁
     // 当状态变为 error 时，延迟显示；变为其他状态时，立即取消
@@ -192,96 +102,74 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
   }
 
   /// 登录表单（Debug 模式使用）
+  ///
+  /// 简化版：直接显示当前用户信息和连接按钮
+  /// 认证方式由 AppSettings.imAuthMethod 配置
   Widget _buildLoginForm(ImColorScheme colors) {
     final session = ref.watch(imSessionProvider);
-    // 从 ImSession 获取 xmppDomain，未登录时显示占位符
-    final xmppDomain = session?.xmppDomain ?? '(未登录)';
+    final authMethod = AppSettings.currentImAuthMethod;
+
+    // 未登录时显示提示
+    if (session == null || !session.isValid) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          '请先登录业务系统',
+          style: TextStyle(fontSize: 13, color: colors.textSecondary),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 用户 ID 输入行
+        // 用户信息行
         Row(
           children: [
-            // 用户 ID 输入
+            // 用户信息
             Expanded(
-              child: SizedBox(
-                height: 36,
-                child: TextField(
-                  controller: _userIdController,
-                  enabled: !_isConnecting,
-                  decoration: InputDecoration(
-                    hintText: '用户 ID',
-                    hintStyle: TextStyle(
-                      color: colors.textTertiary,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    session.userBareJid,
+                    style: TextStyle(
                       fontSize: 14,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: colors.divider),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: colors.divider),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: colors.primary),
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: colors.textPrimary,
+                  const SizedBox(height: 2),
+                  // 认证方式切换（点击可切换）
+                  GestureDetector(
+                    onTap: _isConnecting ? null : _toggleAuthMethod,
+                    child: Row(
+                      children: [
+                        Icon(
+                          authMethod == ImAuthMethod.password ? Icons.password : Icons.key,
+                          size: 12,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          authMethod.displayName,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.primary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.swap_horiz,
+                          size: 12,
+                          color: colors.primary,
+                        ),
+                      ],
+                    ),
                   ),
-                  onChanged: (_) {
-                    if (_errorMessage != null) {
-                      setState(() => _errorMessage = null);
-                    }
-                  },
-                  onSubmitted: (_) => _connect(),
-                ),
+                ],
               ),
-            ),
-            const SizedBox(width: 8),
-            // 域名后缀显示（从 ImSession 获取）
-            Text(
-              '@$xmppDomain',
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.textTertiary,
-              ),
-            ),
-            const SizedBox(width: 8),
-            // 展开/收起密码输入按钮
-            IconButton(
-              icon: Icon(
-                _showPasswordField ? Icons.expand_less : Icons.key,
-                size: 20,
-                color: _showPasswordField ? colors.primary : colors.textSecondary,
-              ),
-              tooltip: _showPasswordField ? '收起' : '自定义密码',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              onPressed: _isConnecting
-                  ? null
-                  : () {
-                      setState(() {
-                        _showPasswordField = !_showPasswordField;
-                        // 展开时自动填充缓存的 Token（仅首次）
-                        if (_showPasswordField && !_hasAutoFilledToken) {
-                          final cachedToken = ref.read(lastUsedImTokenProvider);
-                          if (cachedToken != null && cachedToken.isNotEmpty) {
-                            _passwordController.text = cachedToken;
-                            _hasAutoFilledToken = true;
-                            imLog('已自动填充缓存的 IM Token', tag: 'ConnectionBanner');
-                          }
-                        }
-                      });
-                    },
             ),
             // 连接按钮
             SizedBox(
@@ -291,7 +179,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: colors.primary,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -310,47 +198,6 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
             ),
           ],
         ),
-        // 密码输入框（展开时显示）
-        if (_showPasswordField) ...[
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 36,
-            child: TextField(
-              controller: _passwordController,
-              enabled: !_isConnecting,
-              obscureText: true,
-              decoration: InputDecoration(
-                hintText: '输入密码（留空则使用预设）',
-                hintStyle: TextStyle(
-                  color: colors.textTertiary,
-                  fontSize: 14,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                prefixIcon: Icon(Icons.lock_outline, size: 18, color: colors.textSecondary),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: colors.divider),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: colors.divider),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: colors.primary),
-                ),
-              ),
-              style: TextStyle(
-                fontSize: 14,
-                color: colors.textPrimary,
-              ),
-              onSubmitted: (_) => _connect(),
-            ),
-          ),
-        ],
         // 错误提示
         if (_errorMessage != null) ...[
           const SizedBox(height: 4),
@@ -648,92 +495,81 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
     await ref.read(connectionProvider.notifier).disconnect();
   }
 
+  /// 切换认证方式
+  Future<void> _toggleAuthMethod() async {
+    final current = AppSettings.currentImAuthMethod;
+    final next = current == ImAuthMethod.password
+        ? ImAuthMethod.token
+        : ImAuthMethod.password;
+
+    await AppSettings.imAuthMethod.save(next);
+    imLog('🔄 认证方式已切换: ${current.displayName} → ${next.displayName}', tag: 'ConnectionBanner');
+
+    // 刷新 UI
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   /// 执行连接
+  ///
+  /// 直接使用当前登录用户的凭证，认证方式由 AppSettings.imAuthMethod 配置
   Future<void> _connect() async {
     imLog('🔗 [按钮点击] 连接按钮', tag: 'ConnectionBanner');
-    final userId = _userIdController.text.trim();
-    if (userId.isEmpty) {
-      setState(() => _errorMessage = '请输入用户 ID');
-      return;
-    }
 
-    // 从 ImSession 获取 xmppDomain（需要先登录业务系统）
+    // 从 ImSession 获取用户信息
     final session = ref.read(imSessionProvider);
     if (session == null || !session.isValid) {
       setState(() => _errorMessage = '请先登录业务系统');
       return;
     }
-    final bareJid = session.buildJid(userId);
 
-    // 获取密码的优先级：
-    // 1. 手动输入的密码
-    // 2. Auth 用户 → 从服务器获取 IM Token
-    // 3. 预设配置的测试密码
-    final manualPassword = _passwordController.text.trim();
-    String? password;
-
-    if (manualPassword.isNotEmpty) {
-      // 使用手动输入的密码
-      password = manualPassword;
-      imLog('使用手动输入的密码', tag: 'ConnectionBanner');
-    } else {
-      // 检查是否使用当前登录用户的凭证（通过比较 bareJid）
-      final sessionBareJid = session.userBareJid;
-
-      if (JidHelper.equalsBareJid(bareJid, sessionBareJid)) {
-        // =====================================================================
-        // MVP 临时方案：使用用户登录密码替代 IM Token
-        // TODO: 服务器 IM Token 支持修复后，恢复使用 getImToken()
-        // =====================================================================
-        imLog('检测到 ImSession 用户，正在获取登录凭证...', tag: 'ConnectionBanner');
-        setState(() {
-          _isConnecting = true;
-          _errorMessage = null;
-        });
-
-        try {
-          // MVP: 从 SecureStorage 读取存储的用户密码
-          final secureStorage = ref.read(secureStorageServiceProvider);
-          final storedPassword = await secureStorage.read(
-            AuthRepositoryImpl.imAuthPasswordKey,
-          );
-
-          if (storedPassword == null || storedPassword.isEmpty) {
-            setState(() {
-              _errorMessage = '未找到登录凭证，请重新登录';
-              _isConnecting = false;
-            });
-            return;
-          }
-
-          password = storedPassword;
-          // 缓存用于手动重试
-          ref.read(lastUsedImTokenProvider.notifier).state = password;
-          imLog('登录凭证获取成功（MVP临时方案：使用用户密码）', tag: 'ConnectionBanner');
-
-          // 原代码（IM Token 方案）- 服务器支持后恢复
-          // final authDatasource = ref.read(authRemoteDatasourceProvider);
-          // final tokenResult = await authDatasource.getImToken();
-          // password = tokenResult.token;
-        } catch (e) {
-          setState(() {
-            _errorMessage = '获取登录凭证失败: $e';
-            _isConnecting = false;
-          });
-          return;
-        }
-      } else {
-        // 非当前登录用户，需要手动输入密码
-        setState(() => _errorMessage = '请点击🔑输入密码');
-        return;
-      }
-    }
+    final bareJid = session.userBareJid;
+    final authMethod = AppSettings.currentImAuthMethod;
+    imLog('使用 ${authMethod.displayName} 方式认证: $bareJid', tag: 'ConnectionBanner');
 
     setState(() {
       _isConnecting = true;
       _errorMessage = null;
-      // Phase R10: 同步状态由 ImLifecycleCoordinator 管理
     });
+
+    String password;
+
+    try {
+      if (AppSettings.usePasswordAuth) {
+        // MVP 方案：从 SecureStorage 读取存储的用户密码
+        final secureStorage = ref.read(secureStorageServiceProvider);
+        final storedPassword = await secureStorage.read(
+          AuthRepositoryImpl.imAuthPasswordKey,
+        );
+
+        if (storedPassword == null || storedPassword.isEmpty) {
+          setState(() {
+            _errorMessage = '未找到登录凭证，请重新登录';
+            _isConnecting = false;
+          });
+          return;
+        }
+
+        password = storedPassword;
+        imLog('登录凭证获取成功（使用用户密码）', tag: 'ConnectionBanner');
+      } else {
+        // 正式方案：从服务器获取 IM Token
+        final authDatasource = ref.read(authRemoteDatasourceProvider);
+        final tokenResult = await authDatasource.getImToken();
+        password = tokenResult.token;
+        imLog('登录凭证获取成功（使用 IM Token）', tag: 'ConnectionBanner');
+      }
+
+      // 缓存用于手动重试
+      ref.read(lastUsedImTokenProvider.notifier).state = password;
+    } catch (e) {
+      setState(() {
+        _errorMessage = '获取登录凭证失败: $e';
+        _isConnecting = false;
+      });
+      return;
+    }
 
     try {
       final notifier = ref.read(connectionProvider.notifier);
@@ -749,8 +585,6 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
           _isConnecting = false;
         });
       }
-      // 连接成功后的初始化操作会在 ref.listen() 回调中处理（_onConnectedSuccess）
-      // 当 connectionProvider 状态变为 connected 时（session_start 事件后）触发
     } catch (e) {
       setState(() {
         _errorMessage = '连接异常: $e';

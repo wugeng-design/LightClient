@@ -130,6 +130,42 @@ enum ServerEnv {
   }
 }
 
+/// IM 认证方式
+///
+/// 控制 IM 登录时使用的认证凭证类型。
+enum ImAuthMethod {
+  /// 使用用户登录密码（MVP 临时方案）
+  ///
+  /// 登录时存储用户密码到 SecureStorage，IM 连接时使用。
+  /// 简单直接，但安全性较低。
+  password('password', '用户密码', 'MVP方案：使用登录密码'),
+
+  /// 使用 IM Token（正式方案）
+  ///
+  /// 登录后从服务器获取专用 IM Token。
+  /// 安全性更高，Token 可独立过期和刷新。
+  token('token', 'IM Token', '正式方案：使用服务器Token');
+
+  /// 存储/序列化用的 key
+  final String key;
+
+  /// 用户可见的显示名称
+  final String displayName;
+
+  /// 描述说明
+  final String description;
+
+  const ImAuthMethod(this.key, this.displayName, this.description);
+
+  /// 从存储字符串解析
+  static ImAuthMethod fromKey(String key) {
+    return ImAuthMethod.values.firstWhere(
+      (m) => m.key == key.toLowerCase(),
+      orElse: () => ImAuthMethod.password, // 默认使用密码方案
+    );
+  }
+}
+
 /// XMPP 传输协议
 ///
 /// 控制 XMPP 连接使用的传输层协议。
@@ -184,6 +220,9 @@ class AppSettings {
   /// XMPP 传输协议存储 Key
   static const keyXmppTransport = 'app_xmpp_transport';
 
+  /// IM 认证方式存储 Key
+  static const keyImAuthMethod = 'app_im_auth_method';
+
   // 预留扩展：
   // static const keyLanguage = 'app_language';
   // static const keyTheme = 'app_theme';
@@ -215,10 +254,19 @@ class AppSettings {
     serialize: (t) => t.key,
   );
 
+  /// IM 认证方式配置项
+  static final imAuthMethod = ConfigEntry<ImAuthMethod>(
+    key: keyImAuthMethod,
+    defaultValue: ImAuthMethod.password, // MVP 默认使用密码
+    parse: ImAuthMethod.fromKey,
+    serialize: (m) => m.key,
+  );
+
   /// 所有配置项（用于批量初始化）
   static final List<ConfigEntryBase> _allEntries = [
     server,
     xmppTransport,
+    imAuthMethod,
   ];
 
   // ==========================================================================
@@ -274,6 +322,15 @@ class AppSettings {
 
   /// 当前传输协议
   static XmppTransport get currentTransport => xmppTransport.value;
+
+  /// 当前 IM 认证方式
+  static ImAuthMethod get currentImAuthMethod => imAuthMethod.value;
+
+  /// 是否使用密码认证（MVP 方案）
+  static bool get usePasswordAuth => currentImAuthMethod == ImAuthMethod.password;
+
+  /// 是否使用 Token 认证（正式方案）
+  static bool get useTokenAuth => currentImAuthMethod == ImAuthMethod.token;
 
   /// 编译时环境（用于显示对比）
   static ServerEnv get compiledServer => ServerEnv.fromKey(_compiledEnv);
@@ -358,9 +415,7 @@ class AppSettings {
 
   /// 当前 XMPP 地址（根据传输协议选择）
   static String get currentXmppUrl {
-    return currentTransport == XmppTransport.websocket
-        ? xmppWebsocketUrl
-        : xmppTcpUrl;
+    return currentTransport == XmppTransport.websocket ? xmppWebsocketUrl : xmppTcpUrl;
   }
 
   /// 从 TCP URL 提取 host
@@ -399,6 +454,7 @@ class AppSettings {
 
     final serverStatus = isServerOverridden ? '[已覆盖]' : '[默认]';
     final transportStatus = xmppTransport.isOverridden ? '[已覆盖]' : '[默认]';
+    final authStatus = imAuthMethod.isOverridden ? '[已覆盖]' : '[默认]';
 
     debugPrint('''
 ╔══════════════════════════════════════════════════════════════╗
@@ -406,6 +462,7 @@ class AppSettings {
 ╠══════════════════════════════════════════════════════════════╣
 ║  服务器: $serverName (${current.tag}) $serverStatus
 ║  传输: ${currentTransport.displayName} $transportStatus
+║  IM认证: ${currentImAuthMethod.displayName} $authStatus
 ║
 ║  业务 API:
 ║    - API Base URL: $apiBaseUrl
@@ -429,6 +486,8 @@ class AppSettings {
         'isServerOverridden': isServerOverridden,
         'transport': currentTransport.displayName,
         'transportOverridden': xmppTransport.isOverridden,
+        'imAuthMethod': currentImAuthMethod.displayName,
+        'imAuthMethodOverridden': imAuthMethod.isOverridden,
         'api': {
           'baseUrl': apiBaseUrl,
           'cdnBaseUrl': cdnBaseUrl,

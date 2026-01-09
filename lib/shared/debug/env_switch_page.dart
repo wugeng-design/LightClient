@@ -15,11 +15,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/config/app_settings.dart';
 import '../../core/core.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/im_v2/core/im_config.dart' show imConfigProvider;
-import '../providers/shared_providers.dart' show baseDioProvider;
 
 /// 环境切换页面
 class EnvSwitchPage extends ConsumerStatefulWidget {
@@ -65,6 +63,10 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
           _buildTransportSelector(theme),
           const SizedBox(height: 16),
 
+          // IM 认证方式选择卡片
+          _buildImAuthMethodSelector(theme),
+          const SizedBox(height: 16),
+
           // 说明卡片
           _buildInfoCard(theme),
         ],
@@ -94,6 +96,7 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
               ? AppSettings.xmppWebsocketUrl
               : AppSettings.xmppTcpUrl,
         ),
+        _buildInfoRow(theme, 'IM 认证', AppSettings.currentImAuthMethod.displayName),
       ],
     );
   }
@@ -210,6 +213,121 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
         ),
       ),
     );
+  }
+
+  Widget _buildImAuthMethodSelector(AppThemeExtension theme) {
+    final current = AppSettings.currentImAuthMethod;
+
+    return _buildCard(
+      theme: theme,
+      title: 'IM 认证方式',
+      icon: Icons.key,
+      children: [
+        _buildImAuthMethodOption(
+          theme: theme,
+          method: ImAuthMethod.password,
+          isSelected: current == ImAuthMethod.password,
+        ),
+        const Divider(height: 1),
+        _buildImAuthMethodOption(
+          theme: theme,
+          method: ImAuthMethod.token,
+          isSelected: current == ImAuthMethod.token,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildImAuthMethodOption({
+    required AppThemeExtension theme,
+    required ImAuthMethod method,
+    required bool isSelected,
+  }) {
+    return InkWell(
+      onTap: _isSwitching ? null : () => _onImAuthMethodSelected(method),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            // 选中指示器
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isSelected ? theme.primary : Colors.transparent,
+                border: Border.all(
+                  color: isSelected ? theme.primary : theme.border,
+                  width: 2,
+                ),
+              ),
+              child: isSelected
+                  ? const Icon(Icons.check, size: 16, color: Colors.white)
+                  : null,
+            ),
+            const SizedBox(width: 12),
+            // 名称和描述
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    method.displayName,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: theme.textPrimary,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    method.description,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onImAuthMethodSelected(ImAuthMethod method) async {
+    final current = AppSettings.currentImAuthMethod;
+    if (method == current) return;
+
+    setState(() => _isSwitching = true);
+
+    try {
+      // 保存新认证方式到持久化存储并更新内存
+      await AppSettings.imAuthMethod.save(method);
+      Logger.info('🔧 IM 认证方式已保存: ${method.key}');
+      Logger.info('🔧 内存认证方式已更新: ${AppSettings.currentImAuthMethod.displayName}');
+
+      // 显示成功提示
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('已切换到 ${method.displayName}，下次 IM 登录时生效'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+        setState(() {}); // 刷新 UI
+      }
+    } catch (e) {
+      Logger.error('IM 认证方式切换失败: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('切换失败: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSwitching = false);
+      }
+    }
   }
 
   Future<void> _onTransportSelected(XmppTransport transport) async {
