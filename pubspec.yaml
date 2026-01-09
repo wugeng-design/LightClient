@@ -71,7 +71,7 @@ dependencies:
 
   # 音频处理
   just_audio: ^0.9.40              # 音频播放
-  audio_waveforms: ^1.2.0          # 音频波形生成
+  # audio_waveforms: ^1.2.0        # 音频波形生成 (暂时移除 - iOS 冷启动崩溃)
 
   # 状态管理
   flutter_riverpod: ^2.6.1       # Riverpod的Flutter集成
