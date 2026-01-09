@@ -8,7 +8,7 @@ class AppAssets {
   // ============================================================================
   // User Avatars (10 3D avatar images)
   // ============================================================================
-  // TODO: 现在都是从url上获取，并没有使用本地的这几个图片，可以清理掉了
+  // TODO: 现在都是从url上获取，并没有使用本地的这几个图片，检查一下，是否可以清理掉了
   static const String avatarsPath = 'assets/images/avatars';
 
   static const String avatar01 = '$avatarsPath/avatar_01.png';

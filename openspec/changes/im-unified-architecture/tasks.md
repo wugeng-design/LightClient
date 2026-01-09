@@ -432,8 +432,10 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 | 依赖项 | 负责方 | 状态 | 阻塞 |
 |--------|--------|------|------|
 | Community API 定义 | 后端 | 待开发 | Phase 3.2 (二期) |
-| 群消息起点 API | 后端 | 待开发 | im-community |
-| 公告群配置 | 后端 | 待开发 | im-community |
+| 群消息起点 API | 后端 | 待开发 | Phase 3.2 (二期) |
+| 公告群配置 | 后端 | 待开发 | Phase 3.2 (二期) |
+
+> **Note**: im-community spec 已合并到本任务的 Phase 3.2 DataSource 抽象
 
 ---
 
