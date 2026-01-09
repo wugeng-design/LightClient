@@ -15,7 +15,9 @@ import 'package:arise_edx/shared/widgets/overlay/overlay.dart';
 
 import '../../domain/events/im_event.dart' as im;
 import 'debug/debug_lifecycle_panel.dart';
+import 'debug/debug_server_capabilities_panel.dart';
 import '../providers/connection_provider.dart';
+import '../providers/im_module_provider.dart';
 import '../providers/im_session_provider.dart';
 
 /// IM Debug 工具页面
@@ -69,6 +71,10 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
           ),
           const SizedBox(height: 16),
 
+          // 服务器能力检测面板
+          if (session != null) _buildServerCapabilitiesCard(session),
+          if (session != null) const SizedBox(height: 16),
+
           // Debug 设置
           _buildSettingsCard(),
           const SizedBox(height: 16),
@@ -117,6 +123,34 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
               _buildInfoRow('错误', connectionState.errorMessage!, isError: true),
           ],
         ),
+      ),
+    );
+  }
+
+  /// 服务器能力检测卡片
+  Widget _buildServerCapabilitiesCard(ImSession session) {
+    // 从 userBareJid 提取服务器 JID
+    final serverJid = session.userBareJid.split('@').lastOrNull ?? '';
+    if (serverJid.isEmpty) return const SizedBox.shrink();
+
+    // 获取 EventBus 和 SendCoordinator
+    final eventBus = ref.watch(imEventBusProvider);
+    final sendCoordinator = ref.watch(imSendCoordinatorProvider);
+
+    if (eventBus == null || sendCoordinator == null) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('IM 模块未初始化'),
+        ),
+      );
+    }
+
+    return Card(
+      child: DebugServerCapabilitiesPanel(
+        serverJid: serverJid,
+        onQueryServer: (targetJid) => sendCoordinator.queryDiscoInfo(targetJid),
+        eventStream: eventBus.stream,
       ),
     );
   }
