@@ -8,12 +8,12 @@ import 'push_channel.dart';
 /// 地区检测器
 ///
 /// 用于检测用户所在地区，决定使用哪个推送通道：
-/// - iOS 用户: APNs (直接走苹果推送)
+/// - iOS/macOS 用户: APNs (直接走苹果推送)
 /// - Android 国内用户: 极光推送 (JPush)
 /// - Android 海外用户: FCM
 ///
 /// 检测优先级：
-/// 1. 平台检测 (iOS 直接使用 APNs)
+/// 1. 平台检测 (iOS/macOS 直接使用 APNs)
 /// 2. 用户手动设置（如有）
 /// 3. 设备地区设置（最可靠）
 /// 4. 系统语言检测
@@ -96,12 +96,12 @@ class RegionDetector {
   /// 检测推送通道
   ///
   /// 根据平台和用户地区返回推荐的推送通道：
-  /// - iOS: 始终使用 APNs
+  /// - iOS/macOS: 始终使用 APNs
   /// - Android 国内: 极光推送
   /// - Android 海外: FCM
   static Future<PushChannel> detectPushChannel() async {
-    // iOS 直接使用 APNs
-    if (Platform.isIOS) {
+    // iOS/macOS 直接使用 APNs
+    if (Platform.isIOS || Platform.isMacOS) {
       return PushChannel.apns;
     }
 

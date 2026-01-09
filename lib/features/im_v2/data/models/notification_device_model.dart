@@ -23,7 +23,7 @@ class NotificationDeviceRequest {
 
   /// 平台（必填）
   ///
-  /// 可选值: ios, android, web
+  /// 可选值: ios, macos, android, web
   final String platform;
 
   /// 推送服务商（必填）
@@ -200,6 +200,10 @@ class DeviceInfoHelper {
     if (Platform.isIOS) {
       final iosInfo = await _deviceInfo.iosInfo;
       systemDeviceId = iosInfo.identifierForVendor;
+    } else if (Platform.isMacOS) {
+      final macInfo = await _deviceInfo.macOsInfo;
+      // macOS 使用 systemGUID（硬件 UUID）
+      systemDeviceId = macInfo.systemGUID;
     } else if (Platform.isAndroid) {
       final androidInfo = await _deviceInfo.androidInfo;
       // Android 使用 androidId
@@ -251,6 +255,16 @@ class DeviceInfoHelper {
         deviceName: iosInfo.name,
         deviceModel: iosInfo.model,
         osVersion: iosInfo.systemVersion,
+        appVersion: '${_packageInfo!.version}+${_packageInfo!.buildNumber}',
+      );
+    } else if (Platform.isMacOS) {
+      final macInfo = await _deviceInfo.macOsInfo;
+      return DeviceInfo(
+        deviceId: deviceId,
+        platform: 'macos',
+        deviceName: macInfo.computerName,
+        deviceModel: macInfo.model,
+        osVersion: '${macInfo.majorVersion}.${macInfo.minorVersion}.${macInfo.patchVersion}',
         appVersion: '${_packageInfo!.version}+${_packageInfo!.buildNumber}',
       );
     } else if (Platform.isAndroid) {

@@ -10,12 +10,12 @@ import 'push_notification_service.dart';
 
 /// APNs 推送服务实现
 ///
-/// iOS 平台直接使用 Apple Push Notification service，
+/// iOS/macOS 平台直接使用 Apple Push Notification service，
 /// 不经过 Firebase，直接与 APNs 服务器通信。
 ///
 /// 工作原理:
-/// 1. 通过 MethodChannel 与原生 iOS 代码通信
-/// 2. iOS 原生层注册 APNs 获取 Device Token
+/// 1. 通过 MethodChannel 与原生 iOS/macOS 代码通信
+/// 2. 原生层注册 APNs 获取 Device Token
 /// 3. Device Token 通过 MethodChannel 传递给 Flutter
 /// 4. 服务端使用 APNs Auth Key (.p8) 发送推送
 ///
@@ -52,8 +52,8 @@ class ApnsPushService implements PushNotificationService {
 
   @override
   Future<void> initialize() async {
-    if (!Platform.isIOS) {
-      debugPrint('APNs 推送服务仅支持 iOS 平台');
+    if (!Platform.isIOS && !Platform.isMacOS) {
+      debugPrint('APNs 推送服务仅支持 iOS/macOS 平台');
       return;
     }
 
@@ -193,7 +193,7 @@ class ApnsPushService implements PushNotificationService {
       return _currentToken;
     }
 
-    if (!Platform.isIOS) {
+    if (!Platform.isIOS && !Platform.isMacOS) {
       return null;
     }
 
