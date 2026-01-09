@@ -322,13 +322,16 @@ class PushInitializer {
       }
 
       if (token != null && token.isNotEmpty) {
+        // TODO: 调试完成后恢复时间间隔控制
         // 检查是否需要上报（基于时间间隔和 Token 变化）
-        final shouldReport = await _shouldReportToken(token);
-        if (shouldReport) {
-          await _reportTokenWithRef(ref, token);
-        } else {
-          debugPrint('推送设备上报跳过（间隔内且 Token 未变化）');
-        }
+        // final shouldReport = await _shouldReportToken(token);
+        // if (shouldReport) {
+        //   await _reportTokenWithRef(ref, token);
+        // } else {
+        //   debugPrint('推送设备上报跳过（间隔内且 Token 未变化）');
+        // }
+        // 临时：每次登录都上报
+        await _reportTokenWithRef(ref, token);
       }
     } catch (e) {
       debugPrint('推送服务绑定用户失败: $e');
@@ -431,7 +434,7 @@ class PushInitializer {
 
   /// 用户登出后的处理
   ///
-  /// 在用户登出时调用，解除用户绑定
+  /// 在用户登出时调用，解除用户绑定并通知服务端停止推送
   ///
   /// [ref] Ref 实例（来自 AuthNotifier）
   static Future<void> onUserLogout(Ref ref) async {
@@ -439,19 +442,31 @@ class PushInitializer {
     _isUserLoggedIn = false;
 
     try {
-      // 获取推送服务（优先使用缓存）
+      // 1. 通知服务端停止向此设备推送
+      try {
+        final result = await ref.read(logoutPushDeviceProvider.future);
+        if (result) {
+          debugPrint('推送设备退出登录成功');
+        } else {
+          debugPrint('推送设备退出登录失败');
+        }
+      } catch (e) {
+        debugPrint('推送设备退出登录异常: $e');
+      }
+
+      // 2. 获取推送服务（优先使用缓存）
       _pushService ??= await ref.read(pushNotificationServiceProvider.future);
       final pushService = _pushService!;
 
-      // 清除别名
+      // 3. 清除别名
       await pushService.clearAlias();
       debugPrint('推送服务解除用户绑定');
 
-      // 清除上报缓存（下次登录时会重新上报）
+      // 4. 清除上报缓存（下次登录时会重新上报）
       _lastReportedToken = null;
       _cachedRef = null;
 
-      // 清除上报记录（确保下次登录时强制上报）
+      // 5. 清除上报记录（确保下次登录时强制上报）
       await _clearReportRecord();
     } catch (e) {
       debugPrint('推送服务解除用户绑定失败: $e');

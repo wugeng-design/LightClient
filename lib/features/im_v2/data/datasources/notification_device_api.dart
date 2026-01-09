@@ -37,7 +37,9 @@ class NotificationDeviceApi {
       debugPrint('推送设备注册成功: $result');
       return result;
     } on DioException catch (e) {
-      debugPrint('推送设备注册失败: ${e.message}, statusCode: ${e.response?.statusCode}');
+      debugPrint('推送设备注册失败: ${e.message}');
+      debugPrint('  statusCode: ${e.response?.statusCode}');
+      debugPrint('  response: ${e.response?.data}');
       return null;
     } catch (e) {
       debugPrint('推送设备注册异常: $e');
@@ -45,7 +47,7 @@ class NotificationDeviceApi {
     }
   }
 
-  /// 注销推送设备
+  /// 注销推送设备（删除设备记录）
   ///
   /// [deviceId] 设备唯一标识
   Future<bool> unregisterDevice(String deviceId) async {
@@ -61,6 +63,29 @@ class NotificationDeviceApi {
       return false;
     } catch (e) {
       debugPrint('推送设备注销异常: $e');
+      return false;
+    }
+  }
+
+  /// 退出登录时注销设备
+  ///
+  /// 将设备状态设置为不活跃，停止向该设备推送通知
+  /// [deviceId] 设备唯一标识
+  Future<bool> logoutDevice(String deviceId) async {
+    try {
+      debugPrint('退出登录，注销推送设备: $deviceId');
+
+      await _dio.post('$_basePath/logout', data: {'deviceId': deviceId});
+
+      debugPrint('推送设备退出登录成功');
+      return true;
+    } on DioException catch (e) {
+      debugPrint('推送设备退出登录失败: ${e.message}');
+      debugPrint('  statusCode: ${e.response?.statusCode}');
+      debugPrint('  response: ${e.response?.data}');
+      return false;
+    } catch (e) {
+      debugPrint('推送设备退出登录异常: $e');
       return false;
     }
   }

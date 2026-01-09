@@ -229,9 +229,9 @@ final registerPushDeviceProvider =
   return api.registerDevice(request);
 });
 
-/// 注销推送设备
+/// 注销推送设备（删除设备记录）
 ///
-/// 在用户登出时调用
+/// 在需要完全删除设备记录时调用
 ///
 /// 使用示例:
 /// ```dart
@@ -241,4 +241,19 @@ final unregisterPushDeviceProvider =
     FutureProvider.family<bool, String>((ref, deviceId) async {
   final api = ref.read(notificationDeviceApiProvider);
   return api.unregisterDevice(deviceId);
+});
+
+/// 退出登录时注销推送设备
+///
+/// 将设备状态设置为不活跃，停止向该设备推送通知
+/// 在用户登出时调用
+///
+/// 使用示例:
+/// ```dart
+/// await ref.read(logoutPushDeviceProvider.future);
+/// ```
+final logoutPushDeviceProvider = FutureProvider<bool>((ref) async {
+  final deviceInfo = await DeviceInfoHelper.getDeviceInfo();
+  final api = ref.read(notificationDeviceApiProvider);
+  return api.logoutDevice(deviceInfo.deviceId);
 });
