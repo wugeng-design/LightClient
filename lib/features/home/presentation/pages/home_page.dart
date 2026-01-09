@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -5,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/core.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../../../../shared/widgets/overlay/app_toast.dart';
+import '../../../im_v2/data/services/push/notification_permission_service.dart';
 import '../../../workspace/presentation/pages/course_list_page.dart';
 import '../widgets/lesson/lesson_card.dart';
 import '../widgets/lesson/teacher_info.dart';
@@ -23,10 +26,47 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver {
+  /// 是否已检查过通知权限（避免重复弹窗）
+  static bool _hasCheckedNotificationPermission = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
+    // 首次进入首页时检查通知权限
+    if (!_hasCheckedNotificationPermission) {
+      _hasCheckedNotificationPermission = true;
+      // 延迟执行，确保页面已完全加载
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkNotificationPermission();
+      });
+    }
+  }
+
+  /// 检查通知权限，如果被拒绝则显示引导弹窗
+  Future<void> _checkNotificationPermission() async {
+    // 仅在 iOS/macOS/Android 上检查
+    if (!Platform.isIOS && !Platform.isMacOS && !Platform.isAndroid) {
+      return;
+    }
+
+    final status = await NotificationPermissionService.checkStatus();
+    debugPrint('HomePage: 通知权限状态 = $status');
+
+    // 如果权限被拒绝（包括 denied 和 permanentlyDenied），显示引导弹窗
+    // macOS 上拒绝后可能返回 denied 而非 permanentlyDenied
+    if (status == NotificationPermissionStatus.permanentlyDenied ||
+        status == NotificationPermissionStatus.denied) {
+      if (!mounted) return;
+
+      debugPrint('HomePage: 通知权限被拒绝，显示引导弹窗');
+      if (Platform.isMacOS) {
+        await NotificationPermissionService.showMacOSPermissionGuideDialog(context);
+      } else {
+        await NotificationPermissionService.showPermissionGuideDialog(context);
+      }
+    }
   }
 
   @override

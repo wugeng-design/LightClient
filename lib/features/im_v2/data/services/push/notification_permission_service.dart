@@ -165,8 +165,13 @@ class NotificationPermissionService {
     if (currentStatus == NotificationPermissionStatus.permanentlyDenied ||
         currentStatus == NotificationPermissionStatus.restricted) {
       if (showGuideIfDenied) {
-        // ignore: use_build_context_synchronously
-        await showPermissionGuideDialog(context);
+        if (Platform.isMacOS) {
+          // ignore: use_build_context_synchronously
+          await showMacOSPermissionGuideDialog(context);
+        } else {
+          // ignore: use_build_context_synchronously
+          await showPermissionGuideDialog(context);
+        }
       }
       return false;
     }
@@ -196,14 +201,41 @@ class NotificationPermissionService {
     // 如果是首次或已拒绝（非永久），尝试请求
     if (currentStatus == NotificationPermissionStatus.notDetermined ||
         currentStatus == NotificationPermissionStatus.denied) {
-      // Android 13+ 和 iOS 需要显式请求
-      if (Platform.isAndroid || Platform.isIOS) {
+      // Android 13+、iOS 和 macOS 需要显式请求
+      if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
         final newStatus = await requestPermission();
         return newStatus == NotificationPermissionStatus.granted;
       }
     }
 
     return false;
+  }
+
+  /// 显示 macOS 专用的权限引导弹窗
+  ///
+  /// macOS 的设置路径与 iOS 不同，需要单独处理
+  static Future<bool> showMacOSPermissionGuideDialog(BuildContext context) async {
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => _NotificationPermissionDialog(
+        title: isZh ? '通知权限已关闭' : 'Notifications Disabled',
+        content: isZh
+            ? '您之前拒绝了通知权限，将无法收到课程通知和消息提醒。\n\n请前往 系统偏好设置 > 通知与专注 > 找到本应用 > 开启"允许通知"。'
+            : 'You previously denied notification permission. You won\'t receive course updates or message alerts.\n\nPlease go to System Preferences > Notifications & Focus > Find this app > Enable "Allow Notifications".',
+        confirmText: isZh ? '前往设置' : 'Go to Settings',
+        cancelText: isZh ? '暂不开启' : 'Not Now',
+        showIcon: true,
+      ),
+    );
+
+    if (result == true) {
+      await openAppSettings();
+    }
+
+    return result ?? false;
   }
 }
 
