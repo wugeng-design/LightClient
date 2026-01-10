@@ -11,9 +11,12 @@
 /// - MemberDto: 成员数据传输对象
 /// - ConversationListDataSource: 数据源抽象接口
 /// - ConsistencyValidator: 一致性验证器
+/// - HybridConversationListSource: ClassId + XMPP 混合模式实现
 library;
 
 export 'data_source_mode.dart';
 export 'conversation_dto.dart';
 export 'member_dto.dart';
 export 'conversation_list_data_source.dart';
+export 'hybrid_conversation_list_source.dart';
+export 'conversation_list_data_source_provider.dart';

@@ -1,0 +1,109 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../presentation/providers/conversation/conversation_provider.dart'
+    show
+        conversationRepositoryProvider,
+        groupsDaoProvider,
+        contactRepositoryProvider;
+import '../../../../presentation/providers/user/im_session_provider.dart'
+    show imUserIdProvider;
+import '../../../../presentation/providers/user/im_user_info_provider.dart'
+    show imUserInfoServiceProvider;
+import 'conversation_dto.dart';
+import 'conversation_list_data_source.dart';
+import 'data_source_mode.dart';
+import 'hybrid_conversation_list_source.dart';
+
+/// 会话列表数据源配置 Provider
+///
+/// 当前默认使用 hybridClassId 模式（ClassId + XMPP）
+/// 后续可通过 ImConfig 配置切换到其他模式
+///
+/// TODO(api-datasource): 添加 ImConfig.conversationListMode 配置
+/// TODO(api-datasource): 实现 XmppConversationListSource
+/// TODO(api-datasource): 实现 ApiConversationListSource
+final conversationListDataSourceModeProvider = Provider<DataSourceMode>((ref) {
+  // 暂时固定为 hybridClassId 模式
+  // 后续从 ImConfig 读取：
+  // final config = ref.watch(imConfigProvider);
+  // return config.conversationListMode;
+  return DataSourceMode.hybridClassId;
+});
+
+/// 会话列表数据源 Provider
+///
+/// 根据配置的数据源模式创建对应的数据源实现
+///
+/// 使用方式：
+/// ```dart
+/// final dataSource = ref.watch(conversationListDataSourceProvider);
+/// final conversations = await dataSource.fetchConversations();
+/// ```
+///
+/// 响应式监听：
+/// ```dart
+/// final stream = ref.watch(conversationListDataSourceProvider).watchConversations();
+/// ```
+///
+/// 当前支持模式：
+/// - hybridClassId: ClassId + XMPP 混合模式（当前默认）
+///
+/// 未来支持模式：
+/// - xmpp: 纯 XMPP 模式
+/// - apiIncremental: 全 API 增量混合模式
+final conversationListDataSourceProvider =
+    Provider<ConversationListDataSource>((ref) {
+  final mode = ref.watch(conversationListDataSourceModeProvider);
+
+  switch (mode) {
+    case DataSourceMode.xmpp:
+      // TODO(api-datasource): 实现 XmppConversationListSource
+      throw UnimplementedError('XmppConversationListSource not implemented');
+
+    case DataSourceMode.hybridClassId:
+      // 获取依赖
+      final conversationRepository = ref.watch(conversationRepositoryProvider);
+      final contactRepository = ref.watch(contactRepositoryProvider);
+      final groupsDao = ref.watch(groupsDaoProvider);
+      final currentUserUid = ref.watch(imUserIdProvider);
+
+      // 获取 ImUserInfoService（可能未初始化）
+      dynamic imUserInfoService;
+      try {
+        imUserInfoService = ref.watch(imUserInfoServiceProvider);
+      } catch (e) {
+        imUserInfoService = null;
+      }
+
+      return HybridConversationListSource(
+        conversationRepository: conversationRepository,
+        contactRepository: contactRepository,
+        groupsDao: groupsDao,
+        imUserInfoService: imUserInfoService,
+        currentUserUid: currentUserUid,
+      );
+
+    case DataSourceMode.apiIncremental:
+      // TODO(api-datasource): 实现 ApiConversationListSource
+      throw UnimplementedError('ApiConversationListSource not implemented');
+  }
+});
+
+/// 会话列表数据源 Stream Provider
+///
+/// 响应式监听会话列表变化
+///
+/// 使用方式：
+/// ```dart
+/// final conversations = ref.watch(conversationListStreamProvider);
+/// conversations.when(
+///   data: (list) => ListView(...),
+///   loading: () => CircularProgressIndicator(),
+///   error: (e, s) => ErrorView(e),
+/// );
+/// ```
+final conversationListStreamProvider =
+    StreamProvider<List<ConversationDto>>((ref) {
+  final dataSource = ref.watch(conversationListDataSourceProvider);
+  return dataSource.watchConversations();
+});
