@@ -83,7 +83,7 @@ abstract class ConversationListDataSource {
   /// 返回同步结果统计
   ///
   /// [conversations] 要同步的会话列表
-  Future<SyncResult> syncToLocal(List<ConversationDto> conversations);
+  Future<DataSourceSyncResult> syncToLocal(List<ConversationDto> conversations);
 
   /// 强制刷新
   ///
@@ -104,8 +104,8 @@ abstract class ConversationListDataSource {
 // =============================================================================
 
 /// 同步结果
-class SyncResult {
-  const SyncResult({
+class DataSourceSyncResult {
+  const DataSourceSyncResult({
     required this.success,
     required this.totalCount,
     required this.newCount,
@@ -137,14 +137,14 @@ class SyncResult {
   final String? error;
 
   /// 成功结果
-  factory SyncResult.success({
+  factory DataSourceSyncResult.success({
     required int totalCount,
     required int newCount,
     required int updatedCount,
     required int deletedCount,
     required Duration duration,
   }) {
-    return SyncResult(
+    return DataSourceSyncResult(
       success: true,
       totalCount: totalCount,
       newCount: newCount,
@@ -155,11 +155,11 @@ class SyncResult {
   }
 
   /// 失败结果
-  factory SyncResult.failure({
+  factory DataSourceSyncResult.failure({
     required String error,
     required Duration duration,
   }) {
-    return SyncResult(
+    return DataSourceSyncResult(
       success: false,
       totalCount: 0,
       newCount: 0,
@@ -171,7 +171,7 @@ class SyncResult {
   }
 
   /// 空结果（无操作）
-  static const empty = SyncResult(
+  static const empty = DataSourceSyncResult(
     success: true,
     totalCount: 0,
     newCount: 0,
@@ -182,8 +182,8 @@ class SyncResult {
 
   @override
   String toString() => success
-      ? 'SyncResult(total: $totalCount, new: $newCount, updated: $updatedCount, deleted: $deletedCount)'
-      : 'SyncResult(failed: $error)';
+      ? 'DataSourceSyncResult(total: $totalCount, new: $newCount, updated: $updatedCount, deleted: $deletedCount)'
+      : 'DataSourceSyncResult(failed: $error)';
 }
 
 // =============================================================================

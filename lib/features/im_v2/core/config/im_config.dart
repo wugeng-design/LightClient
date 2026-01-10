@@ -17,6 +17,8 @@ import 'package:uuid/uuid.dart';
 import 'package:arise_edx/core/config/app_settings.dart';
 import 'package:arise_edx/core/config/dist_config.dart';
 
+import '../../data/features/conversations/datasources/data_source_mode.dart';
+
 // XmppTransport 已移至 core/config/app_settings.dart
 // 此处重新导出以保持向后兼容
 export 'package:arise_edx/core/config/app_settings.dart' show XmppTransport;
@@ -332,6 +334,36 @@ class ImConfig {
   /// 错误率警告阈值
   final double warnErrorRate;
 
+  // === 数据源相关 (多数据源架构) ===
+
+  /// 会话列表数据源模式
+  ///
+  /// 支持三种模式：
+  /// - [DataSourceMode.xmpp]: 纯 XMPP 模式
+  /// - [DataSourceMode.hybridClassId]: ClassId + XMPP 混合模式（当前默认）
+  /// - [DataSourceMode.apiIncremental]: 全 API 增量混合模式（目标模式）
+  ///
+  /// 用于社群改造时渐进式迁移数据源
+  final DataSourceMode conversationListMode;
+
+  /// 是否启用数据源一致性验证
+  ///
+  /// 启用后，会同时从两个数据源获取数据并对比差异
+  /// 用于灰度发布时监控数据一致性
+  ///
+  /// 注意：会增加网络请求和计算开销，生产环境慎用
+  final bool enableConsistencyValidation;
+
+  /// 一致性验证采样率 (0.0 - 1.0)
+  ///
+  /// 控制触发一致性验证的概率
+  /// - 0.0: 完全禁用
+  /// - 0.1: 10% 概率触发
+  /// - 1.0: 每次都触发
+  ///
+  /// 用于灰度阶段逐步提高验证覆盖率
+  final double consistencyValidationSampleRate;
+
   const ImConfig({
     // XMPP 连接 URL（默认值为开发环境，实际值由 AppSettings 提供）
     this.xmppTcpUrl = '114.55.60.47:5222',
@@ -397,6 +429,10 @@ class ImConfig {
     this.warnPersistLatencyMs = 100,
     this.warnQueueDepth = 50,
     this.warnErrorRate = 0.05,
+    // 数据源 (多数据源架构)
+    this.conversationListMode = DataSourceMode.hybridClassId, // 当前默认模式
+    this.enableConsistencyValidation = false, // 默认关闭
+    this.consistencyValidationSampleRate = 0.0, // 默认不采样
   });
 
   /// 开发环境配置
@@ -536,6 +572,9 @@ class ImConfig {
     int? warnPersistLatencyMs,
     int? warnQueueDepth,
     double? warnErrorRate,
+    DataSourceMode? conversationListMode,
+    bool? enableConsistencyValidation,
+    double? consistencyValidationSampleRate,
   }) {
     return ImConfig(
       xmppTcpUrl: xmppTcpUrl ?? this.xmppTcpUrl,
@@ -603,6 +642,11 @@ class ImConfig {
       warnPersistLatencyMs: warnPersistLatencyMs ?? this.warnPersistLatencyMs,
       warnQueueDepth: warnQueueDepth ?? this.warnQueueDepth,
       warnErrorRate: warnErrorRate ?? this.warnErrorRate,
+      conversationListMode: conversationListMode ?? this.conversationListMode,
+      enableConsistencyValidation:
+          enableConsistencyValidation ?? this.enableConsistencyValidation,
+      consistencyValidationSampleRate:
+          consistencyValidationSampleRate ?? this.consistencyValidationSampleRate,
     );
   }
 
@@ -664,6 +708,11 @@ class ImConfig {
       'warnPersistLatencyMs': warnPersistLatencyMs,
       'warnQueueDepth': warnQueueDepth,
       'warnErrorRate': warnErrorRate,
+    },
+    'dataSource': {
+      'conversationListMode': conversationListMode.name,
+      'enableConsistencyValidation': enableConsistencyValidation,
+      'consistencyValidationSampleRate': consistencyValidationSampleRate,
     },
   };
 }

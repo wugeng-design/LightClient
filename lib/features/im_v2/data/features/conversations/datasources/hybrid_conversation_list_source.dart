@@ -173,11 +173,11 @@ class HybridConversationListSource implements ConversationListDataSource {
   // ===========================================================================
 
   @override
-  Future<SyncResult> syncToLocal(List<ConversationDto> conversations) async {
+  Future<DataSourceSyncResult> syncToLocal(List<ConversationDto> conversations) async {
     // HybridClassId 模式：数据已经在本地，无需额外同步
     // 会话数据由 BookmarksSyncService 同步
     imLog('📋 HybridSource: syncToLocal (no-op in hybrid mode)', tag: 'DataSource');
-    return SyncResult.empty;
+    return DataSourceSyncResult.empty;
   }
 
   @override
