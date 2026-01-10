@@ -141,7 +141,7 @@ class ClassMemberSyncService implements SyncService {
             // 1. XMPP Groups 表（群基本信息）
             await _groupsDao.upsertGroup(GroupsCompanion(
               roomBareJid: Value(normalizedJid),
-              xmppName: Value(classInfo.name),
+              name: Value(classInfo.name),
               syncedAt: Value(DateTime.now()),
             ));
             // 2. ApiGroups 表（业务数据：classId, title）

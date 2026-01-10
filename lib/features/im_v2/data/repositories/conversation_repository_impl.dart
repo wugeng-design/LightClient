@@ -129,44 +129,13 @@ class ConversationRepositoryImpl implements ConversationRepository {
     }
 
     // v2.6.1 优化：班级群成员同步（会话列表加载时）
+    // v20: classId 已迁移到 ApiGroups 表，此处暂时禁用班级群成员同步
     //
-    // 设计决策：
-    // - ✅ 会话列表首次加载时同步所有班级群成员（合理，用户可接受）
-    // - ❌ 进入群聊详情页标记已读时不应该再触发（避免扩大化）
+    // TODO(api-groups): 需要从 ApiGroups 获取 classId，重新启用班级群成员同步
+    // 原逻辑：遍历 groupsMap，检查 classId != null 的班级群，
+    // 调用 imUserInfoService.ensureGroupMembersInfo(roomBareJid, mode: SyncMode.passive)
     //
-    // 实现：使用 30 分钟被动缓存（ImUserInfoService SyncMode.passive）
-    // - 缓存命中：跳过 API 调用
-    // - 缓存过期：重新同步
-    //
-    // 优势：
-    // 1. 会话列表可以提前显示成员昵称（异步加载，不阻塞）
-    // 2. 进入群聊详情页时不会触发重复同步（30分钟缓存保护）
-    // 3. 精准按需：进入群聊详情页时单独同步当前群（SyncMode.active 1分钟缓存）
-    if (imUserInfoService != null && groupsMap.isNotEmpty) {
-      for (final entry in groupsMap.entries) {
-        final roomBareJid = entry.key;
-        final group = entry.value;
-
-        // 检查是否是班级群（有 classId）
-        if (group.classId != null) {
-          try {
-            // 调用班级成员接口（被动同步：30分钟缓存，带短超时：1s）
-            // 超时或失败不影响后续流程，会回退到懒加载
-            await imUserInfoService
-                .ensureGroupMembersInfo(
-                  roomBareJid,
-                  mode: SyncMode.passive, // 会话列表加载，30分钟缓存
-                )
-                .timeout(
-                  const Duration(seconds: 1),
-                  onTimeout: () => 0, // 超时不阻塞流程
-                );
-          } catch (e) {
-            // 班级群成员同步失败：不阻塞流程
-          }
-        }
-      }
-    }
+    // 当前：跳过，等待多数据源架构重构后统一处理
 
     // 重新映射，填充联系人/群组信息
     return conversations.map((conv) {
@@ -191,31 +160,14 @@ class ConversationRepositoryImpl implements ConversationRepository {
       if (groupInfo != null) {
         // 群组信息：Group（只有 name，没有 avatar 字段）
         // 群头像由 GroupAvatarService 单独处理（九宫格成员头像）
-
-        // v2.7: 班级群与普通群的名称处理分离
-        // ⭐ 严格判断：classId 不为 null（v11: int? 类型，不需要 isNotEmpty）
-        if (groupInfo.classId != null) {
-          // 班级群：必须使用业务侧名称（businessName），不回退到 XMPP name
-          // 业务保证：有 classId 必有 businessName（className）
-          if (groupInfo.businessName != null && groupInfo.businessName!.isNotEmpty) {
-            name = groupInfo.businessName!;
-          } else {
-            // businessName 未同步时的 fallback：避免显示 class39 这种 localPart
-            // 检查 groupInfo.xmppName 是否看起来像 localPart（纯数字或 classXX 格式）
-            final xmppName = groupInfo.xmppName;
-            if (xmppName.startsWith('class') || int.tryParse(xmppName) != null) {
-              // 是 localPart 格式，使用友好名称
-              name = '班级群 ${groupInfo.classId}';
-            } else {
-              // 不是 localPart，可能是有意义的名称，使用它
-              name = xmppName;
-            }
-          }
-        } else {
-          // 非班级群：使用 XMPP xmppName
-          // TODO(business-name): 群名应从业务 API 获取，xmppName 可能是 JID localpart
-          name = groupInfo.xmppName;
-        }
+        //
+        // v20: 简化群名获取逻辑
+        // - Groups.name 存储 XMPP 侧群名（来自 Bookmarks/disco#info）
+        // - ApiGroups.title 存储业务侧群名（来自业务 API）
+        // - 业务群名优先级更高，但需要从 ApiGroups 获取（不在此处处理）
+        //
+        // TODO(api-groups): 需要从 ApiGroups 获取 title 作为优先显示名称
+        name = groupInfo.name;
       }
 
       return conv.copyWith(

@@ -55,7 +55,7 @@
 ///
 /// // ✅ 正确：从业务 API 或数据库获取
 /// final group = await groupsDao.getGroup(roomBareJid);
-/// final groupName = group?.businessName ?? group?.xmppName ?? '';
+/// final groupName = group?.name ?? '';
 /// ```
 ///
 /// ## 命名规范（RFC 6122）

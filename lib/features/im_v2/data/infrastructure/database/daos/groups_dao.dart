@@ -39,7 +39,7 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
       onConflict: DoUpdate(
         (old) => GroupsCompanion(
           // 只更新传入的非 absent 字段，保留已有数据
-          xmppName: group.xmppName.present ? group.xmppName : const Value.absent(),
+          name: group.name.present ? group.name : const Value.absent(),
           subject: group.subject.present ? group.subject : const Value.absent(),
           description: group.description.present ? group.description : const Value.absent(),
           // 这些字段由 Presence 管理，只在明确指定时更新
@@ -87,7 +87,7 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
       await into(groups).insert(
         GroupsCompanion(
           roomBareJid: Value(bareJid),
-          xmppName: Value(fallbackName), // INSERT 时使用 fallback
+          name: Value(fallbackName), // INSERT 时使用 fallback
           subject: Value(subject),
           description: Value(description),
         ),
@@ -101,21 +101,21 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     await into(groups).insert(
       GroupsCompanion(
         roomBareJid: Value(bareJid),
-        xmppName: Value(fallbackName), // INSERT 时使用 fallback
+        name: Value(fallbackName), // INSERT 时使用 fallback
         subject: Value(subject),
         description: Value(description),
       ),
       onConflict: DoUpdate(
         (old) => GroupsCompanion(
-          // UPDATE 时：只有 xmppName 有值才更新
-          xmppName: name != null ? Value(name) : const Value.absent(),
+          // UPDATE 时：只有 name 有值才更新
+          name: name != null ? Value(name) : const Value.absent(),
           subject: subject != null ? Value(subject) : const Value.absent(),
           description: description != null ? Value(description) : const Value.absent(),
         ),
         target: [groups.roomBareJid],
       ),
     );
-    Logger.info('📁 GroupsDao: upsertGroupWithNameFallback $bareJid, xmppName=$name');
+    Logger.info('📁 GroupsDao: upsertGroupWithNameFallback $bareJid, name=$name');
   }
 
   /// 批量插入群组
@@ -192,7 +192,7 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
         roomBareJid: Value(bareJid),
         // v2.7.1: 提供空字符串占位，避免 NOT NULL 约束错误
         // Bookmarks 或 businessName 会更新为正确的名称
-        xmppName: Value(fallbackName),
+        name: Value(fallbackName),
         isJoined: const Value(true),
         myNickname: Value(myNickname),
         myRole: Value(myRole),

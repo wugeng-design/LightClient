@@ -645,7 +645,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
                   '❌ 数据库中不存在此群记录!'
                 else ...[
                   'roomBareJid: ${rawDbGroup.roomBareJid}',
-                  'xmppName: ${rawDbGroup.xmppName}',
+                  'name: ${rawDbGroup.name}',
                   'myRole: ${rawDbGroup.myRole ?? "null"}',
                   'myNickname: ${rawDbGroup.myNickname ?? "null"}',
                   'isJoined: ${rawDbGroup.isJoined}',

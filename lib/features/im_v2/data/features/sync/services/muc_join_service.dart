@@ -87,7 +87,7 @@ class MucJoinService implements SyncService {
       final results = await Future.wait(
         batch.map((group) => joinSingleRoom(
               group.roomBareJid,
-              group.xmppName,
+              group.name,
               nickname,
               token,
             )),

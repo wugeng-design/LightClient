@@ -39,8 +39,8 @@ class ConversationMapper {
     // v13: 无业务数据时显示空字符串，不再 fallback 到 JID localpart
     String name;
     if (JidHelper.isGroupJid(dbConv.bareJid) && groupInfo != null) {
-      // 群聊：使用群组名称（v12: xmppName）
-      name = (groupInfo as db.Group).xmppName;
+      // 群聊：使用群组名称
+      name = (groupInfo as db.Group).name;
     } else if (contactInfo != null) {
       // 单聊：使用联系人昵称
       name = contactInfo.nickname;

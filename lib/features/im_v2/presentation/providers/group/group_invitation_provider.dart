@@ -127,7 +127,7 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
       try {
         final groupsDao = _ref.read(groupsDaoProvider);
         final existingGroup = await groupsDao.getGroup(event.roomBareJid);
-        final existingName = existingGroup?.xmppName;
+        final existingName = existingGroup?.name;
 
         if (existingName != null && existingName.isNotEmpty) {
           // 已有群名，跳过 disco#info 查询

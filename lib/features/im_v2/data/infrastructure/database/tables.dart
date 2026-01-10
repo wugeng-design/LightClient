@@ -284,9 +284,10 @@ class Groups extends Table {
   // 主键：群组的 roomBareJid（如 room@conference.example.com）
   TextColumn get roomBareJid => text()();
 
-  // XMPP 侧群组名称（来自 Bookmarks、disco#info）
-  // v2.7.1: 重命名 name → xmppName，与 businessName 区分
-  TextColumn get xmppName => text()();
+  // 群组名称（来自 XMPP Bookmarks、disco#info）
+  // v2.10: 恢复为 name（Groups 表为纯 XMPP 数据，无需前缀区分）
+  // 业务群名存储在 ApiGroups.title
+  TextColumn get name => text()();
 
   // 群组描述
   TextColumn get description => text().nullable()();
@@ -342,7 +343,7 @@ class Groups extends Table {
 /// ## 与业务表的关联
 ///
 /// 通过 memberJid JOIN [ApiGroupMembers] 获取业务数据（uid, businessRole）
-/// 通过 memberJid JOIN [ImContacts] 获取用户详情（nickname, avatar）
+/// 通过 memberJid JOIN [VCards] 获取用户详情（nickname, avatar）
 ///
 class GroupMembers extends Table {
   /// 所属群组的 roomBareJid
@@ -684,7 +685,7 @@ class ConversationSyncMeta extends Table {
 ///
 /// | 字段 | ApiGroups（业务） | Groups（XMPP） |
 /// |------|------------------|----------------|
-/// | 群名 | title | xmppName |
+/// | 群名 | title | name |
 /// | 角色 | myBusinessRole | myRole |
 /// | 成员版本 | memberVersion | - |
 /// | 社群 | communityId | - |
@@ -706,7 +707,7 @@ class ApiGroups extends Table {
 
   /// 群标题（业务 API 返回）
   ///
-  /// 与 Groups.xmppName 独立，互不覆盖
+  /// 与 Groups.name 独立，互不覆盖
   TextColumn get title => text()();
 
   /// 社群 ID（分组用）

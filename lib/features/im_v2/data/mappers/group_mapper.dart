@@ -21,7 +21,7 @@ class GroupMapper {
   ///
   /// 字段映射:
   /// - jid → jid
-  /// - xmppName → name (v12: 字段重命名)
+  /// - name → name (v20: 恢复字段名，v12 时曾改为 xmppName)
   /// - description → description
   /// - subject → subject
   /// - myNickname → myNickname
@@ -36,7 +36,7 @@ class GroupMapper {
   static ImGroup toDomain(db.Group dbGroup, {int? memberCount}) {
     return ImGroup(
       roomBareJid: dbGroup.roomBareJid,
-      name: dbGroup.xmppName,
+      name: dbGroup.name,
       description: dbGroup.description,
       subject: dbGroup.subject,
       myNickname: dbGroup.myNickname,
@@ -63,7 +63,7 @@ class GroupMapper {
   static db.GroupsCompanion toCompanion(ImGroup group) {
     return db.GroupsCompanion(
       roomBareJid: Value(group.roomBareJid),
-      xmppName: Value(group.name),
+      name: Value(group.name),
       description: Value(group.description),
       subject: Value(group.subject),
       myNickname: Value(group.myNickname),

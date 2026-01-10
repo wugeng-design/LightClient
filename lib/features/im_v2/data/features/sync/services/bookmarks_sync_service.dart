@@ -141,15 +141,15 @@ class BookmarksSyncService implements SyncService {
     for (final bookmark in bookmarks) {
       final roomBareJid = JidHelper.normalizeBareJid(bookmark.jid);
 
-      // xmppName 是 NOT NULL 字段
-      final xmppName =
+      // name 是 NOT NULL 字段
+      final name =
           (bookmark.name != null && bookmark.name!.isNotEmpty)
               ? bookmark.name!
               : '';
 
       groupCompanions.add(GroupsCompanion(
         roomBareJid: Value(roomBareJid),
-        xmppName: Value(xmppName),
+        name: Value(name),
         syncedAt: Value(DateTime.now()),
       ));
 

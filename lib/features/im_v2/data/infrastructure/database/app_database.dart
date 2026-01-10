@@ -91,10 +91,13 @@ class AppDatabase extends _$AppDatabase {
   ///       - 新增 SaveVCard action：VCard 响应入库
   ///       - 新增 UpdateGroupMemberNickname action：MUC 昵称变更处理
   ///       - 放宽 MUC 成员保存条件：role/affiliation 允许默认值
+  /// - v20: 数据库字段命名清理
+  ///       - Groups 表 xmppName → name（v18 后 Groups 为纯 XMPP 表，无需前缀区分）
+  ///       - 业务群名存储在 ApiGroups.title，与 Groups.name 独立
   ///
   /// ⚠️ 注意：版本号递增时，Debug 模式自动删库重建，Release 需要写迁移
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
