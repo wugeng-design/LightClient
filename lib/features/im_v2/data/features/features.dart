@@ -3,6 +3,9 @@
 /// 按领域组织的业务逻辑
 library;
 
+// Conversations - 会话列表（多数据源）
+export 'conversations/conversations.dart';
+
 // Messaging - 消息发送
 export 'messaging/messaging.dart';
 
