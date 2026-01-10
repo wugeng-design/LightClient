@@ -8,7 +8,7 @@ import '../../core/utils/jid_helper.dart';
 import '../../data/module/send_coordinator.dart';
 import '../../data/infrastructure/database/daos/roster_dao.dart';
 import '../../domain/entities/im_message.dart';
-import '../../domain/usecases/send_message_usecase.dart';
+import '../../domain/usecases/message/send_message_usecase.dart';
 import 'conversation_provider.dart' show rosterDaoProvider;
 import 'coordinator_providers.dart';
 import 'im_permission_provider.dart';

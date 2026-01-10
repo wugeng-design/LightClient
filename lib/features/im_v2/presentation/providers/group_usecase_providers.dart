@@ -1,16 +1,16 @@
 /// Group UseCase Providers - 群组相关业务逻辑
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/usecases/create_group_usecase.dart';
-import '../../domain/usecases/disband_group_usecase.dart';
-import '../../domain/usecases/get_group_members_usecase.dart';
-import '../../domain/usecases/invite_member_usecase.dart';
-import '../../domain/usecases/join_group_usecase.dart';
-import '../../domain/usecases/leave_group_usecase.dart';
-import '../../domain/usecases/remove_member_usecase.dart';
-import '../../domain/usecases/set_admin_usecase.dart';
-import '../../domain/usecases/set_announcement_usecase.dart';
-import '../../domain/usecases/transfer_owner_usecase.dart';
+import '../../domain/usecases/group/create_group_usecase.dart';
+import '../../domain/usecases/group/disband_group_usecase.dart';
+import '../../domain/usecases/group/get_group_members_usecase.dart';
+import '../../domain/usecases/group/invite_member_usecase.dart';
+import '../../domain/usecases/group/join_group_usecase.dart';
+import '../../domain/usecases/group/leave_group_usecase.dart';
+import '../../domain/usecases/group/remove_member_usecase.dart';
+import '../../domain/usecases/group/set_admin_usecase.dart';
+import '../../domain/usecases/group/set_announcement_usecase.dart';
+import '../../domain/usecases/group/transfer_owner_usecase.dart';
 import 'connection_provider.dart';
 import 'repository_providers.dart';
 

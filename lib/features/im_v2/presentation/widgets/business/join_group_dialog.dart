@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../core/config/im_config.dart';
 import '../../../core/utils/jid_helper.dart';
-import '../../../domain/usecases/join_group_usecase.dart';
+import '../../../domain/usecases/group/join_group_usecase.dart';
 import '../../services/im_navigation_service.dart';
 import '../../theme/im_design_tokens.dart';
 

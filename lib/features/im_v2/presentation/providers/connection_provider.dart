@@ -34,7 +34,7 @@ import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/monitoring/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
-import 'package:arise_edx/features/im_v2/domain/usecases/connect_usecase.dart' show ConnectResult;
+import 'package:arise_edx/features/im_v2/domain/usecases/connection/connect_usecase.dart' show ConnectResult;
 import 'package:arise_edx/features/im_v2/data/module/im_module_manager.dart';
 import 'coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import 'im_session_provider.dart' show imUserIdProvider;

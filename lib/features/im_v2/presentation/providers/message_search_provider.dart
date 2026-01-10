@@ -4,7 +4,7 @@
 /// 支持全局搜索和会话内搜索
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/usecases/search_messages_usecase.dart';
+import '../../domain/usecases/message/search_messages_usecase.dart';
 import 'usecase_providers.dart';
 
 /// 搜索关键词 Provider

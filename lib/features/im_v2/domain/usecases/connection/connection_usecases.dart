@@ -3,6 +3,7 @@
 /// Phase 5: 连接 & 通知 UseCase
 ///
 /// 包含：
+/// - ConnectUseCase: 初始连接
 /// - CheckConnectionStatusUseCase: 检查连接状态
 /// - ReconnectUseCase: 手动触发重连
 /// - HandleNetworkChangeUseCase: 处理网络变化
@@ -15,6 +16,9 @@
 ///                  EventBus (发送事件)
 /// ```
 library;
+
+// 初始连接
+export 'connect_usecase.dart';
 
 import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/domain/core/result.dart';

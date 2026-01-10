@@ -13,8 +13,8 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
-import '../../../domain/usecases/retract_message_usecase.dart';
-import '../../../domain/usecases/edit_message_usecase.dart';
+import '../../../domain/usecases/message/retract_message_usecase.dart';
+import '../../../domain/usecases/message/edit_message_usecase.dart';
 import '../../providers/messages_provider.dart';
 import 'chat_detail_base.dart';
 import 'chat_draft_mixin.dart';

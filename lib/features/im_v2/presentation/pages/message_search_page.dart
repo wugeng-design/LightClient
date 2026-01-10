@@ -12,7 +12,7 @@ import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/conversation.dart';
-import '../../domain/usecases/search_messages_usecase.dart';
+import '../../domain/usecases/message/search_messages_usecase.dart';
 import '../providers/message_search_provider.dart';
 import '../providers/conversation_provider.dart';
 import '../providers/group_members_provider.dart' show cachedUserCacheProvider;

@@ -1,8 +1,8 @@
 /// 搜索消息 UseCase - Phase 16.2
 ///
 /// 搜索本地消息记录
-import '../entities/im_message.dart';
-import '../repositories/message_repository.dart';
+import '../../entities/im_message.dart';
+import '../../repositories/message_repository.dart';
 
 /// 搜索结果项
 class MessageSearchResult {

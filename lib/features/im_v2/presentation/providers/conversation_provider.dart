@@ -22,7 +22,7 @@ import '../../data/repositories/conversation_repository_impl.dart';
 import '../../domain/entities/conversation.dart';
 import '../../domain/repositories/contact_repository.dart';
 import '../../domain/repositories/conversation_repository.dart';
-import '../../domain/usecases/get_contact_info_usecase.dart';
+import '../../domain/usecases/contact/get_contact_info_usecase.dart';
 
 // ===========================================================================
 // Auth → IM 账号映射

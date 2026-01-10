@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
-import '../../domain/usecases/create_group_usecase.dart';
+import '../../domain/usecases/group/create_group_usecase.dart';
 import '../providers/usecase_providers.dart';
 import '../providers/im_permission_provider.dart';
 import '../theme/im_design_tokens.dart';

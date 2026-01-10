@@ -13,7 +13,7 @@
 /// ```
 /// UI → SetAnnouncementUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../repositories/group_repository.dart';
+import '../../repositories/group_repository.dart';
 
 /// 设置群公告请求
 class SetAnnouncementRequest {

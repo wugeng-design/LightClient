@@ -30,7 +30,7 @@ import '../../data/features/sync/data_sync_orchestrator.dart';
 import '../../data/features/sync/mam/mam_manager.dart';
 import '../../data/infrastructure/database/daos/conversations_dao.dart';
 import '../../domain/repositories/group_repository.dart';
-import '../../domain/usecases/join_group_usecase.dart';
+import '../../domain/usecases/group/join_group_usecase.dart';
 
 /// 班级群同步服务
 class ClassGroupSyncService {

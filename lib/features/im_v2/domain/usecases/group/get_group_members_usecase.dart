@@ -13,8 +13,8 @@
 /// ```
 /// UI → GetGroupMembersUseCase → GroupRepository → GroupsDao
 /// ```
-import '../entities/group_member.dart';
-import '../repositories/group_repository.dart';
+import '../../entities/group_member.dart';
+import '../../repositories/group_repository.dart';
 
 /// 获取群组成员请求
 class GetGroupMembersRequest {

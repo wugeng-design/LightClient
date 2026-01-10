@@ -14,8 +14,8 @@
 /// ```
 /// UI → CreateGroupUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../entities/group.dart';
-import '../repositories/group_repository.dart';
+import '../../entities/group.dart';
+import '../../repositories/group_repository.dart';
 
 /// 创建群组请求
 class CreateGroupRequest {

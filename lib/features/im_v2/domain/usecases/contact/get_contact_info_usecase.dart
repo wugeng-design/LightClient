@@ -1,6 +1,6 @@
-import '../../core/utils/jid_helper.dart';
-import '../../data/infrastructure/database/daos/api_users_dao.dart';
-import '../entities/contact_info.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/api_users_dao.dart';
+import '../../entities/contact_info.dart';
 
 /// 获取联系人信息 UseCase
 ///

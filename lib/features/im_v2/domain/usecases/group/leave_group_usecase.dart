@@ -13,8 +13,8 @@
 /// ```
 /// UI → LeaveGroupUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../entities/group.dart';
-import '../repositories/group_repository.dart';
+import '../../entities/group.dart';
+import '../../repositories/group_repository.dart';
 
 /// 离开群组请求
 class LeaveGroupRequest {

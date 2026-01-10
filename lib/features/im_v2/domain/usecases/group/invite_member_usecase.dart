@@ -13,7 +13,7 @@
 /// ```
 /// UI → InviteMemberUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../repositories/group_repository.dart';
+import '../../repositories/group_repository.dart';
 
 /// 邀请成员请求
 class InviteMemberRequest {

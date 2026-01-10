@@ -2,7 +2,7 @@ import '../../core/utils/jid_helper.dart';
 import '../../core/logging/im_logger.dart';
 import '../../domain/entities/contact_info.dart';
 import '../../domain/repositories/contact_repository.dart';
-import '../../domain/usecases/get_contact_info_usecase.dart';
+import '../../domain/usecases/contact/get_contact_info_usecase.dart';
 import '../infrastructure/database/app_database.dart' as im_db;
 import '../infrastructure/database/daos/api_users_dao.dart';
 import '../infrastructure/database/daos/vcards_dao.dart';

@@ -1,12 +1,12 @@
 /// Message UseCase Providers - 消息相关业务逻辑
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/usecases/connect_usecase.dart';
-import '../../domain/usecases/edit_message_usecase.dart';
-import '../../domain/usecases/get_conversation_messages_usecase.dart';
-import '../../domain/usecases/mark_message_as_read_usecase.dart';
-import '../../domain/usecases/retract_message_usecase.dart';
-import '../../domain/usecases/send_message_usecase.dart';
+import '../../domain/usecases/connection/connect_usecase.dart';
+import '../../domain/usecases/message/edit_message_usecase.dart';
+import '../../domain/usecases/message/get_conversation_messages_usecase.dart';
+import '../../domain/usecases/message/mark_message_as_read_usecase.dart';
+import '../../domain/usecases/message/retract_message_usecase.dart';
+import '../../domain/usecases/message/send_message_usecase.dart';
 import 'connection_provider.dart';
 import 'conversation_provider.dart';
 import 'repository_providers.dart';

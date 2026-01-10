@@ -30,7 +30,7 @@ import '../../widgets/business/message_long_press_menu.dart';
 import '../../widgets/business/forward_message_sheet.dart';
 import '../../widgets/business/message_input_models.dart' show MentionableMember;
 import '../../providers/messages_provider.dart';
-import '../../../domain/usecases/send_message_usecase.dart' show SendMessageResult;
+import '../../../domain/usecases/message/send_message_usecase.dart' show SendMessageResult;
 import '../../providers/im_session_provider.dart' show imUserBareJidProvider;
 import '../../providers/conversation_provider.dart' show conversationRepositoryProvider;
 import '../../providers/group_members_provider.dart';

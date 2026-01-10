@@ -13,9 +13,9 @@
 /// ```
 /// UI → JoinGroupUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../../core/logging/im_logger.dart';
-import '../entities/group.dart';
-import '../repositories/group_repository.dart';
+import '../../../core/logging/im_logger.dart';
+import '../../entities/group.dart';
+import '../../repositories/group_repository.dart';
 
 /// 加入群组请求
 class JoinGroupRequest {

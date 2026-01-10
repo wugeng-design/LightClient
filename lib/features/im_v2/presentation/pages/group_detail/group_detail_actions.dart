@@ -6,8 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
-import '../../../domain/usecases/disband_group_usecase.dart';
-import '../../../domain/usecases/leave_group_usecase.dart';
+import '../../../domain/usecases/group/disband_group_usecase.dart';
+import '../../../domain/usecases/group/leave_group_usecase.dart';
 import '../../providers/messages_provider.dart';
 import '../../providers/usecase_providers.dart';
 

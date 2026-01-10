@@ -12,7 +12,7 @@ import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/contact_info.dart';
 import '../../domain/entities/group.dart' show GroupRole;
 import '../../domain/entities/group_member.dart';
-import '../../domain/usecases/invite_member_usecase.dart';
+import '../../domain/usecases/group/invite_member_usecase.dart';
 import '../providers/api_data_providers.dart' show apiGroupsDaoProvider;
 import '../providers/connection_provider.dart' show connectedImJidProvider, connectionProvider;
 import '../providers/coordinator_providers.dart' show dataSyncOrchestratorProvider;

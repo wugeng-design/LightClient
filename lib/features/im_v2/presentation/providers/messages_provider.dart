@@ -15,10 +15,10 @@ import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/messa
 import 'package:arise_edx/features/im_v2/data/module/send_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/mappers/message_mapper.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
-import 'package:arise_edx/features/im_v2/domain/usecases/send_message_usecase.dart';
-import 'package:arise_edx/features/im_v2/domain/usecases/mark_message_as_read_usecase.dart';
-import 'package:arise_edx/features/im_v2/domain/usecases/retract_message_usecase.dart';
-import 'package:arise_edx/features/im_v2/domain/usecases/edit_message_usecase.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/message/send_message_usecase.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/message/mark_message_as_read_usecase.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/message/retract_message_usecase.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/message/edit_message_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/conversation/refresh_last_message_use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/conversation_repository.dart';

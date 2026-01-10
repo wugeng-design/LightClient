@@ -13,9 +13,9 @@
 /// ```
 /// UI → TransferOwnerUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../../core/utils/jid_helper.dart';
-import '../entities/group.dart';
-import '../repositories/group_repository.dart';
+import '../../../core/utils/jid_helper.dart';
+import '../../entities/group.dart';
+import '../../repositories/group_repository.dart';
 
 /// 转让群主请求
 class TransferOwnerRequest {

@@ -14,9 +14,9 @@
 /// ```
 /// UI → RemoveMemberUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../../core/utils/jid_helper.dart';
-import '../entities/group_member.dart';
-import '../repositories/group_repository.dart';
+import '../../../core/utils/jid_helper.dart';
+import '../../entities/group_member.dart';
+import '../../repositories/group_repository.dart';
 
 /// 移除成员请求
 class RemoveMemberRequest {

@@ -13,9 +13,9 @@
 /// ```
 /// UI → SetAdminUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../../core/utils/jid_helper.dart';
-import '../entities/group.dart';
-import '../repositories/group_repository.dart';
+import '../../../core/utils/jid_helper.dart';
+import '../../entities/group.dart';
+import '../../repositories/group_repository.dart';
 
 /// 设置管理员请求
 class SetAdminRequest {

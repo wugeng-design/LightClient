@@ -13,8 +13,8 @@
 /// ```
 /// UI → DisbandGroupUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../entities/group.dart';
-import '../repositories/group_repository.dart';
+import '../../entities/group.dart';
+import '../../repositories/group_repository.dart';
 
 /// 解散群组请求
 class DisbandGroupRequest {
