@@ -11,6 +11,8 @@ export 'muc_manager.dart';
 
 // Services
 export 'services/group_avatar_service.dart';
+export 'services/group_operation_service.dart';
+export 'services/group_operation_service_provider.dart';
 export 'services/group_status_manager.dart';
 
 // Datasources
