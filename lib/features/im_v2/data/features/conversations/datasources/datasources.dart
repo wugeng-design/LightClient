@@ -15,6 +15,7 @@
 /// - XmppConversationListSource: 纯 XMPP 模式实现
 /// - ApiConversationListSource: 全 API 增量混合模式实现
 /// - ConversationApiDatasource: API 数据源接口
+/// - ConsistencyValidationService: 一致性验证服务
 library;
 
 export 'data_source_mode.dart';
@@ -26,4 +27,5 @@ export 'conversation_api_datasource_http.dart';
 export 'hybrid_conversation_list_source.dart';
 export 'xmpp_conversation_list_source.dart';
 export 'api_conversation_list_source.dart';
+export 'consistency_validation_service.dart';
 export 'conversation_list_data_source_provider.dart';
