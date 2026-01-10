@@ -1,14 +1,17 @@
 # Tasks: IM 统一架构重构
 
-> 更新: 2025-01-04
+> 更新: 2026-01-10
 > 预估: 8 周
 >
-> **2025-01-04 进度更新**:
+> **2026-01-10 进度更新**:
 > - Phase 1 (Transport) ✅ 100%
 > - Phase 2 (XMPP) ✅ 100%
-> - Phase 3 (Data) ✅ 核心完成 (3.4 Coordinator拆分, 3.5 MAM增强)
+> - Phase 3 (Data) ✅ 核心完成 (3.4 Coordinator拆分, 3.5 MAM增强, 3.2 DataSource抽象)
 > - Phase 4 (Domain) ✅ 核心完成 (4.2 Result类型, 4.3 消息流水线)
-> - 剩余任务: 3.1-3.3 数据层优化 (可后续迭代)
+> - Phase 11 (社区聚合) ✅ 已完成
+> - Phase 12 (新建群聊) ✅ 已完成
+> - API V7 类型定义适配 ✅ 已完成
+> - 剩余任务: 测试验证、文档归档
 
 ---
 
@@ -199,16 +202,46 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 - [ ] (可选) 登出数据清理策略
 - [ ] (可选) 多用户数据隔离
 
-### 3.2 DataSource 抽象
-- [ ] 定义 `MessageDataSource` 接口
-- [ ] 定义 `ConversationDataSource` 接口
-- [ ] 定义 `GroupAdminDataSource` 接口
-- [ ] 实现 `XmppMessageDataSource`
-- [ ] 实现 `XmppConversationDataSource`
-- [ ] 实现 `XmppGroupAdminDataSource`
-- [ ] (二期) 实现 `ApiMessageDataSource`
-- [ ] (二期) 实现 `ApiConversationDataSource`
-- [ ] (二期) 实现 `ApiGroupAdminDataSource`
+### 3.2 DataSource 抽象 ✅ 已完成
+
+> **2026-01-10 完成**: 多数据源架构已实现
+> - 会话列表数据源 (3种实现)
+> - 用户信息数据源 (3种实现)
+> - 群信息数据源 (3种实现)
+> - 群管理操作服务 (2种实现)
+> - API V7 类型定义适配
+
+#### 会话列表数据源 ✅
+- [x] 定义 `ConversationListDataSource` 接口
+- [x] 定义 `ConversationDto`, `MemberDto` DTO
+- [x] 定义 `DataSourceMode` 枚举 (xmpp/hybridClassId/apiIncremental)
+- [x] 实现 `XmppConversationListSource`
+- [x] 实现 `HybridConversationListSource`
+- [x] 实现 `ApiConversationListSource`
+- [x] 创建 `conversationListDataSourceProvider` 工厂
+
+#### 用户信息数据源 ✅
+- [x] 定义 `UserInfoDataSource` 接口
+- [x] 实现 `XmppUserInfoSource` (VCards)
+- [x] 实现 `HybridUserInfoSource` (ApiUsers + VCards)
+- [x] 实现 `ApiUserInfoSource` (ApiUsers)
+
+#### 群信息数据源 ✅
+- [x] 定义 `GroupInfoDataSource` 接口
+- [x] 实现 `XmppGroupInfoSource` (Groups)
+- [x] 实现 `HybridGroupInfoSource` (ApiGroups + Groups)
+- [x] 实现 `ApiGroupInfoSource` (ApiGroups)
+
+#### 群管理操作服务 ✅
+- [x] 定义 `GroupOperationService` 接口
+- [x] 实现 `XmppGroupOperationService` (XEP-0045)
+- [x] 实现 `ApiGroupOperationService` (业务 API)
+- [x] 重命名 `MemberRole` → `GroupMemberRole` (避免冲突)
+
+#### API V7 类型定义适配 ✅
+- [x] 更新 `ConversationType` 枚举 (添加 classGroup=3, systemChat=4)
+- [x] 废弃 `ConversationSource` 枚举 (source 字段已废弃)
+- [x] 更新 `ConversationDto` 便捷属性
 
 ### 3.3 缓存层
 - [ ] 定义 `CachePolicy` 枚举 (persistent/session/volatile)
@@ -411,6 +444,48 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 
 ---
 
+## Phase 11: 社区聚合功能 ✅ 已完成
+
+> **更新**: 2026-01-10
+> **状态**: 已完成
+
+### 11.1 Data 层 ✅
+- [x] 创建 `CommunityDto` 模型
+- [x] 修改 `ConversationListResponse` 解析 `communityList`
+- [x] 修改 `ApiConversationListSource` 缓存社区信息
+
+### 11.2 Domain 层 ✅
+- [x] 创建 `ConversationListItem` sealed class (SingleConversationItem/CommunityAggregateItem)
+- [x] 创建 `ConversationPermission` 权限类
+- [x] 创建 `AggregateConversationsUseCase`
+
+### 11.3 Presentation 层 ✅
+- [x] 创建 `conversationListItemsProvider`
+- [x] 创建 `CommunityTile` 组件
+- [x] 创建 `CommunityDetailPage` 二级页
+- [x] 修改 `ConversationListPage` 支持两种列表项
+
+---
+
+## Phase 12: 新建群聊功能精简 ✅ 已完成
+
+> **更新**: 2026-01-10
+> **状态**: 已完成
+
+### 12.1 FAB 按钮控制 ✅
+- [x] xmpp 模式：FAB 隐藏（未测试建群加群功能）
+- [x] hybridClassId 模式：FAB 隐藏（未测试建群加群功能）
+- [x] apiIncremental 模式：仅管理员可见
+
+### 12.2 功能精简 ✅
+- [x] 移除底部菜单（_showNewChatOptions）
+- [x] 移除"发起单聊"（通过通讯录个人信息页发起）
+- [x] 移除"加入群聊"（不允许主动搜索加入）
+- [x] FAB 直接打开新建群聊页面
+- [x] 添加注释说明时间限制原因
+
+---
+
 ## 进度统计
 
 | Phase | 总数 | 完成 | 进度 | 备注 |
@@ -418,12 +493,14 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 | Phase 1.1 (WebSocket) | 46 | 41 | 89% | ✅ whixp 实现完成 |
 | Phase 1.2-1.3 (验证) | 11 | 0 | 0% | 可并行，非阻塞 |
 | Phase 2 (Lifecycle) | 42 | 42 | 100% | ✅ 全部完成 |
-| Phase 3 (Data) | 52 | 14 | 27% | ✅ 3.4 Coordinator 重构完成 + 已删除 |
+| Phase 3 (Data) | 52 | 45 | 87% | ✅ 3.2 DataSource + 3.4 Coordinator |
 | Phase 4 (Business) | 15 | 0 | 0% | 4.4 已合并到 3.4 |
 | Phase 5 (UI) | 14 | 3 | 21% | 可并行 |
 | Phase 6 (Test) | 10 | 0 | 0% | 最后阶段 |
 | Phase 7 (Doc) | 9 | 0 | 0% | 最后阶段 |
-| **Total** | **199** | **100** | **50%** | P1.1+P2+3.4 核心完成 ✅ |
+| **Phase 11 (社区聚合)** | **10** | **10** | **100%** | ✅ 已完成 |
+| **Phase 12 (新建群聊)** | **7** | **7** | **100%** | ✅ 已完成 |
+| **Total** | **216** | **148** | **69%** | 核心功能完成 ✅ |
 
 ---
 
