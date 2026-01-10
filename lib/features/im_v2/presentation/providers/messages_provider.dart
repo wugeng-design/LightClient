@@ -19,6 +19,7 @@ import 'package:arise_edx/features/im_v2/domain/usecases/send_message_usecase.da
 import 'package:arise_edx/features/im_v2/domain/usecases/mark_message_as_read_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/retract_message_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/edit_message_usecase.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/conversation/refresh_last_message_use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/conversation_repository.dart';
 import 'package:arise_edx/features/im_v2/core/utils/message_id_generator.dart';
@@ -70,6 +71,7 @@ final messageActionsProvider = Provider<MessageActions>((ref) {
   final markAsReadUseCase = ref.watch(markMessageAsReadUseCaseProvider);
   final retractMessageUseCase = ref.watch(retractMessageUseCaseProvider);
   final editMessageUseCase = ref.watch(editMessageUseCaseProvider);
+  final refreshLastMessageUseCase = ref.watch(refreshConversationLastMessageUseCaseProvider);
   final sendCoordinator = ref.watch(sendCoordinatorProvider);
   final messageRepository = ref.watch(messageRepositoryProvider);
   final conversationRepository = ref.watch(conversationRepositoryProvider);
@@ -81,6 +83,7 @@ final messageActionsProvider = Provider<MessageActions>((ref) {
     markAsReadUseCase: markAsReadUseCase,
     retractMessageUseCase: retractMessageUseCase,
     editMessageUseCase: editMessageUseCase,
+    refreshLastMessageUseCase: refreshLastMessageUseCase,
     sendCoordinator: sendCoordinator,
     messageRepository: messageRepository,
     conversationRepository: conversationRepository,
@@ -102,6 +105,7 @@ class MessageActions {
   final MarkMessageAsReadUseCase _markAsReadUseCase;
   final RetractMessageUseCase _retractMessageUseCase;
   final EditMessageUseCase _editMessageUseCase;
+  final RefreshConversationLastMessageUseCase _refreshLastMessageUseCase;
   final SendCoordinator _sendCoordinator;
   final MessageRepository _messageRepository;
   final ConversationRepository _conversationRepository;
@@ -113,6 +117,7 @@ class MessageActions {
     required MarkMessageAsReadUseCase markAsReadUseCase,
     required RetractMessageUseCase retractMessageUseCase,
     required EditMessageUseCase editMessageUseCase,
+    required RefreshConversationLastMessageUseCase refreshLastMessageUseCase,
     required SendCoordinator sendCoordinator,
     required MessageRepository messageRepository,
     required ConversationRepository conversationRepository,
@@ -122,6 +127,7 @@ class MessageActions {
         _markAsReadUseCase = markAsReadUseCase,
         _retractMessageUseCase = retractMessageUseCase,
         _editMessageUseCase = editMessageUseCase,
+        _refreshLastMessageUseCase = refreshLastMessageUseCase,
         _sendCoordinator = sendCoordinator,
         _messageRepository = messageRepository,
         _conversationRepository = conversationRepository,
@@ -267,7 +273,7 @@ class MessageActions {
 
   /// 删除消息并更新会话最后消息（仅在删除的是 lastMessage 时）
   ///
-  /// 🔧 修复：删除后同步更新会话的 lastMessage
+  /// 使用 RefreshConversationLastMessageUseCase 处理 lastMessage 更新
   /// [conversationBareJid] 可选，如果提供则检查并更新该会话的最后消息
   Future<void> deleteMessage(String messageId, {String? conversationBareJid}) async {
     // 1. 如果提供了会话 JID，先检查被删除的是否是 lastMessage
@@ -282,43 +288,15 @@ class MessageActions {
     // 2. 删除消息
     await _dao.deleteMessage(messageId);
 
-    // 3. 如果删除的是 lastMessage，刷新会话预览
+    // 3. 如果删除的是 lastMessage，使用 UseCase 刷新会话预览
     if (needRefreshLastMessage) {
-      await _refreshConversationLastMessage(conversationBareJid!);
-    }
-  }
-
-  /// 刷新会话的最后消息
-  ///
-  /// 从数据库重新获取该会话的最新消息，更新会话预览。
-  /// 使用 force=true 强制更新，因为删除消息后需要用更旧的时间戳覆盖。
-  Future<void> _refreshConversationLastMessage(String conversationBareJid) async {
-    try {
-      final normalizedJid = JidHelper.normalizeBareJid(conversationBareJid);
-      final lastMessage = await _dao.getLastMessage(normalizedJid);
-
-      if (lastMessage == null) {
-        // 会话没有消息了，清空预览
-        await _conversationRepository.updateLastMessage(
-          conversationBareJid: normalizedJid,
-          lastMessageBody: '',
-          lastMessageTimestamp: 0,
-          force: true, // 强制更新，跳过时间戳比较
-        );
-      } else {
-        // 使用最新消息更新预览
-        final displayBody = lastMessage.isRetracted
-            ? (lastMessage.isSentByMe ? '你撤回了一条消息' : '对方撤回了一条消息')
-            : lastMessage.body;
-        await _conversationRepository.updateLastMessage(
-          conversationBareJid: normalizedJid,
-          lastMessageBody: displayBody,
-          lastMessageTimestamp: lastMessage.timestamp,
-          force: true, // 强制更新，跳过时间戳比较
-        );
+      final normalizedJid = JidHelper.normalizeBareJid(conversationBareJid!);
+      final result = await _refreshLastMessageUseCase.execute(
+        RefreshLastMessageParams(conversationBareJid: normalizedJid),
+      );
+      if (result.isFailure) {
+        imLogError('刷新会话最后消息失败', tag: 'MessageActions', error: result.failureOrNull?.message);
       }
-    } catch (e) {
-      imLogError('刷新会话最后消息失败', tag: 'MessageActions', error: e);
     }
   }
 

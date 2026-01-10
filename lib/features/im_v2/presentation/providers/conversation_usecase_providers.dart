@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/usecases/conversation/conversation_usecases.dart';
 import 'conversation_provider.dart' show conversationRepositoryProvider;
+import 'repository_providers.dart' show messageRepositoryProvider;
 
 // ===========================================================================
 // Pin/Unpin 会话置顶
@@ -124,4 +125,21 @@ final handleNewMessageUseCaseProvider = Provider<HandleNewMessageInConversationU
 final handleBatchMessagesUseCaseProvider = Provider<HandleBatchMessagesUseCase>((ref) {
   final repository = ref.watch(conversationRepositoryProvider);
   return HandleBatchMessagesUseCase(repository);
+});
+
+// ===========================================================================
+// RefreshLastMessage 刷新最后消息
+// ===========================================================================
+
+/// RefreshConversationLastMessageUseCase Provider
+///
+/// 刷新会话最后消息（删除消息后使用）
+final refreshConversationLastMessageUseCaseProvider =
+    Provider<RefreshConversationLastMessageUseCase>((ref) {
+  final conversationRepository = ref.watch(conversationRepositoryProvider);
+  final messageRepository = ref.watch(messageRepositoryProvider);
+  return RefreshConversationLastMessageUseCase(
+    conversationRepository: conversationRepository,
+    messageRepository: messageRepository,
+  );
 });
