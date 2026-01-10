@@ -4,8 +4,9 @@
 /// - database/: 数据库 + DAOs
 /// - xmpp/: XMPP 连接层
 /// - storage/: 缓存 + 持久化队列
-/// - media/: 媒体处理
-/// - upload/: 文件上传
+/// - platform/: 平台通道
+///
+/// 注意: 媒体处理和上传已移至 data/media/
 library;
 
 // Database
@@ -22,9 +23,5 @@ export 'xmpp/connection_guardian.dart';
 export 'storage/presence_cache.dart';
 export 'storage/persistence_queue.dart';
 
-// Media
-export 'media/media.dart';
-
-// Upload
-export 'upload/media_upload_queue.dart';
-export 'upload/media_uploader.dart';
+// Platform
+export 'platform/im_foreground_service_channel.dart';

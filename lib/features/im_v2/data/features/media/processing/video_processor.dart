@@ -13,10 +13,10 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:video_compress/video_compress.dart';
 
-import '../../../core/logging/im_logger.dart';
+import '../../../../core/logging/im_logger.dart';
 import 'package:video_thumbnail/video_thumbnail.dart' as video_thumbnail;
 
-import '../../../core/utils/format_utils.dart';
+import '../../../../core/utils/format_utils.dart';
 
 /// 视频处理服务
 ///

@@ -15,7 +15,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/adapters/adapters.dart';
+import '../../data/features/media/adapters/adapters.dart';
 import '../../domain/usecases/media/compress_image_use_case.dart';
 import '../../domain/usecases/media/upload_media_use_case.dart';
 import '../../domain/usecases/media/validate_media_use_case.dart';

@@ -14,3 +14,6 @@ export 'groups/groups.dart';
 
 // Sync - 数据同步
 export 'sync/sync.dart';
+
+// Media - 媒体处理和上传
+export 'media/media.dart';

@@ -17,9 +17,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
-import '../media/file_magic_bytes.dart';
-import '../../../core/logging/im_logger.dart';
-import '../../../core/config/im_config.dart';
+import '../processing/file_magic_bytes.dart';
+import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
 import 'upload_types.dart';
 
 /// 媒体文件校验器

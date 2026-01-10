@@ -10,10 +10,10 @@ library;
 
 import 'dart:io';
 
-import '../../domain/core/result.dart';
-import '../../domain/usecases/media/validate_media_use_case.dart';
-import '../infrastructure/upload/media_validator.dart';
-import '../infrastructure/upload/upload_types.dart' as data_types;
+import 'package:arise_edx/features/im_v2/domain/core/result.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/media/validate_media_use_case.dart';
+import '../upload/media_validator.dart';
+import '../upload/upload_types.dart' as data_types;
 
 /// MediaValidator 到 MediaValidationService 的适配器
 ///

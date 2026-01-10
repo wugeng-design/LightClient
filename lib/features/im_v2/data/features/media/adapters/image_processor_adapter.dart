@@ -10,9 +10,9 @@ library;
 
 import 'dart:typed_data';
 
-import '../../domain/core/result.dart';
-import '../../domain/usecases/media/compress_image_use_case.dart';
-import '../infrastructure/media/image_processor.dart';
+import 'package:arise_edx/features/im_v2/domain/core/result.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/media/compress_image_use_case.dart';
+import '../processing/image_processor.dart';
 
 /// ImageProcessor 到 ImageProcessingService 的适配器
 ///

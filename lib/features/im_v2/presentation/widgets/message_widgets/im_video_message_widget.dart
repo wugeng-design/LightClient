@@ -19,7 +19,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:crypto/crypto.dart';
 
 import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
-import '../../../data/infrastructure/media/video_processor.dart';
+import '../../../data/features/media/processing/video_processor.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 视频消息 Widget

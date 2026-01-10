@@ -5,7 +5,7 @@ library;
 
 import 'dart:async';
 
-import '../../../core/logging/im_logger.dart';
+import '../../../../core/logging/im_logger.dart';
 
 /// 可取消上传控制器
 ///

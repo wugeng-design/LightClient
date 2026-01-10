@@ -8,11 +8,11 @@
 /// - 适配器桥接两者，转换返回类型和参数格式
 library;
 
-import '../../domain/core/result.dart';
-import '../../domain/usecases/media/upload_media_use_case.dart';
-import '../../domain/usecases/media/validate_media_use_case.dart' show MediaType;
-import '../infrastructure/upload/media_upload_queue.dart';
-import '../infrastructure/upload/upload_types.dart' as data_types;
+import 'package:arise_edx/features/im_v2/domain/core/result.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/media/upload_media_use_case.dart';
+import 'package:arise_edx/features/im_v2/domain/usecases/media/validate_media_use_case.dart' show MediaType;
+import '../upload/media_upload_queue.dart';
+import '../upload/upload_types.dart' as data_types;
 
 /// MediaUploadQueue 到 MediaUploadService 的适配器
 ///

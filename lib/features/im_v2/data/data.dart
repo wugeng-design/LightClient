@@ -31,8 +31,8 @@ export 'repositories/presence_repository_impl.dart';
 export 'repositories/connection_repository_impl.dart';
 export 'repositories/sync_repository_impl.dart';
 
-/// Domain 适配器
-export 'adapters/adapters.dart';
+/// 媒体模块（包含适配器）
+export 'features/media/media.dart';
 
 /// 模块管理
 export 'module/module.dart';

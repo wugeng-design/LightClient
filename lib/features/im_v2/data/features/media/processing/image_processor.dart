@@ -21,7 +21,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
-import 'package:arise_edx/features/im_v2/data/infrastructure/media/image_header_parser.dart';
+import 'image_header_parser.dart';
 
 /// 图片处理结果
 class ImageProcessResult {

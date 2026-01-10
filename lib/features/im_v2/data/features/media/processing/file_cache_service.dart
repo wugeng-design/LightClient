@@ -16,7 +16,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:dio/dio.dart';
 
 import 'package:arise_edx/core/storage/storage_manager.dart';
-import '../../../core/logging/im_logger.dart';
+import '../../../../core/logging/im_logger.dart';
 import '../upload/upload_types.dart';
 
 /// 文件缓存服务

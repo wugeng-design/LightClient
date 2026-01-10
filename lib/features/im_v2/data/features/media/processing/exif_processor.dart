@@ -8,8 +8,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
 
-import '../../../core/utils/format_utils.dart';
-import '../../../core/logging/im_logger.dart';
+import '../../../../core/utils/format_utils.dart';
+import '../../../../core/logging/im_logger.dart';
 
 /// EXIF 数据处理器
 ///

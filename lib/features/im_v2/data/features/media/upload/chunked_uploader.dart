@@ -11,8 +11,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
 import 'package:http/http.dart' as http;
 
-import '../../../core/utils/format_utils.dart';
-import '../../../core/logging/im_logger.dart';
+import '../../../../core/utils/format_utils.dart';
+import '../../../../core/logging/im_logger.dart';
 import 'upload_types.dart';
 
 /// 分块上传器

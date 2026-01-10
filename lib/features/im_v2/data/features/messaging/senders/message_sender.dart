@@ -26,7 +26,7 @@ import 'package:arise_edx/features/im_v2/data/protocol/serializers/message_seria
 import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
-import 'package:arise_edx/features/im_v2/data/infrastructure/upload/cancellable_upload.dart';
+import 'package:arise_edx/features/im_v2/data/features/media/upload/cancellable_upload.dart';
 
 import 'sender_types.dart';
 

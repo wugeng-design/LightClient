@@ -12,8 +12,8 @@ import 'package:uuid/uuid.dart';
 
 import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
-import 'package:arise_edx/features/im_v2/data/infrastructure/media/audio_processor.dart';
-import 'package:arise_edx/features/im_v2/data/infrastructure/upload/http_upload_service.dart';
+import 'package:arise_edx/features/im_v2/data/features/media/processing/audio_processor.dart';
+import 'package:arise_edx/features/im_v2/data/features/media/upload/http_upload_service.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 

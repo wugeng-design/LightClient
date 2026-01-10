@@ -8,8 +8,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
-import '../../../core/utils/format_utils.dart';
-import '../../../core/logging/im_logger.dart';
+import '../../../../core/utils/format_utils.dart';
+import '../../../../core/logging/im_logger.dart';
 
 /// 媒体元数据
 ///

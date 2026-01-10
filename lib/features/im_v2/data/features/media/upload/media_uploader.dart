@@ -15,10 +15,10 @@ library;
 import 'dart:io';
 
 import 'http_upload_service.dart';
-import '../../../core/logging/im_logger.dart';
-import '../media/image_processor.dart';
-import '../media/video_processor.dart';
-import '../../../core/config/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
+import '../processing/image_processor.dart';
+import '../processing/video_processor.dart';
+import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
 
 /// 媒体文件上传器
 ///

@@ -16,11 +16,11 @@ library;
 import 'dart:io';
 
 import 'upload_queue_manager.dart';
-import '../../../core/logging/im_logger.dart';
+import '../../../../core/logging/im_logger.dart';
 import 'media_uploader.dart';
 import 'upload_types.dart';
-import '../database/daos/upload_tasks_dao.dart' show UploadTaskStatus;
-import '../../../presentation/providers/upload_providers.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/upload_tasks_dao.dart' show UploadTaskStatus;
+import 'package:arise_edx/features/im_v2/presentation/providers/upload_providers.dart';
 
 /// 媒体上传队列
 ///
