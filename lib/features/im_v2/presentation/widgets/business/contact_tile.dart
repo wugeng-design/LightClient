@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/contact_info.dart';
-import '../../providers/group_members_provider.dart' show cachedUserCacheProvider;
+import '../../providers/group/group_members_provider.dart' show cachedUserCacheProvider;
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 

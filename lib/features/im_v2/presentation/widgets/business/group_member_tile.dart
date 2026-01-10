@@ -16,7 +16,7 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/entities/group_member.dart';
 import '../../pages/debug/group_member_debug_page.dart';
-import '../../providers/group_members_provider.dart' show cachedSmartUserCacheProvider;
+import '../../providers/group/group_members_provider.dart' show cachedSmartUserCacheProvider;
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 import 'group_role_tag.dart';

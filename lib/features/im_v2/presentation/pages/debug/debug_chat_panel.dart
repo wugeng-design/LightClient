@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'package:arise_edx/features/im_v2/domain/entities/chat_state.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
-import 'package:arise_edx/features/im_v2/presentation/providers/transient_state_provider.dart';
+import 'package:arise_edx/features/im_v2/presentation/providers/conversation/transient_state_provider.dart';
 
 /// 聊天面板组件
 class DebugChatPanel extends StatelessWidget {

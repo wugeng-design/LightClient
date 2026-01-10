@@ -14,10 +14,10 @@ import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../core/logging/im_logger.dart';
 import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/im_message.dart';
-import '../../providers/messages_provider.dart';
-import '../../providers/conversation_provider.dart' show conversationRepositoryProvider;
+import '../../providers/message/messages_provider.dart';
+import '../../providers/conversation/conversation_provider.dart' show conversationRepositoryProvider;
 import '../../widgets/business/forward_message_sheet.dart';
-import '../chat_detail_page.dart';
+import '../chat/chat_detail_page.dart';
 import 'chat_detail_base.dart';
 
 /// 多选模式 Mixin

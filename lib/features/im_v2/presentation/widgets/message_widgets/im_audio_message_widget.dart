@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../providers/audio_playback_provider.dart';
+import '../../providers/media/audio_playback_provider.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 语音消息 Widget

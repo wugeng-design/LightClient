@@ -8,7 +8,7 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../../shared/widgets/overlay/bottom_sheet_title.dart';
 import '../../../domain/entities/conversation.dart';
-import '../../providers/conversation_provider.dart';
+import '../../providers/conversation/conversation_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 import '../base/im_group_avatar.dart';

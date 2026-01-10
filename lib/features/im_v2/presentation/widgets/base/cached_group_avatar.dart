@@ -15,7 +15,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../providers/group_avatar_provider.dart';
+import '../../providers/group/group_avatar_provider.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 缓存群头像组件

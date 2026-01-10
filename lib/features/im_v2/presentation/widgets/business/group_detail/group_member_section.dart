@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../domain/entities/group.dart' show GroupRole;
 import '../../../../domain/entities/group_member.dart';
-import '../../../providers/group_members_provider.dart' show cachedSmartUserCacheProvider;
+import '../../../providers/group/group_members_provider.dart' show cachedSmartUserCacheProvider;
 import '../../../theme/im_design_tokens.dart';
 import '../../base/im_avatar.dart';
 

@@ -29,16 +29,16 @@ import '../../../domain/entities/group_member.dart';
 import '../../widgets/business/message_long_press_menu.dart';
 import '../../widgets/business/forward_message_sheet.dart';
 import '../../widgets/business/message_input_models.dart' show MentionableMember;
-import '../../providers/messages_provider.dart';
+import '../../providers/message/messages_provider.dart';
 import '../../../domain/usecases/message/send_message_usecase.dart' show SendMessageResult;
-import '../../providers/im_session_provider.dart' show imUserBareJidProvider;
-import '../../providers/conversation_provider.dart' show conversationRepositoryProvider;
-import '../../providers/group_members_provider.dart';
-import '../../providers/upload_providers.dart';
-import '../chat_detail_page.dart';
-import '../contact_detail_page.dart';
-import '../group_detail/group_detail_page.dart';
-import '../chat_settings_page.dart';
+import '../../providers/user/im_session_provider.dart' show imUserBareJidProvider;
+import '../../providers/conversation/conversation_provider.dart' show conversationRepositoryProvider;
+import '../../providers/group/group_members_provider.dart';
+import '../../providers/media/upload_providers.dart';
+import '../chat/chat_detail_page.dart';
+import '../contact/contact_detail_page.dart';
+import '../group/detail/group_detail_page.dart';
+import '../chat/chat_settings_page.dart';
 import 'chat_detail_base.dart';
 
 /// 聊天事件处理 Mixin

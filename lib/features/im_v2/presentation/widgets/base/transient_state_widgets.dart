@@ -34,7 +34,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/features/im_v2/domain/entities/chat_state.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_presence.dart';
-import 'package:arise_edx/features/im_v2/presentation/providers/transient_state_provider.dart';
+import 'package:arise_edx/features/im_v2/presentation/providers/conversation/transient_state_provider.dart';
 
 /// 聊天状态指示器
 ///

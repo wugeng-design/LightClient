@@ -16,9 +16,9 @@ import 'package:arise_edx/shared/widgets/overlay/overlay.dart';
 import '../../domain/events/im_event.dart' as im;
 import 'debug/debug_lifecycle_panel.dart';
 import 'debug/debug_server_capabilities_panel.dart';
-import '../providers/connection_provider.dart';
-import '../providers/im_module_provider.dart';
-import '../providers/im_session_provider.dart';
+import '../providers/connection/connection_provider.dart';
+import '../providers/connection/im_module_provider.dart';
+import '../providers/user/im_session_provider.dart';
 
 /// IM Debug 工具页面
 class ImDebugPageV2 extends ConsumerStatefulWidget {

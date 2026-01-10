@@ -18,31 +18,31 @@
 /// - presence_providers.dart - 在线状态订阅
 
 // Repository 层
-export 'repository_providers.dart';
+export 'infrastructure/repository_providers.dart';
 
 // Message UseCases
-export 'message_usecase_providers.dart';
+export 'message/message_usecase_providers.dart';
 
 // Group UseCases
-export 'group_usecase_providers.dart';
+export 'group/group_usecase_providers.dart';
 
 // Media UseCases (Phase 4: 适配器和 UseCase 集成)
-export 'media_usecase_providers.dart';
+export 'media/media_usecase_providers.dart';
 
 // Conversation UseCases (Phase 4.4: Provider 瘦身)
-export 'conversation_usecase_providers.dart';
+export 'conversation/conversation_usecase_providers.dart';
 
 // Connection UseCases (Phase 5: 连接管理)
-export 'connection_usecase_providers.dart';
+export 'connection/connection_usecase_providers.dart';
 
 // Notification UseCases (Phase 5: 通知管理)
-export 'notification_usecase_providers.dart';
+export 'sync/notification_usecase_providers.dart';
 
 // Sync UseCases (Phase 6: 同步管理)
-export 'sync_usecase_providers.dart';
+export 'sync/sync_usecase_providers.dart';
 
 // User Info UseCases (Phase 6: 用户信息)
-export 'user_info_usecase_providers.dart';
+export 'user/user_info_usecase_providers.dart';
 
 // Presence 订阅
-export 'presence_providers.dart';
+export 'contact/presence_providers.dart';

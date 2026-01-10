@@ -27,7 +27,7 @@ import 'package:arise_edx/features/im_v2/data/features/media/upload/upload_types
 import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
-import 'package:arise_edx/features/im_v2/presentation/providers/upload_providers.dart';
+import 'package:arise_edx/features/im_v2/presentation/providers/media/upload_providers.dart';
 
 import '../../../module/send_coordinator.dart';
 

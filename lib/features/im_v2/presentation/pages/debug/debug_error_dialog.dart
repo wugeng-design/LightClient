@@ -6,7 +6,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
-import 'package:arise_edx/features/im_v2/presentation/providers/transient_state_provider.dart';
+import 'package:arise_edx/features/im_v2/presentation/providers/conversation/transient_state_provider.dart';
 
 /// 错误详情对话框
 class DebugErrorDialog extends StatelessWidget {

@@ -20,7 +20,7 @@ import '../../../../core/logging/im_logger.dart';
 import 'media_uploader.dart';
 import 'upload_types.dart';
 import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/upload_tasks_dao.dart' show UploadTaskStatus;
-import 'package:arise_edx/features/im_v2/presentation/providers/upload_providers.dart';
+import 'package:arise_edx/features/im_v2/presentation/providers/media/upload_providers.dart';
 
 /// 媒体上传队列
 ///

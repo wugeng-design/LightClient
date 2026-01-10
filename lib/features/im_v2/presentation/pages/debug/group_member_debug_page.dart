@@ -14,9 +14,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/group_member.dart';
-import '../../providers/group_members_provider.dart'
+import '../../providers/group/group_members_provider.dart'
     show resolveBareJidFromMemberXmppJid, smartUserCacheProvider;
-import '../../providers/im_session_provider.dart' show imXmppDomainRequiredProvider;
+import '../../providers/user/im_session_provider.dart' show imXmppDomainRequiredProvider;
 import '../../theme/im_design_tokens.dart';
 
 /// 群成员调试页面

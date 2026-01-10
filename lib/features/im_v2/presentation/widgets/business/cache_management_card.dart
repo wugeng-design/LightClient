@@ -13,7 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../data/features/media/processing/file_cache_service.dart';
-import '../../providers/im_session_provider.dart' show imUserIdProvider;
+import '../../providers/user/im_session_provider.dart' show imUserIdProvider;
 
 /// 缓存管理卡片
 ///

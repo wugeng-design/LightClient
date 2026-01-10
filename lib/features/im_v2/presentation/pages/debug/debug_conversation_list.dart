@@ -6,7 +6,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
-import 'package:arise_edx/features/im_v2/presentation/providers/transient_state_provider.dart';
+import 'package:arise_edx/features/im_v2/presentation/providers/conversation/transient_state_provider.dart';
 import 'package:arise_edx/features/im_v2/presentation/widgets/base/im_avatar.dart';
 
 /// 会话列表组件

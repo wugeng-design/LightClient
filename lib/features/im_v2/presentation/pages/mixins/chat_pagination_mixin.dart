@@ -20,12 +20,12 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import '../../../domain/entities/im_message.dart';
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
 import '../../providers/usecase_providers.dart';
-import '../../providers/group_members_provider.dart' show groupMemberMapProvider;
-import '../../providers/sync_usecase_providers.dart'
+import '../../providers/group/group_members_provider.dart' show groupMemberMapProvider;
+import '../../providers/sync/sync_usecase_providers.dart'
     show hasMessagesLeftOnServerProvider, loadMoreServerHistoryProvider;
 import '../../mappers/message_mapper.dart' show MessageMapper, GroupMemberResolver;
 import '../../utils/date_separator_helper.dart';
-import '../../providers/connection_provider.dart' show connectedImJidProvider;
+import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
 import 'chat_detail_base.dart';
 
 /// 历史消息分页 Mixin

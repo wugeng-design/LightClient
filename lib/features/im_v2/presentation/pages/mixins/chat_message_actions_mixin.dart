@@ -15,7 +15,7 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../domain/usecases/message/retract_message_usecase.dart';
 import '../../../domain/usecases/message/edit_message_usecase.dart';
-import '../../providers/messages_provider.dart';
+import '../../providers/message/messages_provider.dart';
 import 'chat_detail_base.dart';
 import 'chat_draft_mixin.dart';
 

@@ -4,11 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/dist_config.dart';
 import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/conversation.dart';
-import '../pages/chat_detail_page.dart';
-import '../pages/create_group_page.dart';
-import '../providers/connection_provider.dart' show connectedImJidProvider;
-import '../providers/contact_list_provider.dart';
-import '../providers/conversation_provider.dart';
+import '../pages/chat/chat_detail_page.dart';
+import '../pages/group/create_group_page.dart';
+import '../providers/connection/connection_provider.dart' show connectedImJidProvider;
+import '../providers/contact/contact_list_provider.dart';
+import '../providers/conversation/conversation_provider.dart';
 
 /// IM 导航服务
 ///

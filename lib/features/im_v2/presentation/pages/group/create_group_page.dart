@@ -1,0 +1,385 @@
+/// 创建群聊页面 - Phase 13
+///
+/// 选择成员并设置群名称来创建新群聊
+///
+/// 功能:
+/// - 搜索和选择联系人
+/// - 设置群名称
+/// - 创建群聊
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../../core/i18n/app_localizations.dart';
+import '../../../../../shared/widgets/overlay/overlay.dart';
+import '../../../domain/usecases/group/create_group_usecase.dart';
+import '../../providers/usecase_providers.dart';
+import '../../providers/user/im_permission_provider.dart';
+import '../../theme/im_design_tokens.dart';
+import '../../widgets/base/im_avatar.dart';
+
+/// 可选联系人
+class SelectableContact {
+  const SelectableContact({
+    required this.userBareJid,
+    required this.name,
+    this.avatarUrl,
+  });
+
+  /// 用户 bareJid（用于群组成员标识）
+  final String userBareJid;
+  final String name;
+  final String? avatarUrl;
+}
+
+/// 创建群聊页面
+class CreateGroupPage extends ConsumerStatefulWidget {
+  const CreateGroupPage({
+    super.key,
+    required this.contacts,
+  });
+
+  /// 可选联系人列表
+  final List<SelectableContact> contacts;
+
+  @override
+  ConsumerState<CreateGroupPage> createState() => _CreateGroupPageState();
+}
+
+class _CreateGroupPageState extends ConsumerState<CreateGroupPage> {
+  /// 群名称控制器
+  final _groupNameController = TextEditingController();
+
+  /// 已选择的成员 JID 列表
+  final Set<String> _selectedMembers = {};
+
+  /// 搜索关键词
+  String _searchQuery = '';
+
+  /// 是否正在创建
+  bool _isCreating = false;
+
+  @override
+  void dispose() {
+    _groupNameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ImDesignTokens.colorSchemeOf(context);
+
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: _buildAppBar(colors),
+      body: Column(
+        children: [
+          // 群名称输入
+          _buildGroupNameInput(colors),
+          const SizedBox(height: 8),
+          // 已选成员预览
+          if (_selectedMembers.isNotEmpty) _buildSelectedMembers(colors),
+          // 搜索框
+          _buildSearchBar(colors),
+          // 联系人列表
+          Expanded(child: _buildContactList(colors)),
+        ],
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar(ImColorScheme colors) {
+    return AppBar(
+      backgroundColor: colors.surface,
+      elevation: 0,
+      leading: IconButton(
+        icon: Icon(Icons.close, color: colors.textPrimary),
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      title: Text(
+        AppLocalizations.of(context).createGroup,
+        style: TextStyle(
+          color: colors.textPrimary,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      centerTitle: true,
+      actions: [
+        // 创建按钮
+        TextButton(
+          onPressed: _canCreate() ? _onCreate : null,
+          child: Text(
+            AppLocalizations.of(context).create,
+            style: TextStyle(
+              color: _canCreate() ? colors.primary : colors.textTertiary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 群名称输入
+  Widget _buildGroupNameInput(ImColorScheme colors) {
+    return Container(
+      color: colors.surface,
+      padding: const EdgeInsets.all(16),
+      child: TextField(
+        controller: _groupNameController,
+        decoration: InputDecoration(
+          hintText: AppLocalizations.of(context).groupNameOptional,
+          hintStyle: TextStyle(color: colors.textTertiary),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: colors.divider),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: colors.primary),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 12,
+          ),
+        ),
+        style: TextStyle(color: colors.textPrimary),
+        onChanged: (_) => setState(() {}),
+      ),
+    );
+  }
+
+  /// 已选成员预览
+  Widget _buildSelectedMembers(ImColorScheme colors) {
+    final selectedContacts = widget.contacts
+        .where((c) => _selectedMembers.contains(c.userBareJid))
+        .toList();
+
+    return Container(
+      height: 80,
+      color: colors.surface,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        itemCount: selectedContacts.length,
+        itemBuilder: (context, index) {
+          final contact = selectedContacts[index];
+          return _buildSelectedMemberChip(contact, colors);
+        },
+      ),
+    );
+  }
+
+  /// 已选成员 chip
+  Widget _buildSelectedMemberChip(
+    SelectableContact contact,
+    ImColorScheme colors,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            children: [
+              ImAvatar(
+                bareJid: contact.userBareJid,
+                name: contact.name,
+                avatarUrl: contact.avatarUrl,
+                size: 44,
+              ),
+              // 删除按钮
+              Positioned(
+                right: -4,
+                top: -4,
+                child: GestureDetector(
+                  onTap: () => _toggleMember(contact.userBareJid),
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: colors.error,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.close,
+                      size: 12,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 50,
+            child: Text(
+              contact.name,
+              style: TextStyle(
+                fontSize: 11,
+                color: colors.textSecondary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 搜索框
+  Widget _buildSearchBar(ImColorScheme colors) {
+    return Container(
+      color: colors.surface,
+      padding: const EdgeInsets.all(12),
+      child: TextField(
+        decoration: InputDecoration(
+          hintText: AppLocalizations.of(context).searchContacts,
+          hintStyle: TextStyle(color: colors.textTertiary),
+          prefixIcon: Icon(Icons.search, color: colors.textTertiary),
+          filled: true,
+          fillColor: colors.surfaceVariant,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide.none,
+          ),
+          contentPadding: const EdgeInsets.symmetric(vertical: 0),
+        ),
+        style: TextStyle(color: colors.textPrimary),
+        onChanged: (value) => setState(() => _searchQuery = value),
+      ),
+    );
+  }
+
+  /// 联系人列表
+  Widget _buildContactList(ImColorScheme colors) {
+    final filteredContacts = _filterContacts();
+
+    if (filteredContacts.isEmpty) {
+      return Center(
+        child: Text(
+          AppLocalizations.of(context).noContactsFound,
+          style: TextStyle(color: colors.textSecondary),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      itemCount: filteredContacts.length,
+      itemBuilder: (context, index) {
+        final contact = filteredContacts[index];
+        return _buildContactTile(contact, colors);
+      },
+    );
+  }
+
+  /// 联系人列表项
+  Widget _buildContactTile(SelectableContact contact, ImColorScheme colors) {
+    final isSelected = _selectedMembers.contains(contact.userBareJid);
+
+    return ListTile(
+      leading: ImAvatar(
+        bareJid: contact.userBareJid,
+        name: contact.name,
+        avatarUrl: contact.avatarUrl,
+        size: 44,
+      ),
+      title: Text(
+        contact.name,
+        style: TextStyle(
+          fontSize: 15,
+          color: colors.textPrimary,
+        ),
+      ),
+      trailing: _buildCheckbox(isSelected, colors),
+      onTap: () => _toggleMember(contact.userBareJid),
+    );
+  }
+
+  /// 复选框
+  Widget _buildCheckbox(bool isSelected, ImColorScheme colors) {
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isSelected ? colors.primary : Colors.transparent,
+        border: Border.all(
+          color: isSelected ? colors.primary : colors.textTertiary,
+          width: 2,
+        ),
+      ),
+      child: isSelected
+          ? const Icon(Icons.check, size: 16, color: Colors.white)
+          : null,
+    );
+  }
+
+  /// 过滤联系人
+  List<SelectableContact> _filterContacts() {
+    if (_searchQuery.isEmpty) {
+      return widget.contacts;
+    }
+    final query = _searchQuery.toLowerCase();
+    return widget.contacts
+        .where((c) =>
+            c.name.toLowerCase().contains(query) ||
+            c.userBareJid.toLowerCase().contains(query))
+        .toList();
+  }
+
+  /// 切换成员选择
+  void _toggleMember(String userBareJid) {
+    setState(() {
+      if (_selectedMembers.contains(userBareJid)) {
+        _selectedMembers.remove(userBareJid);
+      } else {
+        _selectedMembers.add(userBareJid);
+      }
+    });
+  }
+
+  /// 是否可以创建
+  bool _canCreate() {
+    return _selectedMembers.length >= 2 && !_isCreating;
+  }
+
+  /// 创建群聊
+  Future<void> _onCreate() async {
+    if (!_canCreate()) return;
+
+    setState(() => _isCreating = true);
+
+    final useCase = ref.read(createGroupUseCaseProvider);
+
+    final l10n = AppLocalizations.of(context);
+
+    // 群名称：如果用户未输入，生成默认名称
+    final groupName = _groupNameController.text.trim().isNotEmpty
+        ? _groupNameController.text.trim()
+        : l10n.defaultGroupName(_selectedMembers.length + 1);
+
+    // Phase 15.3: 使用权限 Provider 检查创建权限
+    final permissions = ref.read(imPermissionsProvider);
+
+    final result = await useCase.execute(CreateGroupRequest(
+      name: groupName,
+      memberBareJids: _selectedMembers.toList(),
+      isCreatorAdmin: permissions.isAdmin,
+    ));
+
+    if (!mounted) return;
+    setState(() => _isCreating = false);
+
+    if (result.success && result.group != null) {
+      Navigator.of(context).pop(result.group!.roomBareJid);
+      AppToast.success(context, l10n.groupCreatedSuccess);
+    } else {
+      AppToast.error(context, result.errorMessage ?? l10n.createFailed);
+    }
+  }
+}

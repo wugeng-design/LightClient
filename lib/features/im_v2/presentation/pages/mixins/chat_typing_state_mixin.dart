@@ -9,7 +9,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/entities/chat_state.dart';
-import '../../providers/coordinator_providers.dart';
+import '../../providers/infrastructure/coordinator_providers.dart';
 import 'chat_detail_base.dart';
 
 /// 输入状态同步 Mixin

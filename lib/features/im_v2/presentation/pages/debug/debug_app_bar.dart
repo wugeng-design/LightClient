@@ -7,9 +7,9 @@ import 'package:flutter/material.dart' hide ConnectionState;
 
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart'
     show ConnectionState;
-import 'package:arise_edx/features/im_v2/presentation/providers/connection_provider.dart'
+import 'package:arise_edx/features/im_v2/presentation/providers/connection/connection_provider.dart'
     show ImConnectionState;
-import 'package:arise_edx/features/im_v2/presentation/providers/transient_state_provider.dart';
+import 'package:arise_edx/features/im_v2/presentation/providers/conversation/transient_state_provider.dart';
 
 /// Debug AppBar 组件
 class DebugAppBar extends StatelessWidget implements PreferredSizeWidget {

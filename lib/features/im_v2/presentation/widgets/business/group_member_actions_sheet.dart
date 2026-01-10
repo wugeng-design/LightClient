@@ -9,7 +9,7 @@ import '../../../domain/entities/group_member.dart';
 import '../../../domain/usecases/group/remove_member_usecase.dart';
 import '../../../domain/usecases/group/set_admin_usecase.dart';
 import '../../../domain/usecases/group/transfer_owner_usecase.dart';
-import '../../providers/group_members_provider.dart';
+import '../../providers/group/group_members_provider.dart';
 import '../../providers/usecase_providers.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';

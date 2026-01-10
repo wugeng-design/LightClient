@@ -14,8 +14,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:arise_edx/features/auth/di/auth_dependency_injection.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart'
     show ConnectionState;
-import 'package:arise_edx/features/im_v2/presentation/providers/connection_provider.dart';
-import 'package:arise_edx/features/im_v2/presentation/providers/im_session_provider.dart';
+import 'package:arise_edx/features/im_v2/presentation/providers/connection/connection_provider.dart';
+import 'package:arise_edx/features/im_v2/presentation/providers/user/im_session_provider.dart';
 
 /// 连接表单组件
 class DebugConnectionForm extends ConsumerStatefulWidget {

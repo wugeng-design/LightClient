@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../data/infrastructure/database/app_database.dart';
-import '../../providers/conversation_provider.dart';
-import '../../providers/messages_provider.dart';
+import '../../providers/conversation/conversation_provider.dart';
+import '../../providers/message/messages_provider.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 未读消息调试页面

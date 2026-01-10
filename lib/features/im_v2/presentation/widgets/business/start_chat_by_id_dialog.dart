@@ -10,12 +10,12 @@ import '../../../../../shared/di/shared_dependency_injection.dart';
 import '../../../core/logging/im_logger.dart';
 import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/contact_info.dart';
-import '../../providers/contact_list_provider.dart';
-import '../../providers/conversation_provider.dart'; // v18: apiUsersDaoProvider
-import '../../providers/im_permission_provider.dart';
-import '../../providers/im_session_provider.dart';
+import '../../providers/contact/contact_list_provider.dart';
+import '../../providers/conversation/conversation_provider.dart'; // v18: apiUsersDaoProvider
+import '../../providers/user/im_permission_provider.dart';
+import '../../providers/user/im_session_provider.dart';
 import '../../theme/im_design_tokens.dart';
-import '../../pages/chat_detail_page.dart';
+import '../../pages/chat/chat_detail_page.dart';
 
 /// 显示通过用户ID发起聊天的对话框
 ///

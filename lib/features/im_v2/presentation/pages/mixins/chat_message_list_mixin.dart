@@ -19,11 +19,11 @@ import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/im_message.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/chat_state_widgets.dart';
-import '../../providers/messages_provider.dart'
+import '../../providers/message/messages_provider.dart'
     show conversationMessagesProvider, JumpToMessageParams, jumpToMessagesProvider;
-import '../../providers/connection_provider.dart' show connectedImJidProvider;
+import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
-import '../../providers/group_members_provider.dart'
+import '../../providers/group/group_members_provider.dart'
     show groupMemberNicknameProvider, cachedUserCacheProvider, groupMemberMapProvider;
 import '../../mappers/message_mapper.dart' show MessageMapper, GroupMemberResolver;
 import '../../utils/date_separator_helper.dart';

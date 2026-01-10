@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/conversation.dart';
-import '../../providers/im_permission_provider.dart';
-import '../../providers/im_user_info_provider.dart' show resolveNicknameProvider;
-import '../../providers/transient_state_provider.dart';
+import '../../providers/user/im_permission_provider.dart';
+import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
+import '../../providers/conversation/transient_state_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/cached_group_avatar.dart';
 import '../base/im_avatar.dart';
