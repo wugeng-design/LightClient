@@ -28,8 +28,8 @@
 import 'package:arise_edx/features/im_v2/domain/repositories/conversation_repository.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
-import 'package:arise_edx/features/im_v2/core/message_id_generator.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/utils/message_id_generator.dart';
 
 /// 发送消息请求
 class SendMessageRequest {

@@ -27,8 +27,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
-import 'package:arise_edx/features/im_v2/core/transient_state_manager.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/state/transient_state_manager.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/chat_state.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_presence.dart';

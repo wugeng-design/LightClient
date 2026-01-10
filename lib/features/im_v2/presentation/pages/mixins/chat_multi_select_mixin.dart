@@ -11,8 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
-import '../../../core/im_logger.dart';
-import '../../../core/jid_helper.dart';
+import '../../../core/logging/im_logger.dart';
+import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/im_message.dart';
 import '../../providers/messages_provider.dart';
 import '../../providers/conversation_provider.dart' show conversationRepositoryProvider;

@@ -30,24 +30,24 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/core/services/app_lifecycle_service.dart';
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
-import 'package:arise_edx/features/im_v2/core/im_config.dart';
-import 'package:arise_edx/features/im_v2/core/im_logger.dart';
-import 'package:arise_edx/features/im_v2/core/transient_state_manager.dart';
-import 'package:arise_edx/features/im_v2/core/event_dispatcher.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/state/transient_state_manager.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_dispatcher.dart';
 
-import 'package:arise_edx/features/im_v2/data/coordinators/im_module_manager.dart';
-import 'package:arise_edx/features/im_v2/data/database/app_database.dart';
-import 'package:arise_edx/features/im_v2/data/datasources/xmpp_connection.dart';
-import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart';
-import 'package:arise_edx/features/im_v2/data/receivers/message_receiver.dart';
-import 'package:arise_edx/features/im_v2/data/receivers/presence_receiver.dart';
-import 'package:arise_edx/features/im_v2/data/receivers/iq_receiver.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/send_coordinator.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/receipt_handler.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/subscription_handler.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/senders/roster_sender.dart';
-import 'package:arise_edx/features/im_v2/data/outbound/message_serializer.dart';
+import 'package:arise_edx/features/im_v2/data/module/im_module_manager.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/app_database.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/xmpp/xmpp_connection.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/storage/persistence_queue.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/receivers/message_receiver.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/receivers/presence_receiver.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/receivers/iq_receiver.dart';
+import 'package:arise_edx/features/im_v2/data/module/send_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/module/handlers/receipt_handler.dart';
+import 'package:arise_edx/features/im_v2/data/features/contacts/handlers/subscription_handler.dart';
+import 'package:arise_edx/features/im_v2/data/features/messaging/senders/roster_sender.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/serializers/message_serializer.dart';
 
 import 'package:arise_edx/features/auth/di/auth_dependency_injection.dart'
     show authRemoteDatasourceProvider;

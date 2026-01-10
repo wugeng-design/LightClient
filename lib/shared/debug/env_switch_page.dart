@@ -17,7 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/core.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
-import '../../features/im_v2/core/im_config.dart' show imConfigProvider;
+import '../../features/im_v2/core/config/im_config.dart' show imConfigProvider;
 
 /// 环境切换页面
 class EnvSwitchPage extends ConsumerStatefulWidget {

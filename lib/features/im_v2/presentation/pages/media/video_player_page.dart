@@ -10,7 +10,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../core/im_logger.dart';
+import '../../../core/logging/im_logger.dart';
 import 'package:chewie/chewie.dart';
 
 /// 视频全屏播放页面

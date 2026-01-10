@@ -33,8 +33,8 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/im_logger.dart';
-import '../../core/jid_helper.dart';
+import '../../core/logging/im_logger.dart';
+import '../../core/utils/jid_helper.dart';
 
 // =============================================================================
 // 状态定义

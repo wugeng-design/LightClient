@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../shared/widgets/overlay/overlay.dart';
-import '../../../data/database/app_database.dart';
+import '../../../data/infrastructure/database/app_database.dart';
 import '../../providers/conversation_provider.dart';
 import '../../providers/messages_provider.dart';
 import '../../theme/im_design_tokens.dart';

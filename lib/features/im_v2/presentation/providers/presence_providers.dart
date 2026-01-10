@@ -3,10 +3,10 @@
 /// v7 更新：使用 RosterDao 替代 ContactsDao 获取订阅状态
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/im_logger.dart';
-import '../../core/jid_helper.dart';
-import '../../data/coordinators/send_coordinator.dart';
-import '../../data/database/daos/roster_dao.dart';
+import '../../core/logging/im_logger.dart';
+import '../../core/utils/jid_helper.dart';
+import '../../data/module/send_coordinator.dart';
+import '../../data/infrastructure/database/daos/roster_dao.dart';
 import '../../domain/entities/im_message.dart';
 import '../../domain/usecases/send_message_usecase.dart';
 import 'conversation_provider.dart' show rosterDaoProvider;

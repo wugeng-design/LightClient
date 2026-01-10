@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arise_edx/features/im_v2/data/processors/processor_registry.dart';
-import 'package:arise_edx/features/im_v2/data/processors/message_processor.dart';
-import 'package:arise_edx/features/im_v2/data/processors/presence_processor.dart';
-import 'package:arise_edx/features/im_v2/data/processors/iq_processor.dart';
-import 'package:arise_edx/features/im_v2/data/stanzas/parsed_xmpp_stanza.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/processors/processor_registry.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/processors/message_processor.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/processors/presence_processor.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/processors/iq_processor.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/stanzas/parsed_xmpp_stanza.dart';
 
 void main() {
   group('ProcessorRegistry', () {

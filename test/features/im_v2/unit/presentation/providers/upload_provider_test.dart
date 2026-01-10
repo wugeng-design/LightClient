@@ -13,8 +13,8 @@ import 'dart:async';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:arise_edx/features/im_v2/data/database/daos/upload_tasks_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/app_database.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/upload_tasks_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/app_database.dart';
 
 // ===========================================================================
 // Fake UploadTasksDao for testing

@@ -22,10 +22,10 @@
 /// - 设置 [kImDebugBypassPermissions] = true 可绕过权限检查
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/api_users_dao.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/api_users_dao.dart';
 
 import 'package:arise_edx/shared/domain/entities/user.dart';
 import 'package:arise_edx/shared/domain/enums/user_role.dart';

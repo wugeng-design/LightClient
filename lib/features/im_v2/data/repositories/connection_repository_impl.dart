@@ -21,13 +21,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
-import '../../core/im_logger.dart';
-import '../../core/jid_helper.dart';
-import '../../core/event_bus.dart';
-import '../../core/im_config.dart';
+import '../../core/logging/im_logger.dart';
+import '../../core/utils/jid_helper.dart';
+import '../../core/events/event_bus.dart';
+import '../../core/config/im_config.dart';
 import '../../domain/events/im_event.dart';
 import '../../domain/repositories/connection_repository.dart';
-import '../datasources/xmpp_connection.dart';
+import '../infrastructure/xmpp/xmpp_connection.dart';
 
 /// 连接仓库实现
 ///

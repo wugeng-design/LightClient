@@ -1,5 +1,5 @@
-import '../../core/jid_helper.dart';
-import '../../data/database/daos/api_users_dao.dart';
+import '../../core/utils/jid_helper.dart';
+import '../../data/infrastructure/database/daos/api_users_dao.dart';
 import '../entities/contact_info.dart';
 
 /// 获取联系人信息 UseCase

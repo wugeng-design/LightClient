@@ -13,7 +13,7 @@
 /// ```
 /// UI → JoinGroupUseCase → GroupRepository → XMPP MUC
 /// ```
-import '../../core/im_logger.dart';
+import '../../core/logging/im_logger.dart';
 import '../entities/group.dart';
 import '../repositories/group_repository.dart';
 

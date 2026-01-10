@@ -23,12 +23,12 @@ library;
 
 import 'dart:async';
 
-import '../../core/im_logger.dart';
+import '../../core/logging/im_logger.dart';
 import '../../domain/repositories/sync_repository.dart';
-import '../coordinators/data_sync_orchestrator.dart';
-import '../database/daos/mam_sync_tasks_dao.dart';
-import '../database/daos/conversation_sync_meta_dao.dart';
-import '../database/daos/roster_dao.dart';
+import '../features/sync/data_sync_orchestrator.dart';
+import '../infrastructure/database/daos/mam_sync_tasks_dao.dart';
+import '../infrastructure/database/daos/conversation_sync_meta_dao.dart';
+import '../infrastructure/database/daos/roster_dao.dart';
 
 /// 同步管理仓库实现
 class SyncRepositoryImpl implements SyncRepository {

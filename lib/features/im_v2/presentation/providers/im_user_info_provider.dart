@@ -15,11 +15,11 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/im_config.dart' show ImConfig;
-import '../../core/jid_helper.dart';
-import '../../core/im_logger.dart' show imLogWarn;
-import '../../core/progressive_display_config.dart' show ProgressiveDisplayConfig;
-import '../../data/database/app_database.dart' show ApiUser;
+import '../../core/config/im_config.dart' show ImConfig;
+import '../../core/utils/jid_helper.dart';
+import '../../core/logging/im_logger.dart' show imLogWarn;
+import '../../core/config/progressive_display_config.dart' show ProgressiveDisplayConfig;
+import '../../data/infrastructure/database/app_database.dart' show ApiUser;
 import '../../domain/entities/group_member.dart';
 import '../services/im_user_info_service.dart' show ImUserInfoService, SyncMode;
 import 'api_data_providers.dart'

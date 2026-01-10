@@ -13,7 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../shared/widgets/overlay/overlay.dart';
-import '../../../core/im_logger.dart';
+import '../../../core/logging/im_logger.dart';
 import '../../widgets/business/message_input_area.dart';
 import '../../providers/conversation_provider.dart';
 import 'chat_detail_base.dart';

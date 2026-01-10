@@ -8,12 +8,12 @@
 /// - SystemError 错误状态管理
 /// - LRU 容量限制
 /// - EventBus 事件驱动状态更新
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/chat_state.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_presence.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/presentation/providers/connection_provider.dart'
-    show eventBusProvider;
+    show imEventBusProvider;
 import 'package:arise_edx/features/im_v2/presentation/providers/transient_state_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -307,8 +307,8 @@ void main() {
     test('transientStateProvider provides TransientStateNotifier', () {
       final container = ProviderContainer(
         overrides: [
-          // Override eventBusProvider to provide a test EventBus
-          eventBusProvider.overrideWith((ref) => EventBus()),
+          // Override imEventBusProvider to provide a test EventBus
+          imEventBusProvider.overrideWith((ref) => EventBus()),
         ],
       );
       addTearDown(container.dispose);
@@ -322,7 +322,7 @@ void main() {
       final eventBus = EventBus();
       final container = ProviderContainer(
         overrides: [
-          eventBusProvider.overrideWith((ref) => eventBus),
+          imEventBusProvider.overrideWith((ref) => eventBus),
         ],
       );
       addTearDown(() {
@@ -350,7 +350,7 @@ void main() {
       final eventBus = EventBus();
       final container = ProviderContainer(
         overrides: [
-          eventBusProvider.overrideWith((ref) => eventBus),
+          imEventBusProvider.overrideWith((ref) => eventBus),
         ],
       );
       addTearDown(() {
@@ -369,7 +369,7 @@ void main() {
       final eventBus = EventBus();
       final container = ProviderContainer(
         overrides: [
-          eventBusProvider.overrideWith((ref) => eventBus),
+          imEventBusProvider.overrideWith((ref) => eventBus),
         ],
       );
       addTearDown(() {

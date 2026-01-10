@@ -23,12 +23,12 @@ library;
 
 import 'dart:async';
 
-import '../../core/event_bus.dart';
-import '../../core/im_logger.dart';
-import '../../core/jid_helper.dart';
+import '../../core/events/event_bus.dart';
+import '../../core/logging/im_logger.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/im_presence.dart';
 import '../../domain/repositories/presence_repository.dart';
-import '../coordinators/send_coordinator.dart';
+import '../module/send_coordinator.dart';
 
 /// 在线状态仓库实现
 class PresenceRepositoryImpl implements PresenceRepository {

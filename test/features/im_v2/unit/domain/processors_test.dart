@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arise_edx/features/im_v2/data/processors/message_processor.dart';
-import 'package:arise_edx/features/im_v2/data/processors/presence_processor.dart';
-import 'package:arise_edx/features/im_v2/data/processors/iq_processor.dart';
-import 'package:arise_edx/features/im_v2/data/processors/stanza_processor.dart';
-import 'package:arise_edx/features/im_v2/data/stanzas/parsed_xmpp_stanza.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/processors/message_processor.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/processors/presence_processor.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/processors/iq_processor.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/processors/stanza_processor.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/stanzas/parsed_xmpp_stanza.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
-import 'package:arise_edx/features/im_v2/data/datasources/xmpp_connection.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/xmpp/xmpp_connection.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 
 void main() {

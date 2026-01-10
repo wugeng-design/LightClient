@@ -9,7 +9,7 @@
 /// - connectedImJidProvider JID 派生
 import 'dart:async';
 
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/presentation/providers/connection_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -269,7 +269,7 @@ void main() {
   });
 
   group('EventBus Provider', () {
-    test('eventBusProvider creates EventBus instance', () {
+    test('imEventBusProvider creates EventBus instance', () {
       final container = ProviderContainer(
         overrides: [
           // Need to provide imUserBareJidProvider dependency
@@ -278,19 +278,19 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final eventBus = container.read(eventBusProvider);
+      final eventBus = container.read(imEventBusProvider);
       expect(eventBus, isA<EventBus>());
       expect(eventBus.isClosed, isFalse);
     });
 
-    test('eventBusProvider disposes EventBus on container dispose', () {
+    test('imEventBusProvider disposes EventBus on container dispose', () {
       final container = ProviderContainer(
         overrides: [
           imUserBareJidProvider.overrideWith((ref) => 'test@example.com'),
         ],
       );
 
-      final eventBus = container.read(eventBusProvider);
+      final eventBus = container.read(imEventBusProvider);
       expect(eventBus.isClosed, isFalse);
 
       container.dispose();

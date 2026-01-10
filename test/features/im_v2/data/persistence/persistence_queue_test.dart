@@ -10,14 +10,14 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:arise_edx/features/im_v2/data/database/app_database.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/conversations_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/roster_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/groups_dao.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/retracted_originals_dao.dart';
-import 'package:arise_edx/features/im_v2/data/cache/presence_cache.dart';
-import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/app_database.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/messages_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/conversations_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/roster_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/groups_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/retracted_originals_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/storage/presence_cache.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/storage/persistence_queue.dart';
 import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_presence.dart';

@@ -18,8 +18,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/jid_helper.dart';
-import '../../data/database/app_database.dart' show VCard;
+import '../../core/utils/jid_helper.dart';
+import '../../data/infrastructure/database/app_database.dart' show VCard;
 import '../../domain/entities/group.dart';
 import '../../domain/entities/group_member.dart';
 import 'conversation_provider.dart' show vCardsDaoProvider;

@@ -9,7 +9,7 @@
 
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
-import '../../core/jid_helper.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/im_message.dart';
 
 /// 群成员解析器类型

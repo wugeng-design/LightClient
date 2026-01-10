@@ -13,8 +13,8 @@
 import 'package:flutter/foundation.dart' show protected;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/im_logger.dart';
-import '../../../core/jid_helper.dart';
+import '../../../core/logging/im_logger.dart';
+import '../../../core/utils/jid_helper.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../domain/entities/im_message.dart';

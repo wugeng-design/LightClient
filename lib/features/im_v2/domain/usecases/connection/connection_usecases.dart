@@ -16,7 +16,7 @@
 /// ```
 library;
 
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/domain/core/result.dart';
 import 'package:arise_edx/features/im_v2/domain/core/use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';

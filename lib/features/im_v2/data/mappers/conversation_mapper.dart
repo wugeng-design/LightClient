@@ -1,8 +1,8 @@
 import 'package:drift/drift.dart';
-import '../../core/jid_helper.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/contact_info.dart';
 import '../../domain/entities/conversation.dart' as domain;
-import '../database/app_database.dart' as db;
+import '../infrastructure/database/app_database.dart' as db;
 
 /// 会话数据映射器
 ///

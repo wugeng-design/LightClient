@@ -20,8 +20,8 @@
 /// ```
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/jid_helper.dart';
-import '../../data/services/group_avatar_service.dart';
+import '../../core/utils/jid_helper.dart';
+import '../../data/features/groups/services/group_avatar_service.dart';
 import '../widgets/base/im_group_avatar.dart';
 import 'group_members_provider.dart';
 

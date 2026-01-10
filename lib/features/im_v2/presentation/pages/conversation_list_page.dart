@@ -14,8 +14,8 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../shared/di/shared_dependency_injection.dart' show classRepositoryProvider;
-import '../../core/im_config.dart';
-import '../../core/jid_helper.dart';
+import '../../core/config/im_config.dart';
+import '../../core/utils/jid_helper.dart';
 import '../providers/conversation_provider.dart' hide imConfigProvider;
 import '../providers/connection_provider.dart' show connectionProvider;
 import '../providers/im_session_provider.dart' show imSessionProvider;

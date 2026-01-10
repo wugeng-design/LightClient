@@ -6,8 +6,8 @@
 /// - DebugEventFormatter: 事件格式化
 library;
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
-import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/storage/persistence_queue.dart';
 import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 

@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
-import 'package:arise_edx/features/im_v2/core/im_event_base.dart';
+import 'package:arise_edx/features/im_v2/core/events/im_event_base.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/chat_state.dart';
 

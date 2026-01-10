@@ -22,7 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
-import '../../../core/im_logger.dart';
+import '../../../core/logging/im_logger.dart';
 import 'chat_session_cache.dart';
 
 /// ChatDetailPage widget 需要实现的接口

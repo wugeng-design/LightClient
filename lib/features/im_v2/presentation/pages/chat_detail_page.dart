@@ -16,7 +16,7 @@ import 'package:flutter_chat_ui/flutter_chat_ui.dart' show Chat;
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../../core/config/dist_config.dart';
-import '../../core/im_logger.dart';
+import '../../core/logging/im_logger.dart';
 import '../../domain/entities/conversation.dart';
 import '../../domain/entities/im_message.dart';
 import '../theme/im_design_tokens.dart';

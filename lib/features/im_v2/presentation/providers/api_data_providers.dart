@@ -10,11 +10,14 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/database/daos/api_group_members_dao.dart';
-import '../../data/database/daos/api_groups_dao.dart';
-import '../../data/datasources/datasources.dart';
-import '../../data/services/conversation_visibility.dart';
-import '../../data/services/group_status_manager.dart';
+import '../../data/infrastructure/database/daos/api_group_members_dao.dart';
+import '../../data/infrastructure/database/daos/api_groups_dao.dart';
+import '../../data/features/groups/datasources/datasources.dart';
+import '../../data/module/conversation_visibility.dart';
+import '../../data/features/groups/services/group_status_manager.dart';
+import '../../data/services/permission_service.dart';
+import '../../data/services/permission_service_impl.dart';
+import '../../data/models/business_role.dart';
 import 'conversation_provider.dart' show appDatabaseProvider, vCardsDaoProvider;
 import 'messages_provider.dart' show messagesDaoProvider;
 

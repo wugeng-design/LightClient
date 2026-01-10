@@ -9,9 +9,9 @@
 /// PRODUCTION 模式：自动处理，UI 隐藏
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/subscription_handler.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/senders/roster_sender.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/data/features/contacts/handlers/subscription_handler.dart';
+import 'package:arise_edx/features/im_v2/data/features/messaging/senders/roster_sender.dart';
 
 import 'conversation_provider.dart' show rosterDaoProvider;
 import 'im_module_provider.dart' show imRosterSenderRequiredProvider, imSubscriptionHandlerProvider;

@@ -11,7 +11,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'package:arise_edx/features/im_v2/core/im_lifecycle_monitor.dart';
+import 'package:arise_edx/features/im_v2/core/monitoring/im_lifecycle_monitor.dart';
 
 /// 生命周期监控面板
 class DebugLifecyclePanel extends StatefulWidget {

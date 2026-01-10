@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arise_edx/features/im_v2/core/message_id_generator.dart';
+import 'package:arise_edx/features/im_v2/core/utils/message_id_generator.dart';
 
 void main() {
   group('MessageIdGenerator', () {

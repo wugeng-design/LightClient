@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/jid_helper.dart';
+import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/group_member.dart';
 import '../../providers/group_members_provider.dart'
     show resolveBareJidFromMemberXmppJid, smartUserCacheProvider;

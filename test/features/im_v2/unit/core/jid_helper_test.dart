@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 
 void main() {
   group('JidHelper', () {

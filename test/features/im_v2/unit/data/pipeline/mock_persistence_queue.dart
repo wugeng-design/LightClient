@@ -1,7 +1,7 @@
 /// Mock PersistenceQueue for testing
 ///
 /// 收集所有入队的操作，但不实际执行数据库操作
-import 'package:arise_edx/features/im_v2/data/persistence/persistence_queue.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/storage/persistence_queue.dart';
 import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
 
 /// Mock PersistenceQueue

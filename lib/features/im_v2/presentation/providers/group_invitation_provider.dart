@@ -12,10 +12,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:whixp/whixp.dart' show ConferenceBookmark;
 
-import '../../core/event_bus.dart';
-import '../../core/im_config.dart';
-import '../../core/im_logger.dart';
-import '../../core/jid_helper.dart';
+import '../../core/events/event_bus.dart';
+import '../../core/config/im_config.dart';
+import '../../core/logging/im_logger.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/group_invitation.dart';
 import '../../domain/events/im_event.dart';
 import 'connection_provider.dart' show connectedImJidProvider;

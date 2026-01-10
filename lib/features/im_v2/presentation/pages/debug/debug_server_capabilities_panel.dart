@@ -12,7 +12,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'package:arise_edx/features/im_v2/core/im_event_base.dart';
+import 'package:arise_edx/features/im_v2/core/events/im_event_base.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 
 /// OMEMO 加密需要的功能列表

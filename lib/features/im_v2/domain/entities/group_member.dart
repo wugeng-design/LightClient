@@ -12,7 +12,7 @@
 /// - avatar: 头像 URL（可从联系人信息获取）
 import 'package:equatable/equatable.dart';
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'group.dart';
 
 /// 群组成员实体

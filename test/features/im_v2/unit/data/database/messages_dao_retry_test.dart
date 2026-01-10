@@ -11,8 +11,8 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:arise_edx/features/im_v2/data/database/app_database.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/app_database.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/messages_dao.dart';
 
 void main() {
   group('MessagesDao - getRetryableFailedMessages', () {

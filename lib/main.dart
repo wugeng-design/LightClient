@@ -22,8 +22,8 @@ import 'app/initialization.dart';
 // 📝 日志系统
 import 'core/logging/logger.dart';
 import 'core/logging/talker_logger_adapter.dart';
-import 'features/im_v2/core/im_file_logger.dart';
-import 'features/im_v2/core/im_debug_settings.dart';
+import 'features/im_v2/core/logging/im_file_logger.dart';
+import 'features/im_v2/core/logging/im_debug_settings.dart';
 
 // 🔧 Provider 注入（v2.7.1）
 import 'shared/providers/shared_providers.dart' show sharedPreferencesProvider;

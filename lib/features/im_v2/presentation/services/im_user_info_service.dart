@@ -40,13 +40,13 @@ library;
 
 import 'dart:async';
 
-import '../../core/im_logger.dart';
-import '../../core/jid_helper.dart';
-import '../../core/progressive_display_config.dart';
-import '../../data/database/app_database.dart' show ApiUsersCompanion, ApiUser;
-import '../../data/database/daos/api_users_dao.dart';
-import '../../data/database/daos/api_groups_dao.dart';
-import '../../data/database/daos/api_group_members_dao.dart';
+import '../../core/logging/im_logger.dart';
+import '../../core/utils/jid_helper.dart';
+import '../../core/config/progressive_display_config.dart';
+import '../../data/infrastructure/database/app_database.dart' show ApiUsersCompanion, ApiUser;
+import '../../data/infrastructure/database/daos/api_users_dao.dart';
+import '../../data/infrastructure/database/daos/api_groups_dao.dart';
+import '../../data/infrastructure/database/daos/api_group_members_dao.dart';
 import 'package:drift/drift.dart' show Value;
 
 /// 群组成员同步模式

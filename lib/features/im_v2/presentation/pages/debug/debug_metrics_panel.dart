@@ -6,8 +6,8 @@ library;
 
 import 'package:flutter/material.dart';
 
-import 'package:arise_edx/features/im_v2/core/im_config.dart';
-import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
+import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/monitoring/im_metrics.dart';
 
 // ============================================================================
 // Phase 5: 初始化性能面板

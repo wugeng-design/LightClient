@@ -9,7 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'debug_helpers.dart';
 
 /// 事件日志组件

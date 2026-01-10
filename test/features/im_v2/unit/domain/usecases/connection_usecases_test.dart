@@ -9,8 +9,8 @@
 /// - HandleAppLifecycleUseCase: 处理应用生命周期
 import 'dart:async';
 
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
-import 'package:arise_edx/features/im_v2/core/im_event_base.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/events/im_event_base.dart';
 import 'package:arise_edx/features/im_v2/domain/core/use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/connection_repository.dart';

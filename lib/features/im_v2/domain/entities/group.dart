@@ -15,7 +15,7 @@
 /// - memberCount: 成员数量（可选，从成员列表计算）
 import 'package:equatable/equatable.dart';
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 
 /// 群组角色枚举
 ///

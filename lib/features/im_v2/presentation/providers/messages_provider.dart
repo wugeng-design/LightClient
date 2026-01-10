@@ -11,8 +11,8 @@
 /// ```
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:arise_edx/features/im_v2/data/database/daos/messages_dao.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/send_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/messages_dao.dart';
+import 'package:arise_edx/features/im_v2/data/module/send_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/mappers/message_mapper.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/send_message_usecase.dart';
@@ -21,9 +21,9 @@ import 'package:arise_edx/features/im_v2/domain/usecases/retract_message_usecase
 import 'package:arise_edx/features/im_v2/domain/usecases/edit_message_usecase.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/conversation_repository.dart';
-import 'package:arise_edx/features/im_v2/core/message_id_generator.dart';
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
-import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/utils/message_id_generator.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
 import 'conversation_provider.dart' show appDatabaseRequiredProvider, conversationRepositoryProvider;
 import 'coordinator_providers.dart';
 import 'usecase_providers.dart';

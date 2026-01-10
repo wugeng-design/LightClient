@@ -10,7 +10,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:whixp/whixp.dart';
 
-import '../../core/jid_helper.dart';
+import '../../core/utils/jid_helper.dart';
 
 /// Bookmark 操作结果
 class BookmarkOperationResult {

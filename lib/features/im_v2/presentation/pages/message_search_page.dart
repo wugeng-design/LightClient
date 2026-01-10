@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/common/async_value_builder.dart';
-import '../../core/jid_helper.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/conversation.dart';
 import '../../domain/usecases/search_messages_usecase.dart';
 import '../providers/message_search_provider.dart';

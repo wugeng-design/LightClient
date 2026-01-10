@@ -6,7 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/format_utils.dart';
+import '../../../core/utils/format_utils.dart';
 
 /// 上传进度指示器（环形样式）
 ///

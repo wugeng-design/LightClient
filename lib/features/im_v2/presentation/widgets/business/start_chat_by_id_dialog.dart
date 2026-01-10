@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../shared/di/shared_dependency_injection.dart';
-import '../../../core/im_logger.dart';
-import '../../../core/jid_helper.dart';
+import '../../../core/logging/im_logger.dart';
+import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/contact_info.dart';
 import '../../providers/contact_list_provider.dart';
 import '../../providers/conversation_provider.dart'; // v18: apiUsersDaoProvider

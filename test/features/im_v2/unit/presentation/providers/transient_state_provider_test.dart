@@ -6,7 +6,7 @@
 /// - ChatState、Presence、SystemError 处理
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/chat_state.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_presence.dart';

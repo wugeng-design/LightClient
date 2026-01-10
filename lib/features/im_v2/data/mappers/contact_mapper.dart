@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart';
 import '../../domain/entities/contact_info.dart';
-import '../database/app_database.dart' as im_db;
+import '../infrastructure/database/app_database.dart' as im_db;
 
 /// 联系人数据映射器
 ///

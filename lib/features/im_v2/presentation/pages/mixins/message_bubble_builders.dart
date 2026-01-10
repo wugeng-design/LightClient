@@ -9,7 +9,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
-import '../../../core/im_logger.dart';
+import '../../../core/logging/im_logger.dart';
 import '../../../domain/entities/im_message.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../theme/message_styles.dart';

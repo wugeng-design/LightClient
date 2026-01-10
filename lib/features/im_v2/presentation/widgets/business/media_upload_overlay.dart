@@ -13,8 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../providers/upload_providers.dart';
-import '../../../data/database/daos/upload_tasks_dao.dart';
-import '../../../data/database/app_database.dart';
+import '../../../data/infrastructure/database/daos/upload_tasks_dao.dart';
+import '../../../data/infrastructure/database/app_database.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 媒体上传遮罩

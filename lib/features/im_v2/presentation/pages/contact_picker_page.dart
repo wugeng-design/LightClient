@@ -13,7 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
-import '../../core/jid_helper.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/contact_info.dart';
 import '../providers/contact_list_provider.dart';
 import '../widgets/base/im_avatar.dart';

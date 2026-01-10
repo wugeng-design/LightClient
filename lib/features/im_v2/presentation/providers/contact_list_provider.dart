@@ -10,9 +10,9 @@
 /// - 创建单聊时自动添加 Roster（可配置）
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/im_logger.dart';
+import '../../core/logging/im_logger.dart';
 
-import '../../core/im_config.dart';
+import '../../core/config/im_config.dart';
 import '../../domain/entities/contact_info.dart';
 import '../../domain/entities/conversation.dart';
 import 'conversation_provider.dart' hide imConfigProvider;

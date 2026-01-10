@@ -9,15 +9,15 @@ library;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:arise_edx/features/im_v2/core/im_config.dart';
-import 'package:arise_edx/features/im_v2/data/database/app_database.dart';
-import 'package:arise_edx/features/im_v2/data/database/daos/upload_tasks_dao.dart';
-import 'package:arise_edx/features/im_v2/data/upload/http_upload_service.dart';
-import 'package:arise_edx/features/im_v2/data/services/image_processor.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/senders/media_message_sender.dart';
-import 'package:arise_edx/features/im_v2/data/upload/media_upload_queue.dart';
-import 'package:arise_edx/features/im_v2/data/upload/media_uploader.dart';
-import 'package:arise_edx/features/im_v2/data/upload/media_validator.dart';
+import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/app_database.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/upload_tasks_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/upload/http_upload_service.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/media/image_processor.dart';
+import 'package:arise_edx/features/im_v2/data/features/messaging/senders/media_message_sender.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/upload/media_upload_queue.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/upload/media_uploader.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/upload/media_validator.dart';
 
 import 'coordinator_providers.dart';
 import 'connection_provider.dart' show connectionProvider;

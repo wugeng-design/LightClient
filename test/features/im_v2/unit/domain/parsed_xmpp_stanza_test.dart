@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arise_edx/features/im_v2/data/stanzas/parsed_xmpp_stanza.dart';
+import 'package:arise_edx/features/im_v2/data/protocol/stanzas/parsed_xmpp_stanza.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/chat_state.dart';
 
 void main() {

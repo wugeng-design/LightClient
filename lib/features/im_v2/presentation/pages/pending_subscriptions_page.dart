@@ -10,9 +10,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'package:arise_edx/shared/widgets/overlay/overlay.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/subscription_handler.dart';
+import 'package:arise_edx/features/im_v2/data/features/contacts/handlers/subscription_handler.dart';
 import 'package:arise_edx/features/im_v2/presentation/providers/subscription_provider.dart';
 import 'package:arise_edx/features/im_v2/presentation/theme/im_design_tokens.dart';
 import 'package:arise_edx/features/im_v2/presentation/widgets/base/im_avatar.dart';

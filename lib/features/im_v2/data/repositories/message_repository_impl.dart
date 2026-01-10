@@ -20,14 +20,14 @@ library;
 
 import 'dart:io';
 
-import '../../core/im_logger.dart';
-import '../../core/jid_helper.dart';
+import '../../core/logging/im_logger.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/im_message.dart';
 import '../../domain/repositories/message_repository.dart';
-import '../coordinators/send_coordinator.dart';
-import '../coordinators/senders/media_message_sender.dart';
-import '../database/app_database.dart' show Message;
-import '../database/daos/messages_dao.dart';
+import '../module/send_coordinator.dart';
+import '../features/messaging/senders/media_message_sender.dart';
+import '../infrastructure/database/app_database.dart' show Message;
+import '../infrastructure/database/daos/messages_dao.dart';
 import '../mappers/message_mapper.dart';
 
 /// 消息仓库实现

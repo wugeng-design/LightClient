@@ -1,10 +1,10 @@
-import '../../core/jid_helper.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/conversation.dart';
 import '../../domain/repositories/contact_repository.dart';
 import '../../domain/repositories/conversation_repository.dart';
 import '../../presentation/services/im_user_info_service.dart' show SyncMode;
-import '../database/daos/conversations_dao.dart';
-import '../database/daos/groups_dao.dart';
+import '../infrastructure/database/daos/conversations_dao.dart';
+import '../infrastructure/database/daos/groups_dao.dart';
 import '../mappers/conversation_mapper.dart';
 
 /// 会话仓库实现

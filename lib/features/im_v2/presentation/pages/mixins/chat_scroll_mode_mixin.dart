@@ -13,7 +13,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
-import '../../../core/im_logger.dart';
+import '../../../core/logging/im_logger.dart';
 import 'chat_detail_base.dart';
 
 /// 滚动模式状态

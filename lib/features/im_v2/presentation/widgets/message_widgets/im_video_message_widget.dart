@@ -12,14 +12,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../../../core/im_logger.dart';
+import '../../../core/logging/im_logger.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import 'package:path_provider/path_provider.dart';
 import 'package:crypto/crypto.dart';
 
 import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
-import '../../../data/services/video_processor.dart';
+import '../../../data/infrastructure/media/video_processor.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 视频消息 Widget

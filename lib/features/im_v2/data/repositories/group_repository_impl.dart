@@ -1,13 +1,13 @@
 import 'package:whixp/whixp.dart' show MucAffiliation;
 
-import '../../core/jid_helper.dart';
-import '../../core/im_logger.dart';
+import '../../core/utils/jid_helper.dart';
+import '../../core/logging/im_logger.dart';
 import '../../domain/entities/group.dart';
 import '../../domain/entities/group_member.dart';
 import '../../domain/repositories/group_repository.dart';
-import '../coordinators/send_coordinator.dart';
-import '../database/daos/api_groups_dao.dart';
-import '../database/daos/groups_dao.dart';
+import '../module/send_coordinator.dart';
+import '../infrastructure/database/daos/api_groups_dao.dart';
+import '../infrastructure/database/daos/groups_dao.dart';
 import '../mappers/group_mapper.dart';
 
 /// 群组仓库实现

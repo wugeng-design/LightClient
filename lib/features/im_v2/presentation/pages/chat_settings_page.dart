@@ -15,7 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/dist_config.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
-import '../../core/jid_helper.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/contact_info.dart';
 import '../../domain/entities/conversation.dart' as domain;
 import '../providers/conversation_provider.dart';

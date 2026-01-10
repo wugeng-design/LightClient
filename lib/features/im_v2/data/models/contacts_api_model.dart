@@ -16,8 +16,8 @@
 /// }
 /// ```
 
-import '../../../../core/utils/safe_json_parser.dart';
-import '../../core/jid_helper.dart';
+import 'package:arise_edx/core/utils/safe_json_parser.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/contact_info.dart';
 
 /// 联系人模型（API 层）

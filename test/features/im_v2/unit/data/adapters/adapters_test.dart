@@ -9,11 +9,11 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:arise_edx/features/im_v2/data/adapters/adapters.dart';
-import 'package:arise_edx/features/im_v2/data/services/image_processor.dart';
-import 'package:arise_edx/features/im_v2/data/upload/media_upload_queue.dart';
-import 'package:arise_edx/features/im_v2/data/upload/media_validator.dart';
-import 'package:arise_edx/features/im_v2/data/upload/upload_queue_manager.dart' show UploadQueueStatus;
-import 'package:arise_edx/features/im_v2/data/upload/upload_types.dart' as data_types;
+import 'package:arise_edx/features/im_v2/data/infrastructure/media/image_processor.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/upload/media_upload_queue.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/upload/media_validator.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/upload/upload_queue_manager.dart' show UploadQueueStatus;
+import 'package:arise_edx/features/im_v2/data/infrastructure/upload/upload_types.dart' as data_types;
 import 'package:arise_edx/features/im_v2/domain/usecases/media/compress_image_use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/media/upload_media_use_case.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/media/validate_media_use_case.dart';

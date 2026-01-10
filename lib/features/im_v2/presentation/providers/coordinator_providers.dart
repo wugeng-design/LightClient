@@ -21,16 +21,21 @@
 /// ```
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:arise_edx/features/im_v2/core/im_config.dart';
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
-import 'package:arise_edx/features/im_v2/core/im_logger.dart';
-import 'package:arise_edx/features/im_v2/core/im_metrics.dart';
-import 'package:arise_edx/features/im_v2/core/event_dispatcher.dart';
-import 'package:arise_edx/features/im_v2/data/cache/presence_cache.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/send_coordinator.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/data_sync_orchestrator.dart';
-import 'package:arise_edx/features/im_v2/data/managers/managers.dart';
-import 'package:arise_edx/features/im_v2/data/coordinators/muc_rejoin_handler.dart';
+import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/monitoring/im_metrics.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_dispatcher.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/storage/presence_cache.dart';
+import 'package:arise_edx/features/im_v2/data/module/send_coordinator.dart';
+import 'package:arise_edx/features/im_v2/data/features/sync/data_sync_orchestrator.dart';
+import 'package:arise_edx/features/im_v2/data/features/contacts/roster_manager.dart';
+import 'package:arise_edx/features/im_v2/data/features/groups/muc_manager.dart';
+import 'package:arise_edx/features/im_v2/data/features/sync/mam/mam_manager.dart';
+import 'package:arise_edx/features/im_v2/data/features/sync/class/class_sync_manager.dart';
+import 'package:arise_edx/features/im_v2/data/features/sync/retry/retry_manager.dart';
+import 'package:arise_edx/features/im_v2/data/features/groups/handlers/muc_rejoin_handler.dart';
+import 'package:arise_edx/features/im_v2/data/models/class_dto.dart';
 import 'package:arise_edx/shared/providers/shared_providers.dart' show networkInfoProvider;
 import 'package:arise_edx/shared/di/shared_dependency_injection.dart' show classRemoteDatasourceProvider, userRemoteDatasourceProvider, classRepositoryProvider;
 import 'package:arise_edx/shared/data/models/member_info_dto.dart';

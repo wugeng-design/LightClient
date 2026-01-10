@@ -13,7 +13,7 @@ export 'message_enums.dart';
 export 'message_media_info.dart';
 export 'message_reply_info.dart';
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'package:arise_edx/shared/debug/debuggable.dart';
 import 'message_enums.dart';
 import 'message_media_info.dart';

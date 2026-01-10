@@ -1,4 +1,4 @@
-import '../../core/jid_helper.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/contact_info.dart';
 
 /// 用户信息数据模型

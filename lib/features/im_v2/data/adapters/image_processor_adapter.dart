@@ -12,7 +12,7 @@ import 'dart:typed_data';
 
 import '../../domain/core/result.dart';
 import '../../domain/usecases/media/compress_image_use_case.dart';
-import '../services/image_processor.dart';
+import '../infrastructure/media/image_processor.dart';
 
 /// ImageProcessor 到 ImageProcessingService 的适配器
 ///

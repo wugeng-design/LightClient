@@ -15,9 +15,9 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
-import '../../core/jid_helper.dart';
+import '../../core/utils/jid_helper.dart';
 import '../../domain/entities/im_message.dart';
-import '../database/app_database.dart' as db;
+import '../infrastructure/database/app_database.dart' as db;
 
 /// 消息映射器
 ///

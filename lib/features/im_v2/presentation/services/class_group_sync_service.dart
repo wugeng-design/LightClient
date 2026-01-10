@@ -24,11 +24,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../shared/domain/entities/class_info.dart';
 import '../../../../shared/domain/repositories/class_repository.dart';
-import '../../core/im_logger.dart';
-import '../../core/jid_helper.dart';
-import '../../data/coordinators/data_sync_orchestrator.dart';
-import '../../data/managers/mam_manager.dart';
-import '../../data/database/daos/conversations_dao.dart';
+import '../../core/logging/im_logger.dart';
+import '../../core/utils/jid_helper.dart';
+import '../../data/features/sync/data_sync_orchestrator.dart';
+import '../../data/features/sync/mam/mam_manager.dart';
+import '../../data/infrastructure/database/daos/conversations_dao.dart';
 import '../../domain/repositories/group_repository.dart';
 import '../../domain/usecases/join_group_usecase.dart';
 

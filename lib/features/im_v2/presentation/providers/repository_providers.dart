@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'im_module_provider.dart' show imXmppConnectionRequiredProvider, imEventBusRequiredProvider;
 
-import '../../data/outbound/message_serializer.dart';
+import '../../data/protocol/serializers/message_serializer.dart';
 import '../../data/repositories/connection_repository_impl.dart';
 import '../../data/repositories/group_repository_impl.dart';
 import '../../data/repositories/message_repository_impl.dart';

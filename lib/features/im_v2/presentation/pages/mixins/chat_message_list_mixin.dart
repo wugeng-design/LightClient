@@ -15,7 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
-import '../../../core/jid_helper.dart';
+import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/im_message.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/chat_state_widgets.dart';

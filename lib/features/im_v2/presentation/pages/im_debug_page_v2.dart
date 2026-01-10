@@ -9,8 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/core/storage/storage_manager.dart';
-import 'package:arise_edx/features/im_v2/core/im_debug_settings.dart';
-import 'package:arise_edx/features/im_v2/core/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/logging/im_debug_settings.dart';
+import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
 import 'package:arise_edx/shared/widgets/overlay/overlay.dart';
 
 import '../../domain/events/im_event.dart' as im;

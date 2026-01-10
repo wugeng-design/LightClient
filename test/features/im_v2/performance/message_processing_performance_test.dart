@@ -8,9 +8,9 @@
 /// - 批量消息处理性能
 /// - JID 解析性能
 /// - EventBus 事件分发性能
-import 'package:arise_edx/features/im_v2/core/event_bus.dart';
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
-import 'package:arise_edx/features/im_v2/core/message_id_generator.dart';
+import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/utils/message_id_generator.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:flutter_test/flutter_test.dart';

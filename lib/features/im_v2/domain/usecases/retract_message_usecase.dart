@@ -25,7 +25,7 @@
 /// XEP-0424: Message Retraction
 library;
 
-import 'package:arise_edx/features/im_v2/core/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.dart';
 
 /// 撤回消息请求

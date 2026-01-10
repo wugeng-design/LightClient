@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 import '../../domain/entities/group.dart';
 import '../../domain/entities/group_member.dart';
-import '../database/app_database.dart' as db;
+import '../infrastructure/database/app_database.dart' as db;
 
 /// 群组数据映射器
 ///

@@ -11,7 +11,7 @@ import '../../../../../features/auth/data/repositories/auth_repository_impl.dart
 import '../../../../../features/auth/di/auth_dependency_injection.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../providers/im_session_provider.dart';
-import '../../../core/im_logger.dart';
+import '../../../core/logging/im_logger.dart';
 import '../../providers/connection_provider.dart' show connectionProvider, ImConnectionState;
 import '../../providers/coordinator_providers.dart' show syncProgressProvider, dataSyncOrchestratorProvider;
 import '../../providers/im_module_provider.dart' show imModuleManagerProvider;
