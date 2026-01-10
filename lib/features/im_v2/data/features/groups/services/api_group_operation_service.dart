@@ -348,7 +348,7 @@ class ApiGroupOperationService implements GroupOperationService {
   Future<SetMemberRoleResult> setMemberRole({
     required String roomBareJid,
     required String memberJid,
-    required MemberRole role,
+    required GroupMemberRole role,
   }) async {
     try {
       imLog('设置成员角色: $roomBareJid, 成员: $memberJid, 角色: $role', tag: _tag);
@@ -612,16 +612,16 @@ class ApiGroupOperationService implements GroupOperationService {
     return memberJid;
   }
 
-  /// MemberRole -> API 角色字符串
-  String _memberRoleToApiRole(MemberRole role) {
+  /// GroupMemberRole -> API 角色字符串
+  String _memberRoleToApiRole(GroupMemberRole role) {
     switch (role) {
-      case MemberRole.owner:
+      case GroupMemberRole.owner:
         return 'owner';
-      case MemberRole.admin:
+      case GroupMemberRole.admin:
         return 'admin';
-      case MemberRole.member:
+      case GroupMemberRole.member:
         return 'member';
-      case MemberRole.visitor:
+      case GroupMemberRole.visitor:
         return 'visitor';
     }
   }

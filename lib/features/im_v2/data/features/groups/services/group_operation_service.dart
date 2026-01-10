@@ -106,7 +106,7 @@ abstract class GroupOperationService {
   Future<SetMemberRoleResult> setMemberRole({
     required String roomBareJid,
     required String memberJid,
-    required MemberRole role,
+    required GroupMemberRole role,
   });
 
   /// 转让群主
@@ -154,8 +154,27 @@ abstract class GroupOperationService {
 // 结果类型
 // ===========================================================================
 
-/// 成员角色
-enum MemberRole {
+/// 群管理操作的成员角色
+///
+/// 专用于群管理操作（设置角色、转让群主等），映射为 API 字符串值：
+/// - owner → 'owner'
+/// - admin → 'admin'
+/// - member → 'member'
+/// - visitor → 'visitor'
+///
+/// **与 MemberRole 的区别**：
+///
+/// | 枚举 | 位置 | 用途 | 值类型 |
+/// |------|------|------|--------|
+/// | MemberRole | conversation_dto.dart | API 响应解析 (myRole) | int (0/1/2) |
+/// | GroupMemberRole | 本文件 | 群管理操作 | 字符串 |
+///
+/// 两者分开定义的原因：
+/// 1. MemberRole 用于解析 API 返回的 myRole 字段（int 类型）
+/// 2. GroupMemberRole 用于群管理 API 请求（字符串类型）
+/// 3. GroupMemberRole 多了 visitor 角色（MemberRole 没有）
+/// 4. 避免 features.dart 导出时的 ambiguous_export 冲突
+enum GroupMemberRole {
   /// 群主
   owner,
 

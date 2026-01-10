@@ -296,7 +296,6 @@ class XmppConversationListSource implements ConversationListDataSource {
       type: isGroup
           ? ConversationType.normalGroup.value
           : ConversationType.singleChat.value,
-      source: ConversationSource.none.value,
       sourceId: null,
       avatar: conv.avatarUrl,
       memberCount: null,

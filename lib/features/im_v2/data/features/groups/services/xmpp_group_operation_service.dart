@@ -267,7 +267,7 @@ class XmppGroupOperationService implements GroupOperationService {
   Future<SetMemberRoleResult> setMemberRole({
     required String roomBareJid,
     required String memberJid,
-    required MemberRole role,
+    required GroupMemberRole role,
   }) async {
     try {
       imLog('设置成员角色: $roomBareJid, 成员: $memberJid, 角色: $role', tag: _tag);
@@ -486,16 +486,16 @@ class XmppGroupOperationService implements GroupOperationService {
   // 私有方法
   // ===========================================================================
 
-  /// MemberRole -> GroupRole 转换
-  GroupRole _memberRoleToGroupRole(MemberRole role) {
+  /// GroupMemberRole -> GroupRole 转换
+  GroupRole _memberRoleToGroupRole(GroupMemberRole role) {
     switch (role) {
-      case MemberRole.owner:
+      case GroupMemberRole.owner:
         return GroupRole.owner;
-      case MemberRole.admin:
+      case GroupMemberRole.admin:
         return GroupRole.admin;
-      case MemberRole.member:
+      case GroupMemberRole.member:
         return GroupRole.member;
-      case MemberRole.visitor:
+      case GroupMemberRole.visitor:
         return GroupRole.visitor;
     }
   }

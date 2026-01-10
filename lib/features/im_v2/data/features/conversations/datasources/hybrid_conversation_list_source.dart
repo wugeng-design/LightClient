@@ -244,7 +244,6 @@ class HybridConversationListSource implements ConversationListDataSource {
       type: isGroup
           ? ConversationType.normalGroup.value
           : ConversationType.singleChat.value,
-      source: ConversationSource.none.value, // 来源信息不可用
       sourceId: null,
       avatar: conv.avatarUrl,
       memberCount: null,

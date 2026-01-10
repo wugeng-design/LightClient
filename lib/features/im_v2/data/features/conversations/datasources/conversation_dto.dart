@@ -6,13 +6,17 @@ import '../../../../domain/usecases/conversation/conversation_permission.dart';
 /// 用于数据源层与业务层之间的数据传输
 /// 包含 API 返回的完整字段，比 Domain Conversation 更丰富
 ///
-/// API 响应字段映射：
+/// API 响应字段映射 (V7)：
 /// - id: 业务系统群组ID（非 XMPP JID）
-/// - communityId: 社区ID
+/// - communityId: 社区ID（社区群聚合用）
 /// - name: 群名称
-/// - type: 会话类型 (0-单聊 1-普通群 2-公告群)
-/// - source: 会话来源 (0-普通单聊 1-班级群 2-临时群 3-社区群 4-系统单聊)
-/// - sourceId: 来源ID（班级ID/系统账号类型ID/社区ID）
+/// - type: 会话类型
+///   - 0: 普通单聊
+///   - 1: 普通群聊（临时群/社区群）
+///   - 2: 公告群聊
+///   - 3: 班级群聊 (sourceId=classId)
+///   - 4: 系统单聊 (sourceId=系统账号类型ID)
+/// - sourceId: 来源ID（仅 type=3/4 时有效）
 /// - roomBareJid: XMPP JID
 /// - memberVersion: 成员版本号（增量同步）
 /// - myRole: 我的角色 (0-成员 1-管理员 2-群主)
@@ -24,7 +28,6 @@ class ConversationDto {
     this.communityId,
     required this.name,
     required this.type,
-    required this.source,
     this.sourceId,
     this.avatar,
     this.memberCount,
@@ -49,24 +52,17 @@ class ConversationDto {
   /// 群名称
   final String name;
 
-  /// 会话类型
-  /// - 0: 单聊
-  /// - 1: 普通群
-  /// - 2: 公告群
+  /// 会话类型 (V7)
+  /// - 0: 普通单聊
+  /// - 1: 普通群聊（临时群/社区群）
+  /// - 2: 公告群聊
+  /// - 3: 班级群聊
+  /// - 4: 系统单聊
   final int type;
 
-  /// 会话来源
-  /// - 0: 无来源（普通用户单聊）
-  /// - 1: 班级群
-  /// - 2: 临时群
-  /// - 3: 社区群
-  /// - 4: 系统消息单聊
-  final int source;
-
-  /// 来源ID
-  /// - 班级群: 班级ID
-  /// - 系统单聊: 系统账号类型ID
-  /// - 社区群: 社区ID
+  /// 来源ID（仅 type=3/4 时有效）
+  /// - type=3 (班级群聊): classId
+  /// - type=4 (系统单聊): 系统账号类型ID
   final int? sourceId;
 
   /// 群头像
@@ -109,32 +105,37 @@ class ConversationDto {
   final String? draft;
 
   // ===========================================================================
-  // 便捷属性
+  // 便捷属性 (V7 type 定义)
   // ===========================================================================
 
-  /// 是否为群聊
-  bool get isGroup => type != ConversationType.singleChat.value;
+  /// 是否为群聊（type=1/2/3）
+  bool get isGroup =>
+      type == ConversationType.normalGroup.value ||
+      type == ConversationType.announcement.value ||
+      type == ConversationType.classGroup.value;
 
-  /// 是否为单聊
-  bool get isSingleChat => type == ConversationType.singleChat.value;
+  /// 是否为单聊（type=0/4）
+  bool get isSingleChat =>
+      type == ConversationType.singleChat.value ||
+      type == ConversationType.systemChat.value;
 
-  /// 是否为班级群
-  bool get isClassGroup => source == ConversationSource.classGroup.value;
+  /// 是否为班级群（type=3）
+  bool get isClassGroup => type == ConversationType.classGroup.value;
 
-  /// 是否为临时群
-  bool get isTempGroup => source == ConversationSource.tempGroup.value;
+  /// 是否为社区群（通过 communityId 判断）
+  bool get isCommunityGroup => communityId != null;
 
-  /// 是否为社区群
-  bool get isCommunityGroup => source == ConversationSource.communityGroup.value;
+  /// 是否为系统单聊（type=4）
+  bool get isSystemChat => type == ConversationType.systemChat.value;
 
-  /// 是否为系统单聊
-  bool get isSystemChat => source == ConversationSource.systemChat.value;
-
-  /// 是否为公告群
+  /// 是否为公告群（type=2）
   bool get isAnnouncementGroup => type == ConversationType.announcement.value;
 
-  /// 班级ID（仅班级群有效）
+  /// 班级ID（仅 type=3 班级群有效）
   int? get classId => isClassGroup ? sourceId : null;
+
+  /// 系统账号类型ID（仅 type=4 系统单聊有效）
+  int? get systemAccountTypeId => isSystemChat ? sourceId : null;
 
   /// 是否为管理员或群主
   bool get isAdmin => myRole >= 1;
@@ -171,14 +172,13 @@ class ConversationDto {
     );
   }
 
-  /// 从 API JSON 创建
+  /// 从 API JSON 创建 (V7)
   factory ConversationDto.fromJson(Map<String, dynamic> json) {
     return ConversationDto(
       id: json['id'] as int,
       communityId: json['communityId'] as int?,
       name: json['name'] as String? ?? '',
       type: json['type'] as int? ?? 1,
-      source: json['source'] as int? ?? 0,
       sourceId: json['sourceId'] as int?,
       avatar: json['avatar'] as String?,
       memberCount: json['memberCount'] as int?,
@@ -197,7 +197,6 @@ class ConversationDto {
       'communityId': communityId,
       'name': name,
       'type': type,
-      'source': source,
       'sourceId': sourceId,
       'avatar': avatar,
       'memberCount': memberCount,
@@ -220,7 +219,6 @@ class ConversationDto {
     int? communityId,
     String? name,
     int? type,
-    int? source,
     int? sourceId,
     String? avatar,
     int? memberCount,
@@ -240,7 +238,6 @@ class ConversationDto {
       communityId: communityId ?? this.communityId,
       name: name ?? this.name,
       type: type ?? this.type,
-      source: source ?? this.source,
       sourceId: sourceId ?? this.sourceId,
       avatar: avatar ?? this.avatar,
       memberCount: memberCount ?? this.memberCount,
@@ -272,19 +269,27 @@ class ConversationDto {
 }
 
 // =============================================================================
-// 枚举定义
+// 枚举定义 (V7)
 // =============================================================================
 
-/// 会话类型
+/// 会话类型 (V7)
+///
+/// API V7 统一了类型定义，不再使用 type + source 组合
 enum ConversationType {
-  /// 单聊
+  /// 普通单聊（用户间私聊）
   singleChat(0),
 
-  /// 普通群
+  /// 普通群聊（临时群/社区群）
   normalGroup(1),
 
-  /// 公告群
-  announcement(2);
+  /// 公告群聊（仅管理员可发言）
+  announcement(2),
+
+  /// 班级群聊（sourceId=classId）
+  classGroup(3),
+
+  /// 系统单聊（sourceId=系统账号类型ID，只收不发）
+  systemChat(4);
 
   const ConversationType(this.value);
   final int value;
@@ -295,46 +300,18 @@ enum ConversationType {
       orElse: () => ConversationType.normalGroup,
     );
   }
-}
-
-/// 会话来源
-enum ConversationSource {
-  /// 无来源（普通用户单聊）
-  none(0),
-
-  /// 班级群
-  classGroup(1),
-
-  /// 临时群
-  tempGroup(2),
-
-  /// 社区群
-  communityGroup(3),
-
-  /// 系统消息单聊
-  systemChat(4);
-
-  const ConversationSource(this.value);
-  final int value;
-
-  static ConversationSource fromValue(int value) {
-    return ConversationSource.values.firstWhere(
-      (e) => e.value == value,
-      orElse: () => ConversationSource.none,
-    );
-  }
 
   String get displayName {
     switch (this) {
-      case ConversationSource.none:
-        return '普通单聊';
-      case ConversationSource.classGroup:
+      case ConversationType.singleChat:
+        return '单聊';
+      case ConversationType.normalGroup:
+        return '群聊';
+      case ConversationType.announcement:
+        return '公告群';
+      case ConversationType.classGroup:
         return '班级群';
-      case ConversationSource.tempGroup:
-        return '临时群';
-      case ConversationSource.communityGroup:
-        return '社区群';
-      case ConversationSource.systemChat:
+      case ConversationType.systemChat:
         return '系统消息';
     }
   }
