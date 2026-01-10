@@ -1,6 +1,9 @@
 /// 权限服务实现
 ///
-/// 基于 ApiGroupsDao 查询业务角色并判断权限
+/// 基于 [ApiGroupsDao] 查询业务角色并判断权限。
+///
+/// @see PermissionService 接口定义和职责说明
+/// @see ConversationPermission 聊天页 UI 权限（同步判断）
 library;
 
 import '../infrastructure/database/daos/api_groups_dao.dart';

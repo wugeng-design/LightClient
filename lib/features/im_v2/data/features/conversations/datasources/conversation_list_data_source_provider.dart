@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:arise_edx/shared/providers/shared_providers.dart' show dioProvider;
+import '../../../../domain/entities/conversation_list_item.dart';
+import '../../../../domain/usecases/conversation/aggregate_conversations_use_case.dart';
 import '../../../../presentation/providers/conversation/conversation_provider.dart'
     show
         conversationRepositoryProvider,
@@ -12,6 +14,7 @@ import '../../../../presentation/providers/user/im_session_provider.dart'
     show imUserIdProvider;
 import '../../../../presentation/providers/user/im_user_info_provider.dart'
     show imUserInfoServiceProvider;
+import '../../communities/community_dto.dart';
 import 'api_conversation_list_source.dart';
 import 'conversation_api_datasource.dart';
 import 'conversation_api_datasource_http.dart';
@@ -167,4 +170,112 @@ final enableConsistencyValidationProvider = Provider<bool>((ref) {
 final consistencyValidationSampleRateProvider = Provider<double>((ref) {
   final config = ref.watch(imConfigProvider);
   return config.consistencyValidationSampleRate;
+});
+
+// ===========================================================================
+// 社区聚合 Provider（仅 apiIncremental 模式）
+// ===========================================================================
+
+/// 社区列表 Provider
+///
+/// 获取当前缓存的社区信息列表，用于社区聚合显示。
+///
+/// 注意：
+/// - 仅在 [DataSourceMode.apiIncremental] 模式下有数据
+/// - 其他模式返回空列表
+/// - 社区信息来自 API 响应的 communityList 字段
+///
+/// 使用方式：
+/// ```dart
+/// final communities = ref.watch(communityListProvider);
+/// for (final community in communities) {
+///   print('${community.name}: ${community.typeDisplayName}');
+/// }
+/// ```
+final communityListProvider = Provider<List<CommunityDto>>((ref) {
+  final mode = ref.watch(conversationListDataSourceModeProvider);
+
+  // 仅 apiIncremental 模式支持社区
+  if (mode != DataSourceMode.apiIncremental) {
+    return const [];
+  }
+
+  final dataSource = ref.watch(conversationListDataSourceProvider);
+
+  // 确保是 ApiConversationListSource 类型
+  if (dataSource is ApiConversationListSource) {
+    return dataSource.communities;
+  }
+
+  return const [];
+});
+
+/// 聚合后的会话列表项 Provider
+///
+/// 将相同 communityId 的会话聚合为社区项，其他会话保持为普通会话项。
+///
+/// 聚合规则：
+/// - 仅在 [DataSourceMode.apiIncremental] 模式下启用聚合
+/// - 其他模式下所有会话都是 [SingleConversationItem]
+///
+/// 使用方式：
+/// ```dart
+/// final items = ref.watch(conversationListItemsProvider);
+/// items.when(
+///   data: (list) => ListView.builder(
+///     itemCount: list.length,
+///     itemBuilder: (context, index) {
+///       final item = list[index];
+///       return switch (item) {
+///         SingleConversationItem(:final conversation) => ConversationTile(...),
+///         CommunityAggregateItem() => CommunityTile(item: item),
+///       };
+///     },
+///   ),
+///   loading: () => CircularProgressIndicator(),
+///   error: (e, s) => ErrorView(e),
+/// );
+/// ```
+final conversationListItemsProvider =
+    Provider<AsyncValue<List<ConversationListItem>>>((ref) {
+  final mode = ref.watch(conversationListDataSourceModeProvider);
+  final conversationsAsync = ref.watch(conversationListStreamProvider);
+
+  return conversationsAsync.when(
+    data: (conversations) {
+      // apiIncremental 模式：启用社区聚合
+      if (mode == DataSourceMode.apiIncremental) {
+        final communities = ref.watch(communityListProvider);
+        if (communities.isNotEmpty) {
+          final useCase = AggregateConversationsUseCase();
+          final items = useCase.execute(conversations, communities);
+          return AsyncValue.data(items);
+        }
+      }
+
+      // 其他模式或无社区信息：扁平显示
+      final items = conversations
+          .map((c) => SingleConversationItem(conversation: c))
+          .toList();
+
+      // 排序：置顶优先，然后按最后活动时间降序
+      items.sort((a, b) {
+        // 置顶优先
+        if (a.isPinned && !b.isPinned) return -1;
+        if (!a.isPinned && b.isPinned) return 1;
+
+        // 按最后活动时间降序
+        final aTime = a.lastActivityTime;
+        final bTime = b.lastActivityTime;
+        if (aTime == null && bTime == null) return 0;
+        if (aTime == null) return 1;
+        if (bTime == null) return -1;
+        return bTime.compareTo(aTime);
+      });
+
+      return AsyncValue.data(items.cast<ConversationListItem>());
+    },
+    loading: () => const AsyncValue.loading(),
+    error: (e, s) => AsyncValue.error(e, s),
+  );
 });

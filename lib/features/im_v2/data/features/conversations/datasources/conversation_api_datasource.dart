@@ -7,6 +7,7 @@
 /// - GET /api/v2/im/conversations/by-jid/:roomBareJid - 通过 JID 获取会话
 /// - GET /api/v2/im/conversations/:id/members - 获取群成员
 
+import '../../communities/community_dto.dart';
 import 'conversation_dto.dart';
 import 'member_dto.dart';
 
@@ -64,6 +65,7 @@ class ConversationListResponse {
     required this.code,
     required this.message,
     required this.data,
+    this.communities = const [],
     required this.total,
     required this.hasMore,
   });
@@ -77,6 +79,12 @@ class ConversationListResponse {
   /// 会话列表
   final List<ConversationDto> data;
 
+  /// 社区列表
+  ///
+  /// API 响应中的 communityList 字段
+  /// 用于社区聚合显示（仅 apiIncremental 模式使用）
+  final List<CommunityDto> communities;
+
   /// 总数
   final int total;
 
@@ -86,26 +94,56 @@ class ConversationListResponse {
   /// 是否成功
   bool get isSuccess => code == 0;
 
+  /// 通过 communityId 获取社区信息
+  CommunityDto? getCommunity(int communityId) {
+    for (final community in communities) {
+      if (community.id == communityId) {
+        return community;
+      }
+    }
+    return null;
+  }
+
   /// 从 JSON 创建
+  ///
+  /// 支持的 API 响应格式：
+  /// 1. { "data": { "conversationList": [...], "communityList": [...], "total": n, "hasMore": bool } }
+  /// 2. { "data": { "list": [...], "communityList": [...], "total": n, "hasMore": bool } }
+  /// 3. { "data": [...] } (无社区信息的简化格式)
   factory ConversationListResponse.fromJson(Map<String, dynamic> json) {
     final dataJson = json['data'];
     List<ConversationDto> conversations = [];
+    List<CommunityDto> communities = [];
 
     if (dataJson is Map<String, dynamic>) {
-      // 响应格式: { "data": { "list": [...], "total": n, "hasMore": bool } }
-      final list = dataJson['list'] as List<dynamic>? ?? [];
-      conversations = list
+      // 响应格式: { "data": { "conversationList/list": [...], "communityList": [...], ... } }
+      // 优先使用 conversationList，其次使用 list
+      final conversationList = dataJson['conversationList'] as List<dynamic>?;
+      final list = dataJson['list'] as List<dynamic>?;
+      final rawList = conversationList ?? list ?? [];
+
+      conversations = rawList
           .map((e) => ConversationDto.fromJson(e as Map<String, dynamic>))
           .toList();
+
+      // 解析社区列表
+      final communityList = dataJson['communityList'] as List<dynamic>?;
+      if (communityList != null) {
+        communities = communityList
+            .map((e) => CommunityDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
       return ConversationListResponse(
         code: json['code'] as int? ?? 0,
         message: json['message'] as String? ?? '',
         data: conversations,
+        communities: communities,
         total: dataJson['total'] as int? ?? conversations.length,
         hasMore: dataJson['hasMore'] as bool? ?? false,
       );
     } else if (dataJson is List) {
-      // 响应格式: { "data": [...] }
+      // 响应格式: { "data": [...] } (无社区信息的简化格式)
       conversations = dataJson
           .map((e) => ConversationDto.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -113,6 +151,7 @@ class ConversationListResponse {
         code: json['code'] as int? ?? 0,
         message: json['message'] as String? ?? '',
         data: conversations,
+        communities: [],
         total: json['total'] as int? ?? conversations.length,
         hasMore: json['hasMore'] as bool? ?? false,
       );
@@ -122,6 +161,7 @@ class ConversationListResponse {
       code: json['code'] as int? ?? 0,
       message: json['message'] as String? ?? '',
       data: [],
+      communities: [],
       total: 0,
       hasMore: false,
     );

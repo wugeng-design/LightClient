@@ -1,4 +1,5 @@
 import '../../../../domain/entities/conversation.dart';
+import '../../../../domain/usecases/conversation/conversation_permission.dart';
 
 /// 会话数据传输对象
 ///
@@ -149,6 +150,9 @@ class ConversationDto {
   ///
   /// 用于 UI 展示，丢弃业务扩展字段
   Conversation toDomain() {
+    // 使用 ConversationPermission 计算权限
+    final permission = ConversationPermission(this);
+
     return Conversation(
       id: roomBareJid,
       name: name,
@@ -160,6 +164,10 @@ class ConversationDto {
       isMuted: myMuted || muteAll, // 被禁言或全员禁言都视为免打扰
       isGroup: isGroup,
       draft: draft,
+      // 权限相关字段
+      showInputBar: permission.showInputBar,
+      canSpeak: permission.canSpeak,
+      cannotSpeakReason: permission.cannotSpeakReason,
     );
   }
 

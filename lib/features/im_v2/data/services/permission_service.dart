@@ -1,10 +1,24 @@
 /// 权限服务接口
 ///
-/// 基于业务角色判断操作权限
+/// **职责：业务管理操作权限**
+///
+/// 用于判断用户是否有权执行群管理操作，需要异步查询数据库。
+///
+/// 适用场景：
+/// - 发起单聊（班级群内点击成员头像）
+/// - 群管理（修改群信息、解散群）
+/// - 成员管理（添加/移除成员、修改角色）
+/// - 群状态检查（frozen/hidden）
 ///
 /// 重要：权限判断使用业务角色（BusinessRole），**不使用 XMPP affiliation**
 /// - 老师不一定是群管理员
 /// - 权限由业务系统决定
+///
+/// 与 [ConversationPermission] 的区别：
+/// - 本服务：异步查询数据库，用于业务管理操作
+/// - ConversationPermission：同步读取 DTO 字段，用于聊天页 UI 渲染
+///
+/// @see ConversationPermission 聊天页 UI 权限（输入栏显示、禁言提示）
 library;
 
 import '../models/business_role.dart';

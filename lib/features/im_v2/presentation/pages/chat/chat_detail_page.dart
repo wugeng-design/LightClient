@@ -230,14 +230,17 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
         children: [
           // 消息列表区域
           Expanded(child: buildMessageList(colors)),
-          // Phase 21: 多选模式显示底部操作栏，否则显示输入区域
+          // Phase 21: 多选模式显示底部操作栏
           if (isSelectionMode)
             MultiSelectBottomBar(
               selectedCount: selectedCount,
               onForwardPressed: forwardSelectedMessages,
               onDeletePressed: deleteSelectedMessages,
             )
-          else if (draftLoaded)
+          // 根据权限决定是否显示输入栏：
+          // - 系统单聊（source=4）：不显示
+          // - 公告群（type=2）且非管理员：不显示
+          else if (draftLoaded && widget.conversation.showInputBar)
             _buildInputArea(),
         ],
       ),

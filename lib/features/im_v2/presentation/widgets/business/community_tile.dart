@@ -1,0 +1,186 @@
+import 'package:flutter/material.dart';
+
+import '../../../domain/entities/conversation_list_item.dart';
+import '../../theme/im_design_tokens.dart';
+import '../base/im_badge.dart';
+import '../base/im_time_label.dart';
+
+/// 社区聚合列表项组件
+///
+/// 微信风格的社区聚合项，显示社区信息和群数量。
+///
+/// 功能:
+/// - 文本头像（社区名称前1-2个字符）
+/// - 显示社区名称和群数量
+/// - 聚合未读数
+/// - 最后活动时间
+/// - 支持点击事件（进入社区详情页）
+///
+/// 使用方式:
+/// ```dart
+/// CommunityTile(
+///   item: communityAggregateItem,
+///   onTap: () => Navigator.push(context, CommunityDetailPage(...)),
+/// )
+/// ```
+class CommunityTile extends StatelessWidget {
+  const CommunityTile({
+    super.key,
+    required this.item,
+    this.onTap,
+  });
+
+  /// 社区聚合数据
+  final CommunityAggregateItem item;
+
+  /// 点击回调
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ImDesignTokens.colorSchemeOf(context);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 72, // 固定高度（微信风格）
+          padding: const EdgeInsets.symmetric(
+            horizontal: ImDesignTokens.pagePadding,
+            vertical: ImDesignTokens.spacing12,
+          ),
+          child: Row(
+            children: [
+              // 左侧：文本头像
+              _buildTextAvatar(colors),
+
+              const SizedBox(width: ImDesignTokens.spacing12),
+
+              // 右侧：两行内容
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    // 第一行：Name + Time
+                    _buildFirstRow(colors),
+
+                    // 第二行：群数量 + Badge
+                    _buildSecondRow(colors),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建文本头像
+  ///
+  /// 圆角矩形，显示社区名称前1-2个字符
+  Widget _buildTextAvatar(ImColorScheme colors) {
+    const size = ImDesignTokens.avatarSizeMedium;
+    final backgroundColor = _getAvatarColor();
+    final text = item.avatarText;
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(size / 6), // 圆角矩形
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        text,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: size * 0.36,
+          fontWeight: ImDesignTokens.fontWeightBold,
+        ),
+      ),
+    );
+  }
+
+  /// 根据社区名称生成固定的头像背景色
+  Color _getAvatarColor() {
+    // 预定义颜色列表（柔和的颜色）
+    const colors = [
+      Color(0xFF5B8FF9), // 蓝色
+      Color(0xFF5AD8A6), // 青色
+      Color(0xFF5D7092), // 灰蓝
+      Color(0xFFF6BD16), // 黄色
+      Color(0xFFE86452), // 红色
+      Color(0xFF6DC8EC), // 浅蓝
+      Color(0xFF945FB9), // 紫色
+      Color(0xFFFF9845), // 橙色
+      Color(0xFF1E9493), // 深青
+      Color(0xFF6F5EF9), // 深紫
+    ];
+
+    // 根据社区名称哈希选择颜色
+    final hash = item.name.hashCode.abs();
+    return colors[hash % colors.length];
+  }
+
+  /// 构建第一行：Name + Time
+  Widget _buildFirstRow(ImColorScheme colors) {
+    return Row(
+      children: [
+        // 社区名称
+        Expanded(
+          child: Text(
+            item.name,
+            style: TextStyle(
+              fontSize: ImDesignTokens.fontSizeTitle,
+              fontWeight: item.unreadCount > 0
+                  ? ImDesignTokens.fontWeightBold
+                  : ImDesignTokens.fontWeightRegular,
+              color: colors.textPrimary,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+
+        const SizedBox(width: ImDesignTokens.spacing8),
+
+        // 最后活动时间
+        if (item.lastActivityTime != null)
+          ImTimeLabel(
+            utcTime: item.lastActivityTime!,
+            format: TimeLabelFormat.conversation,
+          ),
+      ],
+    );
+  }
+
+  /// 构建第二行：群数量 + Badge
+  Widget _buildSecondRow(ImColorScheme colors) {
+    return Row(
+      children: [
+        // 群数量
+        Expanded(
+          child: Text(
+            '${item.groupCount} 个群',
+            style: TextStyle(
+              fontSize: ImDesignTokens.fontSizeSubtitle,
+              color: colors.textSecondary,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+
+        // 未读数角标
+        if (item.unreadCount > 0)
+          ImBadge(
+            count: item.unreadCount,
+          ),
+      ],
+    );
+  }
+}

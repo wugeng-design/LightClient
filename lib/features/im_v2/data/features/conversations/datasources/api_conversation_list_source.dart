@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../../../core/logging/im_logger.dart';
 import '../../../../domain/repositories/conversation_repository.dart';
+import '../../communities/community_dto.dart';
 import 'conversation_api_datasource.dart';
 import 'conversation_dto.dart';
 import 'conversation_list_data_source.dart';
@@ -44,6 +45,12 @@ class ApiConversationListSource implements ConversationListDataSource {
   /// API 获取的会话缓存（业务信息）
   final Map<String, ConversationDto> _apiConversationsCache = {};
 
+  /// API 获取的社区缓存
+  ///
+  /// key: communityId, value: CommunityDto
+  /// 用于社区聚合显示（仅 apiIncremental 模式使用）
+  final Map<int, CommunityDto> _communitiesCache = {};
+
   /// 是否已完成首次 API 加载
   bool _initialLoaded = false;
 
@@ -55,6 +62,18 @@ class ApiConversationListSource implements ConversationListDataSource {
 
   @override
   DataSourceMode get mode => DataSourceMode.apiIncremental;
+
+  // ===========================================================================
+  // 社区信息访问
+  // ===========================================================================
+
+  /// 获取所有缓存的社区信息
+  ///
+  /// 用于社区聚合显示
+  List<CommunityDto> get communities => _communitiesCache.values.toList();
+
+  /// 通过 communityId 获取社区信息
+  CommunityDto? getCommunity(int communityId) => _communitiesCache[communityId];
 
   // ===========================================================================
   // 会话列表操作
@@ -203,6 +222,7 @@ class ApiConversationListSource implements ConversationListDataSource {
 
     // 清除缓存
     _apiConversationsCache.clear();
+    _communitiesCache.clear();
     _initialLoaded = false;
 
     // 重新获取
@@ -224,6 +244,7 @@ class ApiConversationListSource implements ConversationListDataSource {
     _xmppSubscription?.cancel();
     _streamController?.close();
     _apiConversationsCache.clear();
+    _communitiesCache.clear();
     _initialLoaded = false;
   }
 
@@ -232,11 +253,16 @@ class ApiConversationListSource implements ConversationListDataSource {
   // ===========================================================================
 
   /// 从 API 获取所有会话（分页）
+  ///
+  /// 同时缓存返回的社区信息（用于社区聚合显示）
   Future<List<ConversationDto>> _fetchAllFromApi() async {
     final allConversations = <ConversationDto>[];
     int page = 1;
     const pageSize = 50;
     bool hasMore = true;
+
+    // 清除社区缓存，准备重新收集
+    _communitiesCache.clear();
 
     while (hasMore) {
       final response = await _apiDatasource.getConversations(
@@ -253,6 +279,12 @@ class ApiConversationListSource implements ConversationListDataSource {
       }
 
       allConversations.addAll(response.data);
+
+      // 缓存社区信息（通常只在第一页返回，但做增量收集更安全）
+      for (final community in response.communities) {
+        _communitiesCache[community.id] = community;
+      }
+
       hasMore = response.hasMore;
       page++;
 
@@ -261,6 +293,13 @@ class ApiConversationListSource implements ConversationListDataSource {
         imLogWarn('📋 ApiSource: reached max pages limit', tag: 'DataSource');
         break;
       }
+    }
+
+    if (_communitiesCache.isNotEmpty) {
+      imLog(
+        '📋 ApiSource: cached ${_communitiesCache.length} communities',
+        tag: 'DataSource',
+      );
     }
 
     return allConversations;

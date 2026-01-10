@@ -6,6 +6,7 @@
 /// - 显示所有会话（置顶在前）
 /// - 点击进入聊天详情
 /// - 左滑操作：置顶/取消置顶、删除
+/// - 社区聚合显示（仅 apiIncremental 模式）
 import 'package:flutter/material.dart';
 
 import '../../../../core/config/dist_config.dart';
@@ -16,6 +17,9 @@ import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../shared/di/shared_dependency_injection.dart' show classRepositoryProvider;
 import '../../core/config/im_config.dart';
 import '../../core/utils/jid_helper.dart';
+import '../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationListItemsProvider;
+import '../../domain/entities/conversation_list_item.dart';
 import '../providers/conversation/conversation_provider.dart' hide imConfigProvider;
 import '../providers/connection/connection_provider.dart' show connectionProvider;
 import '../providers/user/im_session_provider.dart' show imSessionProvider;
@@ -29,11 +33,13 @@ import '../theme/im_design_tokens.dart';
 import '../theme/message_styles.dart';
 import '../theme/shader_warmup_widget.dart';
 import '../widgets/business/conversation_tile.dart';
+import '../widgets/business/community_tile.dart';
 import '../widgets/business/im_connection_banner.dart';
 import '../widgets/business/start_chat_by_id_dialog.dart';
 import '../widgets/business/join_group_dialog.dart';
 import '../widgets/business/conversation_list_states.dart';
 import 'chat/chat_detail_page.dart';
+import 'community/community_detail_page.dart';
 import 'contact/contact_list_page.dart';
 import 'chat/message_search_page.dart';
 import 'contact/pending_subscriptions_page.dart';
@@ -47,7 +53,8 @@ class ConversationListPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ImDesignTokens.colorSchemeOf(context);
-    final conversationsAsync = ref.watch(conversationProvider);
+    // 使用聚合 Provider：支持社区聚合显示（apiIncremental 模式）
+    final listItemsAsync = ref.watch(conversationListItemsProvider);
 
     // 预热 MessageStyles 缓存，避免首次进入聊天页时滑动卡顿
     MessageStyles.prewarm(colors);
@@ -68,7 +75,7 @@ class ConversationListPage extends ConsumerWidget {
             children: [
               const ImConnectionBanner(),
               Expanded(
-                child: _buildBody(context, ref, colors, conversationsAsync),
+                child: _buildBody(context, ref, colors, listItemsAsync),
               ),
             ],
           ),
@@ -88,7 +95,7 @@ class ConversationListPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     ImColorScheme colors,
-    AsyncValue<List> conversationsAsync,
+    AsyncValue<List<ConversationListItem>> listItemsAsync,
   ) {
     final connectionState = ref.watch(connectionProvider);
 
@@ -106,8 +113,8 @@ class ConversationListPage extends ConsumerWidget {
 
     // 已连接、断开、错误状态都显示会话列表
     // 断开/错误时顶部 ImConnectionBanner 会提示用户
-    return conversationsAsync.when(
-      data: (conversations) => _buildConversationList(context, ref, conversations, colors),
+    return listItemsAsync.when(
+      data: (items) => _buildConversationList(context, ref, items, colors),
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, stack) => ConversationListErrorState(error: error, colors: colors),
     );
@@ -345,13 +352,17 @@ class ConversationListPage extends ConsumerWidget {
   }
 
   /// 构建会话列表
+  ///
+  /// 支持两种列表项类型：
+  /// - [SingleConversationItem]: 普通会话（单聊/群聊）
+  /// - [CommunityAggregateItem]: 社区聚合项（仅 apiIncremental 模式）
   Widget _buildConversationList(
     BuildContext context,
     WidgetRef ref,
-    List conversations,
+    List<ConversationListItem> items,
     ImColorScheme colors,
   ) {
-    if (conversations.isEmpty) {
+    if (items.isEmpty) {
       return ConversationListEmptyState(colors: colors);
     }
 
@@ -379,22 +390,23 @@ class ConversationListPage extends ConsumerWidget {
 
         // 3. 刷新会话列表 UI（无论成功失败都刷新，因为数据来自本地数据库）
         ref.invalidate(conversationProvider);
+        ref.invalidate(conversationListItemsProvider);
       },
       child: ListView.separated(
-        itemCount: conversations.length,
-        separatorBuilder: (context, index) => _buildSeparator(conversations, index, colors),
+        itemCount: items.length,
+        separatorBuilder: (context, index) => _buildSeparator(items, index, colors),
         itemBuilder: (context, index) {
-          final conversation = conversations[index];
-          return _buildConversationItem(context, ref, conversation, colors);
+          final item = items[index];
+          return _buildListItem(context, ref, item, colors);
         },
       ),
     );
   }
 
   /// 构建列表分隔线
-  Widget _buildSeparator(List conversations, int index, ImColorScheme colors) {
-    final current = conversations[index];
-    final next = index + 1 < conversations.length ? conversations[index + 1] : null;
+  Widget _buildSeparator(List<ConversationListItem> items, int index, ImColorScheme colors) {
+    final current = items[index];
+    final next = index + 1 < items.length ? items[index + 1] : null;
 
     // 置顶和非置顶之间不显示分隔线
     if (current.isPinned && next != null && !next.isPinned) {
@@ -405,6 +417,44 @@ class ConversationListPage extends ConsumerWidget {
       height: 1,
       indent: ImDesignTokens.pagePadding + ImDesignTokens.avatarSizeMedium + ImDesignTokens.spacing12,
       color: colors.divider,
+    );
+  }
+
+  /// 根据列表项类型构建对应的 Widget
+  ///
+  /// 使用 Dart 3 的 switch 表达式进行模式匹配
+  Widget _buildListItem(
+    BuildContext context,
+    WidgetRef ref,
+    ConversationListItem item,
+    ImColorScheme colors,
+  ) {
+    return switch (item) {
+      SingleConversationItem(:final conversation) =>
+        _buildConversationItem(context, ref, conversation.toDomain(), colors),
+      CommunityAggregateItem() =>
+        _buildCommunityItem(context, item, colors),
+    };
+  }
+
+  /// 构建社区聚合项
+  ///
+  /// 点击进入社区详情页，显示社区内的群聊列表
+  Widget _buildCommunityItem(
+    BuildContext context,
+    CommunityAggregateItem item,
+    ImColorScheme colors,
+  ) {
+    return CommunityTile(
+      item: item,
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CommunityDetailPage(communityItem: item),
+          ),
+        );
+      },
     );
   }
 

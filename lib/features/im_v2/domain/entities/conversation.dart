@@ -17,6 +17,10 @@ class Conversation with Debuggable {
     this.isGroup = false,
     this.draft,
     this.updatedAt,
+    // 权限相关字段
+    this.showInputBar = true,
+    this.canSpeak = true,
+    this.cannotSpeakReason,
   });
 
   /// 会话标识（单聊: userBareJid, 群聊: roomBareJid）
@@ -59,6 +63,30 @@ class Conversation with Debuggable {
   /// （如置顶、免打扰、草稿等），而非最后消息时间。
   final DateTime? updatedAt;
 
+  // ===========================================================================
+  // 权限相关字段（由 ConversationDto.toDomain() 计算）
+  // ===========================================================================
+
+  /// 是否显示输入栏
+  ///
+  /// - 系统单聊（source=4）：不显示
+  /// - 公告群（type=2）且非管理员：不显示
+  /// - 其他：显示
+  final bool showInputBar;
+
+  /// 是否可以发言
+  ///
+  /// - 系统单聊：不能发言
+  /// - 被禁言：不能发言
+  /// - 公告群/全员禁言且非管理员：不能发言
+  /// - 其他：可以发言
+  final bool canSpeak;
+
+  /// 不能发言的原因（用于显示提示）
+  ///
+  /// 为 null 表示可以发言
+  final String? cannotSpeakReason;
+
   /// 复制并修改部分字段
   Conversation copyWith({
     String? id,
@@ -72,6 +100,9 @@ class Conversation with Debuggable {
     bool? isGroup,
     String? draft,
     DateTime? updatedAt,
+    bool? showInputBar,
+    bool? canSpeak,
+    String? cannotSpeakReason,
   }) {
     return Conversation(
       id: id ?? this.id,
@@ -85,6 +116,9 @@ class Conversation with Debuggable {
       isGroup: isGroup ?? this.isGroup,
       draft: draft ?? this.draft,
       updatedAt: updatedAt ?? this.updatedAt,
+      showInputBar: showInputBar ?? this.showInputBar,
+      canSpeak: canSpeak ?? this.canSpeak,
+      cannotSpeakReason: cannotSpeakReason ?? this.cannotSpeakReason,
     );
   }
 
@@ -116,5 +150,8 @@ class Conversation with Debuggable {
         'lastMessage': lastMessage,
         'lastMessageTime': lastMessageTime.toIso8601String(),
         'hasDraft': draft != null,
+        'showInputBar': showInputBar,
+        'canSpeak': canSpeak,
+        'cannotSpeakReason': cannotSpeakReason,
       };
 }
