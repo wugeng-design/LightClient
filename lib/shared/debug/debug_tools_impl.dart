@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:enterprise_state_inspector/enterprise_state_inspector.dart';
 import 'package:flutter_debug_overlay/flutter_debug_overlay.dart';
 
+import '../../core/config/app_review_config.dart';
+
 /// 全局 LogBucket 实例 (用于 flutter_debug_overlay)
 final LogBucket _logBucket = LogBucket();
 
@@ -37,8 +39,18 @@ List<ProviderObserver> getRiverpodObservers() {
 /// 1. child (原始内容)
 /// 2. StateInspectorOverlay (Riverpod 状态时间线，浮动按钮)
 /// 3. DebugOverlay (日志/HTTP 面板，2指长按触发)
+///
+/// 注意: 仅在 shouldShowDebugFeatures 时启用
+/// - Debug 模式: 始终启用
+/// - Release + DIST=internal: 启用
+/// - Release + DIST=appstore: 禁用
 Widget wrapWithDebugOverlay(BuildContext context, Widget? child) {
   final content = child ?? const SizedBox.shrink();
+
+  // 非调试模式直接返回
+  if (!AppReviewConfig.shouldShowDebugFeatures) {
+    return content;
+  }
 
   // 1. 先包装 StateInspectorOverlay (Riverpod 状态追踪)
   // toggleAlignment: 按钮位置（避免遮挡底部导航）
