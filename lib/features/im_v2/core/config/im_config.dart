@@ -17,7 +17,8 @@ import 'package:uuid/uuid.dart';
 import 'package:arise_edx/core/config/app_settings.dart';
 import 'package:arise_edx/core/config/dist_config.dart';
 
-import '../../data/features/conversations/datasources/data_source_mode.dart';
+// DataSourceMode 已通过 AppSettings 导出，此处重新导出保持向后兼容
+export '../../data/features/conversations/datasources/data_source_mode.dart';
 
 // XmppTransport 已移至 core/config/app_settings.dart
 // 此处重新导出以保持向后兼容
@@ -467,12 +468,14 @@ class ImConfig {
     // 基础配置：Release 模式使用 prod，其他使用 dev
     final baseConfig = kReleaseMode ? prod : dev;
 
-    // 从 AppSettings 获取所有 XMPP 连接参数
+    // 从 AppSettings 获取所有可配置参数
     return baseConfig.copyWith(
       xmppTcpUrl: AppSettings.xmppTcpUrl,
       xmppWebsocketUrl: AppSettings.xmppWebsocketUrl,
       transportType: AppSettings.currentTransport,
       allowSelfSignedCert: AppSettings.allowSelfSignedCert,
+      // 数据源模式从 AppSettings 获取（支持运行时切换）
+      conversationListMode: AppSettings.currentDataSourceMode,
     );
   }
 

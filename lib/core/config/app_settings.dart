@@ -64,8 +64,12 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../features/im_v2/data/features/conversations/datasources/data_source_mode.dart';
 import 'config_entry.dart';
 import 'dist_config.dart';
+
+// 导出 DataSourceMode，方便外部导入
+export '../../features/im_v2/data/features/conversations/datasources/data_source_mode.dart';
 
 // 导出依赖类型，方便外部导入
 export 'config_entry.dart' show ConfigEntry, ConfigEntryBase;
@@ -223,6 +227,9 @@ class AppSettings {
   /// IM 认证方式存储 Key
   static const keyImAuthMethod = 'app_im_auth_method';
 
+  /// IM 数据源模式存储 Key
+  static const keyImDataSourceMode = 'app_im_data_source_mode';
+
   // 预留扩展：
   // static const keyLanguage = 'app_language';
   // static const keyTheme = 'app_theme';
@@ -262,11 +269,25 @@ class AppSettings {
     serialize: (m) => m.key,
   );
 
+  /// IM 数据源模式配置项
+  ///
+  /// 控制会话列表数据来源：
+  /// - xmpp: 纯 XMPP 模式
+  /// - hybrid: ClassId + XMPP 混合模式（当前默认）
+  /// - api: 全 API 增量模式（目标模式）
+  static final imDataSourceMode = ConfigEntry<DataSourceMode>(
+    key: keyImDataSourceMode,
+    defaultValue: DataSourceMode.hybridClassId, // 当前默认混合模式
+    parse: DataSourceMode.fromKey,
+    serialize: (m) => m.key,
+  );
+
   /// 所有配置项（用于批量初始化）
   static final List<ConfigEntryBase> _allEntries = [
     server,
     xmppTransport,
     imAuthMethod,
+    imDataSourceMode,
   ];
 
   // ==========================================================================
@@ -331,6 +352,9 @@ class AppSettings {
 
   /// 是否使用 Token 认证（正式方案）
   static bool get useTokenAuth => currentImAuthMethod == ImAuthMethod.token;
+
+  /// 当前 IM 数据源模式
+  static DataSourceMode get currentDataSourceMode => imDataSourceMode.value;
 
   /// 编译时环境（用于显示对比）
   static ServerEnv get compiledServer => ServerEnv.fromKey(_compiledEnv);
@@ -455,6 +479,7 @@ class AppSettings {
     final serverStatus = isServerOverridden ? '[已覆盖]' : '[默认]';
     final transportStatus = xmppTransport.isOverridden ? '[已覆盖]' : '[默认]';
     final authStatus = imAuthMethod.isOverridden ? '[已覆盖]' : '[默认]';
+    final dataSourceStatus = imDataSourceMode.isOverridden ? '[已覆盖]' : '[默认]';
 
     debugPrint('''
 ╔══════════════════════════════════════════════════════════════╗
@@ -463,6 +488,7 @@ class AppSettings {
 ║  服务器: $serverName (${current.tag}) $serverStatus
 ║  传输: ${currentTransport.displayName} $transportStatus
 ║  IM认证: ${currentImAuthMethod.displayName} $authStatus
+║  IM数据源: ${currentDataSourceMode.displayName} $dataSourceStatus
 ║
 ║  业务 API:
 ║    - API Base URL: $apiBaseUrl
@@ -488,6 +514,8 @@ class AppSettings {
         'transportOverridden': xmppTransport.isOverridden,
         'imAuthMethod': currentImAuthMethod.displayName,
         'imAuthMethodOverridden': imAuthMethod.isOverridden,
+        'imDataSourceMode': currentDataSourceMode.displayName,
+        'imDataSourceModeOverridden': imDataSourceMode.isOverridden,
         'api': {
           'baseUrl': apiBaseUrl,
           'cdnBaseUrl': cdnBaseUrl,

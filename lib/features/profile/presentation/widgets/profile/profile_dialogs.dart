@@ -5,7 +5,7 @@ import '../../../../../core/core.dart';
 import '../../../../../core/themes/state/theme_provider.dart';
 import '../../../../../shared/widgets/overlay/app_alert.dart';
 import '../../../../auth/presentation/providers/auth_provider.dart';
-import '../../../../im_v2/presentation/providers/im_session_provider.dart'
+import '../../../../im_v2/presentation/providers/user/im_session_provider.dart'
     show imUserIdProvider;
 
 /// 个人中心页面对话框集合

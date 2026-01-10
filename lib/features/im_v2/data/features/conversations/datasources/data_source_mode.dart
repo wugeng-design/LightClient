@@ -20,7 +20,7 @@ enum DataSourceMode {
   /// 适用场景：
   /// - XMPP 基础功能验证
   /// - 业务 API 不可用时的降级方案
-  xmpp,
+  xmpp('xmpp', '纯 XMPP', '完全基于 XMPP Bookmarks'),
 
   /// 模式 2: classId + XMPP（当前默认）
   ///
@@ -32,7 +32,7 @@ enum DataSourceMode {
   /// 适用场景：
   /// - 当前生产环境
   /// - 班级群成员信息需要业务数据
-  hybridClassId,
+  hybridClassId('hybrid', 'ClassId + XMPP', '班级群通过 API 获取成员'),
 
   /// 模式 3: 全 API 增量混合
   ///
@@ -45,35 +45,30 @@ enum DataSourceMode {
   /// 适用场景：
   /// - 社群改造后的目标模式
   /// - 支持更丰富的业务字段（社区、权限等）
-  apiIncremental,
+  apiIncremental('api', '全 API 增量', 'API 初始列表 + XMPP 实时更新');
+
+  /// 存储/序列化用的 key
+  final String key;
+
+  /// 用户可见的显示名称
+  final String displayName;
+
+  /// 描述说明
+  final String description;
+
+  const DataSourceMode(this.key, this.displayName, this.description);
+
+  /// 从存储字符串解析
+  static DataSourceMode fromKey(String key) {
+    return DataSourceMode.values.firstWhere(
+      (m) => m.key == key.toLowerCase(),
+      orElse: () => DataSourceMode.hybridClassId, // 默认混合模式
+    );
+  }
 }
 
 /// DataSourceMode 扩展方法
 extension DataSourceModeExtension on DataSourceMode {
-  /// 显示名称
-  String get displayName {
-    switch (this) {
-      case DataSourceMode.xmpp:
-        return '纯 XMPP';
-      case DataSourceMode.hybridClassId:
-        return 'ClassId + XMPP';
-      case DataSourceMode.apiIncremental:
-        return '全 API 增量';
-    }
-  }
-
-  /// 简短描述
-  String get description {
-    switch (this) {
-      case DataSourceMode.xmpp:
-        return '完全基于 XMPP Bookmarks';
-      case DataSourceMode.hybridClassId:
-        return '班级群通过 API 获取成员';
-      case DataSourceMode.apiIncremental:
-        return 'API 提供初始列表，XMPP 提供实时更新';
-    }
-  }
-
   /// 是否使用业务 API
   bool get usesBusinessApi {
     switch (this) {

@@ -9,7 +9,7 @@ import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../shared/providers/shared_providers.dart' show globalAuthInterceptorProvider;
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../di/auth_dependency_injection.dart';
-import '../../../im_v2/presentation/providers/im_session_provider.dart';
+import '../../../im_v2/presentation/providers/user/im_session_provider.dart';
 import 'auth_state.dart';
 
 export 'auth_state.dart';

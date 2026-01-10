@@ -67,6 +67,10 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
           _buildImAuthMethodSelector(theme),
           const SizedBox(height: 16),
 
+          // IM 数据源模式选择卡片
+          _buildDataSourceModeSelector(theme),
+          const SizedBox(height: 16),
+
           // 说明卡片
           _buildInfoCard(theme),
         ],
@@ -97,6 +101,7 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
               : AppSettings.xmppTcpUrl,
         ),
         _buildInfoRow(theme, 'IM 认证', AppSettings.currentImAuthMethod.displayName),
+        _buildInfoRow(theme, 'IM 数据源', AppSettings.currentDataSourceMode.displayName),
       ],
     );
   }
@@ -292,6 +297,131 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
         ),
       ),
     );
+  }
+
+  Widget _buildDataSourceModeSelector(AppThemeExtension theme) {
+    final current = AppSettings.currentDataSourceMode;
+
+    return _buildCard(
+      theme: theme,
+      title: 'IM 数据源模式',
+      icon: Icons.storage,
+      children: [
+        _buildDataSourceModeOption(
+          theme: theme,
+          mode: DataSourceMode.xmpp,
+          isSelected: current == DataSourceMode.xmpp,
+        ),
+        const Divider(height: 1),
+        _buildDataSourceModeOption(
+          theme: theme,
+          mode: DataSourceMode.hybridClassId,
+          isSelected: current == DataSourceMode.hybridClassId,
+        ),
+        const Divider(height: 1),
+        _buildDataSourceModeOption(
+          theme: theme,
+          mode: DataSourceMode.apiIncremental,
+          isSelected: current == DataSourceMode.apiIncremental,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDataSourceModeOption({
+    required AppThemeExtension theme,
+    required DataSourceMode mode,
+    required bool isSelected,
+  }) {
+    return InkWell(
+      onTap: _isSwitching ? null : () => _onDataSourceModeSelected(mode),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            // 选中指示器
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isSelected ? theme.primary : Colors.transparent,
+                border: Border.all(
+                  color: isSelected ? theme.primary : theme.border,
+                  width: 2,
+                ),
+              ),
+              child: isSelected
+                  ? const Icon(Icons.check, size: 16, color: Colors.white)
+                  : null,
+            ),
+            const SizedBox(width: 12),
+            // 名称和描述
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    mode.displayName,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: theme.textPrimary,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    mode.description,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onDataSourceModeSelected(DataSourceMode mode) async {
+    final current = AppSettings.currentDataSourceMode;
+    if (mode == current) return;
+
+    setState(() => _isSwitching = true);
+
+    try {
+      // 保存新数据源模式到持久化存储并更新内存
+      await AppSettings.imDataSourceMode.save(mode);
+      Logger.info('🔧 IM 数据源模式已保存: ${mode.key}');
+      Logger.info('🔧 内存数据源模式已更新: ${AppSettings.currentDataSourceMode.displayName}');
+
+      // Invalidate imConfigProvider，强制重建
+      ref.invalidate(imConfigProvider);
+      Logger.info('🔧 imConfigProvider 已 invalidate');
+
+      // 显示成功提示
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('已切换到 ${mode.displayName}，重新进入 IM 后生效'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+        setState(() {}); // 刷新 UI
+      }
+    } catch (e) {
+      Logger.error('IM 数据源模式切换失败: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('切换失败: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSwitching = false);
+      }
+    }
   }
 
   Future<void> _onImAuthMethodSelected(ImAuthMethod method) async {
