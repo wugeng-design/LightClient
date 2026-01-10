@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:arise_edx/shared/providers/shared_providers.dart' show dioProvider;
 import '../../../../presentation/providers/conversation/conversation_provider.dart'
     show
         conversationRepositoryProvider,
@@ -11,6 +12,9 @@ import '../../../../presentation/providers/user/im_session_provider.dart'
     show imUserIdProvider;
 import '../../../../presentation/providers/user/im_user_info_provider.dart'
     show imUserInfoServiceProvider;
+import 'api_conversation_list_source.dart';
+import 'conversation_api_datasource.dart';
+import 'conversation_api_datasource_http.dart';
 import 'conversation_dto.dart';
 import 'conversation_list_data_source.dart';
 import 'data_source_mode.dart';
@@ -22,9 +26,9 @@ import 'xmpp_conversation_list_source.dart';
 /// 从 ImConfig 读取数据源模式配置
 ///
 /// 支持三种模式：
-/// - [DataSourceMode.xmpp]: 纯 XMPP 模式（未实现）
+/// - [DataSourceMode.xmpp]: 纯 XMPP 模式
 /// - [DataSourceMode.hybridClassId]: ClassId + XMPP 混合模式（当前默认）
-/// - [DataSourceMode.apiIncremental]: 全 API 增量混合模式（未实现）
+/// - [DataSourceMode.apiIncremental]: 全 API 增量混合模式
 ///
 /// 切换方式：
 /// - 代码配置：修改 ImConfig.conversationListMode 默认值
@@ -49,11 +53,9 @@ final conversationListDataSourceModeProvider = Provider<DataSourceMode>((ref) {
 /// final stream = ref.watch(conversationListDataSourceProvider).watchConversations();
 /// ```
 ///
-/// 当前支持模式：
+/// 支持模式：
 /// - xmpp: 纯 XMPP 模式
 /// - hybridClassId: ClassId + XMPP 混合模式（当前默认）
-///
-/// 未来支持模式：
 /// - apiIncremental: 全 API 增量混合模式
 final conversationListDataSourceProvider =
     Provider<ConversationListDataSource>((ref) {
@@ -96,8 +98,14 @@ final conversationListDataSourceProvider =
       );
 
     case DataSourceMode.apiIncremental:
-      // TODO(api-datasource): 实现 ApiConversationListSource
-      throw UnimplementedError('ApiConversationListSource not implemented');
+      // 全 API 增量混合模式：API 初始列表 + XMPP 实时更新
+      final apiDatasource = ref.watch(conversationApiDatasourceProvider);
+      final conversationRepository = ref.watch(conversationRepositoryProvider);
+
+      return ApiConversationListSource(
+        conversationApiDatasource: apiDatasource,
+        conversationRepository: conversationRepository,
+      );
   }
 });
 
@@ -118,6 +126,27 @@ final conversationListStreamProvider =
     StreamProvider<List<ConversationDto>>((ref) {
   final dataSource = ref.watch(conversationListDataSourceProvider);
   return dataSource.watchConversations();
+});
+
+// ===========================================================================
+// API 数据源 Provider
+// ===========================================================================
+
+/// 会话列表 API 数据源 Provider
+///
+/// 提供 HTTP API 访问能力，用于：
+/// - ApiConversationListSource
+/// - 独立调用 API（如获取单个会话信息）
+///
+/// 使用方式：
+/// ```dart
+/// final apiDatasource = ref.watch(conversationApiDatasourceProvider);
+/// final conversation = await apiDatasource.getConversationByJid(jid);
+/// ```
+final conversationApiDatasourceProvider =
+    Provider<ConversationApiDatasource>((ref) {
+  final dio = ref.watch(dioProvider);
+  return ConversationApiDatasourceHttp(dio);
 });
 
 // ===========================================================================
