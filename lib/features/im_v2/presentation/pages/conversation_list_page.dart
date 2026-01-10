@@ -15,19 +15,16 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../shared/di/shared_dependency_injection.dart' show classRepositoryProvider;
-import '../../core/config/im_config.dart';
-import '../../core/utils/jid_helper.dart';
 import '../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
-    show conversationListItemsProvider;
+    show conversationListDataSourceModeProvider, conversationListItemsProvider;
+import '../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../domain/entities/conversation_list_item.dart';
-import '../providers/conversation/conversation_provider.dart' hide imConfigProvider;
+import '../providers/conversation/conversation_provider.dart';
 import '../providers/connection/connection_provider.dart' show connectionProvider;
-import '../providers/user/im_session_provider.dart' show imSessionProvider;
 import '../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import '../providers/sync/class_group_sync_provider.dart';
 import '../providers/user/im_permission_provider.dart';
 import '../providers/contact/subscription_provider.dart';
-import '../providers/usecase_providers.dart';
 import '../services/im_navigation_service.dart';
 import '../theme/im_design_tokens.dart';
 import '../theme/message_styles.dart';
@@ -35,8 +32,6 @@ import '../theme/shader_warmup_widget.dart';
 import '../widgets/business/conversation_tile.dart';
 import '../widgets/business/community_tile.dart';
 import '../widgets/business/im_connection_banner.dart';
-import '../widgets/business/start_chat_by_id_dialog.dart';
-import '../widgets/business/join_group_dialog.dart';
 import '../widgets/business/conversation_list_states.dart';
 import 'chat/chat_detail_page.dart';
 import 'community/community_detail_page.dart';
@@ -227,15 +222,33 @@ class ConversationListPage extends ConsumerWidget {
     );
   }
 
-  /// 构建悬浮按钮（管理员专用）
+  /// 构建悬浮按钮（仅 apiIncremental 模式 + 管理员）
+  ///
+  /// NOTE: 时间有限，未对 xmpp/hybridClassId 模式的建群加群功能进行测试，
+  /// 仅在 apiIncremental 模式下开放新建群聊功能。
   Widget? _buildFloatingButton(BuildContext context, WidgetRef ref, ImColorScheme colors) {
+    // 只有 apiIncremental 模式才显示新建群聊入口
+    final mode = ref.watch(conversationListDataSourceModeProvider);
+    if (mode != DataSourceMode.apiIncremental) return null;
+
+    // 只有管理员可以创建群组
     final permissions = ref.watch(imPermissionsProvider);
     if (!permissions.canCreateGroup) return null;
 
     return FloatingActionButton(
       backgroundColor: colors.primary,
       child: const Icon(Icons.add, color: Colors.white),
-      onPressed: () => _showNewChatOptions(context, ref, colors),
+      onPressed: () => _createGroup(context, ref),
+    );
+  }
+
+  /// 新建群聊
+  ///
+  /// 直接打开选人建群页面，创建普通群聊 (type=1, source=2 临时群)
+  Future<void> _createGroup(BuildContext context, WidgetRef ref) async {
+    await ImNavigationService.openCreateGroup(
+      context: context,
+      ref: ref,
     );
   }
 
@@ -243,78 +256,6 @@ class ConversationListPage extends ConsumerWidget {
   bool _shouldShowContacts(WidgetRef ref) {
     final authState = ref.watch(authProvider);
     return authState.user?.isAdmin ?? false;
-  }
-
-  /// 显示发起会话选项
-  void _showNewChatOptions(BuildContext context, WidgetRef ref, ImColorScheme colors) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: Icon(Icons.chat_bubble_outline, color: colors.primary),
-              title: const Text('发起单聊'),
-              subtitle: const Text('输入用户ID开始私聊'),
-              onTap: () {
-                Navigator.pop(context);
-                showStartChatByIdDialog(context, ref);
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.group_add, color: colors.primary),
-              title: const Text('新建群聊'),
-              subtitle: const Text('创建班级讨论群'),
-              onTap: () async {
-                Navigator.pop(context);
-                await ImNavigationService.openCreateGroup(
-                  context: context,
-                  ref: ref,
-                );
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.group, color: colors.primary),
-              title: const Text('加入群聊'),
-              subtitle: const Text('输入群ID加入已有群组'),
-              onTap: () {
-                Navigator.pop(context);
-                _showJoinGroupDialog(context, ref, colors);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 显示加入群聊对话框
-  void _showJoinGroupDialog(BuildContext context, WidgetRef ref, ImColorScheme colors) {
-    final config = ref.read(imConfigProvider);
-    final joinGroupUseCase = ref.read(joinGroupUseCaseProvider);
-
-    // 从 ImSession 获取 domain（统一来源）
-    final session = ref.read(imSessionProvider);
-    final mucDomain = session?.mucDomain ?? '';
-    // 使用 bareJid 的 localpart 作为默认昵称（用于群内身份识别）
-    final defaultNickname = session != null
-        ? JidHelper.getJidLocalpart(session.userBareJid) ?? 'user'
-        : 'user';
-
-    showJoinGroupDialog(
-      context: context,
-      ref: ref,
-      colors: colors,
-      config: config,
-      joinGroupUseCase: joinGroupUseCase,
-      defaultNickname: defaultNickname,
-      mucDomain: mucDomain,
-    );
   }
 
   /// 导航到通讯录页面
