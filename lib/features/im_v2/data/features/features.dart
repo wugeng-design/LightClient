@@ -20,3 +20,6 @@ export 'sync/sync.dart';
 
 // Media - 媒体处理和上传
 export 'media/media.dart';
+
+// Users - 用户信息（多数据源）
+export 'users/users.dart';
