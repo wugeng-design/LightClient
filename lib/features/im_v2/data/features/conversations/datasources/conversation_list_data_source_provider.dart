@@ -4,6 +4,7 @@ import '../../../../presentation/providers/conversation/conversation_provider.da
     show
         conversationRepositoryProvider,
         groupsDaoProvider,
+        vCardsDaoProvider,
         contactRepositoryProvider,
         imConfigProvider;
 import '../../../../presentation/providers/user/im_session_provider.dart'
@@ -14,6 +15,7 @@ import 'conversation_dto.dart';
 import 'conversation_list_data_source.dart';
 import 'data_source_mode.dart';
 import 'hybrid_conversation_list_source.dart';
+import 'xmpp_conversation_list_source.dart';
 
 /// 会话列表数据源配置 Provider
 ///
@@ -48,10 +50,10 @@ final conversationListDataSourceModeProvider = Provider<DataSourceMode>((ref) {
 /// ```
 ///
 /// 当前支持模式：
+/// - xmpp: 纯 XMPP 模式
 /// - hybridClassId: ClassId + XMPP 混合模式（当前默认）
 ///
 /// 未来支持模式：
-/// - xmpp: 纯 XMPP 模式
 /// - apiIncremental: 全 API 增量混合模式
 final conversationListDataSourceProvider =
     Provider<ConversationListDataSource>((ref) {
@@ -59,8 +61,16 @@ final conversationListDataSourceProvider =
 
   switch (mode) {
     case DataSourceMode.xmpp:
-      // TODO(api-datasource): 实现 XmppConversationListSource
-      throw UnimplementedError('XmppConversationListSource not implemented');
+      // 纯 XMPP 模式：只使用本地 XMPP 数据
+      final conversationRepository = ref.watch(conversationRepositoryProvider);
+      final vCardsDao = ref.watch(vCardsDaoProvider);
+      final groupsDao = ref.watch(groupsDaoProvider);
+
+      return XmppConversationListSource(
+        conversationRepository: conversationRepository,
+        vCardsDao: vCardsDao,
+        groupsDao: groupsDao,
+      );
 
     case DataSourceMode.hybridClassId:
       // 获取依赖
