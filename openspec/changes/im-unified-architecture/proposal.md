@@ -1,10 +1,17 @@
 # Proposal: IM 统一架构重构
 
 > **Change ID**: im-unified-architecture
-> **Status**: Draft
+> **Status**: In Progress (核心完成)
 > **Created**: 2025-01-03
+> **Updated**: 2026-01-10
 > **Priority**: P0 (架构基础)
 > **Scope**: 跨层重构
+>
+> **进度统计** (2026-01-11):
+> - 任务完成: 165/230 (71.7%)
+> - 核心功能: ✅ Phase 1-6 基本完成
+> - Phase 7.2: ✅ 6个旧spec已归档 (2025-01-03)
+> - 剩余任务: Phase 7.1 文档、Phase 8 技术债务清理
 
 ## Summary
 

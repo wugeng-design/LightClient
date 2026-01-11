@@ -291,9 +291,10 @@ class ImConfig {
 
   /// 是否允许自签名证书
   ///
-  /// 开发环境服务器通常使用自签名证书
-  /// 启用后，HTTP 上传会跳过 SSL 证书验证
-  /// TODO: 生产环境使用正式证书后改为 false
+  /// - 开发/预发环境: true（自签名证书）
+  /// - 生产环境: false（正式证书）
+  ///
+  /// 由 AppSettings.allowSelfSignedCert 根据 ServerEnv 自动判断
   final bool allowSelfSignedCert;
 
   // === Debug 相关 ===
@@ -422,7 +423,7 @@ class ImConfig {
     this.imMaxVideoSizeMb = 50, // 视频不压缩，限制 50MB
     this.imImageCompressionQuality = 85, // 约等于 AppConfig 的 'medium'
     this.imThumbnailMaxSize = 200,
-    this.allowSelfSignedCert = true, // TODO: 正式证书后改为 false
+    this.allowSelfSignedCert = true, // 实际值由 fromSettings() 从 AppSettings 获取
     // Debug - 使用统一的 DistConfig
     this.enableImDebugFeatures = DistConfig.shouldShowDebugFeatures,
     // 统计
