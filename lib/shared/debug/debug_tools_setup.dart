@@ -19,8 +19,15 @@
 ///      builder: DebugToolsSetup.wrapWithOverlay,
 ///    )
 ///    ```
+///
+/// 3. shared_providers.dart 中添加 HTTP 拦截器:
+///    ```dart
+///    final interceptor = DebugToolsSetup.getDioHttpInterceptor();
+///    if (interceptor != null) dio.interceptors.add(interceptor);
+///    ```
 library;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,4 +64,25 @@ class DebugToolsSetup {
   ///
   /// 此属性可用于运行时检查，但实际依赖在编译时已确定
   static bool get isEnabled => kDebugMode || kProfileMode;
+
+  /// 桥接 Talker 日志到 Debug Overlay
+  ///
+  /// 在 Talker 初始化后调用，将 Talker 日志同步到 flutter_debug_overlay 的 LogBucket
+  static void bridgeTalkerToLogBucket() {
+    debug_tools.bridgeTalkerToLogBucket();
+  }
+
+  /// 获取 Dio HTTP 日志拦截器
+  ///
+  /// 返回 DioLogInterceptor 用于记录 HTTP 请求到 Debug Overlay 的 HTTP 面板
+  /// 返回 null 表示不需要添加拦截器 (Release 模式或调试功能未启用)
+  ///
+  /// 使用方式:
+  /// ```dart
+  /// final interceptor = DebugToolsSetup.getDioHttpInterceptor();
+  /// if (interceptor != null) dio.interceptors.add(interceptor);
+  /// ```
+  static Interceptor? getDioHttpInterceptor() {
+    return debug_tools.getDioHttpInterceptor();
+  }
 }

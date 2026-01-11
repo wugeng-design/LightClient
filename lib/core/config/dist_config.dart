@@ -73,7 +73,8 @@ class DistConfig {
   static const bool enableDetailedNetworkLogs = isInternal;
 
   /// 是否启用 Hive 数据库存储日志
-  static const bool enableHiveStorage = isInternal;
+  /// Debug 模式或内部测试模式启用，用于 TalkerScreen 显示历史日志
+  static const bool enableHiveStorage = kDebugMode || isInternal;
 
   /// Debug 模式或内部测试模式显示调试功能
   static const bool shouldShowDebugFeatures = kDebugMode || isInternal;

@@ -98,6 +98,9 @@ void main() async {
     // 🔥 初始化 Talker 日志系统
     await TalkerLoggerAdapter.init();
 
+    // 🔗 桥接 Talker 日志到 Debug Overlay（右下角小虫子面板）
+    DebugToolsSetup.bridgeTalkerToLogBucket();
+
     // 📝 初始化 IM 文件日志（独立保存 IM 日志）
     await ImFileLogger.init();
 

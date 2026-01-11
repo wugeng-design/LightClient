@@ -24,6 +24,7 @@ import '../../core/http/auth/auth_interceptor.dart';
 import '../../core/logging/talker_logger_adapter.dart';
 import '../../core/config/app_constants.dart';
 import '../../core/config/app_settings.dart';
+import '../debug/debug_tools_setup.dart';
 
 /// API Base URL
 ///
@@ -70,8 +71,14 @@ final dioProvider = Provider<Dio>((ref) {
   final authInterceptor = ref.watch(globalAuthInterceptorProvider);
   dio.interceptors.add(authInterceptor);
 
-  // 🔥 添加 Talker 网络日志拦截器
+  // 🔥 添加 Talker 网络日志拦截器 (用于 TalkerScreen)
   TalkerLoggerAdapter.addDioInterceptor(dio);
+
+  // 🔥 添加 Debug Overlay HTTP 日志拦截器 (用于 Option+F12 HTTP 面板)
+  final httpInterceptor = DebugToolsSetup.getDioHttpInterceptor();
+  if (httpInterceptor != null) {
+    dio.interceptors.add(httpInterceptor);
+  }
 
   return dio;
 });
