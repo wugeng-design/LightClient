@@ -14,6 +14,7 @@ import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
 import 'package:arise_edx/shared/widgets/overlay/overlay.dart';
 
 import '../../domain/events/im_event.dart' as im;
+import 'debug/data_source_comparison_page.dart';
 import 'debug/debug_lifecycle_panel.dart';
 import 'debug/debug_server_capabilities_panel.dart';
 import '../providers/connection/connection_provider.dart';
@@ -77,6 +78,10 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
 
           // Debug 设置
           _buildSettingsCard(),
+          const SizedBox(height: 16),
+
+          // 调试工具
+          _buildDebugToolsCard(),
           const SizedBox(height: 16),
 
           // 数据清理
@@ -209,6 +214,43 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
                   );
                 }
               },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 调试工具卡片
+  Widget _buildDebugToolsCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.bug_report, color: Colors.purple),
+                const SizedBox(width: 8),
+                const Text(
+                  '调试工具',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              leading: const Icon(Icons.compare_arrows, color: Colors.blue),
+              title: const Text('数据源对比'),
+              subtitle: const Text('同时查看 XMPP/Hybrid/API 三种数据源'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const DataSourceComparisonPage(),
+                ),
+              ),
             ),
           ],
         ),
