@@ -38,6 +38,7 @@ import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/group
 import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/roster_dao.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/core/http/network_info.dart';
+import 'package:arise_edx/features/im_v2/data/features/groups/room_join_state_tracker.dart';
 
 // 重新导出 Gap 检测相关类型
 export 'package:arise_edx/features/im_v2/data/features/sync/mam/mam_gap_detector.dart'
@@ -131,13 +132,37 @@ abstract class MamManager {
 
   // ============ 会话管理 API ============
 
-  /// 群聊重入处理
+  /// 群聊加入成功处理
+  ///
+  /// 当收到 self-presence 确认加入群聊时调用：
+  /// 1. 标记房间为已加入状态
+  /// 2. 执行待处理的 MAM 请求
+  /// 3. 重置同步元数据
+  Future<void> onRoomJoined(String roomJid);
+
+  /// 群聊重入处理（兼容旧接口）
   ///
   /// 重置同步起点，取消所有未完成任务
+  @Deprecated('Use onRoomJoined instead')
   Future<void> onRejoinedRoom(String roomJid);
 
   /// 会话删除时清理同步数据
   Future<void> onConversationDeleted(String bareJid);
+
+  // ============ 待处理队列管理 ============
+
+  /// 清空待处理的群聊 MAM 队列
+  ///
+  /// 在连接断开时调用
+  void clearPendingMucMam();
+
+  /// 移除指定群的待处理 MAM 请求
+  ///
+  /// 在群加入失败时调用，避免永远等待
+  void removePendingMucMam(String roomJid);
+
+  /// 获取待处理的群聊 MAM 数量
+  int get pendingMucMamCount;
 
   /// 释放资源
   void dispose();
@@ -147,10 +172,28 @@ abstract class MamManager {
 // 数据类
 // ============================================================================
 
+/// MAM 请求状态
+enum MamRequestStatus {
+  /// 请求成功完成
+  success,
+
+  /// 请求失败
+  failure,
+
+  /// 请求已加入待处理队列（等待群加入后执行）
+  pending,
+}
+
 /// MAM 请求结果
 class MamRequestResult {
-  /// 是否成功
-  final bool success;
+  /// 请求状态
+  final MamRequestStatus status;
+
+  /// 是否成功（兼容旧代码）
+  bool get success => status == MamRequestStatus.success;
+
+  /// 是否待处理
+  bool get isPending => status == MamRequestStatus.pending;
 
   /// 会话 JID
   final String jid;
@@ -162,7 +205,7 @@ class MamRequestResult {
   final String? error;
 
   const MamRequestResult._({
-    required this.success,
+    required this.status,
     required this.jid,
     required this.isIncremental,
     this.error,
@@ -173,7 +216,7 @@ class MamRequestResult {
     required bool isIncremental,
   }) {
     return MamRequestResult._(
-      success: true,
+      status: MamRequestStatus.success,
       jid: jid,
       isIncremental: isIncremental,
     );
@@ -184,10 +227,23 @@ class MamRequestResult {
     required String error,
   }) {
     return MamRequestResult._(
-      success: false,
+      status: MamRequestStatus.failure,
       jid: jid,
       isIncremental: false,
       error: error,
+    );
+  }
+
+  /// 请求已加入待处理队列
+  ///
+  /// 当群聊未加入时，MAM 请求会入队等待
+  factory MamRequestResult.pending({
+    required String jid,
+  }) {
+    return MamRequestResult._(
+      status: MamRequestStatus.pending,
+      jid: jid,
+      isIncremental: false,
     );
   }
 }
@@ -199,6 +255,9 @@ class MamBatchResult {
 
   /// 失败的会话数
   final int failureCount;
+
+  /// 待处理的会话数（等待群加入）
+  final int pendingCount;
 
   /// 单聊请求数
   final int chatCount;
@@ -212,20 +271,40 @@ class MamBatchResult {
   const MamBatchResult({
     required this.successCount,
     required this.failureCount,
+    this.pendingCount = 0,
     required this.chatCount,
     required this.mucCount,
     required this.duration,
   });
 
   /// 总请求数
-  int get totalCount => successCount + failureCount;
+  int get totalCount => successCount + failureCount + pendingCount;
 
   /// 是否全部成功
-  bool get allSucceeded => failureCount == 0 && successCount > 0;
+  bool get allSucceeded => failureCount == 0 && pendingCount == 0 && successCount > 0;
 
   @override
   String toString() =>
-      'MamBatchResult(success: $successCount, fail: $failureCount, chat: $chatCount, muc: $mucCount)';
+      'MamBatchResult(success: $successCount, fail: $failureCount, pending: $pendingCount, chat: $chatCount, muc: $mucCount)';
+}
+
+/// 待处理的群聊 MAM 请求
+class _PendingMucMamRequest {
+  final int? max;
+  final String? afterId;
+  final String? beforeId;
+  final DateTime createdAt;
+
+  _PendingMucMamRequest({
+    this.max,
+    this.afterId,
+    this.beforeId,
+  }) : createdAt = DateTime.now();
+
+  /// 是否已超时（默认 2 分钟）
+  bool isExpired([Duration timeout = const Duration(minutes: 2)]) {
+    return DateTime.now().difference(createdAt) > timeout;
+  }
 }
 
 // ============================================================================
@@ -239,6 +318,7 @@ class MamManagerImpl implements MamManager {
   final ConversationSyncMetaDao _syncMetaDao;
   final ImConfig _config;
   final EventBus _eventBus;
+  final RoomJoinStateTracker _roomStateTracker;
 
   // ============ 扩展依赖（完整性同步）============
   final MamSyncTasksDao _tasksDao;
@@ -261,6 +341,10 @@ class MamManagerImpl implements MamManager {
 
   /// 是否已 dispose
   bool _isDisposed = false;
+
+  /// 待处理的群聊 MAM 请求队列
+  /// Key: roomBareJid, Value: 请求参数
+  final Map<String, _PendingMucMamRequest> _pendingMucMam = {};
 
   /// 是否网络可用
   bool _isNetworkAvailable = true;
@@ -286,6 +370,7 @@ class MamManagerImpl implements MamManager {
     required ConversationSyncMetaDao syncMetaDao,
     required ImConfig config,
     required EventBus eventBus,
+    required RoomJoinStateTracker roomStateTracker,
     required MamSyncTasksDao tasksDao,
     required ConversationsDao conversationsDao,
     required MessagesDao messagesDao,
@@ -297,6 +382,7 @@ class MamManagerImpl implements MamManager {
         _syncMetaDao = syncMetaDao,
         _config = config,
         _eventBus = eventBus,
+        _roomStateTracker = roomStateTracker,
         _tasksDao = tasksDao,
         _conversationsDao = conversationsDao,
         _messagesDao = messagesDao,
@@ -432,6 +518,38 @@ class MamManagerImpl implements MamManager {
     int? max,
   }) async {
     final normalizedJid = JidHelper.normalizeBareJid(mucBareJid);
+
+    // 检查房间是否已加入
+    if (!_roomStateTracker.isRoomJoined(normalizedJid)) {
+      // 未加入，加入待处理队列
+      imLog(
+        '⏳ 群 $normalizedJid 未加入，MAM 请求加入待处理队列',
+        tag: _tag,
+      );
+      _pendingMucMam[normalizedJid] = _PendingMucMamRequest(
+        max: max,
+        afterId: afterId,
+        beforeId: beforeId,
+      );
+      return MamRequestResult.pending(jid: normalizedJid);
+    }
+
+    // 已加入，执行实际请求
+    return _doRequestMucMam(
+      normalizedJid,
+      max: max,
+      afterId: afterId,
+      beforeId: beforeId,
+    );
+  }
+
+  /// 执行实际的群聊 MAM 请求
+  Future<MamRequestResult> _doRequestMucMam(
+    String normalizedJid, {
+    int? max,
+    String? afterId,
+    String? beforeId,
+  }) async {
     final isIncremental = afterId != null && afterId.isNotEmpty;
 
     for (var attempt = 0; attempt <= _mucRetryCount; attempt++) {
@@ -518,17 +636,24 @@ class MamManagerImpl implements MamManager {
 
     int successCount = 0;
     int failureCount = 0;
+    int pendingCount = 0;
 
     // 单聊和群聊并发拉取
-    final results = await Future.wait([
-      _batchFetch(chatJids, batchSize, delayMs, _fetchChatMam, token),
-      _batchFetch(mucJids, batchSize, delayMs, _fetchMucMam, token),
-    ]);
+    final chatFuture = _batchFetch(chatJids, batchSize, delayMs, _fetchChatMam, token);
+    final mucFuture = _batchFetchMuc(mucJids, batchSize, delayMs, token);
 
-    for (final result in results) {
-      successCount += result.$1;
-      failureCount += result.$2;
-    }
+    final results = await Future.wait([chatFuture, mucFuture]);
+
+    // 单聊结果
+    final chatResult = results[0] as (int, int);
+    successCount += chatResult.$1;
+    failureCount += chatResult.$2;
+
+    // 群聊结果（包含 pending）
+    final mucResult = results[1] as (int, int, int);
+    successCount += mucResult.$1;
+    failureCount += mucResult.$2;
+    pendingCount += mucResult.$3;
 
     // 等待数据库写入完成
     await _flushCallback?.call();
@@ -538,6 +663,7 @@ class MamManagerImpl implements MamManager {
     final result = MamBatchResult(
       successCount: successCount,
       failureCount: failureCount,
+      pendingCount: pendingCount,
       chatCount: chatJids.length,
       mucCount: mucJids.length,
       duration: stopwatch.elapsed,
@@ -549,7 +675,7 @@ class MamManagerImpl implements MamManager {
     return result;
   }
 
-  /// 批量拉取（带并发控制）
+  /// 批量拉取（带并发控制）- 用于单聊
   Future<(int success, int fail)> _batchFetch(
     List<String> jids,
     int batchSize,
@@ -585,6 +711,50 @@ class MamManagerImpl implements MamManager {
     return (success, fail);
   }
 
+  /// 批量拉取群聊 MAM（带并发控制）
+  ///
+  /// 返回三元组：(成功数, 失败数, 待处理数)
+  Future<(int success, int fail, int pending)> _batchFetchMuc(
+    List<String> jids,
+    int batchSize,
+    int delayMs,
+    CancellationToken token,
+  ) async {
+    int success = 0;
+    int fail = 0;
+    int pending = 0;
+
+    for (var i = 0; i < jids.length; i += batchSize) {
+      token.throwIfCancelled();
+
+      final batch = jids.skip(i).take(batchSize).toList();
+      final results = await Future.wait(
+        batch.map((jid) => _fetchMucMam(jid, token)),
+      );
+
+      for (final status in results) {
+        switch (status) {
+          case MamRequestStatus.success:
+            success++;
+            break;
+          case MamRequestStatus.failure:
+            fail++;
+            break;
+          case MamRequestStatus.pending:
+            pending++;
+            break;
+        }
+      }
+
+      // 批次间延迟
+      if (i + batchSize < jids.length) {
+        await Future.delayed(Duration(milliseconds: delayMs));
+      }
+    }
+
+    return (success, fail, pending);
+  }
+
   /// 拉取单聊 MAM（使用增量策略）
   Future<bool> _fetchChatMam(String bareJid, CancellationToken token) async {
     try {
@@ -609,7 +779,13 @@ class MamManagerImpl implements MamManager {
   }
 
   /// 拉取群聊 MAM（使用增量策略）
-  Future<bool> _fetchMucMam(String mucBareJid, CancellationToken token) async {
+  ///
+  /// 返回值：
+  /// - `MamRequestStatus.success` - 成功
+  /// - `MamRequestStatus.pending` - 等待群加入
+  /// - `MamRequestStatus.failure` - 失败
+  Future<MamRequestStatus> _fetchMucMam(
+      String mucBareJid, CancellationToken token) async {
     try {
       token.throwIfCancelled();
 
@@ -623,11 +799,11 @@ class MamManagerImpl implements MamManager {
         beforeId: (lastStanzaId?.isNotEmpty != true) ? '' : null,
       );
 
-      return result.success;
+      return result.status;
     } on CancelledException {
       rethrow;
     } catch (e) {
-      return false;
+      return MamRequestStatus.failure;
     }
   }
 
@@ -891,13 +1067,47 @@ class MamManagerImpl implements MamManager {
   // ===========================================================================
 
   @override
-  Future<void> onRejoinedRoom(String roomJid) async {
+  Future<void> onRoomJoined(String roomJid) async {
     final roomBareJid = JidHelper.normalizeBareJid(roomJid);
-    imLog('🔄 群聊重入 - $roomBareJid', tag: _tag);
+    imLog('✅ 群聊加入成功 - $roomBareJid', tag: _tag);
 
+    // 1. 标记房间已加入
+    _roomStateTracker.markRoomJoined(roomBareJid);
+
+    // 2. 清理过期的待处理请求
+    _cleanupExpiredPendingMam();
+
+    // 3. 检查是否有待处理的 MAM 请求
+    final pending = _pendingMucMam.remove(roomBareJid);
+    if (pending != null) {
+      imLog('🔄 群 $roomBareJid 已加入，执行待处理的 MAM 请求', tag: _tag);
+
+      // 异步执行 MAM 请求，不阻塞当前流程
+      _doRequestMucMam(
+        roomBareJid,
+        max: pending.max,
+        afterId: pending.afterId,
+        beforeId: pending.beforeId,
+      ).then((result) {
+        if (result.success) {
+          imLogSuccess('🔄 待处理 MAM 完成: $roomBareJid', tag: _tag);
+        } else {
+          imLogWarn('🔄 待处理 MAM 失败: $roomBareJid - ${result.error}', tag: _tag);
+        }
+      });
+    }
+
+    // 4. 重置同步元数据
     await _tasksDao.cancelAllForConversation(roomBareJid);
     await _syncMetaDao.reset(roomBareJid);
     await _syncMetaDao.updateLastSyncedUntil(roomBareJid, DateTime.now().toUtc());
+  }
+
+  @override
+  @Deprecated('Use onRoomJoined instead')
+  Future<void> onRejoinedRoom(String roomJid) async {
+    // 兼容旧代码，委托给 onRoomJoined
+    await onRoomJoined(roomJid);
   }
 
   @override
@@ -906,6 +1116,9 @@ class MamManagerImpl implements MamManager {
     imLog('🗑️ 清理会话同步数据 $conversationBareJid', tag: _tag);
 
     try {
+      // 清理待处理队列
+      _pendingMucMam.remove(conversationBareJid);
+
       final cancelledCount =
           await _tasksDao.cancelAllForConversation(conversationBareJid);
       if (cancelledCount > 0) {
@@ -926,6 +1139,44 @@ class MamManagerImpl implements MamManager {
   }
 
   // ===========================================================================
+  // 待处理队列管理
+  // ===========================================================================
+
+  @override
+  void clearPendingMucMam() {
+    final count = _pendingMucMam.length;
+    if (count > 0) {
+      _pendingMucMam.clear();
+      imLog('🧹 清空待处理 MAM 队列（$count 个）', tag: _tag);
+    }
+  }
+
+  @override
+  void removePendingMucMam(String roomJid) {
+    final normalizedJid = JidHelper.normalizeBareJid(roomJid);
+    if (_pendingMucMam.remove(normalizedJid) != null) {
+      imLog('🧹 移除待处理 MAM: $normalizedJid', tag: _tag);
+    }
+  }
+
+  @override
+  int get pendingMucMamCount => _pendingMucMam.length;
+
+  /// 清理过期的待处理请求
+  void _cleanupExpiredPendingMam() {
+    final expiredJids = <String>[];
+    for (final entry in _pendingMucMam.entries) {
+      if (entry.value.isExpired()) {
+        expiredJids.add(entry.key);
+      }
+    }
+    for (final jid in expiredJids) {
+      _pendingMucMam.remove(jid);
+      imLogWarn('⏱️ 待处理 MAM 请求超时: $jid', tag: _tag);
+    }
+  }
+
+  // ===========================================================================
   // 资源清理
   // ===========================================================================
 
@@ -933,6 +1184,9 @@ class MamManagerImpl implements MamManager {
   void dispose() {
     _isDisposed = true;
     _isRunning = false;
+
+    // 清空待处理队列
+    _pendingMucMam.clear();
 
     _networkSubscription?.cancel();
     _networkDebounceTimer?.cancel();

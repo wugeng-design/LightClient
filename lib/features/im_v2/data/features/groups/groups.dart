@@ -8,6 +8,7 @@
 library;
 
 export 'muc_manager.dart';
+export 'room_join_state_tracker.dart';
 
 // Services
 export 'services/group_avatar_service.dart';

@@ -35,6 +35,7 @@ import 'package:arise_edx/features/im_v2/data/features/sync/mam/mam_manager.dart
 import 'package:arise_edx/features/im_v2/data/features/sync/class/class_sync_manager.dart';
 import 'package:arise_edx/features/im_v2/data/features/sync/retry/retry_manager.dart';
 import 'package:arise_edx/features/im_v2/data/features/groups/handlers/muc_rejoin_handler.dart';
+import 'package:arise_edx/features/im_v2/data/features/groups/room_join_state_tracker.dart';
 import 'package:arise_edx/features/im_v2/data/models/class_dto.dart';
 import 'package:arise_edx/shared/providers/shared_providers.dart' show networkInfoProvider;
 import 'package:arise_edx/shared/di/shared_dependency_injection.dart' show classRemoteDatasourceProvider, userRemoteDatasourceProvider, classRepositoryProvider;
@@ -66,6 +67,26 @@ final presenceCacheProvider = Provider<PresenceCache>((ref) {
   ref.watch(imUserBareJidProvider);
 
   return PresenceCache();
+});
+
+/// RoomJoinStateTracker Provider
+///
+/// 房间加入状态追踪器（内存级别）
+///
+/// 追踪当前会话中已成功加入的 MUC 房间。
+/// XMPP MUC 特性：断开连接 = 自动离开所有群。
+///
+/// 使用场景：
+/// - MAM 请求前检查群是否已加入（避免 forbidden 错误）
+/// - 群加入成功后标记状态
+/// - 连接断开时重置所有状态
+///
+/// Phase: MAM 完整性同步系统 - MUC 状态追踪
+final roomJoinStateTrackerProvider = Provider<RoomJoinStateTracker>((ref) {
+  // 监听业务用户变化，用户切换时状态会被清空重建
+  ref.watch(imUserBareJidProvider);
+
+  return RoomJoinStateTracker();
 });
 
 // ===========================================================================
@@ -118,17 +139,20 @@ final sendCoordinatorProvider = Provider<SendCoordinator>((ref) {
 
 /// MucRejoinHandler Provider
 ///
-/// MUC 重入处理器，监听自己加入群聊的事件
-/// 调用 MamManager.onRejoinedRoom 重置同步起点
+/// MUC 重入处理器，监听自己加入/离开群聊的事件
+/// - 加入时：调用 MamManager.onRoomJoined 触发 MAM 同步
+/// - 离开时：更新 RoomJoinStateTracker 状态
 ///
 /// Phase: MAM 完整性同步系统 - 群聊重入处理
 final mucRejoinHandlerProvider = Provider<MucRejoinHandler>((ref) {
   final eventBus = ref.watch(imEventBusRequiredProvider);
   final mamManager = ref.watch(mamManagerProvider);
+  final roomStateTracker = ref.watch(roomJoinStateTrackerProvider);
 
   final handler = MucRejoinHandler(
     eventBus: eventBus,
     mamManager: mamManager,
+    roomStateTracker: roomStateTracker,
   );
 
   // 启动处理器
@@ -220,6 +244,7 @@ final mucManagerProvider = Provider<MucManager>((ref) {
 /// - 完整性同步（时间片分段）
 /// - Gap Detection（事件驱动）
 /// - 会话同步管理（群聊重入、会话删除）
+/// - MUC MAM 待处理队列（等待群加入后执行）
 ///
 /// 合并了原 MamSyncManager 的功能，提供统一的 MAM 操作入口
 final mamManagerProvider = Provider<MamManager>((ref) {
@@ -227,6 +252,7 @@ final mamManagerProvider = Provider<MamManager>((ref) {
   final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
   final config = ref.watch(imConfigProvider);
   final eventBus = ref.watch(imEventBusRequiredProvider);
+  final roomStateTracker = ref.watch(roomJoinStateTrackerProvider);
   final tasksDao = ref.watch(mamSyncTasksDaoProvider);
   final conversationsDao = ref.watch(conversationsDaoProvider);
   final messagesDao = ref.watch(messagesDaoProvider);
@@ -240,6 +266,7 @@ final mamManagerProvider = Provider<MamManager>((ref) {
     syncMetaDao: syncMetaDao,
     config: config,
     eventBus: eventBus,
+    roomStateTracker: roomStateTracker,
     tasksDao: tasksDao,
     conversationsDao: conversationsDao,
     messagesDao: messagesDao,

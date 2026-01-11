@@ -1,14 +1,16 @@
-/// MUC 重入处理器
+/// MUC 房间状态处理器
 ///
-/// MAM 完整性同步系统 - 群聊重入场景处理
+/// 监听群聊加入/离开事件，协调 MAM 同步。
 ///
 /// 职责：
-/// - 监听自己加入群聊的事件
-/// - 调用 MamManager.onRejoinedRoom 重置同步起点
+/// - 监听 GroupEventReceived(memberJoined) + isSelfPresence
+/// - 调用 MamManager.onRoomJoined 触发待处理 MAM 并重置同步状态
+/// - 监听 memberLeft/memberKicked 事件更新房间状态
 ///
 /// 场景：
-/// - 被踢后重新加入群聊
-/// - 首次加入新群聊（安全处理，相当于设置同步起点）
+/// - 首次加入群聊 → 触发 MAM 历史拉取
+/// - 被踢后重新加入 → 重置同步起点
+/// - 离开/被踢 → 清理房间状态
 library;
 
 import 'dart:async';
@@ -18,59 +20,88 @@ import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/data/features/sync/mam/mam_manager.dart';
+import 'package:arise_edx/features/im_v2/data/features/groups/room_join_state_tracker.dart';
 
-/// MUC 重入处理器
+/// MUC 房间状态处理器
 ///
-/// 监听 GroupEventReceived(memberJoined) 事件
-/// 检测是否为当前用户加入群聊，若是则调用 onRejoinedRoom
+/// 监听 GroupEventReceived 事件，协调房间状态和 MAM 同步
 class MucRejoinHandler {
   final EventBus _eventBus;
   final MamManager _mamManager;
+  final RoomJoinStateTracker _roomStateTracker;
 
   StreamSubscription<IMEvent>? _subscription;
+
+  static const String _tag = 'MucRejoinHandler';
 
   MucRejoinHandler({
     required EventBus eventBus,
     required MamManager mamManager,
+    required RoomJoinStateTracker roomStateTracker,
   })  : _eventBus = eventBus,
-        _mamManager = mamManager;
+        _mamManager = mamManager,
+        _roomStateTracker = roomStateTracker;
 
   /// 启动处理器
   void start() {
     _subscription = _eventBus.on<GroupEventReceived>().listen(_handleGroupEvent);
-    imLogSuccess('已启动', tag: 'MucRejoinHandler');
+    imLogSuccess('已启动', tag: _tag);
   }
 
   /// 处理群聊事件
   void _handleGroupEvent(GroupEventReceived event) {
-    // 只处理 memberJoined 事件
-    if (event.groupEventType != GroupEventType.memberJoined) {
-      return;
-    }
-
-    // 检查是否是当前用户加入（通过 isSelfPresence 标记）
+    // 检查是否是当前用户的 presence（通过 isSelfPresence 标记）
     final isSelfPresence = event.data['isSelfPresence'] as bool? ?? false;
+    if (!isSelfPresence) return;
 
-    if (isSelfPresence) {
-      imLog('检测到自己加入群聊 - ${event.roomBareJid}', tag: 'MucRejoinHandler');
-      _handleSelfJoined(event.roomBareJid);
+    final roomBareJid = JidHelper.normalizeBareJid(event.roomBareJid);
+
+    switch (event.groupEventType) {
+      case GroupEventType.memberJoined:
+        // 自己加入群聊
+        _handleSelfJoined(roomBareJid);
+        break;
+
+      case GroupEventType.memberLeft:
+      case GroupEventType.memberKicked:
+        // 自己离开/被踢
+        _handleSelfLeft(roomBareJid);
+        break;
+
+      default:
+        // 其他事件不处理
+        break;
     }
   }
 
   /// 处理自己加入群聊
-  Future<void> _handleSelfJoined(String roomJid) async {
+  Future<void> _handleSelfJoined(String roomBareJid) async {
+    imLog('✅ 检测到自己加入群聊 - $roomBareJid', tag: _tag);
+
     try {
-      final roomBareJid = JidHelper.normalizeBareJid(roomJid);
-      await _mamManager.onRejoinedRoom(roomBareJid);
-      imLogSuccess('已重置群聊同步起点 - $roomBareJid', tag: 'MucRejoinHandler');
-    } catch (e) {
-      imLogError('重置同步起点失败', tag: 'MucRejoinHandler', error: e);
+      // 通知 MamManager（内部会标记状态 + 处理待处理队列 + 重置同步元数据）
+      await _mamManager.onRoomJoined(roomBareJid);
+      imLogSuccess('已处理群聊加入 - $roomBareJid', tag: _tag);
+    } catch (e, stack) {
+      imLogError('处理群聊加入失败', tag: _tag, error: e, stackTrace: stack);
     }
+  }
+
+  /// 处理自己离开/被踢
+  void _handleSelfLeft(String roomBareJid) {
+    imLog('🚪 检测到自己离开群聊 - $roomBareJid', tag: _tag);
+
+    // 更新房间状态
+    _roomStateTracker.markRoomLeft(roomBareJid);
+
+    // 移除待处理的 MAM 请求（如果有）
+    _mamManager.removePendingMucMam(roomBareJid);
   }
 
   /// 停止处理器
   void dispose() {
     _subscription?.cancel();
     _subscription = null;
+    imLog('已停止', tag: _tag);
   }
 }
