@@ -17,6 +17,7 @@ import '../../domain/events/im_event.dart' as im;
 import 'debug/data_source_comparison_page.dart';
 import 'debug/debug_lifecycle_panel.dart';
 import 'debug/debug_server_capabilities_panel.dart';
+import 'debug/im_api_test_page.dart';
 import '../providers/connection/connection_provider.dart';
 import '../providers/connection/im_module_provider.dart';
 import '../providers/user/im_session_provider.dart';
@@ -249,6 +250,19 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
                 context,
                 MaterialPageRoute(
                   builder: (_) => const DataSourceComparisonPage(),
+                ),
+              ),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.api, color: Colors.green),
+              title: const Text('API 接口测试'),
+              subtitle: const Text('测试 IM API 请求和响应'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ImApiTestPage(),
                 ),
               ),
             ),
