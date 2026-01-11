@@ -4,6 +4,7 @@
 /// 1. 获取音频时长
 /// 2. 上传到服务器
 /// 3. 构建并发送 XMPP 消息
+/// 4. 更新会话 lastMessage（P2-2 修复）
 library;
 
 import 'dart:io';
@@ -14,6 +15,8 @@ import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
 import 'package:arise_edx/features/im_v2/data/features/media/processing/audio_processor.dart';
 import 'package:arise_edx/features/im_v2/data/features/media/upload/http_upload_service.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/storage/persistence_queue.dart';
+import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 
@@ -60,6 +63,7 @@ class AudioMessageSender {
   final HttpUploadService _uploadService;
   final SendCoordinator _sendCoordinator;
   final EventBus _eventBus;
+  final PersistenceQueue _queue;
 
   static const _uuid = Uuid();
 
@@ -67,9 +71,11 @@ class AudioMessageSender {
     required HttpUploadService uploadService,
     required SendCoordinator sendCoordinator,
     required EventBus eventBus,
+    required PersistenceQueue queue,
   })  : _uploadService = uploadService,
         _sendCoordinator = sendCoordinator,
-        _eventBus = eventBus;
+        _eventBus = eventBus,
+        _queue = queue;
 
   /// 发送音频消息
   ///
@@ -158,7 +164,16 @@ class AudioMessageSender {
       await _sendCoordinator.sendMessage(message);
       onProgress?.call(AudioSendStage.sendingMessage, 1.0);
 
-      // 4. 完成
+      // 4. P2-2 修复：更新会话 lastMessage
+      await _queue.enqueue([
+        UpdateConversationMetadata(
+          conversationBareJid: toJid,
+          lastMessagePreview: '[语音]',
+          lastMessageTime: message.timestamp,
+        ),
+      ]);
+
+      // 5. 完成
       onProgress?.call(AudioSendStage.completed, 1.0);
       imLogSuccess('音频消息发送完成 $messageId', tag: 'AudioSender');
 

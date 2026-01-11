@@ -27,7 +27,9 @@
 library;
 
 import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/domain/operations/message_operation.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.dart';
+import 'package:arise_edx/features/im_v2/domain/services/conversation_sync_handler.dart';
 
 /// 编辑消息请求
 class EditMessageRequest {
@@ -83,14 +85,19 @@ enum EditFailureReason {
 ///
 /// Phase 14: 消息编辑功能
 /// XEP-0308: Last Message Correction
+///
+/// P2-2 改进: 编辑成功后自动同步会话 lastMessage
 class EditMessageUseCase {
   final MessageRepository _messageRepository;
+  final ConversationSyncHandler _syncHandler;
   final String _currentUserBareJid;
 
   EditMessageUseCase({
     required MessageRepository messageRepository,
+    required ConversationSyncHandler syncHandler,
     required String currentUserBareJid,
   })  : _messageRepository = messageRepository,
+        _syncHandler = syncHandler,
         _currentUserBareJid = currentUserBareJid;
 
   /// 执行编辑消息
@@ -139,6 +146,15 @@ class EditMessageUseCase {
       await _messageRepository.editMessage(
         messageId: request.messageId,
         newBody: trimmedBody,
+      );
+
+      // 7. P2-2: 同步会话 lastMessage（如果编辑的是 lastMessage）
+      await _syncHandler.syncAfterOperation(
+        EditOperation(
+          messageId: request.messageId,
+          newBody: trimmedBody,
+          conversationBareJid: message.conversationBareJid,
+        ),
       );
 
       return const EditSuccess();

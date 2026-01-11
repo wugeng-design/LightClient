@@ -626,22 +626,40 @@ arise_edx: feature/im-websocket-support (依赖 whixp 完成后)
 
 ---
 
-#### P2-2: 统一消息会话更新逻辑
+#### P2-2: 统一消息会话更新逻辑 ✅ 已完成
 
-- [ ] 分析两种方式的优缺点
-- [ ] 确定统一的架构模式
-- [ ] 迁移所有消息类型到统一模式
-- [ ] 更新文档
+> **完成时间**: 2026-01-11
+> **设计文档**: `.claude/plans/sunny-sniffing-rabbit.md`
 
-**问题**:
-- 文本消息在 UseCase 层管理会话更新
-- 媒体消息在 Coordinator 层管理会话更新
+**问题分析**:
+- 发送消息：✅ UseCase 层更新
+- 撤回消息：❌ Bug - lastMessage 未刷新
+- 编辑消息：❌ Bug - lastMessage 未更新
+- 删除消息：✅ Provider 层更新
+- 转发消息：✅ Provider 层更新
+- 音频发送：❌ Bug - 完全遗漏更新
 
-**相关文件**:
-- `lib/features/im_v2/domain/usecases/message/send_message_usecase.dart`
-- `lib/features/im_v2/data/coordinators/send_coordinator.dart`
+**解决方案**:
+创建统一的 `ConversationSyncHandler` 处理消息操作后的会话同步。
 
-**影响**: 架构不一致，维护困难
+**已完成**:
+- [x] 创建 `MessageOperation` sealed class (domain/operations/message_operation.dart)
+- [x] 创建 `ConversationSyncHandler` (domain/services/conversation_sync_handler.dart)
+- [x] 创建 `conversationSyncHandlerProvider` (presentation/providers/conversation/)
+- [x] 修复 `RetractMessageUseCase` - 撤回后刷新 lastMessage
+- [x] 修复 `EditMessageUseCase` - 编辑后更新 lastMessage
+- [x] 修复 `AudioMessageSender` - 添加 UpdateConversationMetadata
+
+**新增文件**:
+- `lib/features/im_v2/domain/operations/message_operation.dart`
+- `lib/features/im_v2/domain/services/conversation_sync_handler.dart`
+
+**修改文件**:
+- `domain/usecases/message/retract_message_usecase.dart`
+- `domain/usecases/message/edit_message_usecase.dart`
+- `data/features/messaging/senders/audio_message_sender.dart`
+- `presentation/providers/message/message_usecase_providers.dart`
+- `presentation/providers/conversation/conversation_usecase_providers.dart`
 
 ---
 

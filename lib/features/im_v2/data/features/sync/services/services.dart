@@ -17,5 +17,4 @@ export 'bookmarks_sync_service.dart';
 export 'muc_join_service.dart';
 export 'mam_fetch_service.dart';
 export '../class/class_member_sync_service.dart';
-export 'failed_message_retry_service.dart';
 export 'user_info_sync_service.dart';

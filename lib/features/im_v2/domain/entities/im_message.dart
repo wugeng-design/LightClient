@@ -117,6 +117,22 @@ class ImMessage with Debuggable {
   /// 从 fromJid 中提取 room@conference.server 部分
   String? get groupBareJid => isGroupMessage ? fromJid.split('/').first : null;
 
+  /// 获取消息所属的会话 bare JID
+  ///
+  /// - 群聊消息：使用 fromJid 的 bare JID（room@conference.server）
+  /// - 单聊消息：
+  ///   - 自己发送的：使用 toJid（对方的 bare JID）
+  ///   - 对方发送的：使用 fromJid 的 bare JID
+  String get conversationBareJid {
+    if (isGroupMessage) {
+      return JidHelper.toBareJid(fromJid);
+    }
+    // 单聊消息：自己发的用 toJid，对方发的用 fromJid
+    return isSentByMe
+        ? JidHelper.toBareJid(toJid)
+        : JidHelper.toBareJid(fromJid);
+  }
+
   /// 获取发送者显示名称
   /// - 群组消息：使用 senderNickname
   /// - 单聊消息：使用 fromJid 的用户名部分

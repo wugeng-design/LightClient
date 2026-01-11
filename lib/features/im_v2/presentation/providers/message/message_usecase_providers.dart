@@ -9,6 +9,7 @@ import '../../../domain/usecases/message/retract_message_usecase.dart';
 import '../../../domain/usecases/message/send_message_usecase.dart';
 import '../connection/connection_provider.dart';
 import '../conversation/conversation_provider.dart';
+import '../conversation/conversation_usecase_providers.dart' show conversationSyncHandlerProvider;
 import '../infrastructure/repository_providers.dart';
 
 // ===========================================================================
@@ -56,12 +57,16 @@ final getConversationMessagesUseCaseProvider = Provider<GetConversationMessagesU
 // ===========================================================================
 
 /// RetractMessageUseCase Provider - 消息撤回 (XEP-0424)
+///
+/// P2-2 改进: 添加 ConversationSyncHandler 用于同步会话 lastMessage
 final retractMessageUseCaseProvider = Provider<RetractMessageUseCase>((ref) {
   final messageRepository = ref.watch(messageRepositoryProvider);
+  final syncHandler = ref.watch(conversationSyncHandlerProvider);
   final currentUserBareJid = ref.watch(connectedImJidProvider) ?? '';
 
   return RetractMessageUseCase(
     messageRepository: messageRepository,
+    syncHandler: syncHandler,
     currentUserBareJid: currentUserBareJid,
   );
 });
@@ -69,12 +74,15 @@ final retractMessageUseCaseProvider = Provider<RetractMessageUseCase>((ref) {
 /// EditMessageUseCase Provider - 消息编辑 (XEP-0308)
 ///
 /// 注意: 使用 connectedImJidProvider（真实 XMPP JID）
+/// P2-2 改进: 添加 ConversationSyncHandler 用于同步会话 lastMessage
 final editMessageUseCaseProvider = Provider<EditMessageUseCase>((ref) {
   final messageRepository = ref.watch(messageRepositoryProvider);
+  final syncHandler = ref.watch(conversationSyncHandlerProvider);
   final currentUserBareJid = ref.watch(connectedImJidProvider) ?? '';
 
   return EditMessageUseCase(
     messageRepository: messageRepository,
+    syncHandler: syncHandler,
     currentUserBareJid: currentUserBareJid,
   );
 });

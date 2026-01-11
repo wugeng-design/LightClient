@@ -6,6 +6,7 @@
 /// - 验证消息是否是自己发送的
 /// - 验证是否在 2 分钟时间限制内
 /// - 调用 MessageRepository 撤回消息
+/// - 同步会话的 lastMessage（如果撤回的是 lastMessage）
 ///
 /// 架构位置：
 /// ```
@@ -26,7 +27,9 @@
 library;
 
 import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/domain/operations/message_operation.dart';
 import 'package:arise_edx/features/im_v2/domain/repositories/message_repository.dart';
+import 'package:arise_edx/features/im_v2/domain/services/conversation_sync_handler.dart';
 
 /// 撤回消息请求
 class RetractMessageRequest {
@@ -75,8 +78,11 @@ enum RetractFailureReason {
 ///
 /// Phase 14: 消息撤回功能
 /// XEP-0424: Message Retraction
+///
+/// P2-2 改进: 撤回成功后自动同步会话 lastMessage
 class RetractMessageUseCase {
   final MessageRepository _messageRepository;
+  final ConversationSyncHandler _syncHandler;
   final String _currentUserBareJid;
 
   /// 撤回时间限制（秒）
@@ -85,9 +91,11 @@ class RetractMessageUseCase {
 
   RetractMessageUseCase({
     required MessageRepository messageRepository,
+    required ConversationSyncHandler syncHandler,
     required String currentUserBareJid,
     this.timeLimitSeconds = 120,
   })  : _messageRepository = messageRepository,
+        _syncHandler = syncHandler,
         _currentUserBareJid = currentUserBareJid;
 
   /// 执行撤回消息
@@ -136,6 +144,14 @@ class RetractMessageUseCase {
       await _messageRepository.retractMessage(
         messageId: request.messageId,
         toJid: message.toJid,
+      );
+
+      // 6. P2-2: 同步会话 lastMessage（如果撤回的是 lastMessage）
+      await _syncHandler.syncAfterOperation(
+        RetractOperation(
+          messageId: request.messageId,
+          conversationBareJid: message.conversationBareJid,
+        ),
       );
 
       return const RetractSuccess();

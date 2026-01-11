@@ -15,6 +15,7 @@
 /// - HandleNewMessage: 处理新消息
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../domain/services/conversation_sync_handler.dart';
 import '../../../domain/usecases/conversation/conversation_usecases.dart';
 import 'conversation_provider.dart' show conversationRepositoryProvider;
 import '../infrastructure/repository_providers.dart' show messageRepositoryProvider;
@@ -139,6 +140,32 @@ final refreshConversationLastMessageUseCaseProvider =
   final conversationRepository = ref.watch(conversationRepositoryProvider);
   final messageRepository = ref.watch(messageRepositoryProvider);
   return RefreshConversationLastMessageUseCase(
+    conversationRepository: conversationRepository,
+    messageRepository: messageRepository,
+  );
+});
+
+// ===========================================================================
+// ConversationSyncHandler 会话同步处理器
+// ===========================================================================
+
+/// ConversationSyncHandler Provider
+///
+/// 统一处理消息操作后的会话同步。
+/// 所有消息操作（发送、编辑、撤回、删除、转发）完成后，
+/// 都应调用此处理器来同步会话的 lastMessage。
+///
+/// 使用示例：
+/// ```dart
+/// final syncHandler = ref.read(conversationSyncHandlerProvider);
+/// await syncHandler.syncAfterOperation(
+///   RetractOperation(messageId: id, conversationBareJid: jid),
+/// );
+/// ```
+final conversationSyncHandlerProvider = Provider<ConversationSyncHandler>((ref) {
+  final conversationRepository = ref.watch(conversationRepositoryProvider);
+  final messageRepository = ref.watch(messageRepositoryProvider);
+  return ConversationSyncHandler(
     conversationRepository: conversationRepository,
     messageRepository: messageRepository,
   );
