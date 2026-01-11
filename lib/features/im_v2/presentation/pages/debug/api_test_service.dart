@@ -53,6 +53,9 @@ class ApiTestService {
   /// API 基础路径
   static const String _basePath = '/api/v2/im';
 
+  /// 业务 API 基础路径
+  static const String _businessBasePath = '/api/v1';
+
   /// 执行 API 请求
   Future<ApiTestResult> execute({
     required ApiOperation operation,
@@ -67,25 +70,27 @@ class ApiTestService {
       Response response;
       final body = _buildRequestBody(operation, params);
       final query = _buildQueryParams(operation, params);
+      // 根据操作类型选择 API 基础路径
+      final basePath = operation.isBusinessApi ? _businessBasePath : _basePath;
 
       switch (operation.method) {
         case 'GET':
           response = await _dio.get(
-            '$_basePath$endpoint',
+            '$basePath$endpoint',
             queryParameters: query.isNotEmpty ? query : null,
           );
         case 'POST':
           response = await _dio.post(
-            '$_basePath$endpoint',
+            '$basePath$endpoint',
             data: body.isNotEmpty ? body : null,
           );
         case 'PUT':
           response = await _dio.put(
-            '$_basePath$endpoint',
+            '$basePath$endpoint',
             data: body.isNotEmpty ? body : null,
           );
         case 'DELETE':
-          response = await _dio.delete('$_basePath$endpoint');
+          response = await _dio.delete('$basePath$endpoint');
         default:
           throw UnsupportedError('Unsupported method: ${operation.method}');
       }
@@ -246,6 +251,11 @@ class ApiTestService {
         if (params['version'] != null) query['version'] = params['version'];
         if (params['page'] != null) query['page'] = params['page'];
         if (params['pageSize'] != null) query['pageSize'] = params['pageSize'];
+        return query;
+
+      case ApiOperation.getClasses:
+        final query = <String, dynamic>{};
+        if (params['status'] != null) query['status'] = params['status'];
         return query;
 
       default:

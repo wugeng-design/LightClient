@@ -27,9 +27,15 @@ enum ApiOperation {
   muteMember('禁言成员', 'PUT', '/conversations/:id/members/:userId/mute'),
 
   // 社区操作
-  getCommunity('获取社区详情', 'GET', '/communities/:id');
+  getCommunity('获取社区详情', 'GET', '/communities/:id'),
+
+  // 班级操作（业务 API，路径前缀为 /api/v1）
+  getClasses('获取班级列表', 'GET', '/classes');
 
   const ApiOperation(this.displayName, this.method, this.endpoint);
+
+  /// 是否是业务 API（路径前缀为 /api/v1 而非 /api/v2/im）
+  bool get isBusinessApi => this == getClasses;
 
   final String displayName;
   final String method;
@@ -514,6 +520,20 @@ List<OperationParam> getOperationParams(ApiOperation operation) {
           label: '社区ID',
           type: ParamType.number,
           required: true,
+        ),
+      ];
+
+    case ApiOperation.getClasses:
+      return [
+        const OperationParam(
+          name: 'status',
+          label: '状态',
+          type: ParamType.select,
+          options: [
+            ParamOption(null, '全部'),
+            ParamOption(1, '进行中'),
+            ParamOption(2, '已结束'),
+          ],
         ),
       ];
 

@@ -183,6 +183,7 @@ class _ApiTestOperationPanelState extends State<ApiTestOperationPanel> {
           ApiOperation.getConversationByJid,
           ApiOperation.createConversation,
           ApiOperation.getCommunity,
+          ApiOperation.getClasses, // 获取班级列表（防止群列表为空时仍可测试）
         ]),
         const SizedBox(height: 12),
 
