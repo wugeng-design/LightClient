@@ -67,16 +67,13 @@ class _CourseListNotifier extends StateNotifier<_CourseListState> {
   }
 }
 
-/// 人员课程表页面
+/// 人员课程表页面（班级列表）
 ///
-/// 功能：查看指定人员的授课课程表
-/// 流程：教师 → 班级列表 → 课程列表 → CourseDetailPage
-/// 1. 无授课班级 → 显示空状态
-/// 2. 统一显示班级列表 → 点击进入课程列表
+/// 功能：查看指定人员的授课班级列表
+/// 流程：教师 → 班级列表（本页面） → 课程列表 → CourseDetailPage
 ///
 /// API:
 /// - 班级列表：GET /api/v1/classes/scheduled?userId=xxx (1.1)
-/// - 课程列表：GET /api/v1/courses/scheduled?classId=xxx&userId=xxx (2.1)
 class UserSchedulePage extends ConsumerWidget {
   const UserSchedulePage({
     super.key,
@@ -121,174 +118,142 @@ class UserSchedulePage extends ConsumerWidget {
         ),
       ),
       body: scheduleAsync.when(
-        data: (classes) => _buildContent(context, ref, classes, theme, l10n),
-        loading: () => Center(
-          child: CircularProgressIndicator(color: theme.primary),
-        ),
-        error: (error, stack) => _buildErrorState(context, ref, error, theme, l10n),
-      ),
-    );
-  }
-
-  Widget _buildContent(
-    BuildContext context,
-    WidgetRef ref,
-    List<ScheduledClass> classes,
-    AppThemeExtension theme,
-    AppLocalizations l10n,
-  ) {
-    // 无授课班级
-    if (classes.isEmpty) {
-      return _buildEmptyState(theme, l10n);
-    }
-
-    // 统一显示班级列表
-    return _buildClassListView(context, classes, theme);
-  }
-
-  /// 空状态
-  Widget _buildEmptyState(AppThemeExtension theme, AppLocalizations l10n) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.event_busy_outlined,
-              size: 64,
-              color: theme.textSecondary,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              '该教师没有授课的班级',
-              style: TextStyle(
-                fontSize: 16,
-                color: theme.textSecondary,
+        data: (classes) {
+          if (classes.isEmpty) {
+            return Center(
+              child: Text(
+                '该教师没有授课的班级',
+                style: AppTypography.bodyLarge.copyWith(color: theme.textSecondary),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+            );
+          }
 
-  /// 错误状态
-  Widget _buildErrorState(
-    BuildContext context,
-    WidgetRef ref,
-    Object error,
-    AppThemeExtension theme,
-    AppLocalizations l10n,
-  ) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 64,
-              color: theme.error,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              l10n.loadFailed,
-              style: TextStyle(
-                fontSize: 16,
-                color: theme.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: () => ref.invalidate(_userScheduleProvider(userId)),
-              child: Text(l10n.retry),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+          // 按班级名称排序
+          final sortedClasses = List<ScheduledClass>.from(classes)
+            ..sort((a, b) => a.name.compareTo(b.name));
 
-  /// 班级列表视图
-  Widget _buildClassListView(
-    BuildContext context,
-    List<ScheduledClass> classes,
-    AppThemeExtension theme,
-  ) {
-    // 按班级名称排序
-    final sortedClasses = List<ScheduledClass>.from(classes)
-      ..sort((a, b) => a.name.compareTo(b.name));
+          return RefreshIndicator(
+            color: theme.primary,
+            onRefresh: () async {
+              ref.invalidate(_userScheduleProvider(userId));
+            },
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: sortedClasses.length,
+              itemBuilder: (context, index) {
+                final scheduledClass = sortedClasses[index];
+                final isFirst = index == 0;
+                final isLast = index == sortedClasses.length - 1;
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: sortedClasses.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final scheduledClass = sortedClasses[index];
-        return _buildClassItem(context, scheduledClass, theme);
-      },
-    );
-  }
-
-  Widget _buildClassItem(
-    BuildContext context,
-    ScheduledClass scheduledClass,
-    AppThemeExtension theme,
-  ) {
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.surface,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: InkWell(
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => _UserClassCoursesPage(
-                userId: userId,
-                userName: userName,
-                scheduledClass: scheduledClass,
-              ),
+                return _buildClassItem(
+                  context: context,
+                  theme: theme,
+                  scheduledClass: scheduledClass,
+                  isFirst: isFirst,
+                  isLast: isLast,
+                );
+              },
             ),
           );
         },
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
+        loading: () => Center(
+          child: CircularProgressIndicator(color: theme.primary),
+        ),
+        error: (error, stack) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.class_outlined, color: theme.primary, size: 24),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  scheduledClass.name,
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: theme.textPrimary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+              Icon(Icons.error_outline, size: 48, color: theme.error),
+              const SizedBox(height: 16),
+              Text(
+                l10n.loadFailed,
+                style: AppTypography.bodyLarge.copyWith(color: theme.textSecondary),
               ),
-              Icon(Icons.chevron_right, color: theme.textSecondary, size: 20),
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: () => ref.invalidate(_userScheduleProvider(userId)),
+                child: Text(l10n.retry),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _buildClassItem({
+    required BuildContext context,
+    required AppThemeExtension theme,
+    required ScheduledClass scheduledClass,
+    required bool isFirst,
+    required bool isLast,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.surface,
+        borderRadius: BorderRadius.only(
+          topLeft: isFirst ? const Radius.circular(8) : Radius.zero,
+          topRight: isFirst ? const Radius.circular(8) : Radius.zero,
+          bottomLeft: isLast ? const Radius.circular(8) : Radius.zero,
+          bottomRight: isLast ? const Radius.circular(8) : Radius.zero,
+        ),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => _UserClassCoursesPage(
+                    userId: userId,
+                    scheduledClass: scheduledClass,
+                  ),
+                ),
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      scheduledClass.name,
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: theme.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: theme.textSecondary, size: 16),
+                ],
+              ),
+            ),
+          ),
+          if (!isLast)
+            Divider(
+              height: 1,
+              color: theme.border,
+              indent: 12,
+              endIndent: 12,
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// 人员班级课程列表页面（从班级列表点击进入）
+///
+/// 流程：班级列表 → 课程列表（本页面） → 课程详情
+/// API: GET /api/v1/courses/scheduled?classId=xxx&userId=xxx (2.1)
 class _UserClassCoursesPage extends ConsumerStatefulWidget {
   const _UserClassCoursesPage({
     required this.userId,
-    required this.userName,
     required this.scheduledClass,
   });
 
   final int userId;
-  final String userName;
   final ScheduledClass scheduledClass;
 
   @override
@@ -362,29 +327,26 @@ class _UserClassCoursesPageState extends ConsumerState<_UserClassCoursesPage> {
     // 错误状态
     if (state.status == _CourseListStatus.error) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.error_outline, size: 64, color: theme.error),
-              const SizedBox(height: 16),
-              Text(
-                l10n.loadFailed,
-                style: TextStyle(fontSize: 16, color: theme.textSecondary),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: () => ref
-                    .read(_userCourseListProvider.notifier)
-                    .loadCourses(
-                      classId: widget.scheduledClass.id,
-                      userId: widget.userId,
-                    ),
-                child: Text(l10n.retry),
-              ),
-            ],
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline, size: 48, color: theme.error),
+            const SizedBox(height: 16),
+            Text(
+              l10n.loadFailed,
+              style: AppTypography.bodyLarge.copyWith(color: theme.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () => ref
+                  .read(_userCourseListProvider.notifier)
+                  .loadCourses(
+                    classId: widget.scheduledClass.id,
+                    userId: widget.userId,
+                  ),
+              child: Text(l10n.retry),
+            ),
+          ],
         ),
       );
     }
@@ -392,19 +354,9 @@ class _UserClassCoursesPageState extends ConsumerState<_UserClassCoursesPage> {
     // 空状态
     if (state.courses.isEmpty) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.school_outlined, size: 64, color: theme.textSecondary),
-              const SizedBox(height: 16),
-              Text(
-                '暂无课程',
-                style: TextStyle(fontSize: 16, color: theme.textSecondary),
-              ),
-            ],
-          ),
+        child: Text(
+          '暂无课程',
+          style: AppTypography.bodyLarge.copyWith(color: theme.textSecondary),
         ),
       );
     }
@@ -418,127 +370,80 @@ class _UserClassCoursesPageState extends ConsumerState<_UserClassCoursesPage> {
               userId: widget.userId,
             );
       },
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
+      child: ListView.builder(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 人员信息卡片
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.surface,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.person_outline, color: theme.primary, size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        widget.userName,
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: theme.textPrimary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(Icons.class_outlined, color: theme.textSecondary, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          widget.scheduledClass.name,
-                          style: AppTypography.bodyMedium.copyWith(
-                            color: theme.textSecondary,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${state.courses.length} 门课程',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: theme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            // 课程列表
-            _buildCourseList(context, state.courses, theme),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCourseList(
-    BuildContext context,
-    List<Course> courses,
-    AppThemeExtension theme,
-  ) {
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.surface,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: ListView.separated(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: courses.length,
-        separatorBuilder: (context, index) => Divider(
-          height: 1,
-          color: theme.border,
-          indent: 12,
-          endIndent: 12,
-        ),
+        itemCount: state.courses.length,
         itemBuilder: (context, index) {
-          final course = courses[index];
-          return _buildCourseItem(context, course, theme);
+          final course = state.courses[index];
+          final isFirst = index == 0;
+          final isLast = index == state.courses.length - 1;
+
+          return _buildCourseItem(
+            context: context,
+            theme: theme,
+            course: course,
+            isFirst: isFirst,
+            isLast: isLast,
+          );
         },
       ),
     );
   }
 
-  Widget _buildCourseItem(
-    BuildContext context,
-    Course course,
-    AppThemeExtension theme,
-  ) {
-    return InkWell(
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => CourseDetailPage(courseId: course.id),
-          ),
-        );
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                course.name,
-                style: AppTypography.bodyMedium.copyWith(
-                  color: theme.textPrimary,
+  Widget _buildCourseItem({
+    required BuildContext context,
+    required AppThemeExtension theme,
+    required Course course,
+    required bool isFirst,
+    required bool isLast,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.surface,
+        borderRadius: BorderRadius.only(
+          topLeft: isFirst ? const Radius.circular(8) : Radius.zero,
+          topRight: isFirst ? const Radius.circular(8) : Radius.zero,
+          bottomLeft: isLast ? const Radius.circular(8) : Radius.zero,
+          bottomRight: isLast ? const Radius.circular(8) : Radius.zero,
+        ),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => CourseDetailPage(courseId: course.id),
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      course.name,
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: theme.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: theme.textSecondary, size: 16),
+                ],
               ),
             ),
-            Icon(Icons.chevron_right, color: theme.textSecondary, size: 16),
-          ],
-        ),
+          ),
+          if (!isLast)
+            Divider(
+              height: 1,
+              color: theme.border,
+              indent: 12,
+              endIndent: 12,
+            ),
+        ],
       ),
     );
   }

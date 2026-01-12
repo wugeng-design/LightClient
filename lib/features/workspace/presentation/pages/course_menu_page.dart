@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
-import 'course_list_page.dart';
+import 'class_course_list_page.dart';
 import 'my_schedule_page.dart';
+import 'student_class_list_page.dart';
 import 'team_schedule_page.dart';
 
 /// 课程列表菜单页面
 ///
 /// 根据用户角色显示不同的内容：
-/// - 学生：直接进入班级课程列表页面（CourseListPage）
+/// - 学生：进入班级列表页面（StudentClassListPage），选择班级后进入课程列表
 /// - 普通教师：只显示 A（我的课程表）
 /// - 大使（高级教师）：A、B（教师课程表）、C（班级课程列表）
 /// - 管理员（大使长）：A、B、C
@@ -27,10 +28,10 @@ class CourseMenuPage extends ConsumerWidget {
 
     debugPrint('📋 [CourseMenuPage] 角色: isStudent=$isStudent, isTeacher=$isTeacher, isAdmin=$isAdmin, isSeniorTeacher=$isSeniorTeacher');
 
-    // 学生角色直接进入班级课程列表页面
+    // 学生角色进入班级列表页面，选择班级后再进入课程列表
     if (isStudent && !isTeacher && !isAdmin && !isSeniorTeacher) {
-      debugPrint('📋 [CourseMenuPage] 纯学生，跳转 CourseListPage');
-      return const CourseListPage();
+      debugPrint('📋 [CourseMenuPage] 纯学生，跳转 StudentClassListPage');
+      return const StudentClassListPage();
     }
 
     // 大使和管理员可以看到教师课程表和班级课程列表
@@ -120,7 +121,7 @@ class CourseMenuPage extends ConsumerWidget {
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                              builder: (_) => const CourseListPage()),
+                              builder: (_) => const ClassCourseListPage()),
                         );
                       },
                     ),

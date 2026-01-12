@@ -5,7 +5,6 @@ import '../../../../core/core.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../../home/presentation/pages/course_detail_page.dart';
-import '../widgets/class_selector_panel.dart';
 
 /// 班级列表 Provider
 final _classListProvider =
@@ -77,7 +76,10 @@ class _CourseListNotifier extends StateNotifier<_CourseListState> {
 /// - 关联班级选择器
 /// - 课程列表：课程名称 + 右箭头
 class CourseListPage extends ConsumerStatefulWidget {
-  const CourseListPage({super.key});
+  const CourseListPage({super.key, this.initialClassId});
+
+  /// 初始选中的班级 ID（从班级列表页面传入）
+  final int? initialClassId;
 
   @override
   ConsumerState<CourseListPage> createState() => _CourseListPageState();
@@ -107,6 +109,27 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
     final theme = AppTheme.of(ref);
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(_courseListProvider);
+    final classListAsync = ref.watch(_classListProvider);
+
+    // 初始化班级选择并加载课程
+    classListAsync.whenData((classes) {
+      if (_selectedClass == null && classes.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            // 如果传入了 initialClassId，优先使用；否则选择第一个班级
+            ClassInfo? targetClass;
+            if (widget.initialClassId != null) {
+              targetClass = classes.where((c) => c.id == widget.initialClassId).firstOrNull;
+            }
+            targetClass ??= classes.first;
+
+            setState(() => _selectedClass = targetClass);
+            // 初始加载时按班级加载课程
+            ref.read(_courseListProvider.notifier).loadCourses(classId: targetClass.id);
+          }
+        });
+      }
+    });
 
     return Scaffold(
       backgroundColor: theme.background,
@@ -116,154 +139,8 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
         foregroundColor: theme.textPrimary,
         elevation: 0,
       ),
-      body: Column(
-        children: [
-          // 关联班级选择器
-          _buildClassSelector(context, ref, theme, l10n),
-          // 课程列表
-          Expanded(
-            child: _buildContent(context, ref, state, theme, l10n),
-          ),
-        ],
-      ),
+      body: _buildContent(context, ref, state, theme, l10n),
     );
-  }
-
-  Widget _buildClassSelector(
-    BuildContext context,
-    WidgetRef ref,
-    AppThemeExtension theme,
-    AppLocalizations l10n,
-  ) {
-    final classListAsync = ref.watch(_classListProvider);
-
-    return classListAsync.when(
-      data: (classes) {
-        // 默认选中第一个班级并加载该班级的课程
-        if (_selectedClass == null && classes.isNotEmpty) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              setState(() => _selectedClass = classes.first);
-              // 初始加载时按班级加载课程
-              ref.read(_courseListProvider.notifier).loadCourses(classId: classes.first.id);
-            }
-          });
-        }
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: theme.surface,
-            border: Border(
-              bottom: BorderSide(color: theme.border, width: 1),
-            ),
-          ),
-          child: InkWell(
-            onTap: classes.isEmpty ? null : () => _showClassSelector(context),
-            child: Row(
-              children: [
-                Text(
-                  l10n.relatedClass,
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: theme.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '|',
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: theme.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _selectedClass?.name ?? (classes.isEmpty ? '暂无班级' : ''),
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: theme.textPrimary,
-                    ),
-                  ),
-                ),
-                if (classes.isNotEmpty)
-                  Icon(Icons.keyboard_arrow_down, color: theme.textSecondary, size: 14),
-              ],
-            ),
-          ),
-        );
-      },
-      loading: () => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: theme.surface,
-          border: Border(
-            bottom: BorderSide(color: theme.border, width: 1),
-          ),
-        ),
-        child: Row(
-          children: [
-            Text(
-              l10n.relatedClass,
-              style: AppTypography.bodyMedium.copyWith(
-                color: theme.textSecondary,
-              ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: theme.primary,
-              ),
-            ),
-          ],
-        ),
-      ),
-      error: (error, stack) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: theme.surface,
-          border: Border(
-            bottom: BorderSide(color: theme.border, width: 1),
-          ),
-        ),
-        child: InkWell(
-          onTap: () => ref.invalidate(_classListProvider),
-          child: Row(
-            children: [
-              Text(
-                l10n.relatedClass,
-                style: AppTypography.bodyMedium.copyWith(
-                  color: theme.textSecondary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(Icons.error_outline, color: theme.error, size: 16),
-              const SizedBox(width: 4),
-              Text(
-                '加载失败，点击重试',
-                style: AppTypography.bodySmall.copyWith(
-                  color: theme.error,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showClassSelector(BuildContext context) async {
-    final result = await ClassSelectorPanel.show(
-      context,
-      selectedClassId: _selectedClass?.id,
-    );
-    if (result != null) {
-      logAction('切换班级', {'classId': result.id, 'className': result.name});
-      setState(() => _selectedClass = result);
-      // 切换班级后重新加载课程列表
-      ref.read(_courseListProvider.notifier).loadCourses(classId: result.id);
-    }
   }
 
   Widget _buildContent(
