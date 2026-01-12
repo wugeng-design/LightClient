@@ -392,7 +392,7 @@ class ConversationListPage extends ConsumerWidget {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => CommunityDetailPage(communityItem: item),
+            builder: (_) => CommunityDetailPage(communityId: item.community.id),
           ),
         );
       },

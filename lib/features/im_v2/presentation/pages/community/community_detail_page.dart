@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/features/conversations/datasources/conversation_dto.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart';
 import '../../../domain/entities/conversation_list_item.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/conversation_tile.dart';
@@ -16,77 +17,148 @@ import '../chat/chat_detail_page.dart';
 /// - 公告群置顶显示（如果有）
 /// - 其他群聊列表
 /// - 点击群聊进入聊天详情页
+/// - **实时更新**：自动响应群聊数据变化（新消息、未读数等）
 ///
 /// 使用方式:
 /// ```dart
 /// Navigator.push(
 ///   context,
 ///   MaterialPageRoute(
-///     builder: (_) => CommunityDetailPage(communityItem: item),
+///     builder: (_) => CommunityDetailPage(communityId: community.id),
 ///   ),
 /// );
 /// ```
 class CommunityDetailPage extends ConsumerWidget {
   const CommunityDetailPage({
     super.key,
-    required this.communityItem,
+    required this.communityId,
   });
 
-  /// 社区聚合数据
-  final CommunityAggregateItem communityItem;
+  /// 社区 ID
+  ///
+  /// 页面内部会 watch Provider 获取实时数据，确保数据变化时自动更新
+  final int communityId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ImDesignTokens.colorSchemeOf(context);
 
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
-        title: Text(communityItem.name),
-        backgroundColor: colors.surface,
-        foregroundColor: colors.textPrimary,
-        elevation: 0,
+    // watch Provider 获取实时数据
+    final itemsAsync = ref.watch(conversationListItemsProvider);
+
+    return itemsAsync.when(
+      data: (items) {
+        // 根据 communityId 找到对应的社区聚合项
+        final communityItem = _findCommunityItem(items);
+
+        if (communityItem == null) {
+          // 社区不存在或已被删除
+          return Scaffold(
+            backgroundColor: colors.background,
+            appBar: AppBar(
+              title: const Text('社区详情'),
+              backgroundColor: colors.surface,
+              foregroundColor: colors.textPrimary,
+              elevation: 0,
+            ),
+            body: Center(
+              child: Text(
+                '社区不存在',
+                style: TextStyle(color: colors.textSecondary),
+              ),
+            ),
+          );
+        }
+
+        return Scaffold(
+          backgroundColor: colors.background,
+          appBar: AppBar(
+            title: Text(communityItem.name),
+            backgroundColor: colors.surface,
+            foregroundColor: colors.textPrimary,
+            elevation: 0,
+          ),
+          body: ListView(
+            children: [
+              // 社区头部
+              _buildCommunityHeader(communityItem, colors),
+
+              const SizedBox(height: ImDesignTokens.spacing8),
+
+              // 公告群（如果有）
+              if (communityItem.announcementGroup != null) ...[
+                _buildSectionHeader('公告群', colors),
+                _buildGroupItem(
+                    context, communityItem.announcementGroup!, colors),
+              ],
+
+              // 其他群聊
+              if (communityItem.otherGroups.isNotEmpty) ...[
+                _buildSectionHeader(
+                  '群聊 (${communityItem.otherGroups.length})',
+                  colors,
+                ),
+                ...communityItem.otherGroups.map(
+                  (group) => _buildGroupItem(context, group, colors),
+                ),
+              ],
+
+              // 底部安全区域
+              SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
+            ],
+          ),
+        );
+      },
+      loading: () => Scaffold(
+        backgroundColor: colors.background,
+        appBar: AppBar(
+          title: const Text('社区详情'),
+          backgroundColor: colors.surface,
+          foregroundColor: colors.textPrimary,
+          elevation: 0,
+        ),
+        body: const Center(child: CircularProgressIndicator()),
       ),
-      body: ListView(
-        children: [
-          // 社区头部
-          _buildCommunityHeader(colors),
-
-          const SizedBox(height: ImDesignTokens.spacing8),
-
-          // 公告群（如果有）
-          if (communityItem.announcementGroup != null) ...[
-            _buildSectionHeader('公告群', colors),
-            _buildGroupItem(context, communityItem.announcementGroup!, colors),
-          ],
-
-          // 其他群聊
-          if (communityItem.otherGroups.isNotEmpty) ...[
-            _buildSectionHeader(
-              '群聊 (${communityItem.otherGroups.length})',
-              colors,
-            ),
-            ...communityItem.otherGroups.map(
-              (group) => _buildGroupItem(context, group, colors),
-            ),
-          ],
-
-          // 底部安全区域
-          SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
-        ],
+      error: (error, stack) => Scaffold(
+        backgroundColor: colors.background,
+        appBar: AppBar(
+          title: const Text('社区详情'),
+          backgroundColor: colors.surface,
+          foregroundColor: colors.textPrimary,
+          elevation: 0,
+        ),
+        body: Center(
+          child: Text(
+            '加载失败: $error',
+            style: TextStyle(color: colors.error),
+          ),
+        ),
       ),
     );
   }
 
+  /// 根据 communityId 查找社区聚合项
+  CommunityAggregateItem? _findCommunityItem(List<ConversationListItem> items) {
+    for (final item in items) {
+      if (item is CommunityAggregateItem && item.community.id == communityId) {
+        return item;
+      }
+    }
+    return null;
+  }
+
   /// 构建社区头部
-  Widget _buildCommunityHeader(ImColorScheme colors) {
+  Widget _buildCommunityHeader(
+    CommunityAggregateItem communityItem,
+    ImColorScheme colors,
+  ) {
     return Container(
       color: colors.surface,
       padding: const EdgeInsets.all(ImDesignTokens.pagePadding),
       child: Row(
         children: [
           // 文本头像
-          _buildTextAvatar(colors),
+          _buildTextAvatar(communityItem, colors),
 
           const SizedBox(width: ImDesignTokens.spacing16),
 
@@ -120,9 +192,12 @@ class CommunityDetailPage extends ConsumerWidget {
   }
 
   /// 构建文本头像
-  Widget _buildTextAvatar(ImColorScheme colors) {
+  Widget _buildTextAvatar(
+    CommunityAggregateItem communityItem,
+    ImColorScheme colors,
+  ) {
     const size = ImDesignTokens.avatarSizeLarge;
-    final backgroundColor = _getAvatarColor();
+    final backgroundColor = _getAvatarColor(communityItem);
     final text = communityItem.avatarText;
 
     return Container(
@@ -145,7 +220,7 @@ class CommunityDetailPage extends ConsumerWidget {
   }
 
   /// 根据社区名称生成固定的头像背景色
-  Color _getAvatarColor() {
+  Color _getAvatarColor(CommunityAggregateItem communityItem) {
     const colors = [
       Color(0xFF5B8FF9),
       Color(0xFF5AD8A6),

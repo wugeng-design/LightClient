@@ -185,6 +185,10 @@ final consistencyValidationSampleRateProvider = Provider<double>((ref) {
 /// - 其他模式返回空列表
 /// - 社区信息来自 API 响应的 communityList 字段
 ///
+/// 响应性说明：
+/// - 依赖 conversationListStreamProvider 确保在会话数据更新时重新读取社区缓存
+/// - 解决下拉刷新后社区聚合不更新的问题
+///
 /// 使用方式：
 /// ```dart
 /// final communities = ref.watch(communityListProvider);
@@ -197,6 +201,15 @@ final communityListProvider = Provider<List<CommunityDto>>((ref) {
 
   // 仅 apiIncremental 模式支持社区
   if (mode != DataSourceMode.apiIncremental) {
+    return const [];
+  }
+
+  // 依赖会话流，确保在会话数据更新时重新读取社区缓存
+  // 这解决了下拉刷新后社区列表不更新的问题
+  final conversationsAsync = ref.watch(conversationListStreamProvider);
+
+  // 只有当会话数据加载成功时才读取社区缓存
+  if (!conversationsAsync.hasValue) {
     return const [];
   }
 
