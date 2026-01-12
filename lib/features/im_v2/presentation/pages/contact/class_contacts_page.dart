@@ -2,13 +2,15 @@
 ///
 /// 显示指定班级的成员列表，支持角色筛选
 ///
-/// Phase 23: 新增班级成员入口
+/// API: GET /api/v1/classes/{classId}/members
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
+import '../../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../../shared/domain/entities/class_members.dart';
+import '../../../../../shared/domain/entities/member_info.dart';
 import '../../../domain/entities/contact_info.dart';
-import '../../providers/conversation/conversation_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/base/im_avatar.dart';
 import '../contact/contact_detail_page.dart';
@@ -52,11 +54,15 @@ class _ClassContactsPageState extends ConsumerState<ClassContactsPage> {
     });
 
     try {
-      final repository = ref.read(contactRepositoryProvider);
-      final contacts = await repository.getClassContacts(
+      // API: GET /api/v1/classes/{classId}/members
+      final datasource = ref.read(classRemoteDatasourceProvider);
+      final membersDto = await datasource.getClassMembers(
         classId: widget.classId,
-        role: _selectedRole,
+        roles: _selectedRole,
       );
+
+      // 将 MemberInfo 转换为 ContactInfo
+      final contacts = _convertToContactInfo(membersDto.toEntity());
 
       if (mounted) {
         setState(() {
@@ -72,6 +78,44 @@ class _ClassContactsPageState extends ConsumerState<ClassContactsPage> {
         });
       }
     }
+  }
+
+  /// 将 ClassMembers 转换为 ContactInfo 列表
+  List<ContactInfo> _convertToContactInfo(ClassMembers members) {
+    final result = <ContactInfo>[];
+
+    // 添加高级教师
+    for (final m in members.seniorTeachers) {
+      result.add(_memberToContact(m, UserRole.seniorTeacher));
+    }
+
+    // 添加教师
+    for (final m in members.teachers) {
+      result.add(_memberToContact(m, UserRole.teacher));
+    }
+
+    // 添加班长
+    for (final m in members.classMonitors) {
+      result.add(_memberToContact(m, UserRole.classMonitor));
+    }
+
+    // 添加学生
+    for (final m in members.students) {
+      result.add(_memberToContact(m, UserRole.student));
+    }
+
+    return result;
+  }
+
+  ContactInfo _memberToContact(MemberInfo member, UserRole role) {
+    return ContactInfo(
+      uid: member.id,
+      userBareJid: member.bareJid ?? '',
+      nickname: member.nickname,
+      avatar: member.avatar,
+      gender: Gender.fromInt(member.gender ?? 0),
+      role: role,
+    );
   }
 
   @override
