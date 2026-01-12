@@ -82,7 +82,9 @@ class WorkspacePage extends ConsumerWidget {
             // 按钮行
             Padding(
               padding: const EdgeInsets.only(bottom: 20),
-              child: Row(
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 16,
                 children: [
                   _buildIconButton(
                     context: context,
@@ -95,7 +97,6 @@ class WorkspacePage extends ConsumerWidget {
                       );
                     },
                   ),
-                  const SizedBox(width: 12),
                   // 教学反馈或查看反馈按钮
                   _buildIconButton(
                     context: context,
@@ -110,6 +111,16 @@ class WorkspacePage extends ConsumerWidget {
                               : const TeachingFeedbackPage(),
                         ),
                       );
+                    },
+                  ),
+                  // 资料中心按钮
+                  _buildIconButton(
+                    context: context,
+                    theme: theme,
+                    imageAsset: 'assets/workspace_icons/courses_list.png',
+                    label: l10n.workspaceResourceCenter,
+                    onTap: () {
+                      // TODO: 跳转到资料中心页面
                     },
                   ),
                 ],
@@ -180,7 +191,9 @@ class WorkspacePage extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 按钮行
-            Row(
+            Wrap(
+              spacing: 12,
+              runSpacing: 16,
               children: [
                 _buildIconButton(
                   context: context,
@@ -193,7 +206,6 @@ class WorkspacePage extends ConsumerWidget {
                     );
                   },
                 ),
-                const SizedBox(width: 12),
                 // 教学反馈按钮
                 _buildIconButton(
                   context: context,
@@ -204,6 +216,16 @@ class WorkspacePage extends ConsumerWidget {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const TeachingFeedbackPage()),
                     );
+                  },
+                ),
+                // 资料中心按钮
+                _buildIconButton(
+                  context: context,
+                  theme: theme,
+                  imageAsset: 'assets/workspace_icons/courses_list.png',
+                  label: l10n.workspaceResourceCenter,
+                  onTap: () {
+                    // TODO: 跳转到资料中心页面
                   },
                 ),
               ],
