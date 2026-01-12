@@ -36,7 +36,15 @@ class NotificationPermissionService {
   NotificationPermissionService._();
 
   /// 检查通知权限状态
+  ///
+  /// 注意：macOS 不支持 permission_handler，权限由原生层处理
   static Future<NotificationPermissionStatus> checkStatus() async {
+    // macOS 不支持 permission_handler，默认返回已授权
+    // 实际权限由原生层 APNs 初始化时处理
+    if (Platform.isMacOS) {
+      return NotificationPermissionStatus.granted;
+    }
+
     final status = await Permission.notification.status;
     return _mapPermissionStatus(status);
   }
@@ -44,19 +52,36 @@ class NotificationPermissionService {
   /// 请求通知权限
   ///
   /// 返回请求后的权限状态
+  /// 注意：macOS 不支持 permission_handler，权限由原生层处理
   static Future<NotificationPermissionStatus> requestPermission() async {
+    // macOS 不支持 permission_handler，默认返回已授权
+    // 实际权限请求由原生层 APNs 初始化时处理
+    if (Platform.isMacOS) {
+      return NotificationPermissionStatus.granted;
+    }
+
     final status = await Permission.notification.request();
     return _mapPermissionStatus(status);
   }
 
   /// 是否已授权通知权限
   static Future<bool> isGranted() async {
+    // macOS 由原生层处理，这里默认返回 true
+    if (Platform.isMacOS) {
+      return true;
+    }
+
     final status = await checkStatus();
     return status == NotificationPermissionStatus.granted;
   }
 
   /// 是否需要显示权限引导（永久拒绝或受限）
   static Future<bool> shouldShowPermissionGuide() async {
+    // macOS 由原生层处理
+    if (Platform.isMacOS) {
+      return false;
+    }
+
     final status = await checkStatus();
     return status == NotificationPermissionStatus.permanentlyDenied ||
         status == NotificationPermissionStatus.restricted;
@@ -149,10 +174,16 @@ class NotificationPermissionService {
   /// [showGuideIfDenied] 如果已被永久拒绝，是否显示引导弹窗
   ///
   /// 返回最终权限是否已授权
+  /// 注意：macOS 权限由原生层处理，这里直接返回 true
   static Future<bool> requestPermissionWithGuide(
     BuildContext context, {
     bool showGuideIfDenied = true,
   }) async {
+    // macOS 权限由原生层 APNs 初始化时处理
+    if (Platform.isMacOS) {
+      return true;
+    }
+
     // 1. 检查当前状态
     final currentStatus = await checkStatus();
 
@@ -165,13 +196,8 @@ class NotificationPermissionService {
     if (currentStatus == NotificationPermissionStatus.permanentlyDenied ||
         currentStatus == NotificationPermissionStatus.restricted) {
       if (showGuideIfDenied) {
-        if (Platform.isMacOS) {
-          // ignore: use_build_context_synchronously
-          await showMacOSPermissionGuideDialog(context);
-        } else {
-          // ignore: use_build_context_synchronously
-          await showPermissionGuideDialog(context);
-        }
+        // ignore: use_build_context_synchronously
+        await showPermissionGuideDialog(context);
       }
       return false;
     }
@@ -191,7 +217,13 @@ class NotificationPermissionService {
   /// 静默检查并请求权限（不显示自定义弹窗）
   ///
   /// 适用于应用启动时的静默检查
+  /// 注意：macOS 权限由原生层处理，这里直接返回 true
   static Future<bool> silentRequestPermission() async {
+    // macOS 权限由原生层 APNs 初始化时处理
+    if (Platform.isMacOS) {
+      return true;
+    }
+
     final currentStatus = await checkStatus();
 
     if (currentStatus == NotificationPermissionStatus.granted) {
@@ -201,8 +233,8 @@ class NotificationPermissionService {
     // 如果是首次或已拒绝（非永久），尝试请求
     if (currentStatus == NotificationPermissionStatus.notDetermined ||
         currentStatus == NotificationPermissionStatus.denied) {
-      // Android 13+、iOS 和 macOS 需要显式请求
-      if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
+      // Android 13+ 和 iOS 需要显式请求
+      if (Platform.isAndroid || Platform.isIOS) {
         final newStatus = await requestPermission();
         return newStatus == NotificationPermissionStatus.granted;
       }

@@ -27,6 +27,8 @@ class NotificationDeviceApi {
 
       final response = await _dio.post(_basePath, data: request.toJson());
 
+      debugPrint('推送设备注册响应: ${response.data}');
+
       final data = SafeJsonParser.asMap(response.data);
       if (data == null) {
         debugPrint('推送设备注册失败: Invalid response format');
