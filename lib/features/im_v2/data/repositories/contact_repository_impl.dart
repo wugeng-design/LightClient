@@ -188,22 +188,20 @@ class ContactRepositoryImpl implements ContactRepository {
   @override
   Future<int> syncContactsFromApi({bool forceFullSync = false}) async {
     try {
-      // 获取上次同步时间（增量同步）
-      DateTime? lastSyncTime;
-      if (!forceFullSync) {
-        lastSyncTime = await getLastSyncTime();
-      }
+      // API: GET /api/v1/contacts
+      // 使用 cursor 分页，不支持增量同步
+      // forceFullSync 参数保留用于未来扩展
 
       int totalSynced = 0;
-      int page = 1;
+      int? cursor;
       bool hasMore = true;
+      const int pageSize = 100;
 
-      // 分页获取所有联系人
+      // 使用 cursor 分页获取所有联系人
       while (hasMore) {
-        final request = ContactsSyncRequest(
-          updatedAfter: lastSyncTime,
-          page: page,
-          pageSize: 100,
+        final request = ContactsListRequest(
+          cursor: cursor,
+          limit: pageSize,
         );
 
         final response = await _contactsApiDatasource.getContacts(request);
@@ -225,10 +223,12 @@ class ContactRepositoryImpl implements ContactRepository {
           await _apiUsersDao.batchUpsert(apiUserCompanions);
 
           totalSynced += contacts.length;
+
+          // 更新 cursor 为最后一个用户的 ID
+          cursor = contacts.last.uid;
         }
 
         hasMore = response.hasMore ?? false;
-        page++;
       }
 
       return totalSynced;
@@ -286,48 +286,4 @@ class ContactRepositoryImpl implements ContactRepository {
     });
   }
 
-  // ===========================================================================
-  // 班级成员查询（Phase 23）
-  // ===========================================================================
-
-  @override
-  Future<List<ContactInfo>> getClassContacts({
-    required int classId,
-    String? role,
-    bool forceRefresh = false,
-  }) async {
-    try {
-      final request = ClassContactsRequest(
-        classId: classId,
-        role: role,
-        pageSize: 200, // 班级成员通常不会太多，一次获取
-      );
-
-      final response = await _contactsApiDatasource.getClassContacts(request);
-
-      if (!response.isSuccess) {
-        throw Exception('API 返回错误: ${response.message}');
-      }
-
-      if (response.data.isEmpty) {
-        return [];
-      }
-
-      // 转换为 Domain Entity
-      final contacts = response.data
-          .map((model) => model.toEntity(_xmppDomain))
-          .toList();
-
-      // v18: 保存到 ApiUsers 表（业务数据）
-      final apiUserCompanions = contacts
-          .map((contactInfo) => ContactMapper.toApiUserCompanion(contactInfo))
-          .toList();
-      await _apiUsersDao.batchUpsert(apiUserCompanions);
-
-      return contacts;
-    } catch (e) {
-      imLogWarn('获取班级成员失败: $e', tag: 'ContactRepo');
-      rethrow;
-    }
-  }
 }

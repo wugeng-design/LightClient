@@ -149,77 +149,66 @@ class ContactsListResponse {
   bool get isSuccess => code == 0;
 }
 
+/// 联系人列表请求
+///
+/// API: GET /api/v1/contacts
+/// 支持 cursor 分页，可选 classId 筛选和 keyword 搜索
+class ContactsListRequest {
+  const ContactsListRequest({
+    this.classId,
+    this.keyword,
+    this.cursor,
+    this.limit = 100,
+  });
+
+  /// 班级 ID 筛选（可选）
+  final int? classId;
+
+  /// 名称搜索词（可选）
+  final String? keyword;
+
+  /// 用户 ID 游标，用于分页（可选）
+  /// 返回 ID 大于此值的联系人
+  final int? cursor;
+
+  /// 每页数量（可选，默认 100）
+  final int limit;
+
+  Map<String, dynamic> toQueryParams() {
+    return {
+      if (classId != null) 'classId': classId.toString(),
+      if (keyword != null && keyword!.isNotEmpty) 'keyword': keyword,
+      if (cursor != null) 'cursor': cursor.toString(),
+      'limit': limit.toString(),
+    };
+  }
+}
+
 /// 联系人搜索请求
+///
+/// API: GET /api/v1/contacts?keyword=xxx
+/// 复用 /api/v1/contacts 接口，通过 keyword 参数实现搜索
 class ContactsSearchRequest {
   const ContactsSearchRequest({
     required this.keyword,
-    this.page = 1,
-    this.pageSize = 20,
+    this.cursor,
+    this.limit = 20,
   });
 
+  /// 搜索关键词
   final String keyword;
-  final int page;
-  final int pageSize;
+
+  /// 用户 ID 游标，用于分页
+  final int? cursor;
+
+  /// 每页数量
+  final int limit;
 
   Map<String, dynamic> toQueryParams() {
     return {
       'keyword': keyword,
-      'page': page.toString(),
-      'page_size': pageSize.toString(),
-    };
-  }
-}
-
-/// 增量同步请求
-class ContactsSyncRequest {
-  const ContactsSyncRequest({
-    this.updatedAfter,
-    this.page = 1,
-    this.pageSize = 100,
-  });
-
-  /// 上次同步时间（增量同步）
-  final DateTime? updatedAfter;
-  final int page;
-  final int pageSize;
-
-  Map<String, dynamic> toQueryParams() {
-    return {
-      if (updatedAfter != null)
-        'updated_after': updatedAfter!.toIso8601String(),
-      'page': page.toString(),
-      'page_size': pageSize.toString(),
-    };
-  }
-}
-
-/// 班级成员请求
-///
-/// 用于获取指定班级的成员列表
-class ClassContactsRequest {
-  const ClassContactsRequest({
-    required this.classId,
-    this.page = 1,
-    this.pageSize = 100,
-    this.role,
-  });
-
-  /// 班级 ID
-  final int classId;
-
-  /// 分页
-  final int page;
-  final int pageSize;
-
-  /// 可选：按角色筛选（student, teacher, admin）
-  final String? role;
-
-  Map<String, dynamic> toQueryParams() {
-    return {
-      'class_id': classId.toString(),
-      'page': page.toString(),
-      'page_size': pageSize.toString(),
-      if (role != null) 'role': role,
+      if (cursor != null) 'cursor': cursor.toString(),
+      'limit': limit.toString(),
     };
   }
 }

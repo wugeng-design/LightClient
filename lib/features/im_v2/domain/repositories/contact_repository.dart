@@ -122,25 +122,4 @@ abstract class ContactRepository {
 
   /// 监听指定角色的联系人（响应式）
   Stream<List<ContactInfo>> watchContactsByRole(String role);
-
-  // ===========================================================================
-  // 班级成员查询（Phase 23）
-  // ===========================================================================
-
-  /// 获取班级成员列表
-  ///
-  /// 从 API 获取指定班级的成员列表并缓存到本地
-  ///
-  /// 参数:
-  /// - classId: 班级 ID
-  /// - role: 可选，按角色筛选（student, teacher, admin）
-  /// - forceRefresh: 是否强制刷新（忽略缓存）
-  ///
-  /// 返回:
-  /// - `List<ContactInfo>`: 班级成员列表
-  Future<List<ContactInfo>> getClassContacts({
-    required int classId,
-    String? role,
-    bool forceRefresh = false,
-  });
 }
