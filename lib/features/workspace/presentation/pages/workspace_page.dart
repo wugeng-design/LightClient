@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
-import 'course_list_page.dart';
+import 'course_menu_page.dart';
 import 'create_homework_page.dart';
 import 'feedback_list_page.dart';
 import 'homework_list_page.dart';
@@ -91,7 +91,7 @@ class WorkspacePage extends ConsumerWidget {
                     label: l10n.workspaceCourseList,
                     onTap: () {
                       Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const CourseListPage()),
+                        MaterialPageRoute(builder: (_) => const CourseMenuPage()),
                       );
                     },
                   ),
@@ -189,7 +189,7 @@ class WorkspacePage extends ConsumerWidget {
                   label: l10n.workspaceCourseList,
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const CourseListPage()),
+                      MaterialPageRoute(builder: (_) => const CourseMenuPage()),
                     );
                   },
                 ),
