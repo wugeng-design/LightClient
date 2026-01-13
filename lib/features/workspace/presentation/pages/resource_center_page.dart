@@ -11,6 +11,7 @@ import 'package:photo_view/photo_view.dart';
 import '../../../../core/core.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../domain/entities/document.dart';
+import '../widgets/file_type_icon.dart';
 
 /// 资料中心文档列表状态
 enum _DocumentListStatus { initial, loading, loaded, error }
@@ -304,11 +305,17 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
               child: Row(
                 children: [
                   // 图标
-                  Icon(
-                    document.isFolder ? Icons.folder : _getFileIcon(document),
-                    color: document.isFolder ? const Color(0xFFFFC107) : theme.textSecondary,
-                    size: 24,
-                  ),
+                  if (document.isFolder)
+                    const Icon(
+                      Icons.folder,
+                      color: Color(0xFFFFC107),
+                      size: 40,
+                    )
+                  else
+                    FileTypeIcon(
+                      extension: _getFileExtension(document),
+                      size: 40,
+                    ),
                   const SizedBox(width: 12),
                   // 名称和文件大小
                   Expanded(
@@ -355,50 +362,6 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
         ],
       ),
     );
-  }
-
-  /// 根据文件类型获取图标
-  IconData _getFileIcon(Document document) {
-    final filename = document.file?.filename ?? document.name;
-    final ext = filename.split('.').last.toLowerCase();
-
-    switch (ext) {
-      case 'pdf':
-        return Icons.picture_as_pdf;
-      case 'doc':
-      case 'docx':
-        return Icons.description;
-      case 'xls':
-      case 'xlsx':
-        return Icons.table_chart;
-      case 'ppt':
-      case 'pptx':
-        return Icons.slideshow;
-      case 'jpg':
-      case 'jpeg':
-      case 'png':
-      case 'gif':
-      case 'webp':
-        return Icons.image;
-      case 'mp4':
-      case 'avi':
-      case 'mov':
-      case 'mkv':
-        return Icons.video_file;
-      case 'mp3':
-      case 'wav':
-      case 'aac':
-      case 'flac':
-        return Icons.audio_file;
-      case 'zip':
-      case 'rar':
-      case '7z':
-      case 'tar':
-      case 'gz':
-        return Icons.folder_zip;
-      default:
-        return Icons.insert_drive_file;
-    }
   }
 
   /// 点击文档项
