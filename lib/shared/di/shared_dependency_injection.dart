@@ -38,7 +38,6 @@ import '../../features/workspace/data/repositories/schedule_repository_impl.dart
 // 资料中心 Repository
 import '../../features/workspace/domain/repositories/document_repository.dart';
 import '../../features/workspace/data/repositories/document_repository_impl.dart';
-
 /// 班级远程数据源 Provider
 final classRemoteDatasourceProvider = Provider<ClassRemoteDatasource>((ref) {
   final dio = ref.watch(dioProvider);
@@ -140,7 +139,8 @@ final fileAccessServiceProvider = Provider<FileAccessService>((ref) {
 /// 用于获取我的课程表、团队课程表等
 /// API v1:
 /// - GET /api/v1/classes/scheduled (1.1 获取授课班级列表)
-/// - GET /api/v1/classes/members/teaching-staff (1.2 获取教学人员列表)
+/// - GET /api/v1/classes/members/senior-teachers (1.2 获取大使列表)
+/// - GET /api/v1/classes/members/teachers (1.3 获取教师列表)
 /// - GET /api/v1/courses/scheduled (2.1 获取授课课程列表)
 final scheduleRepositoryProvider = Provider<ScheduleRepository>((ref) {
   final dio = ref.watch(dioProvider);
