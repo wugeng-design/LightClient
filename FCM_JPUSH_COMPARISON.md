@@ -345,9 +345,21 @@ curl -X POST https://fcm.googleapis.com/v1/projects/YOUR_PROJECT/messages:send \
 
 2. **验证数据**：
 ```dart
-// 检查日志
-Logger.debug('FCM data: ${message.data}');
-Logger.debug('type: ${message.data['type']}');  // 应该是 "system_notification"
+// FCM 现在有详细的调试日志，覆盖完整流程：
+
+// 接收阶段 - 查看原始消息
+Logger.info('📬 FCM 通知点击 (实例ID: $_instanceId)');
+Logger.debug('📬 原始 message.messageId: ${message.messageId}');
+Logger.debug('📬 message.data: ${message.data}');
+Logger.debug('📬 message.data["type"]: ${message.data["type"]}');
+
+// 解析阶段 - 查看转换过程
+Logger.debug('🔄 _convertMessage 开始转换');
+Logger.debug('🔄 data: ${message.data}');
+
+// 处理阶段 - 查看 Stream 状态
+Logger.debug('📬 _messageOpenedController.hasListener: ${_messageOpenedController.hasListener}');
+Logger.debug('📬 消息已添加到 _messageOpenedController Stream');
 ```
 
 ### JPush 测试
@@ -386,13 +398,23 @@ if (notificationIdValue != null) {
 }
 ```
 
-### 2. 详细的日志记录
+### 2. 详细的日志记录 ⭐ 已实现
 
 ```dart
-// FCM 和 JPush 都应该记录详细的解析日志
-Logger.info('开始解析推送消息');
-Logger.debug('原始数据: $data');
-Logger.debug('解析后类型: ${data['type']}');
+// FCM 和 JPush 现在都有完整的调试日志系统
+// 覆盖：接收 → 解析 → 处理 三个阶段
+
+// 接收阶段
+Logger.info('📬 FCM/JPush 通知点击 (实例ID: $_instanceId)');
+Logger.debug('📬 原始消息数据...');
+
+// 解析阶段
+Logger.debug('🔄 _convertMessage 开始转换');
+Logger.debug('🔄 转换参数...');
+
+// 处理阶段
+Logger.debug('📬 Stream 状态检查...');
+Logger.debug('📬 消息已添加到 Stream');
 ```
 
 ### 3. 错误处理
@@ -444,6 +466,34 @@ try {
 - **国内用户** → JPush
 - **海外用户** → FCM
 - **双端支持** → 两者都集成（本项目方案）
+
+---
+
+## 🆕 最新改进 (2026-01-13)
+
+### FCM 调试日志增强
+
+FCM 推送服务现在与 JPush 拥有同等级别的详细调试日志：
+
+**新增功能**：
+- ✅ 实例 ID 跟踪（解决多实例调试问题）
+- ✅ 接收阶段日志（原始 RemoteMessage 完整信息）
+- ✅ 解析阶段日志（_convertMessage 转换过程）
+- ✅ 处理阶段日志（Stream 状态检查）
+- ✅ 错误捕获和日志（try-catch 包裹所有关键流程）
+
+**日志覆盖**：
+1. **前台消息** (onMessage)：4 个步骤
+2. **通知点击** (onMessageOpenedApp)：7 个步骤
+3. **启动消息** (getInitialMessage)：4 个步骤
+
+**使用建议**：
+在 Talker 日志查看器中搜索：
+- `📬 FCM` - 查看所有 FCM 推送日志
+- `🔄` - 查看消息转换过程
+- `实例ID` - 追踪特定实例的消息流
+
+这使得 FCM 和 JPush 的调试体验完全一致，便于对比分析两种推送服务的行为。
 
 ---
 
