@@ -109,6 +109,12 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['workspaceNewHomework'] ?? '新建作业';
   String get workspaceHomeworkList =>
       _localizedValues[locale.languageCode]?['workspaceHomeworkList'] ?? '作业列表';
+  String get workspaceTeachingFeedback =>
+      _localizedValues[locale.languageCode]?['workspaceTeachingFeedback'] ?? '教学反馈';
+  String get workspaceViewFeedback =>
+      _localizedValues[locale.languageCode]?['workspaceViewFeedback'] ?? '查看反馈';
+  String get workspaceResourceCenter =>
+      _localizedValues[locale.languageCode]?['workspaceResourceCenter'] ?? '资料中心';
   String get workspaceCourseListDesc =>
       _localizedValues[locale.languageCode]?['workspaceCourseListDesc'] ?? '查看所有课程和章节';
   String get workspaceNewHomeworkDesc =>
@@ -117,6 +123,26 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['workspaceHomeworkListDesc'] ?? '查看已发布的作业';
   String get studyComingSoon =>
       _localizedValues[locale.languageCode]?['studyComingSoon'] ?? '学习功能即将上线';
+
+  // 课程表相关
+  String get mySchedule =>
+      _localizedValues[locale.languageCode]?['mySchedule'] ?? '我的课程表';
+  String get teacherSchedule =>
+      _localizedValues[locale.languageCode]?['teacherSchedule'] ?? '教师课程表';
+  String get classCourseList =>
+      _localizedValues[locale.languageCode]?['classCourseList'] ?? '班级课程列表';
+  String get noTeachingLessons =>
+      _localizedValues[locale.languageCode]?['noTeachingLessons'] ?? '你没有授课的课节';
+  String get noTeachingLessonsOther =>
+      _localizedValues[locale.languageCode]?['noTeachingLessonsOther'] ?? '没有授课的课节';
+  String get noTeachingStaff =>
+      _localizedValues[locale.languageCode]?['noTeachingStaff'] ?? '暂无数据';
+  String get noCourses =>
+      _localizedValues[locale.languageCode]?['noCourses'] ?? '暂无课程';
+  String get roleAdminTeaching =>
+      _localizedValues[locale.languageCode]?['roleAdminTeaching'] ?? '大使长';
+  String get roleSeniorTeacher =>
+      _localizedValues[locale.languageCode]?['roleSeniorTeacher'] ?? '大使';
 
   // 小节类型
   String get lessonTypeLive =>
@@ -617,6 +643,26 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['feedbackTypeSuggestion'] ?? '产品建议';
   String get feedbackTypeOther =>
       _localizedValues[locale.languageCode]?['feedbackTypeOther'] ?? '其他问题';
+
+  // 教学反馈类型
+  String get teachingFeedbackTitle =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTitle'] ?? '教学反馈';
+  String get teachingFeedbackTypeCourseContent =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeCourseContent'] ?? '课程内容类';
+  String get teachingFeedbackTypeTeacherAndTeaching =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeTeacherAndTeaching'] ?? '教师与教学类';
+  String get teachingFeedbackTypeLearningEffect =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeLearningEffect'] ?? '学习效果类';
+  String get teachingFeedbackTypeCourseOperation =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeCourseOperation'] ?? '课程运营与体验类';
+  String get teachingFeedbackTypeServiceAndSupport =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeServiceAndSupport'] ?? '服务与支持类';
+  String get teachingFeedbackTypeOtherSuggestion =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackTypeOtherSuggestion'] ?? '其他建议';
+  String get teachingFeedbackPlaceholder =>
+      _localizedValues[locale.languageCode]?['teachingFeedbackPlaceholder'] ??
+      '请描述您对课程、教学、学习效果等方面的反馈和建议。';
+
   String get pleaseSelect =>
       _localizedValues[locale.languageCode]?['pleaseSelect'] ?? '请选择';
   String get feedbackIncludeLog =>
@@ -1194,6 +1240,9 @@ class AppLocalizations {
       'workspaceCourseList': '课程列表',
       'workspaceNewHomework': '新建作业',
       'workspaceHomeworkList': '作业列表',
+      'workspaceTeachingFeedback': '教学反馈',
+      'workspaceViewFeedback': '查看反馈',
+      'workspaceResourceCenter': '资料中心',
       'workspaceCourseListDesc': '查看所有课程和章节',
       'workspaceNewHomeworkDesc': '创建新的作业任务',
       'workspaceHomeworkListDesc': '查看已发布的作业',
@@ -1409,6 +1458,14 @@ class AppLocalizations {
       'feedbackTypeBug': '功能异常',
       'feedbackTypeSuggestion': '产品建议',
       'feedbackTypeOther': '其他问题',
+      'teachingFeedbackTitle': '教学反馈',
+      'teachingFeedbackTypeCourseContent': '课程内容类',
+      'teachingFeedbackTypeTeacherAndTeaching': '教师与教学类',
+      'teachingFeedbackTypeLearningEffect': '学习效果类',
+      'teachingFeedbackTypeCourseOperation': '课程运营与体验类',
+      'teachingFeedbackTypeServiceAndSupport': '服务与支持类',
+      'teachingFeedbackTypeOtherSuggestion': '其他建议',
+      'teachingFeedbackPlaceholder': '请描述您对课程、教学、学习效果等方面的反馈和建议。',
       'pleaseSelect': '请选择',
       'feedbackIncludeLog': '附带日志文件（帮助我们更快定位问题）',
       'imageUploadSuccess': '图片上传成功',
@@ -1628,6 +1685,9 @@ class AppLocalizations {
       'workspaceCourseList': 'Course List',
       'workspaceNewHomework': 'New Assignment',
       'workspaceHomeworkList': 'Assignment List',
+      'workspaceTeachingFeedback': 'Teaching Feedback',
+      'workspaceViewFeedback': 'View Feedback',
+      'workspaceResourceCenter': 'Resource Center',
       'workspaceCourseListDesc': 'View all courses and chapters',
       'workspaceNewHomeworkDesc': 'Create a new assignment',
       'workspaceHomeworkListDesc': 'View published assignments',
@@ -1846,6 +1906,14 @@ class AppLocalizations {
       'feedbackTypeBug': 'Bug Report',
       'feedbackTypeSuggestion': 'Suggestion',
       'feedbackTypeOther': 'Other',
+      'teachingFeedbackTitle': 'Teaching Feedback',
+      'teachingFeedbackTypeCourseContent': 'Course Content',
+      'teachingFeedbackTypeTeacherAndTeaching': 'Teacher & Teaching',
+      'teachingFeedbackTypeLearningEffect': 'Learning Effect',
+      'teachingFeedbackTypeCourseOperation': 'Course Operation & Experience',
+      'teachingFeedbackTypeServiceAndSupport': 'Service & Support',
+      'teachingFeedbackTypeOtherSuggestion': 'Other Suggestions',
+      'teachingFeedbackPlaceholder': 'Please describe your feedback and suggestions about the course, teaching, learning effect, etc.',
       'pleaseSelect': 'Please select',
       'feedbackIncludeLog': 'Include log files (helps us diagnose issues faster)',
       'imageUploadSuccess': 'Image uploaded successfully',

@@ -32,6 +32,18 @@ XMPP 库选型决策记录 (whixp vs Strophe.js)：
 
 ---
 
+#### [WEBSOCKET_IMPLEMENTATION_PLAN.md](./WEBSOCKET_IMPLEMENTATION_PLAN.md)
+whixp WebSocket 支持实现方案：
+- TCP vs WebSocket 架构对比
+- 统一点分析 (XmlElement 层)
+- 解析器设计 (StreamParser vs FrameParser)
+- Transport 重构方案
+- 实施步骤和验证清单
+
+**适合阅读对象**: IM 开发者、whixp 贡献者
+
+---
+
 ### 质量保证
 
 #### [WHIXP_QUALITY_ASSURANCE_PLAN.md](./WHIXP_QUALITY_ASSURANCE_PLAN.md)

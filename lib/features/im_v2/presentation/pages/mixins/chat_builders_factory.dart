@@ -145,6 +145,7 @@ class ChatBuildersFactory {
           // 自动滚动行为配置
           shouldScrollToEndWhenSendingMessage: true,  // 发送消息后自动滚动到底部
           scrollToBottomAppearanceThreshold: 300.0,   // 滚动按钮出现阈值
+          // 注意：cacheExtent 参数在新版本中已被移除
         );
       },
       composerBuilder: (context) => const SizedBox.shrink(),
