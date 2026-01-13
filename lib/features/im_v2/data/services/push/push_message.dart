@@ -34,11 +34,16 @@ class PushMessage {
   /// ```
   /// RemoteMessage {
   ///   notification: RemoteNotification { title, body }
-  ///   data: Map<String, dynamic>
+  ///   data: Map<String, dynamic>  // 自定义数据直接在这里
   ///   collapseKey: String?
   ///   sentTime: DateTime?
   /// }
   /// ```
+  ///
+  /// 与极光推送的区别：
+  /// - FCM 的自定义数据直接在 data 字段中
+  /// - 不需要从嵌套的 Map 中提取
+  /// - 数据结构更简洁
   factory PushMessage.fromFcmData({
     String? title,
     String? body,
@@ -46,6 +51,16 @@ class PushMessage {
     String? collapseKey,
     DateTime? sentTime,
   }) {
+    Logger.info('═══════════════════════════════════════════════════════════');
+    Logger.info('🔍 fromFcmData 开始解析');
+    Logger.debug('🔍 title: $title');
+    Logger.debug('🔍 body: $body');
+    Logger.debug('🔍 data: $data');
+    Logger.debug('🔍 data.keys: ${data.keys.toList()}');
+    Logger.debug('🔍 data.length: ${data.length}');
+    Logger.debug('🔍 type 字段值: ${data['type']}');
+    Logger.info('═══════════════════════════════════════════════════════════');
+
     return PushMessage(
       title: title,
       body: body,
