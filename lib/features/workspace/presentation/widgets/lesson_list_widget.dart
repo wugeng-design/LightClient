@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/core.dart';
-import '../../domain/entities/teaching_schedule.dart';
 
 /// 课节列表组件
 ///
 /// 可复用的课节列表展示组件，显示课节名称、时间、类型等信息
+///
+/// Note: 使用共享的 Lesson 实体替代之前未定义的 TeachingLesson
 class LessonListWidget extends StatelessWidget {
   const LessonListWidget({
     super.key,
@@ -15,9 +16,9 @@ class LessonListWidget extends StatelessWidget {
     this.onLessonTap,
   });
 
-  final List<TeachingLesson> lessons;
+  final List<Lesson> lessons;
   final AppThemeExtension theme;
-  final void Function(TeachingLesson lesson)? onLessonTap;
+  final void Function(Lesson lesson)? onLessonTap;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +58,7 @@ class LessonListWidget extends StatelessWidget {
 
   Widget _buildLessonItem(
     BuildContext context,
-    TeachingLesson lesson, {
+    Lesson lesson, {
     required bool isFirst,
     required bool isLast,
   }) {
@@ -121,34 +122,26 @@ class LessonListWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildTypeIcon(int? lessonType) {
+  Widget _buildTypeIcon(LessonType lessonType) {
     IconData icon;
     Color color;
 
     switch (lessonType) {
-      case 1: // 录播课
+      case LessonType.video: // 录播课
         icon = Icons.play_circle_outline;
         color = const Color(0xFF1890FF);
-        break;
-      case 2: // 图文课
+      case LessonType.text: // 图文课
         icon = Icons.article_outlined;
         color = const Color(0xFF52C41A);
-        break;
-      case 3: // 直播课
+      case LessonType.live: // 直播课
         icon = Icons.videocam_outlined;
         color = const Color(0xFFFA541C);
-        break;
-      case 4: // 讨论课
+      case LessonType.discussion: // 讨论课
         icon = Icons.forum_outlined;
         color = const Color(0xFF722ED1);
-        break;
-      case 5: // 作业
+      case LessonType.assignment: // 作业
         icon = Icons.assignment_outlined;
         color = const Color(0xFFFAAD14);
-        break;
-      default:
-        icon = Icons.school_outlined;
-        color = theme.textSecondary;
     }
 
     return Container(
@@ -162,25 +155,20 @@ class LessonListWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildStatusTag(int? status) {
-    String label;
-    Color color;
+  Widget _buildStatusTag(LessonStatus status) {
+    final String label;
+    final Color color;
 
     switch (status) {
-      case 1: // 未开始
+      case LessonStatus.notStarted: // 未开始
         label = '未开始';
         color = const Color(0xFFFAAD14);
-        break;
-      case 2: // 进行中
+      case LessonStatus.ongoing: // 进行中
         label = '进行中';
         color = const Color(0xFF1890FF);
-        break;
-      case 3: // 已结束
+      case LessonStatus.completed: // 已结束
         label = '已结束';
         color = const Color(0xFF8C8C8C);
-        break;
-      default:
-        return const SizedBox.shrink();
     }
 
     return Container(

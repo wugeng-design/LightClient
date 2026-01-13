@@ -38,6 +38,15 @@ class MockPersistenceQueue implements PersistenceQueue {
   @override
   int get queueLength => enqueuedActions.length;
 
+  @override
+  bool get isDatabaseAvailable => true;
+
+  @override
+  void resetDatabaseAvailability() {}
+
+  @override
+  Future<void> dispose() async {}
+
   /// 清空收集的操作
   void clear() {
     enqueuedActions.clear();

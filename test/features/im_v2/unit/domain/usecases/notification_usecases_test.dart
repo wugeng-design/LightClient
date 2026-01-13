@@ -89,6 +89,7 @@ class MockConversationRepository implements ConversationRepository {
     required String conversationBareJid,
     required String lastMessageBody,
     required int lastMessageTimestamp,
+    bool force = false,
   }) async {}
 
   @override
