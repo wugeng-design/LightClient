@@ -24,7 +24,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/router/app_router.dart';
+import '../../../../core/logging/logger.dart';
 import '../../../../core/storage/app_config_storage.dart';
+import '../../data/models/notification_device_model.dart';
 import '../../data/services/push/notification_permission_service.dart';
 import '../../data/services/push/push_notification_service.dart';
 import '../providers/push_providers.dart';
@@ -96,15 +99,23 @@ class PushInitializer {
   /// [router] GoRouter 实例，用于处理推送通知跳转
   static void initialize(WidgetRef ref, {GoRouter? router}) {
     if (_initialized) {
-      debugPrint('推送服务已初始化，跳过');
+      Logger.debug('推送服务已初始化，跳过');
       return;
     }
 
-    debugPrint('开始初始化推送服务...');
+    Logger.debug('开始初始化推送服务...');
 
     // 初始化推送导航处理器
     if (router != null) {
-      PushNavigationHandler.initialize(router);
+      PushNavigationHandler.initialize(
+        router,
+        navigatorKey: AppRouter.navigatorKey,
+        // 传递标记已读的回调
+        markAsReadCallback: (notificationId) async {
+          final api = ref.read(notificationApiProvider);
+          return api.markAsRead(notificationId);
+        },
+      );
     }
 
     // 异步初始化，不阻塞启动
@@ -119,7 +130,7 @@ class PushInitializer {
       // 1. 初始化推送服务（已优化为非阻塞）
       final pushService = await ref.read(pushNotificationServiceProvider.future);
       _pushService = pushService;
-      debugPrint('推送服务初始化完成');
+      Logger.debug('推送服务初始化完成');
 
       // 2. 监听 Token 变化（缓存 Token，等待用户登录后上报）
       _setupTokenListener(pushService);
@@ -133,12 +144,12 @@ class PushInitializer {
       // 5. 获取当前 Token 并缓存（不立即上报，等待用户登录）
       final currentToken = await pushService.getToken();
       if (currentToken != null && currentToken.isNotEmpty) {
-        debugPrint('当前推送 Token: ${_truncateToken(currentToken)}');
+        Logger.debug('当前推送 Token: ${_truncateToken(currentToken)}');
         _pendingToken = currentToken;
         // 注意：不再立即上报，等待用户登录
       }
     } catch (e) {
-      debugPrint('推送服务初始化异常: $e');
+      Logger.debug('推送服务初始化异常: $e');
     }
   }
 
@@ -149,7 +160,7 @@ class PushInitializer {
     _tokenSubscription = pushService.onTokenRefresh.listen((String token) {
       if (token.isEmpty) return;
 
-      debugPrint('推送 Token 刷新: ${_truncateToken(token)}');
+      Logger.debug('推送 Token 刷新: ${_truncateToken(token)}');
 
       // 缓存最新 Token
       _pendingToken = token;
@@ -157,7 +168,7 @@ class PushInitializer {
       // Token 刷新是强制上报场景（Token 已变化）
       // 只有用户已登录且 Token 未上报过才上报
       if (_isUserLoggedIn && token != _lastReportedToken && _cachedRef != null) {
-        debugPrint('Token 已刷新，强制上报');
+        Logger.debug('Token 已刷新，强制上报');
         _reportTokenWithRef(_cachedRef!, token);
       }
     });
@@ -178,36 +189,52 @@ class PushInitializer {
   }
 
   /// 执行 Token 上报（内部方法）
+  ///
+  /// 注意：每次登录都必须调用 API，不能依赖 Provider 缓存
+  /// 因为同一设备的不同用户需要分别注册（服务端通过 userId + deviceId 区分）
   static Future<void> _doReportToken(Ref ref, String token) async {
     if (!_isUserLoggedIn) {
-      debugPrint('用户未登录，跳过 Token 上报');
+      Logger.debug('用户未登录，跳过 Token 上报');
       _cancelRetry();
       return;
     }
 
-    debugPrint('========== 推送设备注册开始 ==========');
-    debugPrint('📱 Token: ${_truncateToken(token)}');
-    debugPrint('📱 尝试次数: ${_currentRetryAttempt + 1}/$_maxRetryAttempts');
+    Logger.debug('========== 推送设备注册开始 ==========');
+    Logger.debug('📱 Token: ${_truncateToken(token)}');
+    Logger.debug('📱 尝试次数: ${_currentRetryAttempt + 1}/$_maxRetryAttempts');
 
     try {
-      final response = await ref.read(registerPushDeviceProvider(token).future);
+      // 🔥 直接调用 API，不通过 Provider（避免缓存问题和重复调用）
+      // 原因：
+      // 1. FutureProvider.family 会缓存相同参数的结果
+      // 2. 不同用户登录时，即使 Token 相同，也需要重新注册（服务端通过 Authorization 区分用户）
+      // 3. 使用 Provider 的 invalidate 会导致多个监听者同时触发请求
+      final channel = await ref.read(pushChannelProvider.future);
+      final request = await DeviceInfoHelper.createRequest(
+        pushToken: token,
+        pushProvider: channel.name,
+      );
+
+      Logger.debug('📱 请求: deviceId=${request.deviceId}, platform=${request.platform}');
+
+      final api = ref.read(notificationDeviceApiProvider);
+      final response = await api.registerDevice(request);
 
       if (response != null) {
         _lastReportedToken = token;
         // 保存上报记录（Token + 时间）
         await _saveReportRecord(token);
-        debugPrint('✅ 推送设备注册成功');
-        debugPrint('📱 设备 ID: ${response.id}');
-        debugPrint('========== 推送设备注册完成 ==========');
+        Logger.debug('✅ 推送设备注册成功');
+        Logger.debug('========== 推送设备注册完成 ==========');
 
         // 清理重试状态
         _cancelRetry();
       } else {
-        debugPrint('❌ 推送设备注册失败（响应为空）');
+        Logger.debug('❌ 推送设备注册失败（响应为空）');
         _scheduleRetry(ref, token);
       }
     } catch (e) {
-      debugPrint('❌ 推送设备注册异常: $e');
+      Logger.debug('❌ 推送设备注册异常: $e');
       _scheduleRetry(ref, token);
     }
   }
@@ -217,8 +244,8 @@ class PushInitializer {
     _currentRetryAttempt++;
 
     if (_currentRetryAttempt >= _maxRetryAttempts) {
-      debugPrint('❌ 推送设备注册已达最大重试次数 ($_maxRetryAttempts)，放弃重试');
-      debugPrint('========== 推送设备注册失败 ==========');
+      Logger.debug('❌ 推送设备注册已达最大重试次数 ($_maxRetryAttempts)，放弃重试');
+      Logger.debug('========== 推送设备注册失败 ==========');
       _cancelRetry();
       return;
     }
@@ -229,13 +256,13 @@ class PushInitializer {
         pow(_retryBackoffMultiplier, _currentRetryAttempt - 1);
     final delay = Duration(seconds: delaySeconds.toInt());
 
-    debugPrint('📱 将在 ${delay.inSeconds} 秒后重试 (第 ${_currentRetryAttempt + 1} 次)');
+    Logger.debug('📱 将在 ${delay.inSeconds} 秒后重试 (第 ${_currentRetryAttempt + 1} 次)');
 
     _retryTimer = Timer(delay, () {
       if (_isUserLoggedIn && _pendingRetryToken == token) {
         _doReportToken(ref, token);
       } else {
-        debugPrint('重试取消：用户已登出或 Token 已变化');
+        Logger.debug('重试取消：用户已登出或 Token 已变化');
         _cancelRetry();
       }
     });
@@ -254,7 +281,7 @@ class PushInitializer {
     _messageSubscription?.cancel();
 
     _messageSubscription = pushService.onMessage.listen((message) {
-      debugPrint('收到前台推送消息: ${message.title}');
+      Logger.debug('收到前台推送消息: ${message.title}');
       // 显示本地通知
       _showLocalNotification(message);
     });
@@ -264,21 +291,38 @@ class PushInitializer {
   static void _setupMessageOpenedListener(PushNotificationService pushService) {
     _messageOpenedSubscription?.cancel();
 
-    _messageOpenedSubscription = pushService.onMessageOpenedApp.listen((message) {
-      debugPrint('用户点击推送通知: ${message.title}');
-      // 使用推送导航处理器处理页面跳转
-      PushNavigationHandler.handleNotificationTap(message);
-    });
+    Logger.info('📬 设置通知点击监听器');
+    Logger.debug('📬 pushService 类型: ${pushService.runtimeType}');
+    Logger.debug('📬 pushService.channel: ${pushService.channel}');
+    Logger.debug('📬 pushService 实例 hashCode: ${pushService.hashCode}');
+
+    _messageOpenedSubscription = pushService.onMessageOpenedApp.listen(
+      (message) {
+        Logger.info('📬 ✅ 监听器回调被触发！');
+        Logger.info('📬 pushService 实例 hashCode: ${pushService.hashCode}');
+        Logger.info('📬 用户点击推送通知: ${message.title}');
+        Logger.debug('📬 通知数据: ${message.data}');
+        // 使用推送导航处理器处理页面跳转
+        PushNavigationHandler.handleNotificationTap(message);
+      },
+      onError: (error) {
+        Logger.error('📬 通知点击监听错误', error: error);
+      },
+    );
+
+    Logger.debug('📬 监听器设置完成');
+    Logger.debug('📬 subscription: $_messageOpenedSubscription');
+    Logger.debug('📬 监听的是 pushService (hashCode: ${pushService.hashCode}) 的 Stream');
   }
 
   /// 显示本地通知
   static void _showLocalNotification(dynamic message) {
     try {
-      debugPrint('准备显示本地通知: $message');
+      Logger.debug('准备显示本地通知: $message');
       // 前台收到消息时，系统不会自动显示通知
       // 可以使用 flutter_local_notifications 显示本地通知
     } catch (e) {
-      debugPrint('显示本地通知失败: $e');
+      Logger.debug('显示本地通知失败: $e');
     }
   }
 
@@ -294,7 +338,13 @@ class PushInitializer {
     String userId, {
     BuildContext? context,
   }) async {
-    debugPrint('用户登录，开始绑定推送服务: $userId');
+    Logger.debug('========== 推送服务绑定开始 ==========');
+    Logger.debug('📱 用户 ID: $userId');
+    Logger.debug('📱 _isUserLoggedIn: $_isUserLoggedIn');
+    Logger.debug('📱 _pendingToken: ${_pendingToken != null ? _truncateToken(_pendingToken!) : "null"}');
+    Logger.debug('📱 _lastReportedToken: ${_lastReportedToken != null ? _truncateToken(_lastReportedToken!) : "null"}');
+    Logger.debug('📱 _pushService: ${_pushService != null ? "已缓存" : "null"}');
+
     _isUserLoggedIn = true;
     _cachedRef = ref;
 
@@ -308,33 +358,45 @@ class PushInitializer {
       }
 
       // 获取推送服务（优先使用缓存）
+      Logger.debug('📱 获取推送服务...');
       _pushService ??= await ref.read(pushNotificationServiceProvider.future);
       final pushService = _pushService!;
+      Logger.debug('📱 推送服务获取成功');
 
       // 1. 设置别名（用户 ID 绑定）
       await pushService.setAlias(userId);
-      debugPrint('推送服务绑定用户: $userId');
+      Logger.debug('📱 推送服务绑定用户: $userId');
 
       // 2. 上报 Token（使用缓存的 Token 或重新获取）
       String? token = _pendingToken;
+      Logger.debug('📱 缓存 Token: ${token != null ? _truncateToken(token) : "null"}');
+
       if (token == null || token.isEmpty) {
+        Logger.debug('📱 缓存 Token 为空，重新获取...');
         token = await pushService.getToken();
+        Logger.debug('📱 重新获取 Token: ${token != null ? _truncateToken(token) : "null"}');
       }
 
       if (token != null && token.isNotEmpty) {
+        Logger.debug('📱 准备上报 Token...');
         // TODO: 调试完成后恢复时间间隔控制
         // 检查是否需要上报（基于时间间隔和 Token 变化）
         // final shouldReport = await _shouldReportToken(token);
         // if (shouldReport) {
         //   await _reportTokenWithRef(ref, token);
         // } else {
-        //   debugPrint('推送设备上报跳过（间隔内且 Token 未变化）');
+        //   Logger.debug('推送设备上报跳过（间隔内且 Token 未变化）');
         // }
         // 临时：每次登录都上报
         await _reportTokenWithRef(ref, token);
+      } else {
+        Logger.debug('❌ Token 为空，跳过上报');
       }
+
+      Logger.debug('========== 推送服务绑定完成 ==========');
     } catch (e) {
-      debugPrint('推送服务绑定用户失败: $e');
+      Logger.debug('❌ 推送服务绑定用户失败: $e');
+      Logger.debug('========== 推送服务绑定失败 ==========');
     }
   }
 
@@ -351,34 +413,34 @@ class PushInitializer {
 
       // Token 变化，需要上报
       if (lastToken != currentToken) {
-        debugPrint('Token 已变化，需要上报');
+        Logger.debug('Token 已变化，需要上报');
         return true;
       }
 
       // 获取上次上报时间
       final lastReportTimeStr = await AppConfigStorage.getString(_lastReportTimeKey);
       if (lastReportTimeStr == null) {
-        debugPrint('首次上报');
+        Logger.debug('首次上报');
         return true;
       }
 
       // 检查时间间隔
       final lastReportTime = DateTime.tryParse(lastReportTimeStr);
       if (lastReportTime == null) {
-        debugPrint('上次上报时间无效，需要上报');
+        Logger.debug('上次上报时间无效，需要上报');
         return true;
       }
 
       final timeSinceLastReport = DateTime.now().difference(lastReportTime);
       if (timeSinceLastReport >= _reportInterval) {
-        debugPrint('距离上次上报已超过 ${_reportInterval.inHours} 小时，需要上报');
+        Logger.debug('距离上次上报已超过 ${_reportInterval.inHours} 小时，需要上报');
         return true;
       }
 
-      debugPrint('上次上报时间: $lastReportTime, 距今: ${timeSinceLastReport.inMinutes} 分钟');
+      Logger.debug('上次上报时间: $lastReportTime, 距今: ${timeSinceLastReport.inMinutes} 分钟');
       return false;
     } catch (e) {
-      debugPrint('检查上报条件异常: $e, 默认上报');
+      Logger.debug('检查上报条件异常: $e, 默认上报');
       return true;
     }
   }
@@ -392,7 +454,7 @@ class PushInitializer {
         DateTime.now().toIso8601String(),
       );
     } catch (e) {
-      debugPrint('保存上报记录失败: $e');
+      Logger.debug('保存上报记录失败: $e');
     }
   }
 
@@ -404,23 +466,27 @@ class PushInitializer {
   ) async {
     try {
       // 检查当前权限状态
-      final isGranted = await NotificationPermissionService.isGranted();
-      if (isGranted) {
-        debugPrint('通知权限已授权');
+      final status = await NotificationPermissionService.checkStatus();
+      Logger.info('🔔 检查通知权限 - 当前状态: $status');
+
+      // 已授权直接返回
+      if (status == NotificationPermissionStatus.granted) {
+        Logger.info('🔔 通知权限已授权，无需请求');
         return true;
       }
 
       // 显示权限引导弹窗并请求权限
+      Logger.info('🔔 通知权限未授权 ($status)，显示引导弹窗...');
       // ignore: use_build_context_synchronously
       final granted = await NotificationPermissionService.requestPermissionWithGuide(
         context,
         showGuideIfDenied: true,
       );
 
-      debugPrint('通知权限请求结果: $granted');
+      Logger.info('🔔 通知权限请求结果: $granted');
       return granted;
     } catch (e) {
-      debugPrint('检查通知权限异常: $e');
+      Logger.error('🔔 检查通知权限异常', error: e);
       return false;
     }
   }
@@ -436,40 +502,58 @@ class PushInitializer {
   ///
   /// 在用户登出时调用，解除用户绑定并通知服务端停止推送
   ///
+  /// 重要：同一设备不同用户场景
+  /// - deviceId 是设备固定的（macOS: systemGUID, iOS: identifierForVendor）
+  /// - 服务端通过 (userId, deviceId) 组合来区分用户的设备
+  /// - 登出时必须通知服务端将当前用户的设备状态设为 inactive
+  /// - 这样新用户登录时，即使 deviceId 相同，也能正确注册
+  ///
   /// [ref] Ref 实例（来自 AuthNotifier）
   static Future<void> onUserLogout(Ref ref) async {
-    debugPrint('用户登出，解除推送服务绑定');
+    Logger.debug('========== 推送服务解绑开始 ==========');
+    Logger.debug('📱 _isUserLoggedIn: $_isUserLoggedIn');
+    Logger.debug('📱 _lastReportedToken: ${_lastReportedToken != null ? _truncateToken(_lastReportedToken!) : "null"}');
+
     _isUserLoggedIn = false;
 
     try {
-      // 1. 通知服务端停止向此设备推送
+      // 1. 通知服务端停止向此设备推送（关键！）
+      // 服务端会将 (当前userId, deviceId) 的记录设为 inactive
+      Logger.debug('📱 步骤1: 通知服务端注销设备...');
       try {
         final result = await ref.read(logoutPushDeviceProvider.future);
         if (result) {
-          debugPrint('推送设备退出登录成功');
+          Logger.debug('✅ 推送设备退出登录成功');
         } else {
-          debugPrint('推送设备退出登录失败');
+          Logger.debug('❌ 推送设备退出登录失败（服务端返回失败）');
         }
       } catch (e) {
-        debugPrint('推送设备退出登录异常: $e');
+        Logger.debug('❌ 推送设备退出登录异常: $e');
+        // 继续执行，不阻塞登出流程
       }
 
       // 2. 获取推送服务（优先使用缓存）
+      Logger.debug('📱 步骤2: 清除推送别名...');
       _pushService ??= await ref.read(pushNotificationServiceProvider.future);
       final pushService = _pushService!;
 
       // 3. 清除别名
       await pushService.clearAlias();
-      debugPrint('推送服务解除用户绑定');
+      Logger.debug('✅ 推送服务解除用户绑定');
 
       // 4. 清除上报缓存（下次登录时会重新上报）
+      Logger.debug('📱 步骤3: 清除本地缓存...');
       _lastReportedToken = null;
       _cachedRef = null;
 
       // 5. 清除上报记录（确保下次登录时强制上报）
       await _clearReportRecord();
+      Logger.debug('✅ 上报记录已清除');
+
+      Logger.debug('========== 推送服务解绑完成 ==========');
     } catch (e) {
-      debugPrint('推送服务解除用户绑定失败: $e');
+      Logger.debug('❌ 推送服务解除用户绑定失败: $e');
+      Logger.debug('========== 推送服务解绑失败 ==========');
     }
   }
 
@@ -480,9 +564,9 @@ class PushInitializer {
     try {
       await AppConfigStorage.remove(_lastReportedTokenKey);
       await AppConfigStorage.remove(_lastReportTimeKey);
-      debugPrint('上报记录已清除');
+      Logger.debug('上报记录已清除');
     } catch (e) {
-      debugPrint('清除上报记录失败: $e');
+      Logger.debug('清除上报记录失败: $e');
     }
   }
 
@@ -501,7 +585,7 @@ class PushInitializer {
     _lastReportedToken = null;
     _pushService = null;
     _cachedRef = null;
-    debugPrint('推送服务资源已清理');
+    Logger.debug('推送服务资源已清理');
   }
 
   /// 截断 Token 用于日志输出

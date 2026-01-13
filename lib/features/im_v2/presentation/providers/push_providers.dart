@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/providers/shared_providers.dart';
+import '../../data/datasources/notification_api.dart';
 import '../../data/datasources/notification_device_api.dart';
 import '../../data/models/notification_device_model.dart';
 import '../../data/services/push/push.dart';
@@ -256,4 +257,54 @@ final logoutPushDeviceProvider = FutureProvider<bool>((ref) async {
   final deviceInfo = await DeviceInfoHelper.getDeviceInfo();
   final api = ref.read(notificationDeviceApiProvider);
   return api.logoutDevice(deviceInfo.deviceId);
+});
+
+// ===========================================================================
+// 通知已读 API
+// ===========================================================================
+
+/// 通知 API Provider
+///
+/// 提供通知相关的 API 操作，如标记已读
+final notificationApiProvider = Provider<NotificationApi>((ref) {
+  final dio = ref.watch(dioProvider);
+  return NotificationApi(dio);
+});
+
+/// 标记单个通知为已读
+///
+/// 使用示例:
+/// ```dart
+/// final success = await ref.read(markNotificationAsReadProvider(notificationId).future);
+/// if (success) {
+///   print('通知已标记为已读');
+/// }
+/// ```
+final markNotificationAsReadProvider =
+    FutureProvider.family<bool, int>((ref, notificationId) async {
+  final api = ref.read(notificationApiProvider);
+  return api.markAsRead(notificationId);
+});
+
+/// 批量标记通知为已读
+///
+/// 使用示例:
+/// ```dart
+/// await ref.read(markMultipleNotificationsAsReadProvider([1, 2, 3]).future);
+/// ```
+final markMultipleNotificationsAsReadProvider =
+    FutureProvider.family<bool, List<int>>((ref, notificationIds) async {
+  final api = ref.read(notificationApiProvider);
+  return api.markMultipleAsRead(notificationIds);
+});
+
+/// 标记所有通知为已读
+///
+/// 使用示例:
+/// ```dart
+/// await ref.read(markAllNotificationsAsReadProvider.future);
+/// ```
+final markAllNotificationsAsReadProvider = FutureProvider<bool>((ref) async {
+  final api = ref.read(notificationApiProvider);
+  return api.markAllAsRead();
 });

@@ -6,6 +6,7 @@ import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/auth/presentation/pages/change_password_page.dart';
 import '../../features/auth/presentation/pages/reset_password_page.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
+import '../../features/home/presentation/pages/course_detail_page.dart';
 import '../../features/profile/presentation/pages/edit_profile_page.dart';
 import '../../features/profile/presentation/pages/feedback_page.dart';
 import '../../features/profile/presentation/pages/about_page.dart';
@@ -93,6 +94,17 @@ class AppRouter {
         GoRoute(path: RouteNames.home, name: RouteNames.home, builder: (context, state) => const MainLayout()),
         // 消息路由 - 也使用MainLayout（在debug模式下默认显示消息tab）
         GoRoute(path: RouteNames.messages, name: RouteNames.messages, builder: (context, state) => const MainLayout()),
+
+        // 课程详情路由
+        GoRoute(
+          path: '/course/:courseId',
+          name: 'courseDetail',
+          builder: (context, state) {
+            final courseId = int.tryParse(state.pathParameters['courseId'] ?? '') ?? 0;
+            final initialName = state.uri.queryParameters['name'];
+            return CourseDetailPage(courseId: courseId, initialName: initialName);
+          },
+        ),
 
         // Profile 子路由
         GoRoute(

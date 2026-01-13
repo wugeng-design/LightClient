@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../../../../core/logging/logger.dart';
 import '../../../domain/usecases/notification/notification_usecases.dart';
 
 /// 通知点击回调类型
@@ -108,12 +108,12 @@ class LocalNotificationServiceImpl implements LocalNotificationService {
     }
 
     _initialized = true;
-    debugPrint('本地通知服务初始化完成');
+    Logger.debug('本地通知服务初始化完成');
   }
 
   /// 通知点击响应处理
   void _onNotificationResponse(NotificationResponse response) {
-    debugPrint('通知点击: ${response.payload}');
+    Logger.debug('通知点击: ${response.payload}');
     onNotificationTap?.call(response.payload);
   }
 
@@ -122,7 +122,7 @@ class LocalNotificationServiceImpl implements LocalNotificationService {
   /// 必须是静态方法或顶层函数
   @pragma('vm:entry-point')
   static void _onBackgroundNotificationResponse(NotificationResponse response) {
-    debugPrint('后台通知点击: ${response.payload}');
+    Logger.debug('后台通知点击: ${response.payload}');
     // 后台点击处理需要额外的状态管理
     // 可以使用 SharedPreferences 存储待处理的 payload
   }
@@ -135,7 +135,7 @@ class LocalNotificationServiceImpl implements LocalNotificationService {
     String? payload,
   }) async {
     if (!_initialized) {
-      debugPrint('警告: 本地通知服务未初始化');
+      Logger.debug('警告: 本地通知服务未初始化');
       return;
     }
 

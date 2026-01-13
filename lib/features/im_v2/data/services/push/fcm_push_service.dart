@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../../core/logging/logger.dart';
 import 'push_channel.dart';
 import 'push_message.dart';
 import 'push_notification_service.dart';
@@ -19,7 +19,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   // 确保 Firebase 已初始化
   await Firebase.initializeApp();
 
-  debugPrint('FCM 后台消息: ${message.messageId}');
+  Logger.info('📬 FCM 后台消息: ${message.messageId}');
   // 后台消息处理（静默推送、数据同步等）
   // 注意：此处无法访问 Riverpod 或其他状态管理
 }
@@ -55,12 +55,12 @@ class FcmPushService implements PushNotificationService {
   Future<void> initialize() async {
     // FCM 仅用于 Android
     if (!Platform.isAndroid) {
-      debugPrint('FCM 推送服务仅支持 Android 平台');
+      Logger.debug('FCM 推送服务仅支持 Android 平台');
       return;
     }
 
     if (_initialized) {
-      debugPrint('FCM 推送服务已初始化');
+      Logger.debug('FCM 推送服务已初始化');
       return;
     }
 
@@ -92,46 +92,46 @@ class FcmPushService implements PushNotificationService {
           sound: true,
         );
 
-        debugPrint('FCM 权限状态: ${settings.authorizationStatus}');
+        Logger.info('🔔 FCM 权限状态: ${settings.authorizationStatus}');
 
         // 获取初始 Token
         final token = await _messaging.getToken();
         if (token != null) {
-          debugPrint('FCM 初始 Token: ${_truncateToken(token)}');
+          Logger.info('📬 FCM 初始 Token: ${_truncateToken(token)}');
           _tokenController.add(token);
         }
 
         // 监听 Token 刷新
         _messaging.onTokenRefresh.listen((token) {
-          debugPrint('FCM Token 刷新: ${_truncateToken(token)}');
+          Logger.info('📬 FCM Token 刷新: ${_truncateToken(token)}');
           _tokenController.add(token);
         });
 
         // 监听前台消息
         FirebaseMessaging.onMessage.listen((message) {
-          debugPrint('FCM 前台消息: ${message.messageId}');
+          Logger.info('📬 FCM 前台消息: ${message.messageId}');
           _messageController.add(_convertMessage(message));
         });
 
         // 监听点击通知打开应用
         FirebaseMessaging.onMessageOpenedApp.listen((message) {
-          debugPrint('FCM 通知点击: ${message.messageId}');
+          Logger.info('📬 FCM 通知点击: ${message.messageId}');
           _messageOpenedController.add(_convertMessage(message));
         });
 
         // 检查是否通过点击通知启动应用
         final initialMessage = await _messaging.getInitialMessage();
         if (initialMessage != null) {
-          debugPrint('FCM 启动消息: ${initialMessage.messageId}');
+          Logger.info('📬 FCM 启动消息: ${initialMessage.messageId}');
           // 延迟发送，确保监听器已注册
           Future.delayed(const Duration(milliseconds: 500), () {
             _messageOpenedController.add(_convertMessage(initialMessage));
           });
         }
 
-        debugPrint('FCM 推送服务初始化完成');
+        Logger.info('📬 FCM 推送服务初始化完成');
       } catch (e) {
-        debugPrint('FCM 初始化异常: $e');
+        Logger.debug('FCM 初始化异常: $e');
       }
     });
   }
@@ -171,13 +171,13 @@ class FcmPushService implements PushNotificationService {
   Future<void> setAlias(String userId) async {
     // FCM 不支持别名，通过服务端 Token 映射实现
     // Token 已通过 onTokenRefresh 上报，服务端维护 userId -> token 映射
-    debugPrint('FCM setAlias: $userId (通过服务端 Token 映射实现)');
+    Logger.debug('FCM setAlias: $userId (通过服务端 Token 映射实现)');
   }
 
   @override
   Future<void> clearAlias() async {
     // FCM 清除别名通过删除服务端 Token 映射实现
-    debugPrint('FCM clearAlias (通过服务端处理)');
+    Logger.debug('FCM clearAlias (通过服务端处理)');
   }
 
   @override
@@ -186,7 +186,7 @@ class FcmPushService implements PushNotificationService {
     for (final tag in tags) {
       await _messaging.subscribeToTopic(tag);
       _subscribedTopics.add(tag);
-      debugPrint('FCM 订阅 Topic: $tag');
+      Logger.debug('FCM 订阅 Topic: $tag');
     }
     // 持久化已订阅的 Topic 列表
     await _saveSubscribedTopics();
@@ -198,7 +198,7 @@ class FcmPushService implements PushNotificationService {
     await _loadSubscribedTopics();
 
     if (_subscribedTopics.isEmpty) {
-      debugPrint('FCM clearTags: 无已订阅的 Topic');
+      Logger.debug('FCM clearTags: 无已订阅的 Topic');
       return;
     }
 
@@ -206,16 +206,16 @@ class FcmPushService implements PushNotificationService {
     for (final topic in _subscribedTopics.toList()) {
       try {
         await _messaging.unsubscribeFromTopic(topic);
-        debugPrint('FCM 取消订阅 Topic: $topic');
+        Logger.debug('FCM 取消订阅 Topic: $topic');
       } catch (e) {
-        debugPrint('FCM 取消订阅 Topic 失败: $topic, $e');
+        Logger.debug('FCM 取消订阅 Topic 失败: $topic, $e');
       }
     }
 
     // 清空列表并持久化
     _subscribedTopics.clear();
     await _saveSubscribedTopics();
-    debugPrint('FCM clearTags: 已清除所有 Topic 订阅');
+    Logger.debug('FCM clearTags: 已清除所有 Topic 订阅');
   }
 
   /// 保存已订阅的 Topic 列表到本地存储
@@ -224,7 +224,7 @@ class FcmPushService implements PushNotificationService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList(_topicsStorageKey, _subscribedTopics.toList());
     } catch (e) {
-      debugPrint('保存 FCM Topic 列表失败: $e');
+      Logger.debug('保存 FCM Topic 列表失败: $e');
     }
   }
 
@@ -237,7 +237,7 @@ class FcmPushService implements PushNotificationService {
         _subscribedTopics.addAll(topics);
       }
     } catch (e) {
-      debugPrint('加载 FCM Topic 列表失败: $e');
+      Logger.debug('加载 FCM Topic 列表失败: $e');
     }
   }
 

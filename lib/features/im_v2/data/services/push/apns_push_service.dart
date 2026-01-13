@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../../core/logging/logger.dart';
 import 'push_channel.dart';
 import 'push_message.dart';
 import 'push_notification_service.dart';
@@ -53,12 +53,12 @@ class ApnsPushService implements PushNotificationService {
   @override
   Future<void> initialize() async {
     if (!Platform.isIOS && !Platform.isMacOS) {
-      debugPrint('APNs 推送服务仅支持 iOS/macOS 平台');
+      Logger.debug('APNs 推送服务仅支持 iOS/macOS 平台');
       return;
     }
 
     if (_initialized) {
-      debugPrint('APNs 推送服务已初始化');
+      Logger.debug('APNs 推送服务已初始化');
       return;
     }
 
@@ -89,16 +89,16 @@ class ApnsPushService implements PushNotificationService {
             _currentToken = token;
             // 通过 Stream 通知 Token 变化，调用方可以异步处理
             _tokenController.add(token);
-            debugPrint('APNs 初始化成功，Token: ${_truncateToken(token)}');
+            Logger.info('📬 APNs 初始化成功，Token: ${_truncateToken(token)}');
           }
 
           final permissionGranted = result['permissionGranted'] as bool? ?? false;
-          debugPrint('APNs 通知权限: ${permissionGranted ? "已授权" : "未授权"}');
+          Logger.info('🔔 APNs 通知权限: ${permissionGranted ? "已授权" : "未授权"}');
         }
       } on PlatformException catch (e) {
-        debugPrint('APNs 初始化失败: ${e.message}');
+        Logger.debug('APNs 初始化失败: ${e.message}');
       } catch (e) {
-        debugPrint('APNs 初始化异常: $e');
+        Logger.debug('APNs 初始化异常: $e');
       }
     });
   }
@@ -126,7 +126,7 @@ class ApnsPushService implements PushNotificationService {
     if (token != null && token.isNotEmpty) {
       _currentToken = token;
       _tokenController.add(token);
-      debugPrint('APNs Token 刷新: ${_truncateToken(token)}');
+      Logger.info('📬 APNs Token 刷新: ${_truncateToken(token)}');
     }
   }
 
@@ -202,7 +202,7 @@ class ApnsPushService implements PushNotificationService {
       _currentToken = token;
       return token;
     } on PlatformException catch (e) {
-      debugPrint('获取 APNs Token 失败: ${e.message}');
+      Logger.debug('获取 APNs Token 失败: ${e.message}');
       return null;
     }
   }
@@ -220,24 +220,24 @@ class ApnsPushService implements PushNotificationService {
   Future<void> setAlias(String userId) async {
     // APNs 不支持客户端设置别名
     // 别名映射由服务端维护 (Token -> UserId)
-    debugPrint('APNs 别名设置 (服务端维护): $userId');
+    Logger.debug('APNs 别名设置 (服务端维护): $userId');
   }
 
   @override
   Future<void> clearAlias() async {
-    debugPrint('APNs 别名已清除');
+    Logger.debug('APNs 别名已清除');
   }
 
   @override
   Future<void> setTags(List<String> tags) async {
     // APNs 不支持客户端设置标签
     // 标签由服务端维护
-    debugPrint('APNs 标签设置 (服务端维护): $tags');
+    Logger.debug('APNs 标签设置 (服务端维护): $tags');
   }
 
   @override
   Future<void> clearTags() async {
-    debugPrint('APNs 标签已清除');
+    Logger.debug('APNs 标签已清除');
   }
 
   @override

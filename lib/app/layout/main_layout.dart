@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'mobile_layout.dart';
 import 'desktop_layout.dart';
 import '../responsive/responsive_helper.dart';
@@ -33,6 +34,34 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 从路由 extra 中获取 tab 索引（用于推送跳转）
+    _checkPushNavigationTab();
+  }
+
+  /// 检查推送导航的 Tab 跳转
+  void _checkPushNavigationTab() {
+    try {
+      final extra = GoRouterState.of(context).extra;
+      if (extra is Map<String, dynamic> && extra.containsKey('tab')) {
+        final targetTab = extra['tab'] as int?;
+        if (targetTab != null && targetTab != _currentIndex && targetTab >= 0 && targetTab <= 3) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              setState(() {
+                _currentIndex = targetTab;
+              });
+            }
+          });
+        }
+      }
+    } catch (_) {
+      // GoRouterState 可能不可用，忽略
+    }
   }
 
   @override
