@@ -35,6 +35,10 @@ import '../../features/workspace/data/repositories/teaching_feedback_repository_
 import '../../features/workspace/domain/repositories/schedule_repository.dart';
 import '../../features/workspace/data/repositories/schedule_repository_impl.dart';
 
+// 资料中心 Repository
+import '../../features/workspace/domain/repositories/document_repository.dart';
+import '../../features/workspace/data/repositories/document_repository_impl.dart';
+
 /// 班级远程数据源 Provider
 final classRemoteDatasourceProvider = Provider<ClassRemoteDatasource>((ref) {
   final dio = ref.watch(dioProvider);
@@ -141,4 +145,16 @@ final fileAccessServiceProvider = Provider<FileAccessService>((ref) {
 final scheduleRepositoryProvider = Provider<ScheduleRepository>((ref) {
   final dio = ref.watch(dioProvider);
   return ScheduleRepositoryImpl(dio);
+});
+
+/// 资料中心Repository Provider
+/// 用于获取授权的文档资料列表
+/// API v1:
+/// - GET /api/v1/documents (获取文档列表)
+/// - GET /api/v1/documents/:id (获取文档详情)
+/// - GET /api/v1/documents/:id/download-url (获取下载链接)
+/// - GET /api/v1/documents/search (搜索文档)
+final documentRepositoryProvider = Provider<DocumentRepository>((ref) {
+  final dio = ref.watch(dioProvider);
+  return DocumentRepositoryImpl(dio);
 });

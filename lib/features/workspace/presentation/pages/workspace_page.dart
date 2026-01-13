@@ -6,6 +6,7 @@ import 'course_menu_page.dart';
 import 'create_homework_page.dart';
 import 'feedback_list_page.dart';
 import 'homework_list_page.dart';
+import 'resource_center_page.dart';
 import 'teaching_feedback_page.dart';
 
 /// 工作台/学习页面
@@ -120,7 +121,9 @@ class WorkspacePage extends ConsumerWidget {
                     imageAsset: 'assets/workspace_icons/courses_list.png',
                     label: l10n.workspaceResourceCenter,
                     onTap: () {
-                      // TODO: 跳转到资料中心页面
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const ResourceCenterPage()),
+                      );
                     },
                   ),
                 ],
@@ -225,7 +228,9 @@ class WorkspacePage extends ConsumerWidget {
                   imageAsset: 'assets/workspace_icons/courses_list.png',
                   label: l10n.workspaceResourceCenter,
                   onTap: () {
-                    // TODO: 跳转到资料中心页面
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const ResourceCenterPage()),
+                    );
                   },
                 ),
               ],
