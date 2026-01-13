@@ -80,5 +80,6 @@ class AppReviewConfig {
   static const bool enableDetailedNetworkLogs = isInternalDist;
 
   /// 是否启用 Hive 数据库存储日志
-  static const bool enableHiveStorage = isInternalDist;
+  /// Debug 模式或内部测试模式启用，用于 TalkerScreen 日志查看
+  static const bool enableHiveStorage = kDebugMode || isInternalDist;
 }
