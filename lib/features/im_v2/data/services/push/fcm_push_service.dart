@@ -40,6 +40,9 @@ class FcmPushService implements PushNotificationService {
   final _messageController = StreamController<PushMessage>.broadcast();
   final _messageOpenedController = StreamController<PushMessage>.broadcast();
 
+  /// 实例 ID（用于调试多实例问题）
+  final String _instanceId = DateTime.now().microsecondsSinceEpoch.toString();
+
   /// 已订阅的 Topic 列表（用于 clearTags）
   final Set<String> _subscribedTopics = {};
 
@@ -109,24 +112,86 @@ class FcmPushService implements PushNotificationService {
 
         // 监听前台消息
         FirebaseMessaging.onMessage.listen((message) {
-          Logger.info('📬 FCM 前台消息: ${message.messageId}');
-          _messageController.add(_convertMessage(message));
+          try {
+            Logger.info('📬 FCM 前台消息 (实例ID: $_instanceId)');
+            Logger.debug('📬 原始 message.messageId: ${message.messageId}');
+            Logger.debug('📬 message.notification?.title: ${message.notification?.title}');
+            Logger.debug('📬 message.notification?.body: ${message.notification?.body}');
+            Logger.debug('📬 message.data: ${message.data}');
+            Logger.debug('📬 message.data.keys: ${message.data.keys.toList()}');
+
+            Logger.debug('📬 步骤1: 开始转换消息...');
+            final pushMessage = _convertMessage(message);
+            Logger.info('📬 步骤2: 转换后的消息: title=${pushMessage.title}, data=${pushMessage.data}');
+
+            Logger.debug('📬 步骤3: 准备添加消息到 Stream...');
+            _messageController.add(pushMessage);
+            Logger.debug('📬 步骤4: 消息已添加到 _messageController Stream');
+          } catch (e, stackTrace) {
+            Logger.error('📬 ❌ 处理 FCM 前台消息时出错', error: e, stackTrace: stackTrace);
+          }
         });
 
         // 监听点击通知打开应用
         FirebaseMessaging.onMessageOpenedApp.listen((message) {
-          Logger.info('📬 FCM 通知点击: ${message.messageId}');
-          _messageOpenedController.add(_convertMessage(message));
+          try {
+            Logger.info('📬 FCM 通知点击 (实例ID: $_instanceId)');
+            Logger.debug('📬 原始 message.messageId: ${message.messageId}');
+            Logger.debug('📬 message.notification?.title: ${message.notification?.title}');
+            Logger.debug('📬 message.notification?.body: ${message.notification?.body}');
+            Logger.debug('📬 message.data: ${message.data}');
+            Logger.debug('📬 message.data.keys: ${message.data.keys.toList()}');
+            Logger.debug('📬 message.data.runtimeType: ${message.data.runtimeType}');
+
+            // 检查关键字段
+            Logger.debug('📬 message.data["type"]: ${message.data["type"]}');
+            Logger.debug('📬 message.data["notificationId"]: ${message.data["notificationId"]}');
+
+            Logger.debug('📬 步骤1: 开始转换消息...');
+            final pushMessage = _convertMessage(message);
+            Logger.info('📬 步骤2: 转换后的消息: title=${pushMessage.title}, data=${pushMessage.data}');
+
+            // 检查 Stream 状态
+            Logger.debug('📬 步骤3: 当前实例ID: $_instanceId');
+            Logger.debug('📬 步骤4: _messageOpenedController.hasListener: ${_messageOpenedController.hasListener}');
+            Logger.debug('📬 步骤5: _messageOpenedController.isClosed: ${_messageOpenedController.isClosed}');
+
+            Logger.debug('📬 步骤6: 准备添加消息到 Stream...');
+            _messageOpenedController.add(pushMessage);
+            Logger.debug('📬 步骤7: 消息已添加到 _messageOpenedController Stream (实例ID: $_instanceId)');
+          } catch (e, stackTrace) {
+            Logger.error('📬 ❌ 处理 FCM 通知点击时出错', error: e, stackTrace: stackTrace);
+          }
         });
 
         // 检查是否通过点击通知启动应用
         final initialMessage = await _messaging.getInitialMessage();
         if (initialMessage != null) {
-          Logger.info('📬 FCM 启动消息: ${initialMessage.messageId}');
-          // 延迟发送，确保监听器已注册
-          Future.delayed(const Duration(milliseconds: 500), () {
-            _messageOpenedController.add(_convertMessage(initialMessage));
-          });
+          try {
+            Logger.info('📬 FCM 启动消息 (实例ID: $_instanceId)');
+            Logger.debug('📬 原始 message.messageId: ${initialMessage.messageId}');
+            Logger.debug('📬 message.notification?.title: ${initialMessage.notification?.title}');
+            Logger.debug('📬 message.notification?.body: ${initialMessage.notification?.body}');
+            Logger.debug('📬 message.data: ${initialMessage.data}');
+            Logger.debug('📬 message.data.keys: ${initialMessage.data.keys.toList()}');
+
+            // 延迟发送，确保监听器已注册
+            Future.delayed(const Duration(milliseconds: 500), () {
+              try {
+                Logger.debug('📬 步骤1: 开始转换启动消息...');
+                final pushMessage = _convertMessage(initialMessage);
+                Logger.info('📬 步骤2: 转换后的消息: title=${pushMessage.title}, data=${pushMessage.data}');
+
+                Logger.debug('📬 步骤3: 准备添加消息到 Stream...');
+                _messageOpenedController.add(pushMessage);
+                Logger.debug('📬 步骤4: 启动消息已添加到 _messageOpenedController Stream');
+              } catch (e, stackTrace) {
+                Logger.error('📬 ❌ 处理 FCM 启动消息时出错', error: e, stackTrace: stackTrace);
+              }
+            });
+          } catch (e, stackTrace) {
+            Logger.error('📬 ❌ 获取 FCM 启动消息时出错', error: e, stackTrace: stackTrace);
+          }
         }
 
         Logger.info('📬 FCM 推送服务初始化完成');
@@ -146,13 +211,23 @@ class FcmPushService implements PushNotificationService {
 
   /// 转换 FCM 消息为统一格式
   PushMessage _convertMessage(RemoteMessage message) {
-    return PushMessage.fromFcmData(
+    Logger.debug('🔄 _convertMessage 开始转换');
+    Logger.debug('🔄 notification.title: ${message.notification?.title}');
+    Logger.debug('🔄 notification.body: ${message.notification?.body}');
+    Logger.debug('🔄 data: ${message.data}');
+    Logger.debug('🔄 collapseKey: ${message.collapseKey}');
+    Logger.debug('🔄 sentTime: ${message.sentTime}');
+
+    final pushMessage = PushMessage.fromFcmData(
       title: message.notification?.title,
       body: message.notification?.body,
       data: message.data,
       collapseKey: message.collapseKey,
       sentTime: message.sentTime,
     );
+
+    Logger.debug('🔄 _convertMessage 转换完成');
+    return pushMessage;
   }
 
   @override
