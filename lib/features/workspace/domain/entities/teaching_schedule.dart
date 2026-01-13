@@ -121,6 +121,39 @@ class TeachingStaffPage extends Equatable {
   List<Object?> get props => [items, total, hasMore];
 }
 
+/// 课节信息（对应课程下的课节列表）
+class TeachingLesson extends Equatable {
+  const TeachingLesson({
+    required this.id,
+    required this.name,
+    this.lessonType,
+    this.startTime = 0,
+    this.endTime = 0,
+    this.status,
+  });
+
+  final int id;
+  final String name;
+  final int? lessonType; // 课节类型：1-录播课 2-图文课 3-直播课 4-讨论课 5-作业
+  final int startTime; // Unix timestamp (秒)
+  final int endTime; // Unix timestamp (秒)
+  final int? status; // 状态：1-未开始 2-进行中 3-已结束
+
+  factory TeachingLesson.fromJson(Map<String, dynamic> json) {
+    return TeachingLesson(
+      id: json['id'] as int,
+      name: json['name'] as String? ?? '',
+      lessonType: json['lessonType'] as int?,
+      startTime: json['startTime'] as int? ?? 0,
+      endTime: json['endTime'] as int? ?? 0,
+      status: json['status'] as int?,
+    );
+  }
+
+  @override
+  List<Object?> get props => [id, name, lessonType, startTime, endTime, status];
+}
+
 /// 团队教学人员列表（合并大使和教师，用于UI展示）
 class TeachingStaffList extends Equatable {
   const TeachingStaffList({
