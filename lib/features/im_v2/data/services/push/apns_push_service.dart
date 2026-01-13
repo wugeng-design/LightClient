@@ -207,6 +207,44 @@ class ApnsPushService implements PushNotificationService {
     }
   }
 
+  /// 注册远程通知
+  ///
+  /// 在权限授权成功后调用，触发 APNs 注册获取 Token
+  /// 仅 iOS/macOS 平台有效
+  Future<void> registerForRemoteNotifications() async {
+    if (!Platform.isIOS && !Platform.isMacOS) {
+      return;
+    }
+
+    try {
+      await _channel.invokeMethod<bool>('registerForRemoteNotifications');
+      Logger.debug('📬 已触发 APNs 远程通知注册');
+    } on PlatformException catch (e) {
+      Logger.debug('📬 触发 APNs 注册失败: ${e.message}');
+    }
+  }
+
+  /// 检查通知权限状态（通过原生层）
+  ///
+  /// 返回值:
+  /// - "granted": 已授权
+  /// - "denied": 已拒绝
+  /// - "notDetermined": 未确定
+  /// - null: 调用失败
+  static Future<String?> checkPermissionStatus() async {
+    if (!Platform.isIOS && !Platform.isMacOS) {
+      return null;
+    }
+
+    try {
+      final status = await _channel.invokeMethod<String>('checkPermissionStatus');
+      return status;
+    } on PlatformException catch (e) {
+      Logger.debug('📬 检查权限状态失败: ${e.message}');
+      return null;
+    }
+  }
+
   @override
   Stream<String> get onTokenRefresh => _tokenController.stream;
 

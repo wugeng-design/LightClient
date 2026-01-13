@@ -28,6 +28,7 @@ import '../../../../app/router/app_router.dart';
 import '../../../../core/logging/logger.dart';
 import '../../../../core/storage/app_config_storage.dart';
 import '../../data/models/notification_device_model.dart';
+import '../../data/services/push/apns_push_service.dart';
 import '../../data/services/push/notification_permission_service.dart';
 import '../../data/services/push/push_notification_service.dart';
 import '../providers/push_providers.dart';
@@ -461,6 +462,7 @@ class PushInitializer {
   /// 检查并请求通知权限
   ///
   /// 首次登录时显示引导弹窗，让用户了解为什么需要通知权限
+  /// 权限授权成功后会触发 APNs 注册（iOS/macOS）
   static Future<bool> _checkAndRequestNotificationPermission(
     BuildContext context,
   ) async {
@@ -484,10 +486,30 @@ class PushInitializer {
       );
 
       Logger.info('🔔 通知权限请求结果: $granted');
+
+      // 权限授权成功后，触发 APNs 注册（iOS/macOS）
+      if (granted && _pushService != null) {
+        await _triggerApnsRegistrationIfNeeded();
+      }
+
       return granted;
     } catch (e) {
       Logger.error('🔔 检查通知权限异常', error: e);
       return false;
+    }
+  }
+
+  /// 触发 APNs 注册（如果需要）
+  ///
+  /// 仅在 iOS/macOS 上有效，权限授权后需要显式触发 APNs 注册
+  static Future<void> _triggerApnsRegistrationIfNeeded() async {
+    if (_pushService == null) return;
+
+    // 检查是否是 APNs 服务
+    if (_pushService is ApnsPushService) {
+      final apnsService = _pushService as ApnsPushService;
+      await apnsService.registerForRemoteNotifications();
+      Logger.info('🔔 已触发 APNs 远程通知注册');
     }
   }
 

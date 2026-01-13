@@ -48,6 +48,10 @@ import UIKit
         switch call.method {
         case "initialize":
             initializeAPNs(application: application, result: result)
+        case "registerForRemoteNotifications":
+            registerForRemoteNotifications(application: application, result: result)
+        case "checkPermissionStatus":
+            checkPermissionStatus(result: result)
         case "getToken":
             result(currentToken)
         default:
@@ -55,18 +59,58 @@ import UIKit
         }
     }
 
+    /// 检查通知权限状态
+    ///
+    /// 返回值:
+    /// - "granted": 已授权
+    /// - "denied": 已拒绝（首次拒绝）
+    /// - "notDetermined": 未确定（从未请求过）
+    private func checkPermissionStatus(result: @escaping FlutterResult) {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            DispatchQueue.main.async {
+                let status: String
+                switch settings.authorizationStatus {
+                case .authorized, .provisional, .ephemeral:
+                    status = "granted"
+                case .denied:
+                    status = "denied"
+                case .notDetermined:
+                    status = "notDetermined"
+                @unknown default:
+                    status = "denied"
+                }
+                result(status)
+            }
+        }
+    }
+
+    /// 注册远程通知
+    ///
+    /// 在 Flutter 层权限请求成功后调用，触发 APNs 注册
+    private func registerForRemoteNotifications(
+        application: UIApplication,
+        result: @escaping FlutterResult
+    ) {
+        application.registerForRemoteNotifications()
+        result(true)
+    }
+
     /// 初始化 APNs
+    ///
+    /// 注意：只检查权限状态，不请求权限
+    /// 权限请求统一由 Flutter 层 permission_handler 处理，避免重复弹窗
     private func initializeAPNs(
         application: UIApplication,
         result: @escaping FlutterResult
     ) {
-        // 请求通知权限
-        UNUserNotificationCenter.current().requestAuthorization(
-            options: [.alert, .badge, .sound]
-        ) { [weak self] granted, error in
+        // 只检查当前权限状态，不请求权限
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
             DispatchQueue.main.async {
+                let granted = settings.authorizationStatus == .authorized ||
+                              settings.authorizationStatus == .provisional
+
                 if granted {
-                    // 注册远程通知
+                    // 已授权，注册远程通知
                     application.registerForRemoteNotifications()
                 }
 

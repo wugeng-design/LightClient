@@ -13,6 +13,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'apns_push_service.dart';
+
 /// 通知权限状态
 enum NotificationPermissionStatus {
   /// 已授权
@@ -37,16 +39,34 @@ class NotificationPermissionService {
 
   /// 检查通知权限状态
   ///
-  /// 注意：macOS 不支持 permission_handler，权限由原生层处理
+  /// iOS/macOS: 使用原生层检测，更准确
+  /// Android: 使用 permission_handler
   static Future<NotificationPermissionStatus> checkStatus() async {
-    // macOS 不支持 permission_handler，默认返回已授权
-    // 实际权限由原生层 APNs 初始化时处理
-    if (Platform.isMacOS) {
-      return NotificationPermissionStatus.granted;
+    // iOS/macOS 使用原生层检测（permission_handler 在 iOS 上不准确）
+    if (Platform.isIOS || Platform.isMacOS) {
+      final nativeStatus = await ApnsPushService.checkPermissionStatus();
+      if (nativeStatus != null) {
+        return _mapNativeStatus(nativeStatus);
+      }
+      // 原生层调用失败，回退到 permission_handler
     }
 
     final status = await Permission.notification.status;
     return _mapPermissionStatus(status);
+  }
+
+  /// 映射原生层权限状态
+  static NotificationPermissionStatus _mapNativeStatus(String status) {
+    switch (status) {
+      case 'granted':
+        return NotificationPermissionStatus.granted;
+      case 'denied':
+        return NotificationPermissionStatus.permanentlyDenied;
+      case 'notDetermined':
+        return NotificationPermissionStatus.notDetermined;
+      default:
+        return NotificationPermissionStatus.denied;
+    }
   }
 
   /// 请求通知权限
