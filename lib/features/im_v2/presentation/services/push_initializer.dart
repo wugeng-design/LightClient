@@ -459,9 +459,13 @@ class PushInitializer {
     }
   }
 
-  /// 检查并请求通知权限
+  /// 检查并请求通知权限（统一入口）
   ///
-  /// 首次登录时显示引导弹窗，让用户了解为什么需要通知权限
+  /// 登录时调用，根据权限状态显示对应弹窗：
+  /// - granted: 无弹窗，直接继续
+  /// - notDetermined: 显示"开启通知"弹窗 → 请求系统权限
+  /// - denied/permanentlyDenied: 显示"通知权限已关闭"弹窗 → 引导去设置
+  ///
   /// 权限授权成功后会触发 APNs 注册（iOS/macOS）
   static Future<bool> _checkAndRequestNotificationPermission(
     BuildContext context,
@@ -471,28 +475,40 @@ class PushInitializer {
       final status = await NotificationPermissionService.checkStatus();
       Logger.info('🔔 检查通知权限 - 当前状态: $status');
 
-      // 已授权直接返回
-      if (status == NotificationPermissionStatus.granted) {
-        Logger.info('🔔 通知权限已授权，无需请求');
-        return true;
+      switch (status) {
+        case NotificationPermissionStatus.granted:
+          // 已授权，无需弹窗
+          Logger.info('🔔 通知权限已授权');
+          return true;
+
+        case NotificationPermissionStatus.notDetermined:
+          // 首次请求：显示引导弹窗后请求权限
+          Logger.info('🔔 首次请求通知权限，显示引导弹窗...');
+          // ignore: use_build_context_synchronously
+          final shouldRequest = await NotificationPermissionService.showPermissionRequestDialog(context);
+          if (!shouldRequest) {
+            Logger.info('🔔 用户选择稍后再说');
+            return false;
+          }
+          // 请求系统权限
+          final newStatus = await NotificationPermissionService.requestPermission();
+          final granted = newStatus == NotificationPermissionStatus.granted;
+          Logger.info('🔔 权限请求结果: $granted');
+          // 授权成功后触发 APNs 注册
+          if (granted && _pushService != null) {
+            await _triggerApnsRegistrationIfNeeded();
+          }
+          return granted;
+
+        case NotificationPermissionStatus.denied:
+        case NotificationPermissionStatus.permanentlyDenied:
+        case NotificationPermissionStatus.restricted:
+          // 已拒绝：显示引导弹窗，引导用户去设置
+          Logger.info('🔔 通知权限已拒绝，显示设置引导弹窗...');
+          // ignore: use_build_context_synchronously
+          await NotificationPermissionService.showPermissionGuideDialog(context);
+          return false;
       }
-
-      // 显示权限引导弹窗并请求权限
-      Logger.info('🔔 通知权限未授权 ($status)，显示引导弹窗...');
-      // ignore: use_build_context_synchronously
-      final granted = await NotificationPermissionService.requestPermissionWithGuide(
-        context,
-        showGuideIfDenied: true,
-      );
-
-      Logger.info('🔔 通知权限请求结果: $granted');
-
-      // 权限授权成功后，触发 APNs 注册（iOS/macOS）
-      if (granted && _pushService != null) {
-        await _triggerApnsRegistrationIfNeeded();
-      }
-
-      return granted;
     } catch (e) {
       Logger.error('🔔 检查通知权限异常', error: e);
       return false;
