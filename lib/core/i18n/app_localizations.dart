@@ -113,6 +113,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['workspaceTeachingFeedback'] ?? '教学反馈';
   String get workspaceViewFeedback =>
       _localizedValues[locale.languageCode]?['workspaceViewFeedback'] ?? '查看反馈';
+  String get workspaceResourceCenter =>
+      _localizedValues[locale.languageCode]?['workspaceResourceCenter'] ?? '资料中心';
   String get workspaceCourseListDesc =>
       _localizedValues[locale.languageCode]?['workspaceCourseListDesc'] ?? '查看所有课程和章节';
   String get workspaceNewHomeworkDesc =>
@@ -121,6 +123,26 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['workspaceHomeworkListDesc'] ?? '查看已发布的作业';
   String get studyComingSoon =>
       _localizedValues[locale.languageCode]?['studyComingSoon'] ?? '学习功能即将上线';
+
+  // 课程表相关
+  String get mySchedule =>
+      _localizedValues[locale.languageCode]?['mySchedule'] ?? '我的课程表';
+  String get teacherSchedule =>
+      _localizedValues[locale.languageCode]?['teacherSchedule'] ?? '教师课程表';
+  String get classCourseList =>
+      _localizedValues[locale.languageCode]?['classCourseList'] ?? '班级课程列表';
+  String get noTeachingLessons =>
+      _localizedValues[locale.languageCode]?['noTeachingLessons'] ?? '你没有授课的课节';
+  String get noTeachingLessonsOther =>
+      _localizedValues[locale.languageCode]?['noTeachingLessonsOther'] ?? '没有授课的课节';
+  String get noTeachingStaff =>
+      _localizedValues[locale.languageCode]?['noTeachingStaff'] ?? '暂无数据';
+  String get noCourses =>
+      _localizedValues[locale.languageCode]?['noCourses'] ?? '暂无课程';
+  String get roleAdminTeaching =>
+      _localizedValues[locale.languageCode]?['roleAdminTeaching'] ?? '大使长';
+  String get roleSeniorTeacher =>
+      _localizedValues[locale.languageCode]?['roleSeniorTeacher'] ?? '大使';
 
   // 小节类型
   String get lessonTypeLive =>
@@ -1237,6 +1259,7 @@ class AppLocalizations {
       'workspaceHomeworkList': '作业列表',
       'workspaceTeachingFeedback': '教学反馈',
       'workspaceViewFeedback': '查看反馈',
+      'workspaceResourceCenter': '资料中心',
       'workspaceCourseListDesc': '查看所有课程和章节',
       'workspaceNewHomeworkDesc': '创建新的作业任务',
       'workspaceHomeworkListDesc': '查看已发布的作业',
@@ -1686,6 +1709,7 @@ class AppLocalizations {
       'workspaceHomeworkList': 'Assignment List',
       'workspaceTeachingFeedback': 'Teaching Feedback',
       'workspaceViewFeedback': 'View Feedback',
+      'workspaceResourceCenter': 'Resource Center',
       'workspaceCourseListDesc': 'View all courses and chapters',
       'workspaceNewHomeworkDesc': 'Create a new assignment',
       'workspaceHomeworkListDesc': 'View published assignments',

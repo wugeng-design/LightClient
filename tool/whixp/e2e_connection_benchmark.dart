@@ -465,7 +465,8 @@ Future<void> connectXmpp(String server, int port, String bareJid, String imToken
     try {
       whixp.disconnect();
     } catch (e) {
-      // 连接超时时 socket 可能未初始化，忽略 LateInitializationError 和其他错误
+      // 忽略 disconnect 错误 (如已断开或 socket 未初始化)
+      // 连接超时时 socket 可能未初始化，会抛出 LateInitializationError
     }
   }
 }

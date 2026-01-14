@@ -7,6 +7,7 @@ import '../../../../core/storage/secure_storage_service.dart';
 import '../../../../shared/domain/entities/auth_result.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../shared/providers/shared_providers.dart' show globalAuthInterceptorProvider;
+import '../../../im_v2/presentation/services/push_initializer.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../di/auth_dependency_injection.dart';
 import '../../../im_v2/presentation/providers/user/im_session_provider.dart';
@@ -115,6 +116,9 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
         } else {
           Logger.error('AuthNotifier: Cannot connect IM - bareJid not provided by backend');
         }
+
+        // 绑定推送服务（上报设备 Token）
+        PushInitializer.onUserLogin(_ref, session.user.id.toString());
       } else {
         state = const AuthState(status: AuthStatus.unauthenticated);
         Logger.info('AuthNotifier: No valid session, login required');
@@ -228,6 +232,9 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     } else {
       Logger.error('AuthNotifier: Cannot connect IM - bareJid not provided by backend');
     }
+
+    // 绑定推送服务（上报设备 Token）
+    PushInitializer.onUserLogin(_ref, session.user.id.toString());
   }
 
   /// Logout
@@ -247,8 +254,12 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     Logger.info('AuthNotifier: Step 1 - Cleanup IM session');
     _ref.read(imSessionProvider.notifier).cleanup();
 
-    // 2. 🧹 清理用户业务缓存（班级、作业草稿等）
-    Logger.info('AuthNotifier: Step 2 - Cleanup user business cache');
+    // 2. 🔔 解除推送服务绑定
+    Logger.info('AuthNotifier: Step 2 - Unbind push service');
+    await PushInitializer.onUserLogout(_ref);
+
+    // 3. 🧹 清理用户业务缓存（班级、作业草稿等）
+    Logger.info('AuthNotifier: Step 3 - Cleanup user business cache');
     try {
       await _ref.read(userCacheManagerProvider).clearAllUserCache();
       Logger.info('AuthNotifier: User cache cleared successfully');

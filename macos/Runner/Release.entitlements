@@ -20,5 +20,7 @@
 	<array>
 		<string>$(AppIdentifierPrefix)ai.walkinlight.light</string>
 	</array>
+	<key>com.apple.developer.aps-environment</key>
+	<string>production</string>
 </dict>
 </plist>

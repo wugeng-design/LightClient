@@ -8,6 +8,9 @@ import '../core/services/app_lifecycle_service.dart';
 import '../features/auth/presentation/pages/login_page.dart';
 import '../features/auth/presentation/pages/reset_password_page.dart';
 import '../features/auth/presentation/providers/auth_provider.dart';
+import '../features/im_v2/presentation/providers/push_providers.dart';
+import '../features/im_v2/presentation/services/push_initializer.dart';
+import '../features/im_v2/presentation/services/push_navigation_handler.dart';
 import '../shared/providers/agreement_provider.dart';
 import '../shared/widgets/common/agreement_dialog.dart';
 import '../shared/widgets/debug/debug_floating_button.dart';
@@ -41,6 +44,7 @@ class AriseEdxApp extends ConsumerStatefulWidget {
 class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
   bool _agreementChecked = false;
   bool _agreementAccepted = false;
+  bool _pushInitialized = false;
 
   @override
   void initState() {
@@ -52,6 +56,17 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
     ref.read(appLifecycleServiceProvider);
 
     _checkAgreement();
+    _initializePushService();
+  }
+
+  /// 初始化推送服务（不阻塞应用启动）
+  void _initializePushService() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_pushInitialized) {
+        PushInitializer.initialize(ref);
+        _pushInitialized = true;
+      }
+    });
   }
 
   Future<void> _checkAgreement() async {
@@ -84,6 +99,22 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
 
     Logger.debug('应用状态: ${authState.status}');
 
+    // 获取当前路由配置
+    final routerConfig = _getRouterConfig(ref, authState);
+
+    // 初始化推送导航处理器（当路由配置可用时）
+    if (authState.status == AuthStatus.authenticated) {
+      PushNavigationHandler.initialize(
+        routerConfig,
+        navigatorKey: AppRouter.navigatorKey,
+        // 传递标记已读的回调
+        markAsReadCallback: (notificationId) async {
+          final api = ref.read(notificationApiProvider);
+          return api.markAsRead(notificationId);
+        },
+      );
+    }
+
     // 🏠 MaterialApp.router - Flutter应用的主容器
     //
     // 快速启动优化：
@@ -110,7 +141,7 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: currentLocale, // 使用Provider管理的语言状态
         // 根据认证状态决定路由配置
-        routerConfig: _getRouterConfig(ref, authState),
+        routerConfig: routerConfig,
         // Debug 工具叠加层 + 浮动按钮 + 协议弹窗
         builder: (context, child) {
           // 🔧 先用 Debug 工具包装 (StateInspector + DebugOverlay)

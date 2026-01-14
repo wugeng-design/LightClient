@@ -31,6 +31,13 @@ import '../providers/shared_providers.dart';
 import '../../features/workspace/domain/repositories/teaching_feedback_repository.dart';
 import '../../features/workspace/data/repositories/teaching_feedback_repository_impl.dart';
 
+// 课程表 Repository
+import '../../features/workspace/domain/repositories/schedule_repository.dart';
+import '../../features/workspace/data/repositories/schedule_repository_impl.dart';
+
+// 资料中心 Repository
+import '../../features/workspace/domain/repositories/document_repository.dart';
+import '../../features/workspace/data/repositories/document_repository_impl.dart';
 /// 班级远程数据源 Provider
 final classRemoteDatasourceProvider = Provider<ClassRemoteDatasource>((ref) {
   final dio = ref.watch(dioProvider);
@@ -126,4 +133,28 @@ final fileAccessServiceProvider = Provider<FileAccessService>((ref) {
       : ref.read(dioProvider).options.baseUrl; // 从 Dio 获取已配置的 baseUrl
 
   return FileAccessService(dio: dio, baseUrl: baseUrl);
+});
+
+/// 课程表Repository Provider
+/// 用于获取我的课程表、团队课程表等
+/// API v1:
+/// - GET /api/v1/classes/scheduled (1.1 获取授课班级列表)
+/// - GET /api/v1/classes/members/senior-teachers (1.2 获取大使列表)
+/// - GET /api/v1/classes/members/teachers (1.3 获取教师列表)
+/// - GET /api/v1/courses/scheduled (2.1 获取授课课程列表)
+final scheduleRepositoryProvider = Provider<ScheduleRepository>((ref) {
+  final dio = ref.watch(dioProvider);
+  return ScheduleRepositoryImpl(dio);
+});
+
+/// 资料中心Repository Provider
+/// 用于获取授权的文档资料列表
+/// API v1:
+/// - GET /api/v1/documents (获取文档列表)
+/// - GET /api/v1/documents/:id (获取文档详情)
+/// - GET /api/v1/documents/:id/download-url (获取下载链接)
+/// - GET /api/v1/documents/search (搜索文档)
+final documentRepositoryProvider = Provider<DocumentRepository>((ref) {
+  final dio = ref.watch(dioProvider);
+  return DocumentRepositoryImpl(dio);
 });

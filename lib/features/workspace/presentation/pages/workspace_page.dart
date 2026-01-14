@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
-import 'course_list_page.dart';
+import 'course_menu_page.dart';
 import 'create_homework_page.dart';
 import 'feedback_list_page.dart';
 import 'homework_list_page.dart';
+import 'resource_center_page.dart';
 import 'teaching_feedback_page.dart';
 
 /// 工作台/学习页面
@@ -82,7 +83,9 @@ class WorkspacePage extends ConsumerWidget {
             // 按钮行
             Padding(
               padding: const EdgeInsets.only(bottom: 20),
-              child: Row(
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 16,
                 children: [
                   _buildIconButton(
                     context: context,
@@ -91,11 +94,10 @@ class WorkspacePage extends ConsumerWidget {
                     label: l10n.workspaceCourseList,
                     onTap: () {
                       Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const CourseListPage()),
+                        MaterialPageRoute(builder: (_) => const CourseMenuPage()),
                       );
                     },
                   ),
-                  const SizedBox(width: 12),
                   // 教学反馈或查看反馈按钮
                   _buildIconButton(
                     context: context,
@@ -109,6 +111,18 @@ class WorkspacePage extends ConsumerWidget {
                               ? const FeedbackListPage()
                               : const TeachingFeedbackPage(),
                         ),
+                      );
+                    },
+                  ),
+                  // 资料中心按钮
+                  _buildIconButton(
+                    context: context,
+                    theme: theme,
+                    imageAsset: 'assets/workspace_icons/courses_list.png',
+                    label: l10n.workspaceResourceCenter,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const ResourceCenterPage()),
                       );
                     },
                   ),
@@ -180,7 +194,9 @@ class WorkspacePage extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 按钮行
-            Row(
+            Wrap(
+              spacing: 12,
+              runSpacing: 16,
               children: [
                 _buildIconButton(
                   context: context,
@@ -189,11 +205,10 @@ class WorkspacePage extends ConsumerWidget {
                   label: l10n.workspaceCourseList,
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const CourseListPage()),
+                      MaterialPageRoute(builder: (_) => const CourseMenuPage()),
                     );
                   },
                 ),
-                const SizedBox(width: 12),
                 // 教学反馈按钮
                 _buildIconButton(
                   context: context,
@@ -203,6 +218,18 @@ class WorkspacePage extends ConsumerWidget {
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const TeachingFeedbackPage()),
+                    );
+                  },
+                ),
+                // 资料中心按钮
+                _buildIconButton(
+                  context: context,
+                  theme: theme,
+                  imageAsset: 'assets/workspace_icons/courses_list.png',
+                  label: l10n.workspaceResourceCenter,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const ResourceCenterPage()),
                     );
                   },
                 ),

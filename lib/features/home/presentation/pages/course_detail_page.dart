@@ -5,7 +5,7 @@ import '../../../../core/core.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../providers/course_detail_provider.dart';
 import '../widgets/course/course_lesson_item.dart';
-import '../widgets/course_selector_panel.dart';
+// import '../widgets/course_selector_panel.dart'; // 暂时隐藏其他课程按钮
 
 /// 课程详情页
 ///
@@ -110,32 +110,35 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
         backgroundColor: theme.surface,
         foregroundColor: theme.textPrimary,
         elevation: 0,
-        actions: [
-          TextButton(
-            onPressed: () => _showCourseSelector(context),
-            child: Text(
-              l10n.otherCourses,
-              style: AppTypography.labelMedium.copyWith(
-                color: theme.primary,
-              ),
-            ),
-          ),
-        ],
+        // 其他课程按钮（暂时隐藏）
+        // TODO: 待产品确认后恢复
+        // actions: [
+        //   TextButton(
+        //     onPressed: () => _showCourseSelector(context),
+        //     child: Text(
+        //       l10n.otherCourses,
+        //       style: AppTypography.labelMedium.copyWith(
+        //         color: theme.primary,
+        //       ),
+        //     ),
+        //   ),
+        // ],
       ),
       body: _buildContent(context, state, theme, l10n),
     );
   }
 
-  void _showCourseSelector(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => CourseSelectorPanel(
-        onCourseSelected: _onCourseSelected,
-      ),
-    );
-  }
+  // 暂时隐藏其他课程按钮
+  // void _showCourseSelector(BuildContext context) {
+  //   showModalBottomSheet(
+  //     context: context,
+  //     isScrollControlled: true,
+  //     backgroundColor: Colors.transparent,
+  //     builder: (context) => CourseSelectorPanel(
+  //       onCourseSelected: _onCourseSelected,
+  //     ),
+  //   );
+  // }
 
   Widget _buildContent(
     BuildContext context,

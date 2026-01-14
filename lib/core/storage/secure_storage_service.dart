@@ -42,7 +42,19 @@ class SecureStorageService {
 }
 
 /// 安全存储服务Provider
+///
+/// iOS 使用 first_unlock_this_device 访问级别：
+/// - 设备首次解锁后即可访问
+/// - 不会备份到 iCloud
+/// - 避免冷启动时 Keychain 不可访问导致崩溃
 final secureStorageServiceProvider = Provider<SecureStorageService>((ref) {
-  const storage = FlutterSecureStorage();
+  const storage = FlutterSecureStorage(
+    aOptions: AndroidOptions(
+      encryptedSharedPreferences: true,
+    ),
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
   return SecureStorageService(storage);
 });

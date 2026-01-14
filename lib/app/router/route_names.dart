@@ -29,6 +29,8 @@ class RouteNames {
   static const String assignments = '/assignments';
   static const String courses = '/courses';
   static const String notifications = '/notifications';
+  static const String courseDetail = '/course/:courseId';
+  static const String lessonDetail = '/course/:courseId/lesson/:lessonId';
 
   // Profile 子路由
   static const String editProfile = '/edit-profile';

@@ -71,7 +71,7 @@ dependencies:
 
   # 音频处理
   just_audio: ^0.9.40              # 音频播放
-  audio_waveforms: ^1.2.0          # 音频波形生成
+  # audio_waveforms: ^1.2.0        # 音频波形生成 (暂时移除 - iOS 冷启动崩溃)
 
   # 状态管理
   flutter_riverpod: ^2.6.1       # Riverpod的Flutter集成
@@ -140,8 +140,11 @@ dependencies:
   device_info_plus: ^10.1.2     # 设备信息
   package_info_plus: ^8.1.0     # 应用信息
 
-  # 通知
+  # 通知与推送
+  # iOS/macOS: 直接使用 APNs (原生实现)
+  # Android: Pushy (不依赖 Google 服务，国内外均可用)
   flutter_local_notifications: ^18.0.1  # 本地通知
+  pushy_flutter: ^2.0.43                # Pushy 推送 (Android)
 
   # 现代app必备功能
   url_launcher: ^6.3.1           # 打开外部链接

@@ -12,7 +12,7 @@ import '../widgets/lesson/lesson_attachments_list.dart';
 import '../widgets/lesson/lesson_detail_card.dart';
 import '../widgets/lesson/lesson_discussion_button.dart';
 import '../widgets/lesson/lesson_live_button.dart';
-import 'course_detail_page.dart';
+// import 'course_detail_page.dart'; // 暂时隐藏全部课程按钮
 
 /// 小节详情页
 ///
@@ -79,7 +79,7 @@ class LessonDetailPage extends ConsumerWidget {
     AppLocalizations l10n,
   ) {
     // 优先用 API 数据，否则用传入的 Lesson 数据
-    final courseId = state.lesson?.courseId ?? lesson?.courseId;
+    // final courseId = state.lesson?.courseId ?? lesson?.courseId; // 暂时隐藏全部课程按钮
     final lessonType = state.lesson?.lessonType ?? lesson?.lessonType;
     final isVideoLesson = lessonType == LessonType.video;
 
@@ -102,23 +102,24 @@ class LessonDetailPage extends ConsumerWidget {
               );
             },
           ),
-        // 全部课程按钮
-        if (showAllCoursesButton && courseId != null)
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => CourseDetailPage(courseId: courseId),
-                ),
-              );
-            },
-            child: Text(
-              l10n.allCourses,
-              style: AppTypography.labelMedium.copyWith(
-                color: theme.primary,
-              ),
-            ),
-          ),
+        // 全部课程按钮（暂时隐藏）
+        // TODO: 待产品确认后恢复
+        // if (showAllCoursesButton && courseId != null)
+        //   TextButton(
+        //     onPressed: () {
+        //       Navigator.of(context).push(
+        //         MaterialPageRoute(
+        //           builder: (_) => CourseDetailPage(courseId: courseId),
+        //         ),
+        //       );
+        //     },
+        //     child: Text(
+        //       l10n.allCourses,
+        //       style: AppTypography.labelMedium.copyWith(
+        //         color: theme.primary,
+        //       ),
+        //     ),
+        //   ),
       ],
     );
   }

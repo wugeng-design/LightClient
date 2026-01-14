@@ -5,6 +5,8 @@
 /// 架构位置：
 /// ```
 /// UI → ref.read(usecaseProvider) → UseCase → Repository → Database
+///                                      ↓
+///                          LocalNotificationService
 /// ```
 ///
 /// 提供的 UseCase:
@@ -12,12 +14,13 @@
 /// - IncrementBadge/ResetBadge: 便捷版角标操作
 /// - ToggleNotificationSetting: 切换通知设置（免打扰）
 /// - MuteNotification/UnmuteNotification: 便捷版免打扰操作
-/// - ShowLocalNotification: 显示本地通知（待实现）
-/// - HandlePushNotification: 处理推送通知（待实现）
+/// - ShowLocalNotification: 显示本地通知
+/// - HandlePushNotification: 处理推送通知
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/usecases/notification/notification_usecases.dart';
 import '../conversation/conversation_provider.dart' show conversationRepositoryProvider;
+import '../push_providers.dart';
 
 // ===========================================================================
 // UpdateBadgeCountUseCase
@@ -102,35 +105,48 @@ final unmuteNotificationUseCaseProvider =
 });
 
 // ===========================================================================
-// ShowLocalNotificationUseCase（待实现）
+// ShowLocalNotificationUseCase
 // ===========================================================================
 
 /// ShowLocalNotificationUseCase Provider
 ///
-/// 显示本地通知（待 LocalNotificationService 实现后启用）
+/// 显示本地通知
 ///
-/// 当前返回的 UseCase 将报告"服务未初始化"错误
-/// 需要先实现 LocalNotificationService 并集成 flutter_local_notifications
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(showLocalNotificationUseCaseProvider);
+/// await useCase.execute(ShowNotificationParams(
+///   id: 1,
+///   title: '新消息',
+///   body: '你好！',
+///   payload: 'user@example.com',
+/// ));
+/// ```
 final showLocalNotificationUseCaseProvider =
     Provider<ShowLocalNotificationUseCase>((ref) {
-  // TODO: 实现 LocalNotificationService 并在此注入
-  // final service = ref.watch(localNotificationServiceProvider);
-  // return ShowLocalNotificationUseCase(service);
-  return ShowLocalNotificationUseCase(null);
+  // 获取本地通知服务（异步初始化，可能为 null）
+  final serviceAsync = ref.watch(localNotificationServiceProvider);
+  final service = serviceAsync.valueOrNull;
+  return ShowLocalNotificationUseCase(service);
 });
 
 // ===========================================================================
-// HandlePushNotificationUseCase（待实现）
+// HandlePushNotificationUseCase
 // ===========================================================================
 
 /// HandlePushNotificationUseCase Provider
 ///
-/// 处理推送通知（待 FCM/APNs 集成后启用）
+/// 处理推送通知
 ///
-/// 当前返回的 UseCase 将报告"服务未实现"错误
-/// 需要先集成 FCM 和 APNs
+/// 使用示例：
+/// ```dart
+/// final useCase = ref.read(handlePushNotificationUseCaseProvider);
+/// final result = await useCase.execute(PushNotificationData.fromMap(data));
+/// if (result.isSuccess) {
+///   router.push('/chat/${result.data.navigationTarget}');
+/// }
+/// ```
 final handlePushNotificationUseCaseProvider =
     Provider<HandlePushNotificationUseCase>((ref) {
-  // TODO: 集成 FCM/APNs 后实现
   return HandlePushNotificationUseCase();
 });

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'mobile_layout.dart';
 import 'desktop_layout.dart';
 import '../responsive/responsive_helper.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
+import '../../features/im_v2/presentation/services/push_initializer.dart';
 
 /// 当前 Tab 索引 Provider
 ///
@@ -40,6 +42,34 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 从路由 extra 中获取 tab 索引（用于推送跳转）
+    _checkPushNavigationTab();
+  }
+
+  /// 检查推送导航的 Tab 跳转
+  void _checkPushNavigationTab() {
+    try {
+      final extra = GoRouterState.of(context).extra;
+      if (extra is Map<String, dynamic> && extra.containsKey('tab')) {
+        final targetTab = extra['tab'] as int?;
+        if (targetTab != null && targetTab != _currentIndex && targetTab >= 0 && targetTab <= 3) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              setState(() {
+                _currentIndex = targetTab;
+              });
+            }
+          });
+        }
+      }
+    } catch (_) {
+      // GoRouterState 可能不可用，忽略
+    }
   }
 
   @override
@@ -94,13 +124,20 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
         (_previousAuthStatus == AuthStatus.unauthenticated ||
             _previousAuthStatus == null);
 
-    if (isJustAuthenticated && _currentIndex != 0) {
+    if (isJustAuthenticated) {
       // 使用 addPostFrameCallback 避免在 build 中调用 setState
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          setState(() {
-            _currentIndex = 0;
-          });
+          // 重置到首页
+          if (_currentIndex != 0) {
+            setState(() {
+              _currentIndex = 0;
+            });
+          }
+          // 检查通知权限（带 context 显示弹窗）
+          // 仅在 App 启动时恢复登录态的场景触发
+          // 登录页登录的场景在 login_page.dart 中处理
+          PushInitializer.requestNotificationPermission(context);
         }
       });
     }

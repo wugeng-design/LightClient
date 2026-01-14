@@ -304,7 +304,7 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage> {
       final uploadResult = await uploadService.uploadLog(logFile);
 
       if (uploadResult.success) {
-        setState(() => _logUrl = uploadResult.url);
+        setState(() => _logUrl = uploadResult.md5);
         if (mounted) {
           AppToast.success(context, l10n.logUploadSuccess);
         }
