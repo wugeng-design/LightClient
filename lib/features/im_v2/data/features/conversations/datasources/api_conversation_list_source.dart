@@ -71,6 +71,13 @@ class ApiConversationListSource implements ConversationListDataSource {
   /// XMPP 订阅
   StreamSubscription<dynamic>? _xmppSubscription;
 
+  /// 标记是否有待处理的本地数据更新
+  ///
+  /// 解决竞态条件：MAM 消息持久化可能在 fetchConversations 执行期间完成，
+  /// 此时 _initialLoaded = false，导致 _onLocalDataChanged 被跳过。
+  /// 设置此标志后，在 fetchConversations 完成时会重新获取最新的本地数据。
+  bool _hasPendingLocalUpdate = false;
+
   @override
   DataSourceMode get mode => DataSourceMode.apiIncremental;
 
@@ -95,15 +102,18 @@ class ApiConversationListSource implements ConversationListDataSource {
     imLog('📋 ApiSource: fetchConversations', tag: 'DataSource');
 
     try {
+      // 重置待处理更新标志
+      _hasPendingLocalUpdate = false;
+
       // 1. 从 API 获取会话列表（分页获取全部）
       final fetchResult = await _fetchAllFromApi();
 
       // 2. 获取本地数据（lastMessage、unreadCount 等）
-      final localConversations =
+      var localConversations =
           await _conversationRepository.getAllConversations();
 
       // 3. 合并 API 业务数据 + 本地实时数据
-      final merged = _mergeApiAndLocalData(fetchResult.conversations, localConversations);
+      var merged = _mergeApiAndLocalData(fetchResult.conversations, localConversations);
 
       // 4. 成功后才更新缓存
       _apiConversationsCache.clear();
@@ -115,6 +125,22 @@ class ApiConversationListSource implements ConversationListDataSource {
         ..addAll(fetchResult.communities);
 
       _initialLoaded = true;
+
+      // 5. 检查是否有待处理的本地更新（MAM 消息在 API 请求期间到达）
+      // 如果有，重新获取本地数据并合并，确保使用最新数据
+      if (_hasPendingLocalUpdate) {
+        imLog(
+          '📋 ApiSource: 检测到待处理的本地更新，重新获取最新数据',
+          tag: 'DataSource',
+        );
+        _hasPendingLocalUpdate = false;
+        localConversations = await _conversationRepository.getAllConversations();
+        merged = _mergeApiAndLocalData(
+          _apiConversationsCache.values.toList(),
+          localConversations,
+        );
+      }
+
       imLog(
         '📋 ApiSource: fetchConversations success, count=${merged.length}',
         tag: 'DataSource',
@@ -366,6 +392,7 @@ class ApiConversationListSource implements ConversationListDataSource {
     _communitiesCache.clear();
     _initialLoaded = false;
     _memberSyncTriggered = false;
+    _hasPendingLocalUpdate = false;
   }
 
   // ===========================================================================
@@ -447,12 +474,22 @@ class ApiConversationListSource implements ConversationListDataSource {
       localMap[local.id] = local;
     }
 
+    // 🔍 诊断：输出本地数据和 API 数据的匹配情况
+    imLog(
+      '📋 Merge: API会话=${apiData.length}, 本地会话=${localData.length}',
+      tag: 'DataSource',
+    );
+
+    int matchedCount = 0;
+    int unmatchedCount = 0;
+
     // 合并：API 数据 + 本地实时数据
-    return apiData.map((api) {
+    final result = apiData.map((api) {
       // 规范化 API 的 roomBareJid 以匹配本地数据
       final normalizedJid = api.roomBareJid.toLowerCase();
       final local = localMap[normalizedJid];
       if (local != null) {
+        matchedCount++;
         return api.copyWith(
           lastMessage: local.lastMessage,
           lastMessageTime: local.lastMessageTime,
@@ -460,9 +497,25 @@ class ApiConversationListSource implements ConversationListDataSource {
           isPinned: local.isPinned,
           draft: local.draft,
         );
+      } else {
+        unmatchedCount++;
+        // 🔍 诊断：输出未匹配的群（非社区群）
+        if (!api.isCommunityGroup) {
+          imLog(
+            '📋 Merge: 非社区群未匹配本地数据 name=${api.name}, jid=$normalizedJid, type=${api.type}',
+            tag: 'DataSource',
+          );
+        }
       }
       return api;
     }).toList();
+
+    imLog(
+      '📋 Merge: 匹配=$matchedCount, 未匹配=$unmatchedCount',
+      tag: 'DataSource',
+    );
+
+    return result;
   }
 
   /// Stream 开始监听时
@@ -562,7 +615,18 @@ class ApiConversationListSource implements ConversationListDataSource {
 
   /// 本地数据变化时
   void _onLocalDataChanged(List<dynamic> localData) {
-    if (!_initialLoaded || _apiConversationsCache.isEmpty) {
+    // 如果尚未完成首次加载，标记有待处理的更新
+    // 这样 fetchConversations 完成后会重新获取最新数据
+    if (!_initialLoaded) {
+      _hasPendingLocalUpdate = true;
+      imLog(
+        '📋 ApiSource: 本地数据变化（首次加载中），标记待处理',
+        tag: 'DataSource',
+      );
+      return;
+    }
+
+    if (_apiConversationsCache.isEmpty) {
       return;
     }
 
