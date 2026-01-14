@@ -70,6 +70,9 @@ class AggregateConversationsUseCase {
           }
         }
 
+        // 社区内群聊排序：置顶优先 -> 时间降序
+        otherGroups.sort(_compareConversations);
+
         result.add(CommunityAggregateItem(
           community: community,
           announcementGroup: announcementGroup,
@@ -89,7 +92,7 @@ class AggregateConversationsUseCase {
     return result;
   }
 
-  /// 比较两个列表项（用于排序）
+  /// 比较两个列表项（用于顶层排序）
   ///
   /// 排序规则：
   /// 1. 置顶项优先（仅 SingleConversationItem 支持置顶）
@@ -106,6 +109,28 @@ class AggregateConversationsUseCase {
     // 按最后活动时间降序
     final aTime = a.lastActivityTime;
     final bTime = b.lastActivityTime;
+
+    if (aTime == null && bTime == null) return 0;
+    if (aTime == null) return 1;
+    if (bTime == null) return -1;
+
+    return bTime.compareTo(aTime);
+  }
+
+  /// 比较两个会话（用于社区内排序）
+  ///
+  /// 排序规则：
+  /// 1. 置顶优先
+  /// 2. 按最后消息时间降序（最新的在前）
+  /// 3. 无消息时间的排在最后
+  int _compareConversations(ConversationDto a, ConversationDto b) {
+    // 置顶优先
+    if (a.isPinned && !b.isPinned) return -1;
+    if (!a.isPinned && b.isPinned) return 1;
+
+    // 按最后消息时间降序
+    final aTime = a.lastMessageTime;
+    final bTime = b.lastMessageTime;
 
     if (aTime == null && bTime == null) return 0;
     if (aTime == null) return 1;

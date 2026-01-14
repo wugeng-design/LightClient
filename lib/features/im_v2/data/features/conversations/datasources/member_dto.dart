@@ -1,3 +1,4 @@
+import '../../../../core/utils/jid_helper.dart';
 import 'conversation_dto.dart' show MemberRole;
 
 /// 群成员数据传输对象
@@ -83,12 +84,20 @@ class MemberDto {
   // ===========================================================================
 
   /// 从 API JSON 创建
+  ///
+  /// 注意：bareJid 会被规范化为小写，确保与本地数据库一致
   factory MemberDto.fromJson(Map<String, dynamic> json) {
+    // 规范化 JID：转为小写以匹配本地数据库
+    final rawJid = json['bareJid'] as String? ?? '';
+    final normalizedJid = rawJid.isNotEmpty
+        ? JidHelper.normalizeBareJid(rawJid)
+        : '';
+
     return MemberDto(
       userId: json['userId'] as int,
       userName: json['userName'] as String? ?? '',
       userAvatar: json['userAvatar'] as String?,
-      bareJid: json['bareJid'] as String? ?? '',
+      bareJid: normalizedJid,
       role: json['role'] as int? ?? 0,
       roleName: json['roleName'] as String?,
       nickname: json['nickname'] as String?,

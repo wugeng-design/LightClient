@@ -1,3 +1,4 @@
+import '../../../../core/utils/jid_helper.dart';
 import '../../../../domain/entities/conversation.dart';
 import '../../../../domain/usecases/conversation/conversation_permission.dart';
 
@@ -173,7 +174,15 @@ class ConversationDto {
   }
 
   /// 从 API JSON 创建 (V7)
+  ///
+  /// 注意：roomBareJid 会被规范化为小写，确保与本地数据库一致
   factory ConversationDto.fromJson(Map<String, dynamic> json) {
+    // 规范化 JID：转为小写以匹配本地数据库
+    final rawJid = json['roomBareJid'] as String? ?? '';
+    final normalizedJid = rawJid.isNotEmpty
+        ? JidHelper.normalizeBareJid(rawJid)
+        : '';
+
     return ConversationDto(
       id: json['id'] as int,
       communityId: json['communityId'] as int?,
@@ -183,7 +192,7 @@ class ConversationDto {
       avatar: json['avatar'] as String?,
       memberCount: json['memberCount'] as int?,
       memberVersion: json['memberVersion'] as int?,
-      roomBareJid: json['roomBareJid'] as String? ?? '',
+      roomBareJid: normalizedJid,
       muteAll: json['muteAll'] as bool? ?? false,
       myRole: json['myRole'] as int? ?? 0,
       myMuted: json['myMuted'] as bool? ?? false,

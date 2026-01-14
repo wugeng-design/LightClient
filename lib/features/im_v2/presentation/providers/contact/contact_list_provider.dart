@@ -49,11 +49,10 @@ final filteredContactsProvider = Provider<AsyncValue<List<ContactInfo>>>((ref) {
       filtered = filtered.where((c) => c.isAdmin).toList();
     }
 
-    // 搜索过滤
+    // 搜索过滤（仅匹配用户名称，不匹配 bareJid/uid）
     if (query.isNotEmpty) {
       filtered = filtered.where((contact) {
-        return contact.nickname.toLowerCase().contains(query) ||
-            contact.userBareJid.toLowerCase().contains(query);
+        return contact.nickname.toLowerCase().contains(query);
       }).toList();
     }
 

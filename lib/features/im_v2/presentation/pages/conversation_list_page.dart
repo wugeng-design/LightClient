@@ -16,12 +16,13 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../shared/di/shared_dependency_injection.dart' show classRepositoryProvider;
 import '../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
-    show conversationListDataSourceModeProvider, conversationListItemsProvider;
+    show conversationListDataSourceModeProvider, conversationListItemsProvider, conversationListDataSourceProvider;
 import '../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../domain/entities/conversation_list_item.dart';
 import '../providers/conversation/conversation_provider.dart';
+import '../../core/async/cancellation_token.dart';
 import '../providers/connection/connection_provider.dart' show connectionProvider;
-import '../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider;
+import '../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mamManagerProvider;
 import '../providers/sync/class_group_sync_provider.dart';
 import '../providers/user/im_permission_provider.dart';
 import '../providers/contact/subscription_provider.dart';
@@ -310,26 +311,57 @@ class ConversationListPage extends ConsumerWidget {
     // v2.7 优化：添加下拉刷新，强制刷新所有数据
     // v2.8: 同步状态由 ImConnectionBanner 显示（"正在同步消息..."）
     //       不使用 Toast，因为同步是事件驱动，数据来自本地数据库流
+    // v2.9: 根据数据源模式选择刷新策略
+    //       - apiIncremental: 轻量级 API 刷新（单次请求）
+    //       - 其他模式: 完整 XMPP 同步（Roster + Bookmarks + MAM）
+    final mode = ref.watch(conversationListDataSourceModeProvider);
+
     return RefreshIndicator(
       onRefresh: () async {
-        // 1. 强制刷新班级信息（绕过15天缓存，直接调用API）
-        try {
-          final classRepository = ref.read(classRepositoryProvider);
-          await classRepository.forceRefresh();
-        } catch (e) {
-          // 班级刷新失败不阻断流程，继续同步
+        // 根据数据源模式选择刷新策略
+        if (mode == DataSourceMode.apiIncremental) {
+          // apiIncremental 模式：轻量级 API 刷新
+          // conversations API 已包含班级群信息，无需单独刷新 classes
+          List<String> conversationJids = [];
+          try {
+            final dataSource = ref.read(conversationListDataSourceProvider);
+            final conversations = await dataSource.forceRefresh();
+            conversationJids = conversations.map((c) => c.roomBareJid).toList();
+          } catch (e) {
+            // API 刷新失败静默处理，保留旧数据
+          }
+
+          // 触发 MAM 刷新最新消息（轻量级，仅获取增量）
+          if (conversationJids.isNotEmpty) {
+            try {
+              final mamManager = ref.read(mamManagerProvider);
+              final token = CancellationToken();
+              // 不等待完成，后台执行
+              mamManager.fetchForConversations(conversationJids, token, priority: true);
+            } catch (e) {
+              // MAM 刷新失败静默处理
+            }
+          }
+        } else {
+          // 其他模式：完整 XMPP 同步（Roster + Bookmarks + MAM）
+          // 1. 强制刷新班级信息（绕过15天缓存，直接调用API）
+          try {
+            final classRepository = ref.read(classRepositoryProvider);
+            await classRepository.forceRefresh();
+          } catch (e) {
+            // 班级刷新失败不阻断流程，继续同步
+          }
+
+          // 2. 同步进度由 ImConnectionBanner 的 _buildSyncProgressBanner 展示
+          try {
+            final syncOrchestrator = ref.read(dataSyncOrchestratorProvider);
+            await syncOrchestrator.startSync();
+          } catch (e) {
+            // 同步失败静默处理，Banner 会自动隐藏进度提示
+          }
         }
 
-        // 2. 触发完整同步（Roster + Bookmarks + MAM）
-        // 同步进度由 ImConnectionBanner 的 _buildSyncProgressBanner 展示
-        try {
-          final syncOrchestrator = ref.read(dataSyncOrchestratorProvider);
-          await syncOrchestrator.startSync();
-        } catch (e) {
-          // 同步失败静默处理，Banner 会自动隐藏进度提示
-        }
-
-        // 3. 刷新会话列表 UI（无论成功失败都刷新，因为数据来自本地数据库）
+        // 刷新会话列表 UI（无论成功失败都刷新，因为数据来自本地数据库）
         ref.invalidate(conversationProvider);
         ref.invalidate(conversationListItemsProvider);
       },

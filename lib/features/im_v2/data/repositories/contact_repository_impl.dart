@@ -286,4 +286,78 @@ class ContactRepositoryImpl implements ContactRepository {
     });
   }
 
+  // ===========================================================================
+  // API 直接调用（不使用本地缓存）
+  // ===========================================================================
+
+  @override
+  Future<ContactsPageResult> getContactsFromApi({
+    int? cursor,
+    int limit = 50,
+  }) async {
+    try {
+      final request = ContactsListRequest(
+        cursor: cursor,
+        limit: limit,
+      );
+
+      final response = await _contactsApiDatasource.getContacts(request);
+
+      if (!response.isSuccess) {
+        throw Exception('API 返回错误: ${response.message}');
+      }
+
+      // 转换为 Domain Entity
+      final contacts = response.data
+          .map((model) => model.toEntity(_xmppDomain))
+          .toList();
+
+      // 计算下一页游标
+      final nextCursor = contacts.isNotEmpty ? contacts.last.uid : null;
+
+      return ContactsPageResult(
+        contacts: contacts,
+        hasMore: response.hasMore ?? false,
+        nextCursor: nextCursor,
+      );
+    } catch (e) {
+      imLogWarn('获取联系人列表失败: $e', tag: 'ContactRepo');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<ContactInfo>> searchContactsFromApi(
+    String keyword, {
+    int limit = 50,
+  }) async {
+    if (keyword.trim().isEmpty) {
+      return [];
+    }
+
+    try {
+      final request = ContactsSearchRequest(
+        keyword: keyword.trim(),
+        limit: limit,
+      );
+
+      final response = await _contactsApiDatasource.searchContacts(request);
+
+      if (!response.isSuccess) {
+        throw Exception('API 返回错误: ${response.message}');
+      }
+
+      // 转换为 Domain Entity
+      final contacts = response.data
+          .map((model) => model.toEntity(_xmppDomain))
+          .toList();
+
+      imLog('API 搜索 "$keyword" 返回 ${contacts.length} 条结果', tag: 'ContactRepo');
+
+      return contacts;
+    } catch (e) {
+      imLogWarn('API 搜索联系人失败: $e', tag: 'ContactRepo');
+      rethrow;
+    }
+  }
 }

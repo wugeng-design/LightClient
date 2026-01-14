@@ -1,37 +1,27 @@
-/// 联系人列表页 - Phase 16.1 / Phase 22
+/// 联系人列表页 - v2 重构
 ///
-/// 通讯录风格的联系人列表，支持：
-/// - 按角色/班级/首字母分组显示
-/// - 右侧字母索引快速跳转（仅首字母模式）
-/// - 搜索联系人
-/// - 点击进入聊天
+/// 通讯录页面，支持：
+/// - 默认视图：API 分页加载全部联系人
+/// - 搜索视图：API 搜索（独立状态）
+/// - 按首字母分组显示
+/// - 右侧字母索引快速跳转
+///
+/// 设计原则：
+/// - 不使用本地缓存，确保数据最新
+/// - 默认视图和搜索视图独立，互不干扰
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
-import '../../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../domain/entities/contact_info.dart';
+import '../../providers/contact/api_contact_list_provider.dart';
 import '../../providers/contact/contact_list_provider.dart';
 import '../../providers/user/im_permission_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/alphabet_index.dart';
 import '../../widgets/business/contact_tile.dart';
 import '../chat/chat_detail_page.dart';
-
-// TODO: 按班级/按角色分组暂未实现，以下代码暂时注释
-// /// 获取分组类型显示名称
-// String _getGroupTypeLabel(BuildContext context, ContactGroupType type) {
-//   final l10n = AppLocalizations.of(context);
-//   switch (type) {
-//     case ContactGroupType.role:
-//       return l10n.groupByRole;
-//     case ContactGroupType.className:
-//       return l10n.groupByClass;
-//     case ContactGroupType.letter:
-//       return l10n.groupByLetter;
-//   }
-// }
 
 /// 联系人列表页
 class ContactListPage extends ConsumerStatefulWidget {
@@ -47,15 +37,34 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
   final Map<String, GlobalKey> _sectionKeys = {};
 
   @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
+  void _onScroll() {
+    // 检查是否滚动到底部，触发加载更多
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 200) {
+      // 只在默认视图（非搜索模式）时加载更多
+      final isSearchMode = ref.read(isContactSearchModeProvider);
+      if (!isSearchMode) {
+        ref.read(apiContactListProvider.notifier).loadMore();
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
+    final isSearchMode = ref.watch(isContactSearchModeProvider);
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -63,118 +72,19 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
       body: Column(
         children: [
           _buildSearchBar(colors),
-          // TODO: 按班级/按角色分组暂未实现，只保留按字母
-          Expanded(child: _buildLetterGroupedList(colors)),
+          Expanded(
+            child: isSearchMode
+                ? _buildSearchView(colors)
+                : _buildDefaultView(colors),
+          ),
         ],
       ),
     );
   }
 
-  // TODO: 按班级/按角色分组暂未实现，以下代码暂时注释
-  // Widget _buildGroupTypeSelector(ImColorScheme colors, ContactGroupType type) {
-  //   return Container(
-  //     color: colors.surface,
-  //     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-  //     child: SegmentedButton<ContactGroupType>(
-  //       segments: ContactGroupType.values.map((t) {
-  //         return ButtonSegment(
-  //           value: t,
-  //           label: Text(_getGroupTypeLabel(context, t)),
-  //         );
-  //       }).toList(),
-  //       selected: {type},
-  //       onSelectionChanged: (selected) {
-  //         ref.read(contactGroupTypeProvider.notifier).state = selected.first;
-  //       },
-  //       style: ButtonStyle(
-  //         visualDensity: VisualDensity.compact,
-  //         textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 13)),
-  //       ),
-  //     ),
-  //   );
-  // }
-
-  // Widget _buildGroupedList(ImColorScheme colors, ContactGroupType groupType) {
-  //   switch (groupType) {
-  //     case ContactGroupType.role:
-  //       return _buildRoleGroupedList(colors);
-  //     case ContactGroupType.className:
-  //       return _buildClassGroupedList(colors);
-  //     case ContactGroupType.letter:
-  //       return _buildLetterGroupedList(colors);
-  //   }
-  // }
-
-  // Widget _buildRoleGroupedList(ImColorScheme colors) {
-  //   final groupedAsync = ref.watch(contactsByRoleGroupedProvider);
-  //   return groupedAsync.when(
-  //     data: (grouped) => _buildGroupedContacts(grouped, colors, showIndex: false),
-  //     loading: () => const Center(child: CircularProgressIndicator()),
-  //     error: (error, _) => _buildErrorView(error, colors),
-  //   );
-  // }
-
-  // Widget _buildClassGroupedList(ImColorScheme colors) {
-  //   final groupedAsync = ref.watch(contactsByClassProvider);
-  //   return groupedAsync.when(
-  //     data: (grouped) => _buildGroupedContacts(grouped, colors, showIndex: false),
-  //     loading: () => const Center(child: CircularProgressIndicator()),
-  //     error: (error, _) => _buildErrorView(error, colors),
-  //   );
-  // }
-
-  Widget _buildLetterGroupedList(ImColorScheme colors) {
-    final groupedAsync = ref.watch(groupedContactsProvider);
-    final availableLetters = ref.watch(availableLettersProvider);
-    return AsyncValueBuilder<Map<String, List<ContactInfo>>>(
-      value: groupedAsync,
-      onRetry: () => ref.invalidate(groupedContactsProvider),
-      builder: (grouped) => _buildGroupedContacts(
-        grouped,
-        colors,
-        showIndex: true,
-        letters: availableLetters,
-      ),
-    );
-  }
-
-  Widget _buildGroupedContacts(
-    Map<String, List<ContactInfo>> grouped,
-    ImColorScheme colors, {
-    bool showIndex = false,
-    List<String>? letters,
-  }) {
-    if (grouped.isEmpty) return _buildEmptyView(colors);
-
-    for (final key in grouped.keys) {
-      _sectionKeys.putIfAbsent(key, () => GlobalKey());
-    }
-
-    return Stack(
-      children: [
-        ListView.builder(
-          controller: _scrollController,
-          padding: EdgeInsets.only(right: showIndex ? 24 : 0),
-          itemCount: grouped.length,
-          itemBuilder: (context, index) {
-            final key = grouped.keys.elementAt(index);
-            final contacts = grouped[key]!;
-            return _buildSection(key, contacts, colors);
-          },
-        ),
-        if (showIndex && letters != null && letters.isNotEmpty)
-          Positioned(
-            right: 4,
-            top: 0,
-            bottom: 0,
-            child: AlphabetIndex(
-              letters: letters,
-              onLetterTap: _scrollToLetter,
-            ),
-          ),
-      ],
-    );
-  }
+  // ===========================================================================
+  // AppBar
+  // ===========================================================================
 
   PreferredSizeWidget _buildAppBar(ImColorScheme colors) {
     final l10n = AppLocalizations.of(context);
@@ -193,8 +103,14 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
     );
   }
 
+  // ===========================================================================
+  // 搜索栏
+  // ===========================================================================
+
   Widget _buildSearchBar(ImColorScheme colors) {
     final l10n = AppLocalizations.of(context);
+    final searchState = ref.watch(contactSearchProvider);
+
     return Container(
       color: colors.surface,
       padding: const EdgeInsets.all(12),
@@ -204,7 +120,7 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
           hintText: l10n.searchContacts,
           hintStyle: TextStyle(color: colors.textTertiary),
           prefixIcon: Icon(Icons.search, color: colors.textTertiary),
-          suffixIcon: _searchController.text.isNotEmpty
+          suffixIcon: searchState.keyword.isNotEmpty
               ? IconButton(
                   icon: Icon(Icons.clear, color: colors.textTertiary),
                   onPressed: _clearSearch,
@@ -224,14 +140,158 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
     );
   }
 
-  void _clearSearch() {
-    _searchController.clear();
-    ref.read(contactSearchQueryProvider.notifier).state = '';
+  void _onSearchChanged(String value) {
+    ref.read(contactSearchProvider.notifier).setKeyword(value);
   }
 
-  void _onSearchChanged(String value) {
-    ref.read(contactSearchQueryProvider.notifier).state = value;
-    setState(() {});
+  void _clearSearch() {
+    _searchController.clear();
+    ref.read(contactSearchProvider.notifier).clear();
+  }
+
+  // ===========================================================================
+  // 默认视图（API 分页）
+  // ===========================================================================
+
+  Widget _buildDefaultView(ImColorScheme colors) {
+    final state = ref.watch(apiContactListProvider);
+
+    // 首次加载
+    if (state.isLoading && state.contacts.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    // 错误状态
+    if (state.hasError && state.contacts.isEmpty) {
+      return _buildErrorView(state.error!, colors, onRetry: () {
+        ref.read(apiContactListProvider.notifier).refresh();
+      });
+    }
+
+    // 空状态
+    if (state.isEmpty) {
+      return _buildEmptyView(colors, isSearch: false);
+    }
+
+    // 按首字母分组
+    final grouped = _groupByLetter(state.contacts);
+    final letters = grouped.keys.toList();
+
+    return RefreshIndicator(
+      onRefresh: () => ref.read(apiContactListProvider.notifier).refresh(),
+      child: Stack(
+        children: [
+          ListView.builder(
+            controller: _scrollController,
+            padding: EdgeInsets.only(right: letters.isNotEmpty ? 24 : 0),
+            itemCount: grouped.length + (state.isLoadingMore ? 1 : 0),
+            itemBuilder: (context, index) {
+              // 加载更多指示器
+              if (index == grouped.length) {
+                return const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+
+              final key = grouped.keys.elementAt(index);
+              final contacts = grouped[key]!;
+              return _buildSection(key, contacts, colors);
+            },
+          ),
+          // 字母索引
+          if (letters.isNotEmpty)
+            Positioned(
+              right: 4,
+              top: 0,
+              bottom: 0,
+              child: AlphabetIndex(
+                letters: letters,
+                onLetterTap: _scrollToLetter,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // 搜索视图
+  // ===========================================================================
+
+  Widget _buildSearchView(ImColorScheme colors) {
+    final state = ref.watch(contactSearchProvider);
+
+    // 加载中
+    if (state.isSearching) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    // 错误状态
+    if (state.hasError) {
+      return _buildErrorView(state.error!, colors, onRetry: () {
+        ref.read(contactSearchProvider.notifier).retry();
+      });
+    }
+
+    // 空结果
+    if (state.isEmpty) {
+      return _buildEmptyView(colors, isSearch: true);
+    }
+
+    // 搜索结果（扁平列表，不分组）
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: state.results.length,
+      itemBuilder: (context, index) {
+        final contact = state.results[index];
+        return ContactTile(
+          contact: contact,
+          onTap: () => _onContactTap(contact),
+        );
+      },
+    );
+  }
+
+  // ===========================================================================
+  // 辅助方法
+  // ===========================================================================
+
+  /// 按首字母分组
+  Map<String, List<ContactInfo>> _groupByLetter(List<ContactInfo> contacts) {
+    final grouped = <String, List<ContactInfo>>{};
+
+    for (final contact in contacts) {
+      final firstChar = _getFirstLetter(contact.nickname);
+      grouped.putIfAbsent(firstChar, () => []).add(contact);
+    }
+
+    // 排序：按字母顺序，# 放最后
+    final sortedKeys = grouped.keys.toList()
+      ..sort((a, b) {
+        if (a == '#') return 1;
+        if (b == '#') return -1;
+        return a.compareTo(b);
+      });
+
+    final sortedMap = <String, List<ContactInfo>>{};
+    for (final key in sortedKeys) {
+      sortedMap[key] = grouped[key]!
+        ..sort((a, b) => a.nickname.compareTo(b.nickname));
+    }
+
+    return sortedMap;
+  }
+
+  /// 获取首字母
+  String _getFirstLetter(String name) {
+    if (name.isEmpty) return '#';
+
+    final firstChar = name[0].toUpperCase();
+    if (RegExp(r'[A-Z]').hasMatch(firstChar)) {
+      return firstChar;
+    }
+    return '#';
   }
 
   Widget _buildSection(
@@ -239,6 +299,8 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
     List<ContactInfo> contacts,
     ImColorScheme colors,
   ) {
+    _sectionKeys.putIfAbsent(letter, () => GlobalKey());
+
     return Column(
       key: _sectionKeys[letter],
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,28 +363,26 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
     );
   }
 
-  Widget _buildEmptyView(ImColorScheme colors) {
+  Widget _buildEmptyView(ImColorScheme colors, {required bool isSearch}) {
     final l10n = AppLocalizations.of(context);
-    final query = ref.watch(contactSearchQueryProvider);
-    final isSearching = query.isNotEmpty;
 
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            isSearching ? Icons.search_off : Icons.people_outline,
+            isSearch ? Icons.search_off : Icons.people_outline,
             size: 64,
             color: colors.textTertiary,
           ),
           const SizedBox(height: 16),
           Text(
-            isSearching ? l10n.noContactsFound : l10n.noContacts,
+            isSearch ? l10n.noContactsFound : l10n.noContacts,
             style: TextStyle(fontSize: 18, color: colors.textPrimary),
           ),
           const SizedBox(height: 8),
           Text(
-            isSearching ? l10n.tryOtherSearch : l10n.contactsAddedAfterChat,
+            isSearch ? l10n.tryOtherSearch : l10n.contactsAddedAfterChat,
             style: TextStyle(fontSize: 14, color: colors.textSecondary),
           ),
         ],
@@ -330,4 +390,42 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
     );
   }
 
+  Widget _buildErrorView(
+    String error,
+    ImColorScheme colors, {
+    VoidCallback? onRetry,
+  }) {
+    final l10n = AppLocalizations.of(context);
+
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.error_outline,
+            size: 64,
+            color: colors.error,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            l10n.loadFailed,
+            style: TextStyle(fontSize: 18, color: colors.textPrimary),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            error,
+            style: TextStyle(fontSize: 14, color: colors.textSecondary),
+            textAlign: TextAlign.center,
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: onRetry,
+              child: Text(l10n.retry),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

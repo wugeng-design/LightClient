@@ -7,7 +7,6 @@ import '../../providers/user/im_permission_provider.dart';
 import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
 import '../../providers/conversation/transient_state_provider.dart';
 import '../../theme/im_design_tokens.dart';
-import '../base/cached_group_avatar.dart';
 import '../base/im_avatar.dart';
 import '../base/im_badge.dart';
 import '../base/im_time_label.dart';
@@ -23,7 +22,7 @@ import '../input/mention_utils.dart';
 /// - 免打扰图标
 /// - 未读时名称加粗
 /// - 支持点击事件
-/// - 群聊使用缓存的九宫格头像 (Phase 13 优化)
+/// - 群聊使用群名头像 (显示群名前4个字符，群名不变则头像不闪烁)
 /// - 单聊显示在线状态 (Phase 23)
 class ConversationTile extends ConsumerWidget {
   const ConversationTile({
@@ -257,20 +256,19 @@ class ConversationTile extends ConsumerWidget {
   /// 构建头像 (单聊/群聊)
   ///
   /// Phase 23: 单聊显示在线状态指示器（仅管理员可见）
+  /// 群聊使用群名头像模式（显示群名前4个字符，避免闪烁）
   Widget _buildAvatar(WidgetRef ref) {
     // 群聊头像逻辑
     // conversation.id 对于群聊是 roomBareJid（如 "room@conference.server.com"）
     if (conversation.isGroup) {
-      // 优先使用群专属头像
-      if (conversation.avatarUrl != null && conversation.avatarUrl!.isNotEmpty) {
-        return ImAvatar.medium(
-          bareJid: conversation.id,
-          name: conversation.name,
-          avatarUrl: conversation.avatarUrl,
-        );
-      }
-      // 兜底：九宫格头像
-      return CachedGroupAvatar.medium(roomBareJid: conversation.id);
+      // 群聊：使用群名头像模式（显示群名前4个字符）
+      // 优点：群名不变时头像不会闪烁，无需加载成员数据
+      return ImAvatar.medium(
+        bareJid: conversation.id,
+        name: conversation.name,
+        avatarUrl: conversation.avatarUrl,
+        isGroupNameAvatar: true, // 启用群名头像模式
+      );
     }
 
     // 检查当前用户是否有权限查看在线状态

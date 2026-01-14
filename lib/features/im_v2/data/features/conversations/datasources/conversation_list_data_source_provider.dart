@@ -9,12 +9,18 @@ import '../../../../presentation/providers/conversation/conversation_provider.da
         groupsDaoProvider,
         vCardsDaoProvider,
         contactRepositoryProvider,
-        imConfigProvider;
+        imConfigProvider,
+        apiUsersDaoProvider;
+import '../../../../presentation/providers/infrastructure/api_data_providers.dart'
+    show apiGroupsDaoRequiredProvider, apiGroupMembersDaoRequiredProvider;
 import '../../../../presentation/providers/user/im_session_provider.dart'
     show imUserIdProvider;
 import '../../../../presentation/providers/user/im_user_info_provider.dart'
     show imUserInfoServiceProvider;
+import '../../../../presentation/providers/group/group_api_sync_trigger.dart'
+    show groupApiSyncTriggerProvider;
 import '../../communities/community_dto.dart';
+import '../../sync/api/api_group_sync_service.dart';
 import 'api_conversation_list_source.dart';
 import 'conversation_api_datasource.dart';
 import 'conversation_api_datasource_http.dart';
@@ -104,10 +110,15 @@ final conversationListDataSourceProvider =
       // 全 API 增量混合模式：API 初始列表 + XMPP 实时更新
       final apiDatasource = ref.watch(conversationApiDatasourceProvider);
       final conversationRepository = ref.watch(conversationRepositoryProvider);
+      final apiGroupSyncService = ref.watch(apiGroupSyncServiceProvider);
+
+      // 激活群 API 同步触发器（监听 XMPP 消息，自动同步未知群）
+      ref.watch(groupApiSyncTriggerProvider);
 
       return ApiConversationListSource(
         conversationApiDatasource: apiDatasource,
         conversationRepository: conversationRepository,
+        apiGroupSyncService: apiGroupSyncService,
       );
   }
 });
@@ -150,6 +161,28 @@ final conversationApiDatasourceProvider =
     Provider<ConversationApiDatasource>((ref) {
   final dio = ref.watch(dioProvider);
   return ConversationApiDatasourceHttp(dio);
+});
+
+/// v2 API 群同步服务 Provider
+///
+/// 用于将 v2 API 数据同步到本地数据库：
+/// - 会话数据 → ApiGroups
+/// - 成员数据 → ApiGroupMembers
+/// - 用户信息 → ApiUsers
+///
+/// 仅在 [DataSourceMode.apiIncremental] 模式下使用
+final apiGroupSyncServiceProvider = Provider<ApiGroupSyncService>((ref) {
+  final apiDatasource = ref.watch(conversationApiDatasourceProvider);
+  final apiGroupsDao = ref.watch(apiGroupsDaoRequiredProvider);
+  final apiGroupMembersDao = ref.watch(apiGroupMembersDaoRequiredProvider);
+  final apiUsersDao = ref.watch(apiUsersDaoProvider);
+
+  return ApiGroupSyncService(
+    apiDatasource: apiDatasource,
+    apiGroupsDao: apiGroupsDao,
+    apiGroupMembersDao: apiGroupMembersDao,
+    apiUsersDao: apiUsersDao,
+  );
 });
 
 // ===========================================================================
@@ -223,6 +256,100 @@ final communityListProvider = Provider<List<CommunityDto>>((ref) {
   return const [];
 });
 
+/// 聚合缓存 Provider（内部使用）
+///
+/// 构建并缓存聚合结果，支持：
+/// - 主列表使用 sortedItems
+/// - 社区详情页使用 communityItems[id] 快速查找
+///
+/// 注意：这是内部 Provider，不直接暴露给 UI 层
+final _aggregationCacheProvider = Provider<AggregationCache?>((ref) {
+  final mode = ref.watch(conversationListDataSourceModeProvider);
+  final conversationsAsync = ref.watch(conversationListStreamProvider);
+
+  return conversationsAsync.whenOrNull(
+    data: (conversations) {
+      // 收集所有会话 ID（用于结构变化检测）
+      final conversationIds = conversations.map((c) => c.roomBareJid).toSet();
+
+      // apiIncremental 模式：启用社区聚合
+      if (mode == DataSourceMode.apiIncremental) {
+        final communities = ref.watch(communityListProvider);
+        if (communities.isNotEmpty) {
+          return _buildAggregatedCache(conversations, communities, conversationIds);
+        }
+      }
+
+      // 其他模式或无社区信息：扁平显示
+      return _buildFlatCache(conversations, conversationIds);
+    },
+  );
+});
+
+/// 构建聚合缓存（社区模式）
+AggregationCache _buildAggregatedCache(
+  List<ConversationDto> conversations,
+  List<CommunityDto> communities,
+  Set<String> conversationIds,
+) {
+  final useCase = AggregateConversationsUseCase();
+  final sortedItems = useCase.execute(conversations, communities);
+
+  // 构建快速查找映射
+  final communityItems = <int, CommunityAggregateItem>{};
+  final singleItems = <String, SingleConversationItem>{};
+
+  for (final item in sortedItems) {
+    if (item is CommunityAggregateItem) {
+      communityItems[item.communityId] = item;
+    } else if (item is SingleConversationItem) {
+      singleItems[item.roomBareJid] = item;
+    }
+  }
+
+  return AggregationCache(
+    communityItems: communityItems,
+    singleItems: singleItems,
+    sortedItems: sortedItems,
+    conversationIds: conversationIds,
+  );
+}
+
+/// 构建扁平缓存（非社区模式）
+AggregationCache _buildFlatCache(
+  List<ConversationDto> conversations,
+  Set<String> conversationIds,
+) {
+  final items = conversations
+      .map((c) => SingleConversationItem(conversation: c))
+      .toList();
+
+  // 排序：置顶优先，然后按最后活动时间降序
+  items.sort((a, b) {
+    if (a.isPinned && !b.isPinned) return -1;
+    if (!a.isPinned && b.isPinned) return 1;
+
+    final aTime = a.lastActivityTime;
+    final bTime = b.lastActivityTime;
+    if (aTime == null && bTime == null) return 0;
+    if (aTime == null) return 1;
+    if (bTime == null) return -1;
+    return bTime.compareTo(aTime);
+  });
+
+  // 构建快速查找映射
+  final singleItems = <String, SingleConversationItem>{
+    for (final item in items) item.roomBareJid: item
+  };
+
+  return AggregationCache(
+    communityItems: const {},
+    singleItems: singleItems,
+    sortedItems: items.cast<ConversationListItem>(),
+    conversationIds: conversationIds,
+  );
+}
+
 /// 聚合后的会话列表项 Provider
 ///
 /// 将相同 communityId 的会话聚合为社区项，其他会话保持为普通会话项。
@@ -251,44 +378,45 @@ final communityListProvider = Provider<List<CommunityDto>>((ref) {
 /// ```
 final conversationListItemsProvider =
     Provider<AsyncValue<List<ConversationListItem>>>((ref) {
-  final mode = ref.watch(conversationListDataSourceModeProvider);
   final conversationsAsync = ref.watch(conversationListStreamProvider);
 
-  return conversationsAsync.when(
-    data: (conversations) {
-      // apiIncremental 模式：启用社区聚合
-      if (mode == DataSourceMode.apiIncremental) {
-        final communities = ref.watch(communityListProvider);
-        if (communities.isNotEmpty) {
-          final useCase = AggregateConversationsUseCase();
-          final items = useCase.execute(conversations, communities);
-          return AsyncValue.data(items);
-        }
-      }
+  // 检查 Stream 状态
+  if (conversationsAsync.isLoading) {
+    return const AsyncValue.loading();
+  }
 
-      // 其他模式或无社区信息：扁平显示
-      final items = conversations
-          .map((c) => SingleConversationItem(conversation: c))
-          .toList();
+  if (conversationsAsync.hasError) {
+    return AsyncValue.error(
+      conversationsAsync.error!,
+      conversationsAsync.stackTrace!,
+    );
+  }
 
-      // 排序：置顶优先，然后按最后活动时间降序
-      items.sort((a, b) {
-        // 置顶优先
-        if (a.isPinned && !b.isPinned) return -1;
-        if (!a.isPinned && b.isPinned) return 1;
+  // 获取缓存
+  final cache = ref.watch(_aggregationCacheProvider);
+  if (cache == null) {
+    return const AsyncValue.loading();
+  }
 
-        // 按最后活动时间降序
-        final aTime = a.lastActivityTime;
-        final bTime = b.lastActivityTime;
-        if (aTime == null && bTime == null) return 0;
-        if (aTime == null) return 1;
-        if (bTime == null) return -1;
-        return bTime.compareTo(aTime);
-      });
+  return AsyncValue.data(cache.sortedItems);
+});
 
-      return AsyncValue.data(items.cast<ConversationListItem>());
-    },
-    loading: () => const AsyncValue.loading(),
-    error: (e, s) => AsyncValue.error(e, s),
-  );
+/// 单个社区聚合项 Provider（Family 模式）
+///
+/// 使用 family 模式，每个社区独立 watch。
+/// 这样当其他社区的数据变化时，不会触发当前社区详情页重建。
+///
+/// 使用方式：
+/// ```dart
+/// // 在 CommunityDetailPage 中
+/// final communityItem = ref.watch(communityAggregateItemProvider(communityId));
+/// if (communityItem == null) {
+///   return NotFoundView();
+/// }
+/// return CommunityContent(item: communityItem);
+/// ```
+final communityAggregateItemProvider =
+    Provider.family<CommunityAggregateItem?, int>((ref, communityId) {
+  final cache = ref.watch(_aggregationCacheProvider);
+  return cache?.getCommunity(communityId);
 });

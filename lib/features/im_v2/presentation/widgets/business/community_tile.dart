@@ -148,8 +148,9 @@ class CommunityTile extends StatelessWidget {
 
         const SizedBox(width: ImDesignTokens.spacing8),
 
-        // 最后活动时间
-        if (item.lastActivityTime != null)
+        // 最后活动时间（时间戳为0时不显示，避免显示 1969/12/31）
+        if (item.lastActivityTime != null &&
+            item.lastActivityTime!.millisecondsSinceEpoch > 0)
           ImTimeLabel(
             utcTime: item.lastActivityTime!,
             format: TimeLabelFormat.conversation,
@@ -158,16 +159,31 @@ class CommunityTile extends StatelessWidget {
     );
   }
 
-  /// 构建第二行：群数量 + Badge
+  /// 构建第二行：最新消息/群数量 + Badge
+  ///
+  /// 显示优先级：
+  /// 1. 有最新消息时显示 "[群名]: 消息内容"
+  /// 2. 无消息时显示 "N 个群"
   Widget _buildSecondRow(ImColorScheme colors) {
+    // 构建显示文本
+    String displayText;
+    if (item.lastMessage != null && item.lastMessage!.isNotEmpty) {
+      // 有最新消息：显示 "[群名]: 消息内容"
+      final groupName = item.lastMessageGroupName ?? '';
+      displayText = '[$groupName] ${item.lastMessage}';
+    } else {
+      // 无消息：显示群数量
+      displayText = '${item.groupCount} 个群';
+    }
+
     return Row(
       children: [
-        // 群数量
+        // 最新消息或群数量
         Expanded(
           child: Text(
-            '${item.groupCount} 个群',
+            displayText,
             style: TextStyle(
-              fontSize: ImDesignTokens.fontSizeSubtitle,
+              fontSize: ImDesignTokens.fontSizeBody,
               color: colors.textSecondary,
             ),
             maxLines: 1,
@@ -177,8 +193,9 @@ class CommunityTile extends StatelessWidget {
 
         // 未读数角标
         if (item.unreadCount > 0)
-          ImBadge(
-            count: item.unreadCount,
+          Padding(
+            padding: const EdgeInsets.only(left: ImDesignTokens.spacing8),
+            child: ImBadge(count: item.unreadCount),
           ),
       ],
     );

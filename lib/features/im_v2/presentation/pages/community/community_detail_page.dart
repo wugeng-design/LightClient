@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/async/cancellation_token.dart';
+import '../../../data/features/conversations/datasources/api_conversation_list_source.dart';
 import '../../../data/features/conversations/datasources/conversation_dto.dart';
-import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show communityAggregateItemProvider, conversationListDataSourceProvider;
 import '../../../domain/entities/conversation_list_item.dart';
+import '../../providers/infrastructure/coordinator_providers.dart' show mamManagerProvider;
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/conversation_tile.dart';
 import '../chat/chat_detail_page.dart';
@@ -43,83 +47,13 @@ class CommunityDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ImDesignTokens.colorSchemeOf(context);
 
-    // watch Provider 获取实时数据
-    final itemsAsync = ref.watch(conversationListItemsProvider);
+    // 使用 family provider 获取特定社区的实时数据
+    // 优势：只有当前社区的数据变化才会触发重建，其他社区的消息不会影响此页面
+    final communityItem = ref.watch(communityAggregateItemProvider(communityId));
 
-    return itemsAsync.when(
-      data: (items) {
-        // 根据 communityId 找到对应的社区聚合项
-        final communityItem = _findCommunityItem(items);
-
-        if (communityItem == null) {
-          // 社区不存在或已被删除
-          return Scaffold(
-            backgroundColor: colors.background,
-            appBar: AppBar(
-              title: const Text('社区详情'),
-              backgroundColor: colors.surface,
-              foregroundColor: colors.textPrimary,
-              elevation: 0,
-            ),
-            body: Center(
-              child: Text(
-                '社区不存在',
-                style: TextStyle(color: colors.textSecondary),
-              ),
-            ),
-          );
-        }
-
-        return Scaffold(
-          backgroundColor: colors.background,
-          appBar: AppBar(
-            title: Text(communityItem.name),
-            backgroundColor: colors.surface,
-            foregroundColor: colors.textPrimary,
-            elevation: 0,
-          ),
-          body: ListView(
-            children: [
-              // 社区头部
-              _buildCommunityHeader(communityItem, colors),
-
-              const SizedBox(height: ImDesignTokens.spacing8),
-
-              // 公告群（如果有）
-              if (communityItem.announcementGroup != null) ...[
-                _buildSectionHeader('公告群', colors),
-                _buildGroupItem(
-                    context, communityItem.announcementGroup!, colors),
-              ],
-
-              // 其他群聊
-              if (communityItem.otherGroups.isNotEmpty) ...[
-                _buildSectionHeader(
-                  '群聊 (${communityItem.otherGroups.length})',
-                  colors,
-                ),
-                ...communityItem.otherGroups.map(
-                  (group) => _buildGroupItem(context, group, colors),
-                ),
-              ],
-
-              // 底部安全区域
-              SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
-            ],
-          ),
-        );
-      },
-      loading: () => Scaffold(
-        backgroundColor: colors.background,
-        appBar: AppBar(
-          title: const Text('社区详情'),
-          backgroundColor: colors.surface,
-          foregroundColor: colors.textPrimary,
-          elevation: 0,
-        ),
-        body: const Center(child: CircularProgressIndicator()),
-      ),
-      error: (error, stack) => Scaffold(
+    if (communityItem == null) {
+      // 社区不存在或已被删除
+      return Scaffold(
         backgroundColor: colors.background,
         appBar: AppBar(
           title: const Text('社区详情'),
@@ -129,22 +63,54 @@ class CommunityDetailPage extends ConsumerWidget {
         ),
         body: Center(
           child: Text(
-            '加载失败: $error',
-            style: TextStyle(color: colors.error),
+            '社区不存在',
+            style: TextStyle(color: colors.textSecondary),
           ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        title: Text(communityItem.name),
+        backgroundColor: colors.surface,
+        foregroundColor: colors.textPrimary,
+        elevation: 0,
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => _onRefresh(ref),
+        child: ListView(
+          children: [
+            // 社区头部
+            _buildCommunityHeader(communityItem, colors),
+
+            const SizedBox(height: ImDesignTokens.spacing8),
+
+            // 公告群（如果有）
+            if (communityItem.announcementGroup != null) ...[
+              _buildSectionHeader('公告群', colors),
+              _buildGroupItem(
+                  context, communityItem.announcementGroup!, colors),
+            ],
+
+            // 其他群聊
+            if (communityItem.otherGroups.isNotEmpty) ...[
+              _buildSectionHeader(
+                '群聊 (${communityItem.otherGroups.length})',
+                colors,
+              ),
+              ...communityItem.otherGroups.map(
+                (group) => _buildGroupItem(context, group, colors),
+              ),
+            ],
+
+            // 底部安全区域
+            SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
+          ],
         ),
       ),
     );
-  }
-
-  /// 根据 communityId 查找社区聚合项
-  CommunityAggregateItem? _findCommunityItem(List<ConversationListItem> items) {
-    for (final item in items) {
-      if (item is CommunityAggregateItem && item.community.id == communityId) {
-        return item;
-      }
-    }
-    return null;
   }
 
   /// 构建社区头部
@@ -279,5 +245,34 @@ class CommunityDetailPage extends ConsumerWidget {
         builder: (_) => ChatDetailPage(conversation: conversation.toDomain()),
       ),
     );
+  }
+
+  /// 下拉刷新
+  ///
+  /// 触发的操作：
+  /// 1. API 获取该社区的会话列表（带 communityId 参数）
+  /// 2. 后台成员同步（对比 memberVersion 增量拉取）
+  /// 3. MAM 消息同步（获取最新消息）
+  Future<void> _onRefresh(WidgetRef ref) async {
+    final dataSource = ref.read(conversationListDataSourceProvider);
+
+    // 仅 ApiConversationListSource 支持社区级别刷新
+    if (dataSource is ApiConversationListSource) {
+      // 1. 刷新会话列表 + 后台成员同步
+      final conversations = await dataSource.refreshCommunity(communityId);
+
+      // 2. 触发 MAM 刷新最新消息
+      if (conversations.isNotEmpty) {
+        final conversationJids = conversations.map((c) => c.roomBareJid).toList();
+        try {
+          final mamManager = ref.read(mamManagerProvider);
+          final token = CancellationToken();
+          // 不等待完成，后台执行
+          mamManager.fetchForConversations(conversationJids, token, priority: true);
+        } catch (e) {
+          // MAM 刷新失败静默处理
+        }
+      }
+    }
   }
 }

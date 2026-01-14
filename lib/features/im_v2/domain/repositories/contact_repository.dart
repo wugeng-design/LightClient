@@ -122,4 +122,58 @@ abstract class ContactRepository {
 
   /// 监听指定角色的联系人（响应式）
   Stream<List<ContactInfo>> watchContactsByRole(String role);
+
+  // ===========================================================================
+  // API 直接调用（不使用本地缓存）
+  // ===========================================================================
+
+  /// 从 API 获取联系人列表（分页）
+  ///
+  /// 直接调用 API，不使用本地缓存。
+  /// 适用于通讯录列表页面，确保数据最新。
+  ///
+  /// 参数:
+  /// - cursor: 分页游标（上一页最后一个用户的 uid）
+  /// - limit: 每页数量（默认 50）
+  ///
+  /// 返回:
+  /// - ContactsPageResult: 包含联系人列表、是否有更多、下一页游标
+  Future<ContactsPageResult> getContactsFromApi({
+    int? cursor,
+    int limit = 50,
+  });
+
+  /// 从 API 搜索联系人
+  ///
+  /// 直接调用 API 搜索，不使用本地缓存。
+  /// 适用于通讯录搜索功能。
+  ///
+  /// 参数:
+  /// - keyword: 搜索关键词
+  /// - limit: 最大结果数量（默认 50，防止常见字符返回过多）
+  ///
+  /// 返回:
+  /// - 匹配的联系人列表
+  Future<List<ContactInfo>> searchContactsFromApi(
+    String keyword, {
+    int limit = 50,
+  });
+}
+
+/// API 联系人分页结果
+class ContactsPageResult {
+  const ContactsPageResult({
+    required this.contacts,
+    required this.hasMore,
+    this.nextCursor,
+  });
+
+  /// 联系人列表
+  final List<ContactInfo> contacts;
+
+  /// 是否有更多数据
+  final bool hasMore;
+
+  /// 下一页游标（最后一个用户的 uid）
+  final int? nextCursor;
 }
