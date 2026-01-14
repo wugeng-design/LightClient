@@ -200,6 +200,7 @@ class ImNavigationService {
           .where((c) => !JidHelper.equalsBareJid(c.userBareJid, currentUserBareJid))
           .map((c) => SelectableContact(
                 userBareJid: c.userBareJid,
+                userId: c.uid,
                 name: c.nickname,
                 avatarUrl: c.avatar,
               ))

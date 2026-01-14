@@ -3,6 +3,7 @@
 /// v15: 提供业务 API 数据源的依赖注入
 ///
 /// 包含：
+/// - ImApiClient（统一 API 客户端）
 /// - ApiGroupsDao / ApiGroupMembersDao（数据访问）
 /// - GroupListDataSource / GroupMemberDataSource（数据源）
 /// - PermissionService（权限服务）
@@ -10,6 +11,8 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../shared/providers/shared_providers.dart' show dioProvider;
+import '../../../data/api/im_api_client.dart';
 import '../../../data/infrastructure/database/daos/api_group_members_dao.dart';
 import '../../../data/infrastructure/database/daos/api_groups_dao.dart';
 import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
@@ -22,6 +25,27 @@ import '../../../data/services/permission_service_impl.dart';
 import '../../../data/models/business_role.dart';
 import '../conversation/conversation_provider.dart' show appDatabaseProvider, vCardsDaoProvider;
 import '../message/messages_provider.dart' show messagesDaoProvider;
+import '../user/im_session_provider.dart' show imXmppDomainRequiredProvider;
+
+// ===========================================================================
+// API Client Provider
+// ===========================================================================
+
+/// 统一的 IM API 客户端
+///
+/// 用于执行所有 IM 相关的 API 请求
+/// 端点直接返回 Domain Entity，内部处理字段映射
+///
+/// 依赖：
+/// - dioProvider: HTTP 客户端
+/// - imXmppDomainRequiredProvider: XMPP 域名（用于构建 bareJid）
+///
+/// 注意：需要 IM 会话已初始化（登录后才可用）
+final imApiClientProvider = Provider<ImApiClient>((ref) {
+  final dio = ref.watch(dioProvider);
+  final xmppDomain = ref.watch(imXmppDomainRequiredProvider);
+  return ImApiClient(dio, xmppDomain);
+});
 
 // ===========================================================================
 // DAO Providers

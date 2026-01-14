@@ -14,15 +14,13 @@ import '../../../data/infrastructure/database/daos/api_users_dao.dart';
 import '../../../data/infrastructure/database/daos/retracted_originals_dao.dart';
 import '../../../data/infrastructure/database/daos/mam_sync_tasks_dao.dart';
 import '../../../data/infrastructure/database/daos/conversation_sync_meta_dao.dart';
-import '../../../data/features/contacts/datasources/contacts_api_datasource.dart';
-import '../../../data/features/contacts/datasources/contacts_api_datasource_http.dart';
-import '../../../../../shared/providers/shared_providers.dart' show dioProvider;
 import '../../../data/repositories/contact_repository_impl.dart';
 import '../../../data/repositories/conversation_repository_impl.dart';
 import '../../../domain/entities/conversation.dart';
 import '../../../domain/repositories/contact_repository.dart';
 import '../../../domain/repositories/conversation_repository.dart';
 import '../../../domain/usecases/contact/get_contact_info_usecase.dart';
+import '../infrastructure/api_data_providers.dart' show imApiClientProvider;
 
 // ===========================================================================
 // Auth → IM 账号映射
@@ -254,39 +252,30 @@ final businessUserBareJidProvider = Provider<String>((ref) {
   return ref.watch(imUserBareJidProvider);
 });
 
-/// ContactsApiDatasource Provider
-///
-/// Phase 22: 联系人 API 数据源
-/// 使用 HTTP 实现，连接 mock 服务器或生产 API
-final contactsApiDatasourceProvider = Provider<ContactsApiDatasource>((ref) {
-  final dio = ref.watch(dioProvider);
-  return ContactsApiDatasourceHttp(dio);
-});
-
 /// ContactRepository Provider
 ///
 /// v7 重构：使用新表结构
 /// v18 重构：分离 XMPP 和业务数据
+/// v19 重构：使用 ImApiClient 替换 Datasource
 ///
 /// - ApiUsersDao: 业务用户信息（bareJid, uid, name, avatar, role, gender）
 /// - VCardsDao: XMPP vCard 数据（可选，用于补充显示）
 /// - RosterDao: XMPP 好友关系（预留）
+/// - ImApiClient: 统一 API 客户端（端点直接返回 Domain Entity）
 ///
 /// 数据优先级：业务数据（ApiUsers）> XMPP 数据（VCards）
 final contactRepositoryProvider = Provider<ContactRepository>((ref) {
   final apiUsersDao = ref.watch(apiUsersDaoProvider);
   final vCardsDao = ref.watch(vCardsDaoProvider);
   final getContactInfoUseCase = ref.watch(getContactInfoUseCaseProvider);
-  final contactsApiDatasource = ref.watch(contactsApiDatasourceProvider);
-  final xmppDomain = ref.watch(imXmppDomainRequiredProvider);
+  final apiClient = ref.watch(imApiClientProvider);
   final rosterDao = ref.watch(rosterDaoProvider);
 
   return ContactRepositoryImpl(
     apiUsersDao: apiUsersDao,
     vCardsDao: vCardsDao,
     getContactInfoUseCase: getContactInfoUseCase,
-    contactsApiDatasource: contactsApiDatasource,
-    xmppDomain: xmppDomain,
+    apiClient: apiClient,
     rosterDao: rosterDao,
   );
 });
