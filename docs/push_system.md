@@ -500,6 +500,7 @@ PushMessage.fromPushy(data);
 <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 <uses-permission android:name="android.permission.VIBRATE" />
+<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 ```
 
 ### A.3 ProGuard 规则
@@ -542,6 +543,44 @@ Pushy.notify() → 系统通知栏
     ▼ (用户点击)
 setNotificationClickListener() → PushNavigationHandler
 ```
+
+### A.5 常见问题：省电模式影响
+
+> ⚠️ **重要提示**: Android 设备开启省电模式或电池优化时，可能会杀死后台服务导致无法接收推送通知。
+
+**问题原因**:
+- Android 系统为了延长电池续航，会限制后台应用的网络连接和服务运行
+- Pushy 依赖 `PushySocketService` 保持 MQTT 长连接，省电模式可能中断此连接
+- 不同厂商（小米、华为、OPPO、vivo 等）的省电策略更激进
+
+**解决方案**:
+
+1. **引导用户关闭电池优化**（推荐）
+   ```
+   设置 → 应用 → Light → 电池 → 不受限制（或"无限制"）
+   ```
+
+2. **代码层面请求忽略电池优化**
+   ```dart
+   // 使用 permission_handler 请求忽略电池优化
+   await Permission.ignoreBatteryOptimizations.request();
+   ```
+
+3. **用户端设置指引**（按厂商）
+   | 厂商 | 设置路径 |
+   |------|----------|
+   | 小米 | 设置 → 应用设置 → 应用管理 → Light → 省电策略 → 无限制 |
+   | 华为 | 设置 → 应用 → 应用启动管理 → Light → 手动管理（关闭自动管理） |
+   | OPPO | 设置 → 电池 → 耗电保护 → Light → 允许后台运行 |
+   | vivo | 设置 → 电池 → 后台高耗电 → Light → 允许 |
+   | 三星 | 设置 → 应用 → Light → 电池 → 不受限制 |
+
+4. **AndroidManifest.xml 添加权限**（已配置）
+   ```xml
+   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+   ```
+
+**注意**: 即使进行了上述设置，部分深度定制的 Android 系统仍可能限制后台服务。建议在 App 内提供"推送设置检查"功能，引导用户正确配置。
 
 ---
 
