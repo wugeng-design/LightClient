@@ -45,10 +45,28 @@ class ContactApiModel {
   final DateTime? updatedAt;
 
   /// 从 JSON 反序列化
+  ///
+  /// 兼容多种字段名: uid, userId, id
   factory ContactApiModel.fromJson(Map<String, dynamic> json) {
     final updatedAtStr = SafeJsonParser.getString(json, 'updated_at');
+
+    // 兼容多种 ID 字段名: uid > userId > id
+    final uid = SafeJsonParser.getInt(json, 'uid') ??
+        SafeJsonParser.getInt(json, 'userId') ??
+        SafeJsonParser.getInt(json, 'id') ??
+        0;
+
+    // Debug: 如果 uid 为 0，打印 JSON 帮助排查
+    if (uid == 0) {
+      assert(() {
+        // ignore: avoid_print
+        print('[ContactApiModel] ⚠️ uid=0, json keys: ${json.keys.toList()}');
+        return true;
+      }());
+    }
+
     return ContactApiModel(
-      uid: SafeJsonParser.getIntOrDefault(json, 'uid', 0),
+      uid: uid,
       bareJid: SafeJsonParser.getString(json, 'bareJid'),
       nickname: SafeJsonParser.getStringOrDefault(json, 'nickname', ''),
       avatar: SafeJsonParser.getString(json, 'avatar'),

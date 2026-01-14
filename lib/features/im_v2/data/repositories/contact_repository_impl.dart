@@ -7,25 +7,27 @@ import '../infrastructure/database/app_database.dart' as im_db;
 import '../infrastructure/database/daos/api_users_dao.dart';
 import '../infrastructure/database/daos/vcards_dao.dart';
 import '../infrastructure/database/daos/roster_dao.dart';
-import '../features/contacts/datasources/contacts_api_datasource.dart';
+import '../api/im_api_client.dart';
+import '../api/endpoints/contacts_endpoints.dart';
+import '../api/params/contacts_params.dart';
 import '../mappers/contact_mapper.dart';
-import '../models/contacts_api_model.dart';
 
 /// 联系人 Repository 实现
 ///
 /// v18 重构：分离 XMPP 和业务数据
+/// v19 重构：使用 ApiEndpoint 替换 Datasource，内部处理字段映射
 ///
 /// - ApiUsersDao: 业务用户信息（bareJid, uid, name, avatar, role, gender）
 /// - VCardsDao: XMPP vCard 数据（bareJid, nickname, fullName, avatar）
 /// - RosterDao: XMPP 好友关系（subscription, rosterGroups）- 预留
+/// - ImApiClient: 统一 API 客户端（端点直接返回 Domain Entity）
 ///
 /// 数据优先级：业务数据（ApiUsers）> XMPP 数据（VCards）
 class ContactRepositoryImpl implements ContactRepository {
   ContactRepositoryImpl({
     required ApiUsersDao apiUsersDao,
     required GetContactInfoUseCase getContactInfoUseCase,
-    required ContactsApiDatasource contactsApiDatasource,
-    required String xmppDomain,
+    required ImApiClient apiClient,
     // 可选：用于补充 XMPP vCard 数据
     VCardsDao? vCardsDao,
     // 预留给 XMPP Roster 同步使用
@@ -33,15 +35,13 @@ class ContactRepositoryImpl implements ContactRepository {
   })  : _apiUsersDao = apiUsersDao,
         _vCardsDao = vCardsDao,
         _getContactInfoUseCase = getContactInfoUseCase,
-        _contactsApiDatasource = contactsApiDatasource,
-        _xmppDomain = xmppDomain,
+        _apiClient = apiClient,
         _rosterDao = rosterDao;
 
   final ApiUsersDao _apiUsersDao;
   final VCardsDao? _vCardsDao;
   final GetContactInfoUseCase _getContactInfoUseCase;
-  final ContactsApiDatasource _contactsApiDatasource;
-  final String _xmppDomain;
+  final ImApiClient _apiClient;
 
   // 预留给 XMPP Roster 同步使用
   // ignore: unused_field
@@ -183,6 +183,7 @@ class ContactRepositoryImpl implements ContactRepository {
 
   // ===========================================================================
   // API 同步方法（Phase 22）
+  // v19: 使用 ApiEndpoint，内部处理字段映射
   // ===========================================================================
 
   @override
@@ -199,38 +200,29 @@ class ContactRepositoryImpl implements ContactRepository {
 
       // 使用 cursor 分页获取所有联系人
       while (hasMore) {
-        final request = ContactsListRequest(
-          cursor: cursor,
-          limit: pageSize,
+        // v19: 使用新的 API 端点
+        final result = await _apiClient.execute(
+          contactsListEndpoint,
+          ContactsListParams(cursor: cursor, limit: pageSize),
         );
 
-        final response = await _contactsApiDatasource.getContacts(request);
-
-        if (!response.isSuccess) {
-          throw Exception('API 返回错误: ${response.message}');
-        }
-
-        if (response.data.isNotEmpty) {
-          // 转换为 Domain Entity
-          final contacts = response.data
-              .map((model) => model.toEntity(_xmppDomain))
-              .toList();
-
+        if (result.contacts.isNotEmpty) {
           // v18: 保存到 ApiUsers 表（业务数据）
-          final apiUserCompanions = contacts
+          final apiUserCompanions = result.contacts
               .map((contactInfo) => ContactMapper.toApiUserCompanion(contactInfo))
               .toList();
           await _apiUsersDao.batchUpsert(apiUserCompanions);
 
-          totalSynced += contacts.length;
+          totalSynced += result.contacts.length;
 
           // 更新 cursor 为最后一个用户的 ID
-          cursor = contacts.last.uid;
+          cursor = result.contacts.last.uid;
         }
 
-        hasMore = response.hasMore ?? false;
+        hasMore = result.hasMore;
       }
 
+      imLog('同步联系人完成: $totalSynced 条', tag: 'ContactRepo');
       return totalSynced;
     } catch (e) {
       imLogWarn('同步联系人失败: $e', tag: 'ContactRepo');
@@ -288,6 +280,7 @@ class ContactRepositoryImpl implements ContactRepository {
 
   // ===========================================================================
   // API 直接调用（不使用本地缓存）
+  // v19: 使用 ApiEndpoint，内部处理字段映射
   // ===========================================================================
 
   @override
@@ -296,30 +289,15 @@ class ContactRepositoryImpl implements ContactRepository {
     int limit = 50,
   }) async {
     try {
-      final request = ContactsListRequest(
-        cursor: cursor,
-        limit: limit,
+      // v19: 使用新的 API 端点
+      // 端点内部处理字段映射（v1 API 使用 'id' 字段），直接返回 Domain Entity
+      final result = await _apiClient.execute(
+        contactsListEndpoint,
+        ContactsListParams(cursor: cursor, limit: limit),
       );
 
-      final response = await _contactsApiDatasource.getContacts(request);
-
-      if (!response.isSuccess) {
-        throw Exception('API 返回错误: ${response.message}');
-      }
-
-      // 转换为 Domain Entity
-      final contacts = response.data
-          .map((model) => model.toEntity(_xmppDomain))
-          .toList();
-
-      // 计算下一页游标
-      final nextCursor = contacts.isNotEmpty ? contacts.last.uid : null;
-
-      return ContactsPageResult(
-        contacts: contacts,
-        hasMore: response.hasMore ?? false,
-        nextCursor: nextCursor,
-      );
+      imLog('获取联系人列表成功: ${result.contacts.length} 条', tag: 'ContactRepo');
+      return result;
     } catch (e) {
       imLogWarn('获取联系人列表失败: $e', tag: 'ContactRepo');
       rethrow;
@@ -336,25 +314,14 @@ class ContactRepositoryImpl implements ContactRepository {
     }
 
     try {
-      final request = ContactsSearchRequest(
-        keyword: keyword.trim(),
-        limit: limit,
+      // v19: 使用新的 API 端点
+      final result = await _apiClient.execute(
+        contactsSearchEndpoint,
+        ContactsSearchParams(keyword: keyword.trim(), limit: limit),
       );
 
-      final response = await _contactsApiDatasource.searchContacts(request);
-
-      if (!response.isSuccess) {
-        throw Exception('API 返回错误: ${response.message}');
-      }
-
-      // 转换为 Domain Entity
-      final contacts = response.data
-          .map((model) => model.toEntity(_xmppDomain))
-          .toList();
-
-      imLog('API 搜索 "$keyword" 返回 ${contacts.length} 条结果', tag: 'ContactRepo');
-
-      return contacts;
+      imLog('API 搜索 "$keyword" 返回 ${result.contacts.length} 条结果', tag: 'ContactRepo');
+      return result.contacts;
     } catch (e) {
       imLogWarn('API 搜索联系人失败: $e', tag: 'ContactRepo');
       rethrow;
@@ -376,40 +343,26 @@ class ContactRepositoryImpl implements ContactRepository {
     }
 
     try {
-      final request = ContactsSearchRequest(
-        keyword: keyword.trim(),
-        cursor: cursor,
-        limit: limit,
+      // v19: 使用新的 API 端点
+      final result = await _apiClient.execute(
+        contactsSearchEndpoint,
+        ContactsSearchParams(
+          keyword: keyword.trim(),
+          cursor: cursor,
+          limit: limit,
+        ),
       );
 
-      final response = await _contactsApiDatasource.searchContacts(request);
-
-      if (!response.isSuccess) {
-        throw Exception('API 返回错误: ${response.message}');
-      }
-
-      // 转换为 Domain Entity
-      final contacts = response.data
-          .map((model) => model.toEntity(_xmppDomain))
-          .toList();
-
-      // 保存到 ApiUsers 表
-      if (contacts.isNotEmpty) {
-        final apiUserCompanions = contacts
+      // 保存到 ApiUsers 表（用于后续本地查询）
+      if (result.contacts.isNotEmpty) {
+        final apiUserCompanions = result.contacts
             .map((contactInfo) => ContactMapper.toApiUserCompanion(contactInfo))
             .toList();
         await _apiUsersDao.batchUpsert(apiUserCompanions);
-        imLog('API 搜索 "$keyword" 返回 ${contacts.length} 条结果，已入库', tag: 'ContactRepo');
+        imLog('API 搜索 "$keyword" 返回 ${result.contacts.length} 条结果，已入库', tag: 'ContactRepo');
       }
 
-      // 计算下一页游标
-      final nextCursor = contacts.isNotEmpty ? contacts.last.uid : null;
-
-      return ContactsPageResult(
-        contacts: contacts,
-        hasMore: response.hasMore ?? false,
-        nextCursor: nextCursor,
-      );
+      return result;
     } catch (e) {
       imLogWarn('API 搜索联系人失败: $e', tag: 'ContactRepo');
       rethrow;
