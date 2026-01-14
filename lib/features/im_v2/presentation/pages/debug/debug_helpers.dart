@@ -58,7 +58,7 @@ class MockPersistenceQueue implements PersistenceQueue {
   int get queueLength => 0;
 
   @override
-  Future<void> dispose() async {}
+  void dispose() {}
 }
 
 /// 事件格式化工具
