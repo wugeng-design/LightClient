@@ -19,15 +19,24 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/utils/jid_helper.dart';
+import '../../../data/features/conversations/datasources/data_source_mode.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationListDataSourceModeProvider;
 import '../../../data/infrastructure/database/app_database.dart' show VCard;
+import '../../../data/models/business_role.dart';
 import '../../../domain/entities/group.dart';
 import '../../../domain/entities/group_member.dart';
 import '../conversation/conversation_provider.dart' show vCardsDaoProvider;
+import '../infrastructure/api_data_providers.dart' show localGroupMemberDataSourceProvider;
 import '../infrastructure/coordinator_providers.dart';
 import '../user/im_session_provider.dart' show imXmppDomainRequiredProvider;
 import '../usecase_providers.dart';
 
 /// 群组成员 Provider (family, 按 groupBareJid 区分)
+///
+/// v2.9.1: 根据数据源模式选择数据来源
+/// - apiIncremental: 从 ApiGroupMembers 表读取
+/// - 其他模式: 从 GroupMembers 表读取（XMPP 数据）
 ///
 /// 用法:
 /// ```dart
@@ -35,9 +44,44 @@ import '../usecase_providers.dart';
 /// ```
 final groupMembersProvider =
     StreamProvider.family<List<ImGroupMember>, String>((ref, groupBareJid) {
+  final mode = ref.watch(conversationListDataSourceModeProvider);
+
+  if (mode == DataSourceMode.apiIncremental) {
+    // apiIncremental 模式: 从 ApiGroupMembers 表读取
+    final localDataSource = ref.watch(localGroupMemberDataSourceProvider);
+    if (localDataSource != null) {
+      return localDataSource.watchActiveMembers(groupBareJid).map((apiMembers) {
+        // 转换 ApiGroupMemberInfo → ImGroupMember
+        return apiMembers.map((m) => ImGroupMember(
+          roomBareJid: groupBareJid,
+          memberXmppJid: m.memberJid,
+          nickname: m.nickname ?? '',
+          uid: m.uid,
+          role: _businessRoleToGroupRole(m.businessRole),
+          avatar: m.avatarUrl,
+          joinedAt: m.joinedAt,
+        )).toList();
+      });
+    }
+    // localDataSource 为 null 时（IM 模块未初始化），回退到 XMPP 数据源
+  }
+
+  // 其他模式: 从 GroupMembers 表读取（XMPP 数据）
   final useCase = ref.watch(getGroupMembersUseCaseProvider);
   return useCase.watch(groupBareJid);
 });
+
+/// 将 BusinessRole 转换为 GroupRole
+GroupRole _businessRoleToGroupRole(BusinessRole businessRole) {
+  switch (businessRole) {
+    case BusinessRole.admin:
+      return GroupRole.admin;
+    case BusinessRole.teacher:
+    case BusinessRole.student:
+    case BusinessRole.member:
+      return GroupRole.member;
+  }
+}
 
 /// 群组成员 Map Provider (优化查找性能)
 ///

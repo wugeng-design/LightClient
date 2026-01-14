@@ -18,6 +18,8 @@ import '../../../core/logging/im_logger.dart';
 import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/group_invitation.dart';
 import '../../../domain/events/im_event.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationListDataSourceModeProvider, conversationApiDatasourceProvider, apiGroupSyncServiceProvider;
 import '../connection/connection_provider.dart' show connectedImJidProvider;
 import '../infrastructure/coordinator_providers.dart'; // sendCoordinatorProvider, dataSyncOrchestratorProvider
 import '../connection/im_module_provider.dart' show imEventBusRequiredProvider;
@@ -90,6 +92,9 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
   /// 1. 获取用户昵称（从 AuthState）
   /// 2. 加入群组
   /// 3. 添加到 Bookmarks（确保重连后自动加入）
+  /// 4. 根据数据源模式同步群信息和成员：
+  ///    - apiIncremental: 使用 v2 API 同步
+  ///    - 其他模式: 使用 XMPP 查询
   Future<void> _autoAcceptInvitation(GroupInvitationReceived event) async {
     imLog('自动接受群邀请 - ${event.roomBareJid}', tag: 'GroupInvitation');
 
@@ -109,7 +114,7 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
       final nickname = JidHelper.getJidLocalpart(currentJid) ?? 'user';
       imLog('使用 JID localpart 作为昵称加入群组: $nickname', tag: 'GroupInvitation');
 
-      // 1. 加入群组
+      // 1. 加入群组（XMPP presence）
       final sendCoordinator = _ref.read(sendCoordinatorProvider);
       await sendCoordinator.joinRoom(
         event.roomBareJid,
@@ -120,39 +125,7 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
 
       imLogSuccess('已自动加入群组 - ${event.roomBareJid}', tag: 'GroupInvitation');
 
-      // 2. 查询房间信息（获取群名称）- Phase 3: 使用缓存避免重复查询
-      //
-      // ⭐ 优化：先检查数据库中是否已有群名，有则跳过 disco#info 查询
-      // 这避免了每次加入群组都发送网络请求
-      try {
-        final groupsDao = _ref.read(groupsDaoProvider);
-        final existingGroup = await groupsDao.getGroup(event.roomBareJid);
-        final existingName = existingGroup?.name;
-
-        if (existingName != null && existingName.isNotEmpty) {
-          // 已有群名，跳过 disco#info 查询
-          imLog('群名已存在于本地 (name=$existingName)，跳过 disco#info 查询',
-              tag: 'GroupInvitation');
-        } else {
-          // 无群名，需要查询
-          await sendCoordinator.queryDiscoInfo(event.roomBareJid);
-          imLogSuccess('已查询房间信息 - ${event.roomBareJid}', tag: 'GroupInvitation');
-        }
-      } catch (e) {
-        // 查询失败不影响加入群组，仅记录警告
-        imLogWarn('查询房间信息失败: $e', tag: 'GroupInvitation');
-      }
-
-      // 3. 查询群成员列表（获取成员数）
-      try {
-        await sendCoordinator.queryAllRoomAffiliations(event.roomBareJid);
-        imLogSuccess('已查询群成员列表 - ${event.roomBareJid}', tag: 'GroupInvitation');
-      } catch (e) {
-        // 查询失败不影响加入群组，仅记录警告
-        imLogWarn('查询群成员列表失败: $e', tag: 'GroupInvitation');
-      }
-
-      // 4. 添加到 Bookmarks（确保重连后自动加入）
+      // 2. 添加到 Bookmarks（确保重连后自动加入）
       try {
         final bookmark = ConferenceBookmark(
           jid: JidHelper.normalizeBareJid(event.roomBareJid),
@@ -168,31 +141,122 @@ class GroupInvitationsNotifier extends StateNotifier<AsyncValue<List<GroupInvita
         imLogWarn('添加 Bookmark 失败: $e', tag: 'GroupInvitation');
       }
 
-      // 5. 检查数据库中是否已有 classId（来自业务 API 同步），如有则同步成员
-      // ⭐ 不使用正则匹配，只依赖服务器下发的 classId 映射
-      try {
-        final groupRepository = _ref.read(groupRepositoryProvider);
-        final group = await groupRepository.getGroupByJid(event.roomBareJid);
-        final classId = group?.classId;
+      // 3. 根据数据源模式同步群信息和成员
+      final dataSourceMode = _ref.read(conversationListDataSourceModeProvider);
 
-        if (classId != null) {
-          imLog('检测到班级群 (classId=$classId)，开始同步成员', tag: 'GroupInvitation');
-          // 同步班级成员（调用业务 API 获取成员信息）
-          final syncOrchestrator = _ref.read(dataSyncOrchestratorProvider);
-          final memberCount = await syncOrchestrator.syncClassGroupMembers(
-            event.roomBareJid,
-            classId,
-          );
-          imLogSuccess('班级群成员同步完成: $memberCount 个成员', tag: 'GroupInvitation');
-        }
-      } catch (e) {
-        // 成员同步失败不影响加入群组，仅记录警告
-        imLogWarn('同步班级群成员失败: $e', tag: 'GroupInvitation');
+      if (dataSourceMode == DataSourceMode.apiIncremental) {
+        // apiIncremental 模式：使用 v2 API 同步
+        await _syncGroupInfoFromApi(event.roomBareJid);
+      } else {
+        // 其他模式：使用 XMPP 查询
+        await _syncGroupInfoFromXmpp(event.roomBareJid, sendCoordinator);
       }
     } catch (e) {
       imLogError('自动接受邀请失败: $e', tag: 'GroupInvitation');
       // 失败时回退：添加到待处理列表供用户手动处理
       _addInvitation(event);
+    }
+  }
+
+  /// apiIncremental 模式：使用 v2 API 同步群信息和成员
+  ///
+  /// 流程：
+  /// 1. 调用 by-jid API 获取会话信息（包含 conversationId）
+  /// 2. 调用 ApiGroupSyncService 同步到数据库
+  /// 3. 同步群成员
+  Future<void> _syncGroupInfoFromApi(String roomBareJid) async {
+    imLog('apiIncremental 模式：使用 v2 API 同步群信息', tag: 'GroupInvitation');
+
+    try {
+      final normalizedJid = JidHelper.normalizeBareJid(roomBareJid);
+      final apiDatasource = _ref.read(conversationApiDatasourceProvider);
+
+      // 1. 调用 by-jid API 获取会话信息
+      final conversation = await apiDatasource.getConversationByJid(normalizedJid);
+
+      if (conversation == null) {
+        imLogWarn('v2 API 未找到会话信息: $normalizedJid', tag: 'GroupInvitation');
+        return;
+      }
+
+      imLog('v2 API 获取会话成功: id=${conversation.id}, name=${conversation.name}',
+          tag: 'GroupInvitation');
+
+      // 2. 同步会话信息到 ApiGroups
+      final apiGroupSyncService = _ref.read(apiGroupSyncServiceProvider);
+      await apiGroupSyncService.syncConversationsToLocal([conversation]);
+      imLogSuccess('会话信息已同步到 ApiGroups', tag: 'GroupInvitation');
+
+      // 3. 同步群成员
+      final result = await apiGroupSyncService.syncGroupMembers(
+        conversationId: conversation.id,
+        roomBareJid: normalizedJid,
+      );
+      imLogSuccess('群成员同步完成: ${result.total} 个成员', tag: 'GroupInvitation');
+    } catch (e) {
+      imLogWarn('v2 API 同步群信息失败: $e', tag: 'GroupInvitation');
+    }
+  }
+
+  /// XMPP 模式：使用 XMPP 查询群信息和成员
+  ///
+  /// 流程：
+  /// 1. 查询房间信息（disco#info）
+  /// 2. 查询群成员列表（affiliations）
+  /// 3. 如果是班级群，同步成员
+  Future<void> _syncGroupInfoFromXmpp(String roomBareJid, dynamic sendCoordinator) async {
+    // 1. 查询房间信息（获取群名称）- Phase 3: 使用缓存避免重复查询
+    //
+    // ⭐ 优化：先检查数据库中是否已有群名，有则跳过 disco#info 查询
+    // 这避免了每次加入群组都发送网络请求
+    try {
+      final groupsDao = _ref.read(groupsDaoProvider);
+      final existingGroup = await groupsDao.getGroup(roomBareJid);
+      final existingName = existingGroup?.name;
+
+      if (existingName != null && existingName.isNotEmpty) {
+        // 已有群名，跳过 disco#info 查询
+        imLog('群名已存在于本地 (name=$existingName)，跳过 disco#info 查询',
+            tag: 'GroupInvitation');
+      } else {
+        // 无群名，需要查询
+        await sendCoordinator.queryDiscoInfo(roomBareJid);
+        imLogSuccess('已查询房间信息 - $roomBareJid', tag: 'GroupInvitation');
+      }
+    } catch (e) {
+      // 查询失败不影响加入群组，仅记录警告
+      imLogWarn('查询房间信息失败: $e', tag: 'GroupInvitation');
+    }
+
+    // 2. 查询群成员列表（获取成员数）
+    try {
+      await sendCoordinator.queryAllRoomAffiliations(roomBareJid);
+      imLogSuccess('已查询群成员列表 - $roomBareJid', tag: 'GroupInvitation');
+    } catch (e) {
+      // 查询失败不影响加入群组，仅记录警告
+      imLogWarn('查询群成员列表失败: $e', tag: 'GroupInvitation');
+    }
+
+    // 3. 检查数据库中是否已有 classId（来自业务 API 同步），如有则同步成员
+    // ⭐ 不使用正则匹配，只依赖服务器下发的 classId 映射
+    try {
+      final groupRepository = _ref.read(groupRepositoryProvider);
+      final group = await groupRepository.getGroupByJid(roomBareJid);
+      final classId = group?.classId;
+
+      if (classId != null) {
+        imLog('检测到班级群 (classId=$classId)，开始同步成员', tag: 'GroupInvitation');
+        // 同步班级成员（调用业务 API 获取成员信息）
+        final syncOrchestrator = _ref.read(dataSyncOrchestratorProvider);
+        final memberCount = await syncOrchestrator.syncClassGroupMembers(
+          roomBareJid,
+          classId,
+        );
+        imLogSuccess('班级群成员同步完成: $memberCount 个成员', tag: 'GroupInvitation');
+      }
+    } catch (e) {
+      // 成员同步失败不影响加入群组，仅记录警告
+      imLogWarn('同步班级群成员失败: $e', tag: 'GroupInvitation');
     }
   }
 

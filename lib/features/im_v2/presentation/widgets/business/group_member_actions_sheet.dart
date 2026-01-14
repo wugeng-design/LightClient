@@ -1,16 +1,18 @@
 /// 群成员操作菜单 - 显示成员操作底部弹窗，执行管理操作
+///
+/// v2.10: 使用 GroupOperationService，根据 DataSourceMode 自动选择实现：
+/// - apiIncremental: 使用业务 API
+/// - xmpp: 使用 XMPP 协议
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
+import '../../../data/features/groups/services/group_operation_service.dart';
+import '../../../data/features/groups/services/group_operation_service_provider.dart';
 import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/entities/group_member.dart';
-import '../../../domain/usecases/group/remove_member_usecase.dart';
-import '../../../domain/usecases/group/set_admin_usecase.dart';
-import '../../../domain/usecases/group/transfer_owner_usecase.dart';
 import '../../providers/group/group_members_provider.dart';
-import '../../providers/usecase_providers.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 import 'group_role_tag.dart';
@@ -225,16 +227,18 @@ class _GroupMemberActionsContent extends ConsumerWidget {
   }
 
   /// 设置/取消管理员
+  ///
+  /// v2.10: 使用 GroupOperationService.setMemberRole
   Future<void> _setAdmin(BuildContext context, WidgetRef ref, bool isAdmin, AppLocalizations l10n) async {
     // 在 async 操作前捕获 provider，避免 widget disposed 后使用 ref
-    final setAdminUseCase = ref.read(setAdminUseCaseProvider);
+    final service = ref.read(groupOperationServiceProvider);
     final container = ProviderScope.containerOf(context);
 
-    final result = await setAdminUseCase.execute(SetAdminRequest(
-      groupBareJid: groupBareJid,
-      memberBareJid: member.memberXmppJid,
-      isAdmin: isAdmin,
-    ));
+    final result = await service.setMemberRole(
+      roomBareJid: groupBareJid,
+      memberJid: member.memberXmppJid,
+      role: isAdmin ? GroupMemberRole.admin : GroupMemberRole.member,
+    );
     if (!context.mounted) return;
     if (result.success) {
       container.invalidate(groupMembersProvider(groupBareJid));
@@ -245,9 +249,11 @@ class _GroupMemberActionsContent extends ConsumerWidget {
   }
 
   /// 显示转让群主确认
+  ///
+  /// v2.10: 使用 GroupOperationService.transferOwner
   void _showTransferOwnerConfirm(BuildContext context, WidgetRef ref, AppLocalizations l10n) {
     // 在显示对话框前捕获所需的 provider，避免对话框回调中 ref 失效
-    final transferOwnerUseCase = ref.read(transferOwnerUseCaseProvider);
+    final service = ref.read(groupOperationServiceProvider);
     final container = ProviderScope.containerOf(context);
 
     _showConfirmDialog(
@@ -258,23 +264,23 @@ class _GroupMemberActionsContent extends ConsumerWidget {
       onConfirm: () => _transferOwnerWithCapture(
         context,
         container,
-        transferOwnerUseCase,
+        service,
         l10n,
       ),
     );
   }
 
-  /// 转让群主（使用预捕获的 provider）
+  /// 转让群主（使用预捕获的 service）
   Future<void> _transferOwnerWithCapture(
     BuildContext context,
     ProviderContainer container,
-    TransferOwnerUseCase transferOwnerUseCase,
+    GroupOperationService service,
     AppLocalizations l10n,
   ) async {
-    final result = await transferOwnerUseCase.execute(TransferOwnerRequest(
-      groupBareJid: groupBareJid,
-      newOwnerBareJid: member.memberXmppJid,
-    ));
+    final result = await service.transferOwner(
+      roomBareJid: groupBareJid,
+      newOwnerJid: member.memberXmppJid,
+    );
     if (!context.mounted) return;
     if (result.success) {
       container.invalidate(groupMembersProvider(groupBareJid));
@@ -286,9 +292,11 @@ class _GroupMemberActionsContent extends ConsumerWidget {
   }
 
   /// 显示移除成员确认
+  ///
+  /// v2.10: 使用 GroupOperationService.removeMember
   void _showRemoveMemberConfirm(BuildContext context, WidgetRef ref, AppLocalizations l10n) {
     // 在显示对话框前捕获所需的 provider，避免对话框回调中 ref 失效
-    final removeMemberUseCase = ref.read(removeMemberUseCaseProvider);
+    final service = ref.read(groupOperationServiceProvider);
     final container = ProviderScope.containerOf(context);
 
     _showConfirmDialog(
@@ -299,23 +307,23 @@ class _GroupMemberActionsContent extends ConsumerWidget {
       onConfirm: () => _removeMemberWithCapture(
         context,
         container,
-        removeMemberUseCase,
+        service,
         l10n,
       ),
     );
   }
 
-  /// 移除成员（使用预捕获的 provider）
+  /// 移除成员（使用预捕获的 service）
   Future<void> _removeMemberWithCapture(
     BuildContext context,
     ProviderContainer container,
-    RemoveMemberUseCase removeMemberUseCase,
+    GroupOperationService service,
     AppLocalizations l10n,
   ) async {
-    final result = await removeMemberUseCase.execute(RemoveMemberRequest(
-      groupBareJid: groupBareJid,
-      memberBareJid: member.memberXmppJid,
-    ));
+    final result = await service.removeMember(
+      roomBareJid: groupBareJid,
+      memberJid: member.memberXmppJid,
+    );
     if (!context.mounted) return;
     if (result.success) {
       container.invalidate(groupMembersProvider(groupBareJid));

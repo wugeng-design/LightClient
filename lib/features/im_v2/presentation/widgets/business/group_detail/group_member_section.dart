@@ -84,8 +84,10 @@ class GroupMemberSection extends StatelessWidget {
     final displayMembers = sortedMembers.take(_maxDisplayCount).toList();
 
     // 计算是否需要显示操作按钮
-    final canInvite = myRole.canInviteMember && onAddMemberTap != null;
-    final canRemove = myRole.canRemoveMember && onRemoveMemberTap != null;
+    // v2.10: 权限判断由外部控制（支持 API 模式使用业务身份）
+    // 外部传入回调即表示有权限
+    final canInvite = onAddMemberTap != null;
+    final canRemove = onRemoveMemberTap != null;
 
     return Container(
       color: colors.surface,

@@ -8,16 +8,21 @@ import '../../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../../shared/widgets/overlay/app_toast.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../core/logging/im_logger.dart';
+import '../../../core/monitoring/im_metrics.dart' show apiCallMetricsProvider, ApiEndpoint;
 import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/contact_info.dart';
 import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/entities/group_member.dart';
-import '../../../domain/usecases/group/invite_member_usecase.dart';
-import '../../providers/infrastructure/api_data_providers.dart' show apiGroupsDaoProvider;
+import '../../../data/features/groups/services/group_operation_service_provider.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationListDataSourceModeProvider, conversationApiDatasourceProvider, apiGroupSyncServiceProvider;
+import '../../../data/features/conversations/datasources/data_source_mode.dart';
+import '../../providers/infrastructure/api_data_providers.dart'
+    show apiGroupsDaoProvider;
 import '../../providers/connection/connection_provider.dart' show connectedImJidProvider, connectionProvider;
+import '../../providers/contact/contact_list_provider.dart' show filteredContactsProvider;
 import '../../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import '../../providers/group/group_members_provider.dart';
-import '../../providers/usecase_providers.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/group_member_tile.dart';
 import '../../widgets/business/group_member_actions_sheet.dart';
@@ -274,56 +279,267 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     // 排序
     _sortMembers(filteredMembers);
 
-    if (filteredMembers.isEmpty) {
-      return Center(
-        child: Text(
-          _searchQuery.isEmpty ? l10n.noMembers : l10n.noMembersFound,
-          style: TextStyle(color: colors.textSecondary),
+    // v2.9: 始终包装 RefreshIndicator，支持空列表刷新
+    return RefreshIndicator(
+      onRefresh: () => _refreshMembers(l10n),
+      child: filteredMembers.isEmpty
+          ? _buildEmptyState(colors, l10n)
+          : ListView.builder(
+              itemCount: filteredMembers.length,
+              itemBuilder: (context, index) {
+                final member = filteredMembers[index];
+                return GroupMemberTile(
+                  member: member,
+                  showManageButton: _canManageMember(myRole, member, isClassGroup),
+                  groupBareJid: widget.groupBareJid,
+                  onTap: () => _onMemberTap(member),
+                  onManagePressed: () => _onManagePressed(member, myRole),
+                );
+              },
+            ),
+    );
+  }
+
+  /// 空状态视图（支持下拉刷新）
+  Widget _buildEmptyState(ImColorScheme colors, AppLocalizations l10n) {
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.people_outline,
+                  size: 64,
+                  color: colors.textTertiary,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  _searchQuery.isEmpty ? l10n.noMembers : l10n.noMembersFound,
+                  style: TextStyle(color: colors.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '下拉刷新获取成员',
+                  style: TextStyle(
+                    color: colors.textTertiary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      );
+      ],
+    );
+  }
+
+  /// 刷新成员（分模式处理）
+  Future<void> _refreshMembers(AppLocalizations l10n) async {
+    final mode = ref.read(conversationListDataSourceModeProvider);
+
+    imLog(
+      '下拉刷新触发 - mode=$mode, groupBareJid=${widget.groupBareJid}',
+      tag: 'GroupMembersPage',
+    );
+
+    try {
+      switch (mode) {
+        case DataSourceMode.apiIncremental:
+          // v2 API 模式：使用 ApiGroupSyncService
+          await _refreshMembersFromV2Api();
+
+        case DataSourceMode.hybridClassId:
+          // 混合模式：班级群用班级 API，非班级群用 XMPP
+          await _refreshMembersHybrid();
+
+        case DataSourceMode.xmpp:
+          // 纯 XMPP 模式：通过 XMPP 查询成员
+          await _refreshMembersFromXmpp();
+      }
+
+      // 刷新 UI
+      ref.invalidate(groupMembersProvider(widget.groupBareJid));
+      imLogSuccess('成员刷新完成', tag: 'GroupMembersPage');
+    } catch (e, stack) {
+      imLogError('成员刷新失败', tag: 'GroupMembersPage', error: e, stackTrace: stack);
+      if (mounted) {
+        final message = ErrorUtils.extractMessage(e, fallback: l10n.networkError);
+        AppToast.error(context, message);
+      }
+    }
+  }
+
+  /// v2 API 模式刷新成员
+  ///
+  /// 优化：
+  /// 1. 先从本地读取 conversationId，避免每次都调用 by-jid 接口
+  /// 2. 如果本地没有，检查防抖（10秒内不重复调用 by-jid）
+  /// 3. 记录 API 调用到监控系统
+  Future<void> _refreshMembersFromV2Api() async {
+    final apiDatasource = ref.read(conversationApiDatasourceProvider);
+    final apiGroupSyncService = ref.read(apiGroupSyncServiceProvider);
+    final apiGroupsDao = ref.read(apiGroupsDaoProvider);
+    final apiMetrics = ref.read(apiCallMetricsProvider);
+    final normalizedJid = JidHelper.normalizeBareJid(widget.groupBareJid);
+
+    // 1. 先从本地缓存读取 conversationId
+    int? conversationId;
+    final apiGroup = await apiGroupsDao?.getGroup(normalizedJid);
+    conversationId = apiGroup?.conversationId;
+
+    // 2. 本地没有，需要调用 by-jid 接口获取
+    if (conversationId == null) {
+      // ⭐ 防抖检查：10秒内不重复调用 by-jid
+      const debounceDuration = Duration(seconds: 10);
+      if (apiMetrics.shouldDebounce(ApiEndpoint.conversationByJid, normalizedJid, debounceDuration)) {
+        final remainingMs = apiMetrics.getDebounceRemainingMs(
+          ApiEndpoint.conversationByJid, normalizedJid, debounceDuration,
+        );
+        imLog(
+          '⏳ by-jid 防抖中，剩余 ${remainingMs}ms，使用缓存数据',
+          tag: 'GroupMembersPage',
+        );
+        if (mounted) {
+          AppToast.info(context, '请稍后再刷新');
+        }
+        return;
+      }
+
+      imLog('本地无 conversationId，调用 by-jid 获取', tag: 'GroupMembersPage');
+
+      // 记录 API 调用
+      final stopwatch = Stopwatch()..start();
+      try {
+        final conversation = await apiDatasource.getConversationByJid(normalizedJid);
+        stopwatch.stop();
+        apiMetrics.recordCall(
+          ApiEndpoint.conversationByJid,
+          stopwatch,
+          param: normalizedJid,
+        );
+
+        if (conversation == null) {
+          // API 返回失败（可能不是群成员、群不存在等）
+          imLogWarn(
+            'v2 API 获取会话失败，可能不是群成员或群不存在',
+            tag: 'GroupMembersPage',
+          );
+          if (mounted) {
+            AppToast.info(context, '无法获取成员列表，可能您不是该群成员');
+          }
+          return;
+        }
+        conversationId = conversation.id;
+      } catch (e) {
+        stopwatch.stop();
+        apiMetrics.recordCall(
+          ApiEndpoint.conversationByJid,
+          stopwatch,
+          param: normalizedJid,
+          error: e.toString(),
+        );
+        rethrow;
+      }
+    } else {
+      imLog('使用本地缓存的 conversationId=$conversationId', tag: 'GroupMembersPage');
     }
 
-    // v2.7.1: 添加下拉刷新支持（用户明确想查看成员）
-    // v2.8: 刷新失败时显示 Toast 提示
-    return RefreshIndicator(
-      onRefresh: () async {
-        // v18: 从 ApiGroups 表读取 classId（业务字段）
-        final apiGroupsDao = ref.read(apiGroupsDaoProvider);
-        final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
-        final effectiveClassId = apiGroup?.classId ?? widget.classId;
+    // 3. 调用 ApiGroupSyncService 同步成员（带监控）
+    final membersStopwatch = Stopwatch()..start();
+    try {
+      final result = await apiGroupSyncService.syncGroupMembers(
+        conversationId: conversationId,
+        roomBareJid: normalizedJid,
+      );
+      membersStopwatch.stop();
+      apiMetrics.recordCall(
+        ApiEndpoint.members,
+        membersStopwatch,
+        param: 'conversationId=$conversationId',
+      );
 
-        imLog('下拉刷新触发 - classId=$effectiveClassId, groupBareJid=${widget.groupBareJid}', tag: 'GroupMembersPage');
-        if (effectiveClassId != null) {
-          try {
-            final orchestrator = ref.read(dataSyncOrchestratorProvider);
-            final count = await orchestrator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
-            imLogSuccess('刷新完成 - 同步了 $count 个成员', tag: 'GroupMembersPage');
-          } catch (e, stack) {
-            imLogError('刷新失败', tag: 'GroupMembersPage', error: e, stackTrace: stack);
-            // 如果有旧数据，显示 toast 提示
-            if (filteredMembers.isNotEmpty && mounted) {
-              final message = ErrorUtils.extractMessage(e, fallback: l10n.networkError);
-              AppToast.error(context, message);
-            }
-          }
-        } else {
-          imLogWarn('classId 为 null，跳过刷新', tag: 'GroupMembersPage');
+      imLog(
+        'v2 API 成员同步完成 - ${result.total} 个成员，version=${result.version}',
+        tag: 'GroupMembersPage',
+      );
+    } catch (e) {
+      membersStopwatch.stop();
+      apiMetrics.recordCall(
+        ApiEndpoint.members,
+        membersStopwatch,
+        param: 'conversationId=$conversationId',
+        error: e.toString(),
+      );
+      rethrow;
+    }
+  }
+
+  /// 混合模式刷新成员
+  ///
+  /// - 班级群（有 classId）：使用班级成员 API
+  /// - 非班级群：使用 XMPP 获取成员
+  Future<void> _refreshMembersHybrid() async {
+    // 从 ApiGroups 表读取 classId
+    final apiGroupsDao = ref.read(apiGroupsDaoProvider);
+    final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
+    final effectiveClassId = apiGroup?.classId ?? widget.classId;
+
+    if (effectiveClassId != null) {
+      // 班级群：使用班级成员 API
+      final orchestrator = ref.read(dataSyncOrchestratorProvider);
+      final count = await orchestrator.syncClassGroupMembers(
+        widget.groupBareJid,
+        effectiveClassId,
+      );
+      imLog('班级成员同步完成 - $count 个成员', tag: 'GroupMembersPage');
+    } else {
+      // 非班级群：fallback 到 XMPP
+      imLog('非班级群，使用 XMPP 获取成员', tag: 'GroupMembersPage');
+      await _refreshMembersFromXmpp();
+    }
+  }
+
+  /// XMPP 模式刷新成员
+  ///
+  /// 通过 XMPP MUC 协议获取群成员：
+  /// 1. 查询所有 affiliations (owner/admin/member)
+  /// 2. 成员信息会通过 XMPP 事件更新到本地数据库
+  ///
+  /// 注意：XEP-0045 协议限制
+  /// - 只有 admin/owner 能查询完整 affiliations 列表
+  /// - 普通成员只能看到当前在线的 occupants（通过 presence）
+  Future<void> _refreshMembersFromXmpp() async {
+    imLog('通过 XMPP 获取群成员: ${widget.groupBareJid}', tag: 'GroupMembersPage');
+
+    // 检查当前用户角色
+    final groupAsync = ref.read(groupInfoProvider(widget.groupBareJid));
+    final myRole = groupAsync.valueOrNull?.myRole ?? GroupRole.member;
+
+    if (myRole.isAdmin || myRole.isOwner) {
+      // Admin/Owner: 可以查询完整 affiliations 列表
+      try {
+        await ref.read(queryGroupAffiliationsProvider(widget.groupBareJid).future);
+        imLog('XMPP affiliations 查询完成', tag: 'GroupMembersPage');
+      } catch (e) {
+        imLogWarn('XMPP affiliations 查询失败: $e', tag: 'GroupMembersPage');
+        // 查询失败时显示提示
+        if (mounted) {
+          AppToast.info(context, '成员列表查询失败，显示缓存数据');
         }
-      },
-      child: ListView.builder(
-        itemCount: filteredMembers.length,
-        itemBuilder: (context, index) {
-          final member = filteredMembers[index];
-          return GroupMemberTile(
-            member: member,
-            showManageButton: _canManageMember(myRole, member, isClassGroup),
-            groupBareJid: widget.groupBareJid,
-            onTap: () => _onMemberTap(member),
-            onManagePressed: () => _onManagePressed(member, myRole),
-          );
-        },
-      ),
-    );
+      }
+    } else {
+      // 普通成员: 只能看到通过 presence 同步的在线成员
+      imLog('普通成员角色，无权限查询完整成员列表', tag: 'GroupMembersPage');
+
+      // 显示友好提示
+      if (mounted) {
+        AppToast.info(context, '仅显示在线成员，完整列表需管理员权限');
+      }
+    }
   }
 
   /// 排序成员列表
@@ -406,6 +622,10 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
   }
 
   /// 邀请成员
+  ///
+  /// v2.10: 使用 GroupOperationService，根据 DataSourceMode 自动选择实现：
+  /// - apiIncremental: API (POST /api/v2/im/conversations/:id/members)
+  /// - xmpp: XMPP (MUC invite)
   Future<void> _onInviteMembers(AppLocalizations l10n) async {
     final membersAsync = ref.read(groupMembersProvider(widget.groupBareJid));
     final existingJids = membersAsync.valueOrNull
@@ -421,11 +641,20 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
 
     if (selectedJids == null || selectedJids.isEmpty || !mounted) return;
 
-    final useCase = ref.read(inviteMemberUseCaseProvider);
-    final result = await useCase.execute(InviteMemberRequest(
-      groupBareJid: widget.groupBareJid,
+    // 获取联系人列表，提取选中联系人的 userId（用于 API 模式）
+    final contactsAsync = ref.read(filteredContactsProvider);
+    final contacts = contactsAsync.valueOrNull ?? [];
+    final selectedContacts = contacts
+        .where((c) => selectedJids.contains(JidHelper.normalizeBareJid(c.userBareJid)))
+        .toList();
+    final memberUserIds = selectedContacts.map((c) => c.uid).toList();
+
+    final service = ref.read(groupOperationServiceProvider);
+    final result = await service.inviteMembers(
+      roomBareJid: widget.groupBareJid,
       memberJids: selectedJids,
-    ));
+      memberUserIds: memberUserIds,
+    );
 
     if (!mounted) return;
 
