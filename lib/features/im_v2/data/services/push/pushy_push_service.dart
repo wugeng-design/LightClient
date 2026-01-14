@@ -14,9 +14,16 @@ import 'push_notification_service.dart';
 /// 使用 @pragma('vm:entry-point') 确保在 release 模式下不被 tree-shaking 移除。
 @pragma('vm:entry-point')
 void pushyBackgroundNotificationHandler(Map<String, dynamic> data) {
+  // 后台处理器是顶层函数，使用 print 输出日志（Logger 可能未初始化）
+  // ignore: avoid_print
+  print('📬 [Pushy] 后台收到通知: $data');
+
   // 提取通知标题和内容
   final title = data['title'] as String? ?? 'Light';
   final body = data['message'] as String? ?? data['body'] as String? ?? '';
+
+  // ignore: avoid_print
+  print('📬 [Pushy] 显示通知: title=$title, body=$body');
 
   // 显示系统通知
   Pushy.notify(title, body, data);
@@ -74,50 +81,62 @@ class PushyPushService implements PushNotificationService {
   void _initializeAsync() {
     Future.microtask(() async {
       try {
+        Logger.info('📬 [Pushy] 开始初始化 (App ID: $_appId)');
+
         // 启动 Pushy 服务
+        Logger.debug('📬 [Pushy] 调用 Pushy.listen()');
         Pushy.listen();
 
         // 设置 App ID
+        Logger.debug('📬 [Pushy] 设置 App ID: $_appId');
         Pushy.setAppId(_appId);
 
         // 启用应用内横幅通知
+        Logger.debug('📬 [Pushy] 启用应用内横幅通知');
         Pushy.toggleInAppBanner(true);
 
-        // 设置后台通知处理器
+        // 设置后台通知处理器（应用在后台或被杀死时触发）
+        Logger.debug('📬 [Pushy] 设置后台通知监听器');
         Pushy.setNotificationListener(pushyBackgroundNotificationHandler);
 
         // 设置通知点击监听器
+        Logger.debug('📬 [Pushy] 设置通知点击监听器');
         Pushy.setNotificationClickListener((Map<String, dynamic> data) {
           try {
-            Logger.info('📬 Pushy 通知点击 (实例ID: $_instanceId)');
-            Logger.debug('📬 data: $data');
-            Logger.debug('📬 data.keys: ${data.keys.toList()}');
+            Logger.info('📬 [Pushy] ========== 通知点击 ==========');
+            Logger.info('📬 [Pushy] 实例ID: $_instanceId');
+            Logger.info('📬 [Pushy] 原始数据: $data');
+            Logger.debug('📬 [Pushy] 数据字段: ${data.keys.toList()}');
 
             final pushMessage = _convertMessage(data);
-            Logger.info('📬 转换后的消息: title=${pushMessage.title}, data=${pushMessage.data}');
+            Logger.info('📬 [Pushy] 转换后: title=${pushMessage.title}, body=${pushMessage.body}');
+            Logger.debug('📬 [Pushy] 转换后 data: ${pushMessage.data}');
 
             _messageOpenedController.add(pushMessage);
-            Logger.debug('📬 消息已添加到 _messageOpenedController Stream');
+            Logger.info('📬 [Pushy] ✅ 消息已发送到 onMessageOpenedApp Stream');
 
             // 清除角标
             Pushy.clearBadge();
           } catch (e, stackTrace) {
-            Logger.error('📬 ❌ 处理 Pushy 通知点击时出错', error: e, stackTrace: stackTrace);
+            Logger.error('📬 [Pushy] ❌ 处理通知点击出错', error: e, stackTrace: stackTrace);
           }
         });
 
         // 注册设备获取 Token
+        Logger.debug('📬 [Pushy] 开始注册设备...');
         try {
           final token = await Pushy.register();
-          Logger.info('📬 Pushy Device Token: ${_truncateToken(token)}');
+          Logger.info('📬 [Pushy] ✅ 注册成功');
+          Logger.info('📬 [Pushy] Device Token: ${_truncateToken(token)}');
+          Logger.debug('📬 [Pushy] 完整 Token: $token');
           _tokenController.add(token);
         } catch (e) {
-          Logger.error('📬 Pushy 注册失败', error: e);
+          Logger.error('📬 [Pushy] ❌ 注册失败', error: e);
         }
 
-        Logger.info('📬 Pushy 推送服务初始化完成');
-      } catch (e) {
-        Logger.error('📬 Pushy 初始化异常', error: e);
+        Logger.info('📬 [Pushy] ========== 初始化完成 ==========');
+      } catch (e, stackTrace) {
+        Logger.error('📬 [Pushy] ❌ 初始化异常', error: e, stackTrace: stackTrace);
       }
     });
   }

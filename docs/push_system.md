@@ -1,6 +1,6 @@
 # 推送系统技术文档
 
-> 最后更新: 2026-01-13 (v3 - 改用 Pushy 替代 FCM/JPush)
+> 最后更新: 2026-01-13 (v4 - 补充 Android 原生配置和日志)
 
 ## 概述
 
@@ -446,7 +446,106 @@ PushMessage.fromPushy(data);
 
 ---
 
-## 附录 A: MethodChannel 接口 (iOS)
+## 附录 A: Android 原生配置 (Pushy)
+
+### A.1 AndroidManifest.xml 组件
+
+```xml
+<!-- Pushy 推送声明 (按官方示例配置) -->
+
+<!-- Pushy 内部广播接收器 - 将推送消息转发给 Flutter 层 -->
+<receiver
+    android:name="me.pushy.sdk.flutter.internal.PushyInternalReceiver"
+    android:exported="false">
+    <intent-filter>
+        <action android:name="pushy.me" />
+    </intent-filter>
+</receiver>
+
+<!-- Pushy 应用更新接收器 - 应用更新后重启监听服务 -->
+<receiver
+    android:name="me.pushy.sdk.receivers.PushyUpdateReceiver"
+    android:exported="false">
+    <intent-filter>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+    </intent-filter>
+</receiver>
+
+<!-- Pushy 开机启动接收器 - 设备重启后恢复监听服务 -->
+<receiver
+    android:name="me.pushy.sdk.receivers.PushyBootReceiver"
+    android:exported="false">
+    <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+    </intent-filter>
+</receiver>
+
+<!-- Pushy Socket 服务 - 保持与 Pushy 服务器的 MQTT 连接 -->
+<service android:name="me.pushy.sdk.services.PushySocketService" />
+
+<!-- Pushy Job 服务 (SDK 1.0.35+) - 后台任务调度 -->
+<service
+    android:name="me.pushy.sdk.services.PushyJobService"
+    android:permission="android.permission.BIND_JOB_SERVICE"
+    android:exported="true" />
+```
+
+### A.2 必需权限
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+<uses-permission android:name="android.permission.WAKE_LOCK" />
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.VIBRATE" />
+```
+
+### A.3 ProGuard 规则
+
+`android/app/proguard-rules.pro`:
+
+```proguard
+# Pushy 推送服务 - 防止代码混淆
+-dontwarn me.pushy.**
+-keep class me.pushy.** { *; }
+
+# AndroidX 和 Support Library 核心组件
+-keep class androidx.core.app.** { *; }
+-keep class android.support.v4.app.** { *; }
+```
+
+### A.4 推送流程
+
+```
+服务端推送
+    │
+    ▼
+Pushy 服务器 (MQTT)
+    │
+    ▼
+PushySocketService (保持长连接)
+    │
+    ▼
+PushyInternalReceiver (广播接收)
+    │
+    ▼
+PushyPlugin.onNotificationReceived() (Native → Flutter)
+    │
+    ▼
+pushyBackgroundNotificationHandler() (Dart 顶层函数)
+    │
+    ▼
+Pushy.notify() → 系统通知栏
+    │
+    ▼ (用户点击)
+setNotificationClickListener() → PushNavigationHandler
+```
+
+---
+
+## 附录 B: MethodChannel 接口 (iOS)
 
 **Channel 名称**: `com.light.app/apns`
 
