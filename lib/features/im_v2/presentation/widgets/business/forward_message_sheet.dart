@@ -7,13 +7,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../../shared/widgets/overlay/bottom_sheet_title.dart';
-import '../../../domain/entities/conversation.dart';
-import '../../providers/conversation/conversation_provider.dart';
+import '../../../data/features/conversations/datasources/conversation_dto.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationListItemsProvider;
+import '../../../domain/entities/conversation_list_item.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 import '../base/im_group_avatar.dart';
 
 /// 转发消息选择器
+///
+/// 使用与会话列表相同的数据源，保持一致性。
+/// 支持排除当前会话（避免转发给自己）。
 ///
 /// 使用方式：
 /// ```dart
@@ -21,30 +26,42 @@ import '../base/im_group_avatar.dart';
 ///   context: context,
 ///   ref: ref,
 ///   messagePreview: '消息内容预览',
+///   excludeConversationId: currentConversationId,  // 可选：排除当前会话
 /// );
 /// ```
 class ForwardMessageSheet extends ConsumerStatefulWidget {
   const ForwardMessageSheet({
     super.key,
     required this.messagePreview,
+    this.excludeConversationId,
   });
 
   /// 消息预览内容
   final String messagePreview;
 
+  /// 要排除的会话 ID（通常是当前会话，避免转发给自己）
+  final String? excludeConversationId;
+
   /// 显示转发选择器
   ///
-  /// 返回选中的会话 JID，null 表示取消
-  static Future<String?> show({
+  /// 返回选中的会话 [ConversationDto]，null 表示取消
+  ///
+  /// 返回完整的 ConversationDto 而非 JID，以便调用方直接使用，
+  /// 避免从数据库重新查询（在 apiIncremental 模式下 conversations 表可能没有完整数据）
+  static Future<ConversationDto?> show({
     required BuildContext context,
     required WidgetRef ref,
     required String messagePreview,
+    String? excludeConversationId,
   }) async {
-    return showModalBottomSheet<String>(
+    return showModalBottomSheet<ConversationDto>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => ForwardMessageSheet(messagePreview: messagePreview),
+      builder: (context) => ForwardMessageSheet(
+        messagePreview: messagePreview,
+        excludeConversationId: excludeConversationId,
+      ),
     );
   }
 
@@ -66,7 +83,8 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
-    final conversationsAsync = ref.watch(conversationProvider);
+    // 使用与会话列表相同的数据源
+    final listItemsAsync = ref.watch(conversationListItemsProvider);
 
     // 获取底部安全区域高度，确保不被导航栏遮挡
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
@@ -133,11 +151,13 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
           Divider(height: 1, color: colors.divider),
           // 会话列表
           Expanded(
-            child: AsyncValueBuilder<List<Conversation>>(
-              value: conversationsAsync,
-              onRetry: () => ref.invalidate(conversationProvider),
-              builder: (conversations) {
-                final filtered = _filterConversations(conversations);
+            child: AsyncValueBuilder<List<ConversationListItem>>(
+              value: listItemsAsync,
+              onRetry: () => ref.invalidate(conversationListItemsProvider),
+              builder: (listItems) {
+                // 展开社区聚合项，获取所有会话
+                final allConversations = _extractConversations(listItems);
+                final filtered = _filterConversations(allConversations);
                 if (filtered.isEmpty) {
                   return Center(
                     child: Text(
@@ -163,20 +183,51 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
     );
   }
 
-  /// 过滤会话列表
-  List<Conversation> _filterConversations(List<Conversation> conversations) {
-    if (_searchQuery.isEmpty) return conversations;
-    final query = _searchQuery.toLowerCase();
-    return conversations.where((c) {
-      final name = c.name.toLowerCase();
-      final id = c.id.toLowerCase();
-      return name.contains(query) || id.contains(query);
-    }).toList();
+  /// 从 ConversationListItem 列表中提取所有会话
+  ///
+  /// - SingleConversationItem: 直接提取会话
+  /// - CommunityAggregateItem: 展开所有子群（公告群 + 普通群）
+  List<ConversationDto> _extractConversations(List<ConversationListItem> items) {
+    final result = <ConversationDto>[];
+    for (final item in items) {
+      switch (item) {
+        case SingleConversationItem(:final conversation):
+          result.add(conversation);
+        case CommunityAggregateItem():
+          result.addAll(item.allConversations);
+      }
+    }
+    return result;
+  }
+
+  /// 过滤会话列表（排除当前会话 + 搜索）
+  List<ConversationDto> _filterConversations(List<ConversationDto> conversations) {
+    var filtered = conversations;
+
+    // 排除当前会话
+    if (widget.excludeConversationId != null) {
+      filtered = filtered
+          .where((c) => c.roomBareJid != widget.excludeConversationId)
+          .toList();
+    }
+
+    // 搜索过滤
+    // 🔧 修复：只通过 name 搜索，不通过 roomBareJid 搜索
+    // 避免通过试探暴露内部 JID 信息
+    if (_searchQuery.isNotEmpty) {
+      final query = _searchQuery.toLowerCase();
+      filtered = filtered.where((c) {
+        final name = c.name.toLowerCase();
+        return name.contains(query);
+      }).toList();
+    }
+
+    return filtered;
   }
 
   /// 选中会话
-  void _onConversationSelected(Conversation conversation) {
-    Navigator.pop(context, conversation.id);
+  void _onConversationSelected(ConversationDto conversation) {
+    Navigator.pop(context, conversation);
   }
 }
 
@@ -188,21 +239,23 @@ class _ConversationTile extends StatelessWidget {
     required this.onTap,
   });
 
-  final Conversation conversation;
+  final ConversationDto conversation;
   final ImColorScheme colors;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    // type=1 是群聊，type=0 是单聊
+    final isGroup = conversation.type == 1;
     return ListTile(
-      leading: conversation.isGroup
+      leading: isGroup
           ? ImGroupAvatar(
-              roomBareJid: conversation.id,
+              roomBareJid: conversation.roomBareJid,
               members: const [], // 简化显示
               size: 44,
             )
           : ImAvatar(
-              bareJid: conversation.id,
+              bareJid: conversation.roomBareJid,
               name: conversation.name,
               size: 44,
             ),
@@ -215,7 +268,7 @@ class _ConversationTile extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: conversation.isGroup
+      subtitle: isGroup
           ? Text(
               AppLocalizations.of(context).groupChat,
               style: TextStyle(

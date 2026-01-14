@@ -13,9 +13,10 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../core/logging/im_logger.dart';
 import '../../../core/utils/jid_helper.dart';
+import '../../../data/features/conversations/datasources/conversation_dto.dart';
 import '../../../domain/entities/im_message.dart';
+import '../../../domain/utils/message_format_parser.dart';
 import '../../providers/message/messages_provider.dart';
-import '../../providers/conversation/conversation_provider.dart' show conversationRepositoryProvider;
 import '../../widgets/business/forward_message_sheet.dart';
 import '../chat/chat_detail_page.dart';
 import 'chat_detail_base.dart';
@@ -116,21 +117,23 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
       return;
     }
 
-    // 显示转发选择器
-    final targetJid = await ForwardMessageSheet.show(
+    // 显示转发选择器（排除当前会话）
+    final targetConversation = await ForwardMessageSheet.show(
       context: context,
       ref: ref,
       messagePreview: preview,
+      excludeConversationId: conversationId,
     );
 
-    imLog('用户选择目标: targetJid=$targetJid', tag: '转发诊断');
+    imLog('用户选择目标: targetJid=${targetConversation?.roomBareJid}', tag: '转发诊断');
 
-    if (targetJid == null || !mounted) {
+    if (targetConversation == null || !mounted) {
       imLog('用户取消或组件卸载，退出', tag: '转发诊断');
       return;
     }
 
     // 执行批量转发
+    final targetJid = targetConversation.roomBareJid;
     final isTargetGroup = JidHelper.isGroupJid(targetJid);
 
     try {
@@ -236,7 +239,7 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
             );
           }
           // 🔧 P1 修复：显示带 "查看" 按钮的 SnackBar，传递消息 ID 用于定位
-          _showForwardSuccessSnackBarSafe(messenger, successCount, targetJid, lastSuccessMessageId);
+          _showForwardSuccessSnackBarSafe(messenger, successCount, targetConversation, lastSuccessMessageId);
         } else if (totalSkipped > 0) {
           // 全部失败，根据失败原因显示不同提示
           if (skippedLocalMedia > 0) {
@@ -346,9 +349,11 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
     if (message.contentType == MessageContentType.video) {
       return l10n.videoMessage;
     }
-    return message.body.length > 50
-        ? '${message.body.substring(0, 50)}...'
-        : message.body;
+    // 🔧 修复：文本消息转换为纯文本，避免暴露 @提及中的 bareJid
+    final plainBody = ImMessageFormatParser.getPlainText(message.body);
+    return plainBody.length > 50
+        ? '${plainBody.substring(0, 50)}...'
+        : plainBody;
   }
 
   /// 显示转发成功的 SnackBar（带 "查看" 按钮）
@@ -358,7 +363,7 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
   void _showForwardSuccessSnackBarSafe(
     ScaffoldMessengerState messenger,
     int count,
-    String targetJid,
+    ConversationDto targetConversation,
     String? scrollToMessageId,
   ) {
     final l10n = AppLocalizations.of(context);
@@ -367,7 +372,7 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
         content: Text(l10n.forwardedMessages(count)),
         action: SnackBarAction(
           label: l10n.view,
-          onPressed: () => _navigateToTargetConversation(targetJid, scrollToMessageId),
+          onPressed: () => _navigateToTargetConversation(targetConversation, scrollToMessageId),
         ),
       ),
     );
@@ -375,24 +380,20 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
 
   /// 跳转到目标会话
   ///
+  /// 直接使用选中的 ConversationDto，避免从数据库查询
+  /// （apiIncremental 模式下 conversations 表可能没有完整数据）
+  ///
   /// [scrollToMessageId] 🔧 P1 修复：可选的消息 ID，用于定位到转发后的消息
-  Future<void> _navigateToTargetConversation(String targetJid, [String? scrollToMessageId]) async {
-    try {
-      final repository = ref.read(conversationRepositoryProvider);
-      final conversation = await repository.getConversationByJid(targetJid);
+  void _navigateToTargetConversation(ConversationDto targetConversation, [String? scrollToMessageId]) {
+    if (!mounted) return;
 
-      if (conversation != null && mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => ChatDetailPage(
-              conversation: conversation,
-              scrollToMessageId: scrollToMessageId,
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      // 获取会话失败，忽略
-    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ChatDetailPage(
+          conversation: targetConversation.toDomain(),
+          scrollToMessageId: scrollToMessageId,
+        ),
+      ),
+    );
   }
 }

@@ -21,18 +21,19 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../core/utils/jid_helper.dart';
 import '../../../core/logging/im_logger.dart';
+import '../../../data/features/conversations/datasources/conversation_dto.dart';
 import '../../../data/mappers/message_mapper.dart';
 import '../../../domain/entities/contact_info.dart';
 import '../../../domain/entities/conversation.dart';
 import '../../../domain/entities/im_message.dart';
 import '../../../domain/entities/group_member.dart';
+import '../../../domain/utils/message_format_parser.dart';
 import '../../widgets/business/message_long_press_menu.dart';
 import '../../widgets/business/forward_message_sheet.dart';
 import '../../widgets/business/message_input_models.dart' show MentionableMember;
 import '../../providers/message/messages_provider.dart';
 import '../../../domain/usecases/message/send_message_usecase.dart' show SendMessageResult;
 import '../../providers/user/im_session_provider.dart' show imUserBareJidProvider;
-import '../../providers/conversation/conversation_provider.dart' show conversationRepositoryProvider;
 import '../../providers/group/group_members_provider.dart';
 import '../../providers/media/upload_providers.dart';
 import '../chat/chat_detail_page.dart';
@@ -159,9 +160,10 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
     imLog('消息类型: ${message.runtimeType}, id=${message.id}', tag: '转发诊断');
 
     // 获取消息预览文本
+    // 🔧 修复：文本消息转换为纯文本，避免暴露 @提及中的 bareJid
     String messagePreview;
     if (message is chat_core.TextMessage) {
-      messagePreview = message.text;
+      messagePreview = ImMessageFormatParser.getPlainText(message.text);
     } else if (message is chat_core.ImageMessage) {
       messagePreview = l10n.imageMessage;
     } else if (message is chat_core.VideoMessage) {
@@ -174,18 +176,20 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
       messagePreview = l10n.messageText;
     }
 
-    // 显示转发选择器
-    final targetJid = await ForwardMessageSheet.show(
+    // 显示转发选择器（排除当前会话）
+    final targetConversation = await ForwardMessageSheet.show(
       context: context,
       ref: ref,
       messagePreview: messagePreview,
+      excludeConversationId: conversationId,
     );
 
-    if (targetJid == null || !mounted) {
+    if (targetConversation == null || !mounted) {
       imLog('用户取消或组件卸载', tag: '转发诊断');
       return;
     }
 
+    final targetJid = targetConversation.roomBareJid;
     imLog('目标: $targetJid', tag: '转发诊断');
 
     // 执行转发：发送相同内容到目标会话
@@ -272,7 +276,7 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
 
       // 显示带 "查看" 按钮的 SnackBar
       if (mounted && result.success) {
-        _showForwardSuccessSnackBar(targetJid);
+        _showForwardSuccessSnackBar(targetConversation);
       } else if (mounted) {
         showSnackBar('${l10n.forwardFailed}: ${result.errorMessage}');
       }
@@ -291,35 +295,31 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
   }
 
   /// 显示转发成功的 SnackBar（带 "查看" 按钮）
-  void _showForwardSuccessSnackBar(String targetJid) {
+  void _showForwardSuccessSnackBar(ConversationDto targetConversation) {
     final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(l10n.forwarded),
         action: SnackBarAction(
           label: l10n.view,
-          onPressed: () => _navigateToTargetConversation(targetJid),
+          onPressed: () => _navigateToTargetConversation(targetConversation),
         ),
       ),
     );
   }
 
   /// 跳转到目标会话
-  Future<void> _navigateToTargetConversation(String targetJid) async {
-    try {
-      final repository = ref.read(conversationRepositoryProvider);
-      final conversation = await repository.getConversationByJid(targetJid);
+  ///
+  /// 直接使用选中的 ConversationDto，避免从数据库查询
+  /// （apiIncremental 模式下 conversations 表可能没有完整数据）
+  void _navigateToTargetConversation(ConversationDto targetConversation) {
+    if (!mounted) return;
 
-      if (conversation != null && mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => ChatDetailPage(conversation: conversation),
-          ),
-        );
-      }
-    } catch (e) {
-      // 获取会话失败，忽略
-    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ChatDetailPage(conversation: targetConversation.toDomain()),
+      ),
+    );
   }
 
   /// @提及点击处理
