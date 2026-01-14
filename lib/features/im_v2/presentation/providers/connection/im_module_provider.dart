@@ -45,9 +45,11 @@ import 'package:arise_edx/features/im_v2/data/protocol/receivers/presence_receiv
 import 'package:arise_edx/features/im_v2/data/protocol/receivers/iq_receiver.dart';
 import 'package:arise_edx/features/im_v2/data/module/send_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/module/handlers/receipt_handler.dart';
+import 'package:arise_edx/features/im_v2/data/module/handlers/xmpp_push_handler.dart';
 import 'package:arise_edx/features/im_v2/data/features/contacts/handlers/subscription_handler.dart';
 import 'package:arise_edx/features/im_v2/data/features/messaging/senders/roster_sender.dart';
 import 'package:arise_edx/features/im_v2/data/protocol/serializers/message_serializer.dart';
+import 'package:arise_edx/features/im_v2/data/models/notification_device_model.dart';
 
 import 'package:arise_edx/features/auth/di/auth_dependency_injection.dart'
     show authRemoteDatasourceProvider;
@@ -59,6 +61,7 @@ import 'package:arise_edx/core/storage/secure_storage_service.dart'
     show secureStorageServiceProvider;
 
 import '../user/im_session_provider.dart' show imSessionProvider;
+import '../push_providers.dart' show pushNotificationServiceProvider;
 
 // ===========================================================================
 // ImModuleManager Provider
@@ -127,6 +130,36 @@ final imModuleManagerProvider = Provider<ImModuleManager>((ref) {
       final authDatasource = ref.read(authRemoteDatasourceProvider);
       final tokenResult = await authDatasource.getImToken();
       return tokenResult.token;
+    },
+    // 🔧 XEP-0357: 推送参数回调（用于 XMPP 推送注册）
+    getPushParamsCallback: () async {
+      try {
+        // 获取设备信息
+        final deviceInfo = await DeviceInfoHelper.getDeviceInfo();
+
+        // 获取推送 Token
+        final pushService = await ref.read(pushNotificationServiceProvider.future);
+        final token = await pushService.getToken();
+
+        if (token == null || token.isEmpty) {
+          imLogWarn('推送 Token 为空，跳过 XMPP 推送注册', tag: 'ImModule');
+          return null;
+        }
+
+        return XmppPushParams(
+          deviceId: deviceInfo.deviceId,
+          platform: deviceInfo.platform,
+          token: token,
+        );
+      } catch (e, stack) {
+        imLogError(
+          '获取推送参数失败',
+          tag: 'ImModule',
+          error: e,
+          stackTrace: stack,
+        );
+        return null;
+      }
     },
   );
 

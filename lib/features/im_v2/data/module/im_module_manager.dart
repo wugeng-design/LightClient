@@ -78,6 +78,7 @@ import 'package:arise_edx/features/im_v2/data/protocol/processors/presence_proce
 import 'package:arise_edx/features/im_v2/data/protocol/processors/iq_processor.dart';
 import 'package:arise_edx/features/im_v2/data/module/send_coordinator.dart';
 import 'package:arise_edx/features/im_v2/data/module/handlers/receipt_handler.dart';
+import 'package:arise_edx/features/im_v2/data/module/handlers/xmpp_push_handler.dart';
 import 'package:arise_edx/features/im_v2/data/features/contacts/handlers/subscription_handler.dart';
 import 'package:arise_edx/features/im_v2/data/module/handlers/im_token_refresh_handler.dart';
 import 'package:arise_edx/features/im_v2/data/features/messaging/senders/roster_sender.dart';
@@ -283,6 +284,9 @@ class ImModuleManager {
   /// 获取 IM Token 回调（用于 Token 刷新）
   final Future<String> Function()? _injectedGetImTokenCallback;
 
+  /// 获取推送参数回调（用于 XMPP 推送注册）
+  final Future<XmppPushParams?> Function()? _injectedGetPushParamsCallback;
+
   /// 外部注入的生命周期服务（可选，用于共用全局服务）
   final AppLifecycleService? _injectedLifecycleService;
 
@@ -301,17 +305,20 @@ class ImModuleManager {
   /// [connectionFactory] XmppConnection 创建工厂
   /// [config] IM 配置
   /// [getImTokenCallback] 获取 IM Token 的回调（可选，用于 Token 刷新）
+  /// [getPushParamsCallback] 获取推送参数的回调（可选，用于 XMPP 推送注册）
   /// [lifecycleService] 外部生命周期服务（可选，不传则自己创建）
   ImModuleManager({
     required DatabaseFactory databaseFactory,
     required ConnectionFactory connectionFactory,
     required ImConfig config,
     Future<String> Function()? getImTokenCallback,
+    Future<XmppPushParams?> Function()? getPushParamsCallback,
     AppLifecycleService? lifecycleService,
   })  : _databaseFactory = databaseFactory,
         _connectionFactory = connectionFactory,
         _injectedConfig = config,
         _injectedGetImTokenCallback = getImTokenCallback,
+        _injectedGetPushParamsCallback = getPushParamsCallback,
         _injectedLifecycleService = lifecycleService {
     // 🔥 Phase R25: 在构造时就创建 EventBus
     // EventBus 是轻量级对象，提前创建可以让 connectionProvider 等组件
@@ -454,6 +461,10 @@ class ImModuleManager {
   /// Token 刷新处理器
   ImTokenRefreshHandler? _tokenRefreshHandler;
   ImTokenRefreshHandler? get tokenRefreshHandler => _tokenRefreshHandler;
+
+  /// XMPP 推送处理器 (XEP-0357)
+  XmppPushHandler? _xmppPushHandler;
+  XmppPushHandler? get xmppPushHandler => _xmppPushHandler;
 
   // =========================================================================
   // 回调
@@ -751,6 +762,9 @@ class ImModuleManager {
       //      这样 shutdown() 调用 disconnect() 时不会重复清理
 
       // 1. 停止 Handler（不再发送新请求）
+      // 注意：这里不注销 XMPP 推送！
+      // - disconnect() 是临时断开（网络问题、重连等），用户仍需接收推送
+      // - 只有 shutdown()（用户主动登出）时才注销推送
       _tokenRefreshHandler?.dispose();
       _subscriptionHandler?.dispose();
       _receiptHandler?.dispose();
@@ -813,7 +827,16 @@ class ImModuleManager {
       // ===== 第二阶段：断开和清理 =====
       imLog('第二阶段：断开连接和清理组件', tag: 'ImModule');
 
-      // 3. 断开 XMPP 连接
+      // 3. 🔧 XEP-0357: 用户登出时注销 XMPP 推送
+      // 必须在 XMPP 断开前执行，否则无法发送 disable IQ
+      // 注意：只有 shutdown()（用户主动登出）时才注销，disconnect() 不注销
+      if (_xmppConnection?.isConnected ?? false) {
+        await _xmppPushHandler?.disablePush();
+      }
+      _xmppPushHandler?.dispose();
+      _xmppPushHandler = null;
+
+      // 4. 断开 XMPP 连接
       if (_state == ImModuleState.connected ||
           _state == ImModuleState.connecting) {
         await disconnect();
@@ -902,6 +925,9 @@ class ImModuleManager {
         _tokenRefreshHandler?.start();
         imLog('Handler 已启动', tag: 'ImModule');
 
+        // 🔧 XEP-0357: 启动 XMPP 推送注册
+        _startXmppPushHandler();
+
         // 🔧 Phase R24: 重连成功后重置数据库可用状态
         // 场景：重连竞态导致数据库不可用，重连成功后恢复持久化功能
         _persistenceQueue?.resetDatabaseAvailability();
@@ -955,6 +981,68 @@ class ImModuleManager {
     _iqSubscription = null;
   }
 
+  /// 启动 XMPP 推送注册
+  ///
+  /// 在 XMPP 连接成功后调用，向 ejabberd 注册推送信息
+  /// 使用 XEP-0357 协议
+  ///
+  /// 支持两种场景：
+  /// - 首次连接：创建 Handler 并注册推送
+  /// - 重连：复用 Handler，重新发送注册请求
+  Future<void> _startXmppPushHandler() async {
+    // 已有 Handler → 重连场景，需要重新注册
+    if (_xmppPushHandler != null) {
+      imLog('XmppPushHandler 已存在，执行重连后重新注册', tag: 'ImModule');
+      await _xmppPushHandler!.reRegister();
+      return;
+    }
+
+    // 检查回调和连接
+    if (_injectedGetPushParamsCallback == null) {
+      imLog('未配置推送参数回调，跳过 XMPP 推送注册', tag: 'ImModule');
+      return;
+    }
+
+    if (_xmppConnection == null || !_xmppConnection!.isConnected) {
+      imLogWarn('XMPP 未连接，无法启动推送注册', tag: 'ImModule');
+      return;
+    }
+
+    if (_currentUserBareJid == null) {
+      imLogWarn('用户 JID 为空，无法启动推送注册', tag: 'ImModule');
+      return;
+    }
+
+    try {
+      // 获取推送参数
+      final pushParams = await _injectedGetPushParamsCallback();
+      if (pushParams == null) {
+        imLog('推送参数为空，跳过 XMPP 推送注册', tag: 'ImModule');
+        return;
+      }
+
+      // 创建 Handler（传入连接状态检查回调，而非 XmppConnection 实例）
+      _xmppPushHandler = XmppPushHandler(
+        isConnected: () => _xmppConnection?.isConnected ?? false,
+        userBareJid: _currentUserBareJid!,
+        deviceId: pushParams.deviceId,
+        platform: pushParams.platform,
+        token: pushParams.token,
+      );
+
+      // 启动推送注册
+      await _xmppPushHandler!.start();
+      imLog('XmppPushHandler 已启动', tag: 'ImModule');
+    } catch (e, stackTrace) {
+      imLogError(
+        '启动 XmppPushHandler 失败',
+        tag: 'ImModule',
+        error: e,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
   /// Token 刷新后的重连回调
   ///
   /// 由 ImTokenRefreshHandler 调用
@@ -1001,6 +1089,9 @@ class ImModuleManager {
     _subscriptionHandler = null;
     _receiptHandler?.dispose();
     _receiptHandler = null;
+    // 🔧 XEP-0357: 清理 XMPP 推送处理器（防御性清理）
+    _xmppPushHandler?.dispose();
+    _xmppPushHandler = null;
     _rosterSender = null;
 
     // Layer 5: 通信层

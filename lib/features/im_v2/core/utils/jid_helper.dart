@@ -476,4 +476,22 @@ class JidHelper {
     return '$roomId@$mucDomain';
   }
 
+  /// 从用户 JID 获取推送服务 JID (XEP-0357 Push)
+  ///
+  /// 格式: push.{jidDomain}
+  ///
+  /// 用途: XMPP 推送注册时的服务 JID
+  /// ejabberd 的 mod_push 模块会监听发送到此 JID 的 enable/disable 请求
+  ///
+  /// 各环境示例:
+  /// - dev/staging: push.114.55.60.47
+  /// - prod: push.lightim.walkinlight.ai
+  ///
+  /// [userBareJid] 用户的 bareJid，如 user@example.com
+  /// 返回: push.example.com
+  static String getPushServiceJid(String userBareJid) {
+    final jidDomain = getJidDomain(userBareJid);
+    return 'push.$jidDomain';
+  }
+
 }

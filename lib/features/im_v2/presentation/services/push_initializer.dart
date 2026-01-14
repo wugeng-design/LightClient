@@ -394,6 +394,9 @@ class PushInitializer {
         Logger.debug('❌ Token 为空，跳过上报');
       }
 
+      // 🔧 XMPP 推送注册已移至 ImModuleManager (XEP-0357)
+      // ImModuleManager 在连接成功后自动调用 XmppPushHandler.start()
+
       Logger.debug('========== 推送服务绑定完成 ==========');
     } catch (e) {
       Logger.debug('❌ 推送服务绑定用户失败: $e');
@@ -555,9 +558,12 @@ class PushInitializer {
     _isUserLoggedIn = false;
 
     try {
-      // 1. 通知服务端停止向此设备推送（关键！）
+      // 🔧 XMPP 推送注销已移至 ImModuleManager (XEP-0357)
+      // ImModuleManager.disconnect() 中自动调用 XmppPushHandler.disablePush()
+
+      // 1. 通知服务端停止向此设备推送（REST API）
       // 服务端会将 (当前userId, deviceId) 的记录设为 inactive
-      Logger.debug('📱 步骤1: 通知服务端注销设备...');
+      Logger.debug('📱 步骤2: 通知服务端注销设备...');
       try {
         final result = await ref.read(logoutPushDeviceProvider.future);
         if (result) {
@@ -570,21 +576,20 @@ class PushInitializer {
         // 继续执行，不阻塞登出流程
       }
 
-      // 2. 获取推送服务（优先使用缓存）
-      Logger.debug('📱 步骤2: 清除推送别名...');
+      // 3. 获取推送服务（优先使用缓存）
       _pushService ??= await ref.read(pushNotificationServiceProvider.future);
       final pushService = _pushService!;
 
-      // 3. 清除别名
+      // 4. 清除别名
       await pushService.clearAlias();
       Logger.debug('✅ 推送服务解除用户绑定');
 
-      // 4. 清除上报缓存（下次登录时会重新上报）
-      Logger.debug('📱 步骤3: 清除本地缓存...');
+      // 5. 清除上报缓存（下次登录时会重新上报）
+      Logger.debug('📱 步骤4: 清除本地缓存...');
       _lastReportedToken = null;
       _cachedRef = null;
 
-      // 5. 清除上报记录（确保下次登录时强制上报）
+      // 6. 清除上报记录（确保下次登录时强制上报）
       await _clearReportRecord();
       Logger.debug('✅ 上报记录已清除');
 
