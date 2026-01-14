@@ -533,6 +533,138 @@
 
 ---
 
+## 协议 API
+
+### GET `/api/v1/agreement/user` - 用户协议
+
+**请求头**: `Authorization: Bearer <access_token>`（可选）
+
+**响应参数**:
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| content | string | 协议内容（HTML 格式） |
+| version | string | 版本号 |
+| updatedAt | int | 更新时间（Unix 秒） |
+
+---
+
+### GET `/api/v1/agreement/privacy` - 隐私政策
+
+**请求头**: `Authorization: Bearer <access_token>`（可选）
+
+**响应参数**:
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| content | string | 协议内容（HTML 格式） |
+| version | string | 版本号 |
+| updatedAt | int | 更新时间（Unix 秒） |
+
+---
+
+## 用户 API（补充）
+
+### POST `/api/v1/users/batch-jid` - 通过 JID 批量获取用户
+
+**请求头**: `Authorization: Bearer <access_token>`
+
+**请求参数**:
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| jids | array[string] | 是 | 用户 JID 列表（最多 50 个） |
+
+**响应参数**: MemberInfo 数组
+
+**MemberInfo 对象**:
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | int | 用户 ID |
+| bareJid | string | 用户 XMPP BareJID |
+| nickname | string | 用户昵称 |
+| avatar | string | 头像 URL |
+| gender | int | 性别：0-未设置，1-男，2-女 |
+
+> 注：与 `/api/v1/users/batch` 不同，此接口返回的数据结构不含 email, roles, active 字段
+
+---
+
+### POST `/api/v1/users/deactivate` - 注销账户
+
+**请求头**: `Authorization: Bearer <access_token>`
+
+**响应参数**: 无（data 为 null）
+
+**说明**: 注销当前登录用户的账户，操作不可逆
+
+---
+
+## 文件 API（补充）
+
+### POST `/api/v1/files/access-url` - 获取文件临时访问 URL
+
+用于：获取对象存储文件的临时访问链接（带签名）
+
+**请求头**: `Authorization: Bearer <access_token>`
+
+**请求参数**:
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| md5 | string | 是 | 文件 MD5 值 |
+
+**响应参数**:
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| url | string | 临时访问 URL（带签名，有效期有限） |
+
+**使用场景**:
+- 文件 URL 中包含 md5 参数时，需要调用此接口获取临时访问链接
+- 临时链接有有效期限制，过期后需重新获取
+
+---
+
+## 视频 API
+
+### GET `/api/v1/video/play-by-md5/{md5}` - 通过 MD5 获取视频信息
+
+**请求头**: `Authorization: Bearer <access_token>`
+
+**路径参数**:
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| md5 | string | 是 | 视频文件 MD5 |
+
+**响应参数**:
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| videoId | string | 视频 ID |
+| title | string | 视频标题 |
+| coverUrl | string | 封面图 URL |
+| duration | float | 视频时长（秒） |
+| status | string | 状态：completed/processing/failed |
+| createdAt | string | 创建时间（ISO 8601） |
+| outputs | array[VideoOutput] | 转码输出列表 |
+
+**VideoOutput 对象**:
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| profileName | string | 清晰度：流畅/标清/高清/超清 |
+| url | string | 播放 URL |
+| format | string | 格式：mp4 等 |
+| resolution | string | 分辨率：640x480, 1280x720 等 |
+| bitrate | int | 码率（kbps） |
+| duration | float | 时长（秒） |
+| fileSize | int | 文件大小（字节） |
+
+---
+
 ## API 索引
 
 | 模块 | 方法 | 路径 | 说明 |
