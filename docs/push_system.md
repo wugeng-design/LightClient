@@ -1,6 +1,6 @@
 # 推送系统技术文档
 
-> 最后更新: 2026-01-13
+> 最后更新: 2026-01-13 (v2 - 补充权限检查触发点说明)
 
 ## 概述
 
@@ -186,7 +186,38 @@ enum NotificationPermissionStatus {
 }
 ```
 
-### 5.2 检查流程（iOS 专用原生层）
+### 5.2 权限检查触发点
+
+权限检查有两个触发场景，统一调用 `PushInitializer.requestNotificationPermission(context)`:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         权限检查触发点                                        │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  场景 1: 手动登录                                                            │
+│  ┌─────────────────┐                                                        │
+│  │   LoginPage     │                                                        │
+│  │   登录成功后     │ ──► PushInitializer.requestNotificationPermission()   │
+│  │   跳转首页前     │     （带 context，可显示弹窗）                           │
+│  └─────────────────┘                                                        │
+│  📍 文件: lib/features/auth/presentation/pages/login_page.dart              │
+│                                                                             │
+│  场景 2: App 启动时恢复登录态                                                  │
+│  ┌─────────────────┐                                                        │
+│  │   MainLayout    │                                                        │
+│  │ isJustAuthenticated │ ──► PushInitializer.requestNotificationPermission()│
+│  │   检测到已登录   │     （带 context，可显示弹窗）                           │
+│  └─────────────────┘                                                        │
+│  📍 文件: lib/app/layout/main_layout.dart                                   │
+│                                                                             │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  ⚠️ 注意：AuthNotifier.onUserLogin() 不传 context，使用静默检查              │
+│     因为该方法在后台调用，无法获取有效的 BuildContext                          │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 5.3 检查流程（iOS 专用原生层）
 
 ```
 checkStatus()
@@ -200,38 +231,71 @@ checkStatus()
        │ Yes                 │ No
        ▼                     ▼
  原生层检查              permission_handler
- (更准确)                  (Android)
+ (MethodChannel)              (Android)
+       │                         │
+       ▼                         ▼
+ UNUserNotificationCenter   Permission.notification
+ .getNotificationSettings()     .status
 ```
 
 **为什么 iOS 用原生层？**
 - `permission_handler` 在 iOS 上返回不准确
-- 已授权可能返回 `permanentlyDenied`
+- 已授权可能错误返回 `permanentlyDenied`
+- 原生层使用 `UNUserNotificationCenter.getNotificationSettings()` 更可靠
 
-### 5.3 弹窗逻辑（统一入口）
+**iOS 原生状态映射:**
+| authorizationStatus | 返回值 | Flutter 映射 |
+|---------------------|--------|-------------|
+| .authorized / .provisional / .ephemeral | `"granted"` | `granted` |
+| .denied | `"denied"` | `permanentlyDenied` |
+| .notDetermined | `"notDetermined"` | `notDetermined` |
 
-**触发位置**: `PushInitializer.onUserLogin()` → `_checkAndRequestNotificationPermission()`
+### 5.4 弹窗逻辑（统一入口）
+
+**处理函数**: `PushInitializer._checkAndRequestNotificationPermission(context)`
 
 ```
+requestNotificationPermission(context)
+     │
+     ▼
 checkStatus()
      │
-     ├─► granted ─────────────► 无弹窗，直接继续
+     ├─► granted ─────────────► 无弹窗，直接返回 true
      │
-     ├─► notDetermined ───────► "开启通知" 弹窗
+     ├─► notDetermined ───────► showPermissionRequestDialog()
      │                              │
-     │                              ├─► 用户同意 → 请求系统权限 → APNs 注册
-     │                              └─► 用户拒绝 → 结束
+     │                              ├─► "去开启" → requestPermission()
+     │                              │              → 系统权限弹窗
+     │                              │              → 授权成功 → APNs 注册
+     │                              │
+     │                              └─► "稍后再说" → 返回 false
      │
-     └─► denied/                ► "通知权限已关闭" 弹窗
-         permanentlyDenied           │
-                                     └─► 引导用户去系统设置
+     └─► denied/                ► showPermissionGuideDialog()
+         permanentlyDenied/          │
+         restricted                  └─► "前往设置" → openAppSettings()
+                                         "暂不开启" → 返回 false
 ```
 
-### 5.4 弹窗 UI
+### 5.5 弹窗 UI
 
-| 弹窗类型 | 标题 | 按钮 |
-|---------|------|------|
-| 首次请求 | "开启通知" | "去开启" / "稍后再说" |
-| 已拒绝 | "通知权限已关闭" | "前往设置" / "暂不开启" |
+| 弹窗类型 | 标题 | 内容 | 按钮 |
+|---------|------|------|------|
+| 首次请求 | "开启通知" | "开启通知，及时获取课程提醒..." | "去开启" / "稍后再说" |
+| 已拒绝 | "通知权限已关闭" | "您已关闭通知权限，可能错过..." | "前往设置" / "暂不开启" |
+
+### 5.6 权限请求后的 APNs 注册
+
+当用户首次授权通知权限后，需要触发 APNs 注册以获取 Device Token:
+
+```dart
+// 授权成功后触发 APNs 注册
+if (granted && _pushService != null) {
+  await _triggerApnsRegistrationIfNeeded();
+}
+```
+
+`_triggerApnsRegistrationIfNeeded()` 会调用原生层的 `registerForRemoteNotifications` 方法，
+触发系统向 APNs 服务器注册，成功后通过 `onTokenRefresh` 回调返回 Device Token
 
 ---
 
