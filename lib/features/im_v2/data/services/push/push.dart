@@ -1,9 +1,8 @@
 /// 推送服务模块
 ///
 /// 提供统一的推送通知服务，支持：
-/// - APNs (Apple Push Notification) - iOS 用户
-/// - FCM (Firebase Cloud Messaging) - Android 海外用户
-/// - 极光推送 (JPush) - Android 国内用户
+/// - APNs (Apple Push Notification) - iOS/macOS 用户
+/// - Pushy - Android 用户（不依赖 Google 服务）
 /// - 本地通知 - 前台消息展示
 ///
 /// 使用示例:
@@ -26,8 +25,7 @@ export 'push_channel.dart';
 export 'push_message.dart';
 export 'push_notification_service.dart';
 export 'apns_push_service.dart';
-export 'fcm_push_service.dart';
-export 'jpush_service.dart';
+export 'pushy_push_service.dart';
 export 'region_detector.dart';
 export 'push_service_factory.dart';
 export 'local_notification_service_impl.dart';

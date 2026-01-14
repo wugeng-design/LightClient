@@ -13,8 +13,6 @@ pluginManagement {
         google()
         mavenCentral()
         gradlePluginPortal()
-        // 极光推送 Maven 仓库
-        maven { url = uri("https://repo.jiguang.cn/repository/maven-public/") }
     }
 }
 
@@ -22,11 +20,8 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
     repositories {
-        // 极光推送 Maven 仓库 (JPush SDK) - 放在最前面优先匹配
-        maven { url = uri("https://repo.jiguang.cn/repository/maven-public/") }
         google()
         mavenCentral()
-        maven { url = uri("https://developer.huawei.com/repo/") }
         maven { url = uri("https://jitpack.io") }
     }
 }
@@ -35,8 +30,6 @@ plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     id("com.android.application") version "8.9.1" apply false
     id("org.jetbrains.kotlin.android") version "2.1.0" apply false
-    // Google Services 插件 (FCM 推送)
-    id("com.google.gms.google-services") version "4.4.2" apply false
 }
 
 include(":app")

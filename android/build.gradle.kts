@@ -1,10 +1,7 @@
 allprojects {
     repositories {
-        // 极光推送 Maven 仓库 (JPush SDK) - 放在最前面优先匹配
-        maven { url = uri("https://repo.jiguang.cn/repository/maven-public/") }
         google()
         mavenCentral()
-        maven { url = uri("https://developer.huawei.com/repo/") }
         maven { url = uri("https://jitpack.io") }
     }
 }
