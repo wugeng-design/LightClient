@@ -53,9 +53,12 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
     // 检查是否滚动到底部，触发加载更多
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 200) {
-      // 只在默认视图（非搜索模式）时加载更多
       final isSearchMode = ref.read(isContactSearchModeProvider);
-      if (!isSearchMode) {
+      if (isSearchMode) {
+        // 搜索模式：加载更多搜索结果
+        ref.read(contactSearchProvider.notifier).loadMore();
+      } else {
+        // 默认视图：加载更多联系人
         ref.read(apiContactListProvider.notifier).loadMore();
       }
     }
@@ -222,13 +225,13 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
   Widget _buildSearchView(ImColorScheme colors) {
     final state = ref.watch(contactSearchProvider);
 
-    // 加载中
-    if (state.isSearching) {
+    // 首次搜索加载中
+    if (state.isSearching && state.results.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    // 错误状态
-    if (state.hasError) {
+    // 错误状态（无结果时）
+    if (state.hasError && state.results.isEmpty) {
       return _buildErrorView(state.error!, colors, onRetry: () {
         ref.read(contactSearchProvider.notifier).retry();
       });
@@ -240,10 +243,25 @@ class _ContactListPageState extends ConsumerState<ContactListPage> {
     }
 
     // 搜索结果（扁平列表，不分组）
+    final itemCount = state.results.length + (state.isLoadingMore || state.hasMore ? 1 : 0);
+
     return ListView.builder(
+      controller: _scrollController,
       padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: state.results.length,
+      itemCount: itemCount,
       itemBuilder: (context, index) {
+        // 加载更多指示器 / 触发器
+        if (index == state.results.length) {
+          if (state.isLoadingMore) {
+            return const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          // 还有更多数据但未在加载，显示占位（滚动会触发加载）
+          return const SizedBox(height: 60);
+        }
+
         final contact = state.results[index];
         return ContactTile(
           contact: contact,

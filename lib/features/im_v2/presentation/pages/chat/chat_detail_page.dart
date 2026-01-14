@@ -106,6 +106,8 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       if (isGroupChat) {
         _ensureGroupMembersInfo();
       }
+      // 🔧 进入聊天页面时自动触发 MAM 同步（带去重）
+      _triggerMamSync();
     });
     // 加载草稿
     loadDraft();
@@ -367,6 +369,52 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   void onPaginationError(dynamic error) {
     if (mounted) {
       showSnackBar('加载历史消息失败');
+    }
+  }
+
+  // ===========================================================================
+  // MAM 同步
+  // ===========================================================================
+
+  /// 上次 MAM 同步触发时间（静态，跨页面实例共享）
+  ///
+  /// key: conversationId, value: 上次触发时间
+  static final Map<String, DateTime> _lastMamSyncTime = {};
+
+  /// MAM 同步最小间隔（秒）
+  ///
+  /// 同一会话在此时间内不重复触发 MAM 同步
+  static const int _mamSyncIntervalSeconds = 30;
+
+  /// 触发 MAM 同步（进入页面时自动调用）
+  ///
+  /// 作为一种"健康检查"机制：
+  /// - 每次进入聊天页面都尝试触发
+  /// - 但同一会话有最小间隔限制（30秒），避免频繁请求
+  /// - 防止用户长时间不操作导致底层假掉线而不自知
+  Future<void> _triggerMamSync() async {
+    final now = DateTime.now();
+    final lastTime = _lastMamSyncTime[conversationId];
+
+    // 检查时间间隔
+    if (lastTime != null) {
+      final elapsed = now.difference(lastTime).inSeconds;
+      if (elapsed < _mamSyncIntervalSeconds) {
+        imLog(
+          '🔄 MAM 同步跳过（${elapsed}s < ${_mamSyncIntervalSeconds}s）',
+          tag: 'ChatDetail',
+        );
+        return;
+      }
+    }
+
+    // 更新触发时间
+    _lastMamSyncTime[conversationId] = now;
+
+    imLog('🔄 进入聊天页面，触发 MAM 同步: $conversationId', tag: 'ChatDetail');
+    final taskId = await refreshFromServer();
+    if (taskId > 0) {
+      imLog('🔄 MAM 同步任务已创建: $taskId', tag: 'ChatDetail');
     }
   }
 

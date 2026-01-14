@@ -18,12 +18,14 @@ abstract class ConversationApiDatasource {
   /// 参数:
   /// - page: 页码（默认 1）
   /// - pageSize: 每页数量（默认 50）
+  /// - communityId: 社区 ID（可选，用于过滤特定社区的会话）
   ///
   /// 返回:
   /// - ConversationListResponse: API 响应
   Future<ConversationListResponse> getConversations({
     int page = 1,
     int pageSize = 50,
+    int? communityId,
   });
 
   /// 通过 JID 获取会话信息

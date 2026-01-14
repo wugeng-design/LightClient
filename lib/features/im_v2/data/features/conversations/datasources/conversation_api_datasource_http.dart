@@ -29,17 +29,25 @@ class ConversationApiDatasourceHttp implements ConversationApiDatasource {
   Future<ConversationListResponse> getConversations({
     int page = 1,
     int pageSize = 50,
+    int? communityId,
   }) async {
-    imLog('📡 API: getConversations(page=$page, pageSize=$pageSize)',
-        tag: 'ConversationApi');
+    imLog(
+      '📡 API: getConversations(page=$page, pageSize=$pageSize, communityId=$communityId)',
+      tag: 'ConversationApi',
+    );
 
     try {
+      final queryParams = <String, dynamic>{
+        'page': page,
+        'pageSize': pageSize,
+      };
+      if (communityId != null) {
+        queryParams['communityId'] = communityId;
+      }
+
       final response = await _dio.get(
         _basePath,
-        queryParameters: {
-          'page': page,
-          'pageSize': pageSize,
-        },
+        queryParameters: queryParams,
       );
 
       final data = SafeJsonParser.asMap(response.data);

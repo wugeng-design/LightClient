@@ -355,10 +355,12 @@ ConversationListDataSource _createDataSourceForMode(Ref ref, DataSourceMode mode
     case DataSourceMode.apiIncremental:
       final apiDatasource = ref.read(conversationApiDatasourceProvider);
       final conversationRepository = ref.read(conversationRepositoryProvider);
+      final apiGroupSyncService = ref.read(apiGroupSyncServiceProvider);
 
       return ApiConversationListSource(
         conversationApiDatasource: apiDatasource,
         conversationRepository: conversationRepository,
+        apiGroupSyncService: apiGroupSyncService,
       );
   }
 }

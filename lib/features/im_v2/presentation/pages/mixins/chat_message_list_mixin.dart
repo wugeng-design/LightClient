@@ -118,7 +118,8 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     String currentUserBareJid,
   ) {
     if (messages.isEmpty) {
-      return ChatEmptyState(colors: colors);
+      // 空消息状态：支持下拉刷新从服务器拉取历史消息
+      return _buildEmptyStateWithRefresh(colors);
     }
 
     // 🔧 性能优化：计算缓存 key，判断消息是否真正变化
@@ -154,6 +155,37 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     }
 
     return buildChatWidget(colors, currentUserBareJid);
+  }
+
+  /// 构建带下拉刷新的空消息状态
+  ///
+  /// 当会话无消息时，用户仍可下拉刷新从服务器拉取历史消息
+  Widget _buildEmptyStateWithRefresh(ImColorScheme colors) {
+    return RefreshIndicator(
+      onRefresh: _onEmptyStateRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // 使用 SingleChildScrollView + ConstrainedBox 确保可以滚动触发刷新
+          return SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: ChatEmptyState(colors: colors),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 空状态下拉刷新回调
+  ///
+  /// 触发 MAM 同步从服务器拉取历史消息
+  Future<void> _onEmptyStateRefresh() async {
+    // 调用 ChatPaginationMixin 的 refreshFromServer 方法
+    if (this is ChatRefreshCapable) {
+      await (this as ChatRefreshCapable).refreshFromServer();
+    }
   }
 
   // ===========================================================================
@@ -474,4 +506,11 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
 /// 分页更新接口（避免循环依赖）
 abstract class ChatPaginationUpdater {
   void updateOldestMessageId(List<ImMessage> originalMessages);
+}
+
+/// 刷新能力接口（避免循环依赖）
+///
+/// 由 ChatPaginationMixin 实现，供空状态下拉刷新使用
+abstract class ChatRefreshCapable {
+  Future<int> refreshFromServer();
 }

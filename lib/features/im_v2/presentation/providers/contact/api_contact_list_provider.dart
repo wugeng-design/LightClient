@@ -12,7 +12,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/entities/contact_info.dart';
-import '../../../domain/repositories/contact_repository.dart';
 import '../conversation/conversation_provider.dart' show contactRepositoryProvider;
 import '../user/im_permission_provider.dart';
 
@@ -180,6 +179,9 @@ class ContactSearchState {
     this.keyword = '',
     this.results = const [],
     this.isSearching = false,
+    this.isLoadingMore = false,
+    this.hasMore = false,
+    this.cursor,
     this.error,
   });
 
@@ -189,8 +191,17 @@ class ContactSearchState {
   /// 搜索结果
   final List<ContactInfo> results;
 
-  /// 是否正在搜索
+  /// 是否正在搜索（首次搜索）
   final bool isSearching;
+
+  /// 是否正在加载更多
+  final bool isLoadingMore;
+
+  /// 是否还有更多数据
+  final bool hasMore;
+
+  /// 当前分页游标
+  final int? cursor;
 
   /// 错误信息
   final String? error;
@@ -205,13 +216,20 @@ class ContactSearchState {
     String? keyword,
     List<ContactInfo>? results,
     bool? isSearching,
+    bool? isLoadingMore,
+    bool? hasMore,
+    int? cursor,
     String? error,
     bool clearError = false,
+    bool clearCursor = false,
   }) {
     return ContactSearchState(
       keyword: keyword ?? this.keyword,
       results: results ?? this.results,
       isSearching: isSearching ?? this.isSearching,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      hasMore: hasMore ?? this.hasMore,
+      cursor: clearCursor ? null : (cursor ?? this.cursor),
       error: clearError ? null : (error ?? this.error),
     );
   }
@@ -219,11 +237,11 @@ class ContactSearchState {
 
 /// 联系人搜索 Notifier
 ///
-/// 管理通讯录搜索功能，带 300ms 防抖
+/// 管理通讯录搜索功能，带 300ms 防抖，支持分页加载
 class ContactSearchNotifier extends AutoDisposeNotifier<ContactSearchState> {
   Timer? _debounceTimer;
   static const Duration _debounceDuration = Duration(milliseconds: 300);
-  static const int _searchLimit = 50;
+  static const int _searchLimit = 30;
 
   @override
   ContactSearchState build() {
@@ -236,7 +254,11 @@ class ContactSearchNotifier extends AutoDisposeNotifier<ContactSearchState> {
   /// 设置搜索关键词（带防抖）
   void setKeyword(String keyword) {
     // 更新关键词（立即响应 UI）
-    state = state.copyWith(keyword: keyword, clearError: true);
+    state = state.copyWith(
+      keyword: keyword,
+      clearError: true,
+      clearCursor: true,
+    );
 
     // 取消之前的定时器
     _debounceTimer?.cancel();
@@ -253,29 +275,72 @@ class ContactSearchNotifier extends AutoDisposeNotifier<ContactSearchState> {
     });
   }
 
-  /// 执行搜索
+  /// 执行搜索（首次加载）
   Future<void> _performSearch(String keyword) async {
     if (keyword.isEmpty) return;
 
-    state = state.copyWith(isSearching: true);
+    state = state.copyWith(
+      isSearching: true,
+      results: [], // 清空旧结果
+      clearCursor: true,
+    );
 
     try {
       final repository = ref.read(contactRepositoryProvider);
-      final results = await repository.searchContactsFromApi(
+      final result = await repository.searchContactsFromApiPaginated(
         keyword,
         limit: _searchLimit,
       );
 
       // 应用权限过滤
-      final filteredResults = _applyPermissionFilter(results);
+      final filteredResults = _applyPermissionFilter(result.contacts);
 
       state = state.copyWith(
         results: filteredResults,
         isSearching: false,
+        hasMore: result.hasMore,
+        cursor: result.nextCursor,
       );
     } catch (e) {
       state = state.copyWith(
         isSearching: false,
+        error: e.toString(),
+      );
+    }
+  }
+
+  /// 加载更多搜索结果
+  Future<void> loadMore() async {
+    // 防止重复加载
+    if (state.isLoadingMore || !state.hasMore || state.isSearching) {
+      return;
+    }
+    if (state.keyword.trim().isEmpty) {
+      return;
+    }
+
+    state = state.copyWith(isLoadingMore: true, clearError: true);
+
+    try {
+      final repository = ref.read(contactRepositoryProvider);
+      final result = await repository.searchContactsFromApiPaginated(
+        state.keyword.trim(),
+        cursor: state.cursor,
+        limit: _searchLimit,
+      );
+
+      // 应用权限过滤
+      final filteredResults = _applyPermissionFilter(result.contacts);
+
+      state = state.copyWith(
+        results: [...state.results, ...filteredResults],
+        isLoadingMore: false,
+        hasMore: result.hasMore,
+        cursor: result.nextCursor,
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isLoadingMore: false,
         error: e.toString(),
       );
     }

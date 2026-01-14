@@ -36,7 +36,7 @@ import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/connection/connect_usecase.dart' show ConnectResult;
 import 'package:arise_edx/features/im_v2/data/module/im_module_manager.dart';
-import '../infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider;
+import '../infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mucRejoinHandlerProvider;
 import '../user/im_session_provider.dart' show imUserIdProvider;
 import 'im_module_provider.dart' show imModuleManagerProvider, imEventBusRequiredProvider;
 
@@ -298,6 +298,12 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
           userBareJid: userBareJid,
           onConnectedCallback: () async {
             imLog('✅ 连接成功回调，启动数据同步', tag: 'ConnectionProvider');
+
+            // 🔧 确保 MucRejoinHandler 启动（监听群加入事件，触发 MAM 同步）
+            // MucRejoinHandler 监听 self-presence 事件（status code 110），
+            // 当检测到自己成功加入群聊时，调用 MamManager.onRoomJoined() 执行待处理的 MAM 请求
+            _ref.read(mucRejoinHandlerProvider);
+
             // 在回调中读取 dataSyncOrchestrator（此时数据库已就绪）
             final dataSyncOrchestrator = _ref.read(dataSyncOrchestratorProvider);
             await dataSyncOrchestrator.startSync();

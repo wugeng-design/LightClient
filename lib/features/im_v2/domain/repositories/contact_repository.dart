@@ -154,9 +154,28 @@ abstract class ContactRepository {
   ///
   /// 返回:
   /// - 匹配的联系人列表
+  @Deprecated('Use searchContactsFromApiPaginated instead for pagination support')
   Future<List<ContactInfo>> searchContactsFromApi(
     String keyword, {
     int limit = 50,
+  });
+
+  /// 从 API 搜索联系人（分页）
+  ///
+  /// 直接调用 API 搜索，支持分页加载。
+  /// 搜索结果会自动保存到本地 ApiUsers 表。
+  ///
+  /// 参数:
+  /// - keyword: 搜索关键词
+  /// - cursor: 分页游标（上一页最后一个用户的 uid）
+  /// - limit: 每页数量（默认 30）
+  ///
+  /// 返回:
+  /// - ContactsPageResult: 包含联系人列表、是否有更多、下一页游标
+  Future<ContactsPageResult> searchContactsFromApiPaginated(
+    String keyword, {
+    int? cursor,
+    int limit = 30,
   });
 }
 

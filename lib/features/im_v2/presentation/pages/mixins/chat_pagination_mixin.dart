@@ -21,12 +21,12 @@ import '../../../domain/entities/im_message.dart';
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
 import '../../providers/usecase_providers.dart';
 import '../../providers/group/group_members_provider.dart' show groupMemberMapProvider;
-import '../../providers/sync/sync_usecase_providers.dart'
-    show hasMessagesLeftOnServerProvider, loadMoreServerHistoryProvider;
+import '../../../domain/usecases/sync/sync_usecases.dart' show RequestHistoryParams;
 import '../../mappers/message_mapper.dart' show MessageMapper, GroupMemberResolver;
 import '../../utils/date_separator_helper.dart';
 import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
 import 'chat_detail_base.dart';
+import 'chat_message_list_mixin.dart' show ChatRefreshCapable;
 
 /// 历史消息分页 Mixin
 ///
@@ -38,7 +38,8 @@ import 'chat_detail_base.dart';
 /// }
 /// ```
 mixin ChatPaginationMixin<T extends ConsumerStatefulWidget>
-    on ChatDetailStateBase<T> {
+    on ChatDetailStateBase<T>
+    implements ChatRefreshCapable {
   // ===========================================================================
   // 分页状态
   // ===========================================================================
@@ -322,6 +323,82 @@ mixin ChatPaginationMixin<T extends ConsumerStatefulWidget>
   /// 服务器历史加载错误回调（子类可覆盖）
   @protected
   void onServerHistoryLoadError(dynamic error) {
+    // 默认空实现，子类可覆盖显示错误提示
+  }
+
+  // ===========================================================================
+  // 下拉刷新：从服务器拉取最新消息
+  // ===========================================================================
+
+  /// 是否正在刷新
+  bool _isRefreshing = false;
+
+  /// 是否正在刷新
+  bool get isRefreshing => _isRefreshing;
+
+  /// 从服务器拉取最新消息（下拉刷新）
+  ///
+  /// 调用 MAM 同步拉取该会话的历史消息。
+  /// 与 loadMoreFromServer() 不同，这个方法用于用户主动刷新，
+  /// 拉取所有服务器上的消息（不限制 beforeTime）。
+  ///
+  /// 返回：创建的任务 ID，失败返回 -1
+  @override
+  Future<int> refreshFromServer() async {
+    if (_isRefreshing) {
+      imLogWarn('已在刷新中，跳过', tag: 'Pagination');
+      return -1;
+    }
+
+    _isRefreshing = true;
+    onRefreshingChanged(true);
+
+    try {
+      imLog('🔄 开始从服务器刷新消息...', tag: 'Pagination');
+
+      final useCase = ref.read(requestConversationHistoryUseCaseProvider);
+
+      // 不指定 beforeTime，拉取所有可用的历史消息
+      final result = await useCase.execute(
+        RequestHistoryParams(
+          conversationBareJid: conversationId,
+          beforeTime: null, // 不限制时间，拉取所有
+        ),
+      );
+
+      final taskId = result.fold(
+        onSuccess: (id) => id,
+        onFailure: (_) => -1,
+      );
+
+      if (taskId > 0) {
+        imLogSuccess('🔄 MAM 刷新任务已创建 taskId=$taskId', tag: 'Pagination');
+        // 重置本地分页状态，允许继续分页
+        _hasMoreHistory = true;
+      } else {
+        imLogWarn('🔄 创建 MAM 刷新任务失败', tag: 'Pagination');
+      }
+
+      return taskId;
+    } catch (e) {
+      imLogError('刷新失败', tag: 'Pagination', error: e);
+      onRefreshError(e);
+      return -1;
+    } finally {
+      _isRefreshing = false;
+      onRefreshingChanged(false);
+    }
+  }
+
+  /// 刷新状态变化回调（子类可覆盖）
+  @protected
+  void onRefreshingChanged(bool isRefreshing) {
+    // 默认空实现，子类可覆盖
+  }
+
+  /// 刷新错误回调（子类可覆盖）
+  @protected
+  void onRefreshError(dynamic error) {
     // 默认空实现，子类可覆盖显示错误提示
   }
 

@@ -360,4 +360,59 @@ class ContactRepositoryImpl implements ContactRepository {
       rethrow;
     }
   }
+
+  @override
+  Future<ContactsPageResult> searchContactsFromApiPaginated(
+    String keyword, {
+    int? cursor,
+    int limit = 30,
+  }) async {
+    if (keyword.trim().isEmpty) {
+      return const ContactsPageResult(
+        contacts: [],
+        hasMore: false,
+        nextCursor: null,
+      );
+    }
+
+    try {
+      final request = ContactsSearchRequest(
+        keyword: keyword.trim(),
+        cursor: cursor,
+        limit: limit,
+      );
+
+      final response = await _contactsApiDatasource.searchContacts(request);
+
+      if (!response.isSuccess) {
+        throw Exception('API 返回错误: ${response.message}');
+      }
+
+      // 转换为 Domain Entity
+      final contacts = response.data
+          .map((model) => model.toEntity(_xmppDomain))
+          .toList();
+
+      // 保存到 ApiUsers 表
+      if (contacts.isNotEmpty) {
+        final apiUserCompanions = contacts
+            .map((contactInfo) => ContactMapper.toApiUserCompanion(contactInfo))
+            .toList();
+        await _apiUsersDao.batchUpsert(apiUserCompanions);
+        imLog('API 搜索 "$keyword" 返回 ${contacts.length} 条结果，已入库', tag: 'ContactRepo');
+      }
+
+      // 计算下一页游标
+      final nextCursor = contacts.isNotEmpty ? contacts.last.uid : null;
+
+      return ContactsPageResult(
+        contacts: contacts,
+        hasMore: response.hasMore ?? false,
+        nextCursor: nextCursor,
+      );
+    } catch (e) {
+      imLogWarn('API 搜索联系人失败: $e', tag: 'ContactRepo');
+      rethrow;
+    }
+  }
 }

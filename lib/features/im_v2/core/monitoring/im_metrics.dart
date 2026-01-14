@@ -491,3 +491,218 @@ class ImMetricsCollector {
 final imMetricsProvider = Provider<ImMetricsCollector>((ref) {
   return ImMetricsCollector();
 });
+
+// ============================================================================
+// v2 API 调用监控
+// ============================================================================
+
+/// API 端点类型
+enum ApiEndpoint {
+  /// 会话列表 /api/v2/im/conversations
+  conversationList,
+
+  /// 单个会话 /api/v2/im/conversations/by-jid/:jid
+  conversationByJid,
+
+  /// 群成员 /api/v2/im/conversations/:id/members
+  members,
+}
+
+/// 单个 API 调用记录
+class ApiCallRecord {
+  final ApiEndpoint endpoint;
+  final DateTime timestamp;
+  final int durationMs;
+  final bool success;
+  final String? errorMessage;
+  final String? param; // JID 或其他参数
+
+  const ApiCallRecord({
+    required this.endpoint,
+    required this.timestamp,
+    required this.durationMs,
+    required this.success,
+    this.errorMessage,
+    this.param,
+  });
+}
+
+/// v2 API 调用统计收集器
+///
+/// 用于跟踪和分析 v2 API 的调用频率和性能
+///
+/// 功能：
+/// - 记录每个端点的调用次数、成功/失败
+/// - 记录最近 N 次调用的详细信息
+/// - 提供防抖检查（某个 JID 在 N 秒内是否已调用）
+///
+/// 使用方式：
+/// ```dart
+/// final collector = ref.read(apiCallMetricsProvider);
+///
+/// // 记录调用
+/// final stopwatch = Stopwatch()..start();
+/// try {
+///   final result = await apiDatasource.getConversationByJid(jid);
+///   stopwatch.stop();
+///   collector.recordCall(ApiEndpoint.conversationByJid, stopwatch, param: jid);
+/// } catch (e) {
+///   stopwatch.stop();
+///   collector.recordCall(ApiEndpoint.conversationByJid, stopwatch, param: jid, error: e.toString());
+/// }
+///
+/// // 防抖检查
+/// if (collector.shouldDebounce(ApiEndpoint.conversationByJid, jid, Duration(seconds: 10))) {
+///   return; // 跳过调用
+/// }
+/// ```
+class ApiCallMetricsCollector {
+  /// 每个端点的统计
+  final Map<ApiEndpoint, _EndpointStats> _stats = {
+    for (final e in ApiEndpoint.values) e: _EndpointStats(),
+  };
+
+  /// 最近调用记录
+  final List<ApiCallRecord> _recentCalls = [];
+  static const int _maxRecentCalls = 50;
+
+  /// 每个 JID 的最后调用时间（用于防抖）
+  final Map<String, DateTime> _lastCallByJid = {};
+
+  /// 记录 API 调用
+  void recordCall(
+    ApiEndpoint endpoint,
+    Stopwatch stopwatch, {
+    String? param,
+    String? error,
+  }) {
+    final durationMs = stopwatch.elapsedMilliseconds;
+    final success = error == null;
+    final now = DateTime.now();
+
+    // 更新端点统计
+    final stats = _stats[endpoint]!;
+    stats.totalCalls++;
+    if (success) {
+      stats.successCount++;
+    } else {
+      stats.failureCount++;
+    }
+    stats.totalDurationMs += durationMs;
+    stats.lastCallTime = now;
+
+    // 添加详细记录
+    _recentCalls.add(ApiCallRecord(
+      endpoint: endpoint,
+      timestamp: now,
+      durationMs: durationMs,
+      success: success,
+      errorMessage: error,
+      param: param,
+    ));
+    if (_recentCalls.length > _maxRecentCalls) {
+      _recentCalls.removeAt(0);
+    }
+
+    // 更新 JID 最后调用时间
+    if (param != null) {
+      final key = '${endpoint.name}:$param';
+      _lastCallByJid[key] = now;
+    }
+
+    // 打印日志
+    final status = success ? '✓' : '✗';
+    imLog(
+      '📡 API [$status] ${endpoint.name} ${durationMs}ms ${param ?? ''}',
+      tag: 'ApiMetrics',
+    );
+  }
+
+  /// 检查是否应该防抖（跳过调用）
+  ///
+  /// 如果同一个 JID 在指定时间内已经调用过，返回 true
+  bool shouldDebounce(ApiEndpoint endpoint, String jid, Duration duration) {
+    final key = '${endpoint.name}:$jid';
+    final lastCall = _lastCallByJid[key];
+    if (lastCall == null) return false;
+
+    final elapsed = DateTime.now().difference(lastCall);
+    return elapsed < duration;
+  }
+
+  /// 获取防抖剩余时间（毫秒），如果不需要防抖返回 0
+  int getDebounceRemainingMs(ApiEndpoint endpoint, String jid, Duration duration) {
+    final key = '${endpoint.name}:$jid';
+    final lastCall = _lastCallByJid[key];
+    if (lastCall == null) return 0;
+
+    final elapsed = DateTime.now().difference(lastCall);
+    if (elapsed >= duration) return 0;
+
+    return (duration - elapsed).inMilliseconds;
+  }
+
+  /// 获取端点统计（返回 JSON 格式）
+  Map<String, dynamic> getStatsJson(ApiEndpoint endpoint) => _stats[endpoint]!.toJson();
+
+  /// 获取最近调用记录
+  List<ApiCallRecord> get recentCalls => List.unmodifiable(_recentCalls);
+
+  /// 导出为 JSON
+  Map<String, dynamic> toJson() => {
+        'endpoints': {
+          for (final e in ApiEndpoint.values)
+            e.name: _stats[e]!.toJson(),
+        },
+        'recentCallsCount': _recentCalls.length,
+      };
+
+  /// 重置所有统计
+  void reset() {
+    for (final stats in _stats.values) {
+      stats.reset();
+    }
+    _recentCalls.clear();
+    _lastCallByJid.clear();
+    imLog('📡 API 调用统计已重置', tag: 'ApiMetrics');
+  }
+}
+
+/// 端点统计数据
+class _EndpointStats {
+  int totalCalls = 0;
+  int successCount = 0;
+  int failureCount = 0;
+  int totalDurationMs = 0;
+  DateTime? lastCallTime;
+
+  double get avgDurationMs =>
+      totalCalls > 0 ? totalDurationMs / totalCalls : 0;
+
+  double get successRate =>
+      totalCalls > 0 ? successCount / totalCalls : 0;
+
+  Map<String, dynamic> toJson() => {
+        'totalCalls': totalCalls,
+        'successCount': successCount,
+        'failureCount': failureCount,
+        'avgDurationMs': avgDurationMs.toStringAsFixed(1),
+        'successRate': '${(successRate * 100).toStringAsFixed(1)}%',
+        'lastCallTime': lastCallTime?.toIso8601String(),
+      };
+
+  void reset() {
+    totalCalls = 0;
+    successCount = 0;
+    failureCount = 0;
+    totalDurationMs = 0;
+    lastCallTime = null;
+  }
+}
+
+/// v2 API 调用统计 Provider
+///
+/// 单例收集器，整个应用共享
+final apiCallMetricsProvider = Provider<ApiCallMetricsCollector>((ref) {
+  return ApiCallMetricsCollector();
+});
