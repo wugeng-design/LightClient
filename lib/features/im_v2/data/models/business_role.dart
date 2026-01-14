@@ -58,6 +58,20 @@ enum BusinessRole {
     );
   }
 
+  /// 从 v2 API 角色数值解析
+  ///
+  /// API 返回值映射：
+  /// - 2 → admin (owner)
+  /// - 1 → admin
+  /// - 0 → member
+  static BusinessRole fromInt(int? value) {
+    return switch (value) {
+      2 => BusinessRole.admin, // owner → admin
+      1 => BusinessRole.admin,
+      _ => BusinessRole.member,
+    };
+  }
+
   /// 是否可以发起单聊
   ///
   /// 规则：仅管理员可与其他人发起单聊

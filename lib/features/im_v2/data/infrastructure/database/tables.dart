@@ -50,7 +50,12 @@ class Messages extends Table {
   TextColumn get contentType => text().withDefault(const Constant('text'))();
 
   // 文件URL（用于图片、文件、音频、视频消息）
+  // 上传成功后更新为远程URL
   TextColumn get fileUrl => text().nullable()();
+
+  // 本地文件路径（用于发送的媒体消息）
+  // 上传成功后保留，用于优先从本地加载（服务器处理可能有延迟）
+  TextColumn get localFilePath => text().nullable()();
 
   // 文件名（原始文件名）
   TextColumn get fileName => text().nullable()();
@@ -705,6 +710,12 @@ class ApiGroups extends Table {
   /// 主键：群组的 roomBareJid（与 Groups 表关联）
   TextColumn get roomBareJid => text()();
 
+  /// 业务会话 ID（v2 API 返回的 id 字段）
+  ///
+  /// 用于调用 v2 API（如获取成员 /conversations/:id/members）
+  /// 避免每次都调用 by-jid 接口获取
+  IntColumn get conversationId => integer().nullable()();
+
   /// 群标题（业务 API 返回）
   ///
   /// 与 Groups.name 独立，互不覆盖
@@ -718,12 +729,19 @@ class ApiGroups extends Table {
   /// 社群名称
   TextColumn get communityName => text().nullable()();
 
-  /// 成员版本号（用于增量同步）
+  /// 成员版本号（API 返回的服务器版本）
   ///
-  /// 与本地对比：
-  /// - 相同 → 跳过成员同步
-  /// - 不同 → 重新拉取成员列表
+  /// 存储 API 返回的 memberVersion，用于判断是否需要同步：
+  /// - 与 syncedMemberVersion 对比决定是否需要拉取成员
   IntColumn get memberVersion => integer().withDefault(const Constant(0))();
+
+  /// 已同步的成员版本号（本地同步完成后记录）
+  ///
+  /// 成员同步成功后更新此字段，用于判断是否需要重新同步：
+  /// - syncedMemberVersion == null → 从未同步过，需要同步
+  /// - memberVersion > syncedMemberVersion → 版本有更新，需要同步
+  /// - memberVersion <= syncedMemberVersion → 已是最新，跳过
+  IntColumn get syncedMemberVersion => integer().nullable()();
 
   /// 我在群中的业务角色
   ///

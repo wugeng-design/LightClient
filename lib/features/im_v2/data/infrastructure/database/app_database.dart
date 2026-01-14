@@ -97,7 +97,14 @@ class AppDatabase extends _$AppDatabase {
   ///
   /// ⚠️ 注意：版本号递增时，Debug 模式自动删库重建，Release 需要写迁移
   @override
-  int get schemaVersion => 20;
+  /// v22: ApiGroups 添加 syncedMemberVersion 字段
+  ///       用于区分"API 返回的版本"和"已同步的版本"
+  ///       - memberVersion: API 返回的服务器版本
+  ///       - syncedMemberVersion: 本地成功同步后的版本
+  /// v23: Messages 添加 localFilePath 字段
+  ///       保留发送媒体消息的本地文件路径，上传成功后不覆盖
+  ///       用于优先从本地加载（服务器处理可能有延迟）
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

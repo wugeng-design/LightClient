@@ -1178,4 +1178,21 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
       const MessagesCompanion(retryCount: Value(0)),
     );
   }
+
+  // =============================================================================
+  // 媒体文件路径清理
+  // =============================================================================
+
+  /// 清理本地文件路径（当本地文件不存在时调用）
+  ///
+  /// 当 UI 组件检测到 localFilePath 对应的文件不存在时，
+  /// 调用此方法清理数据库中的 localFilePath，避免下次仍尝试加载本地文件。
+  ///
+  /// 这是一个性能优化：避免每次都检查本地文件是否存在再 fallback 到远程 URL。
+  Future<void> clearLocalFilePath(String messageId) async {
+    await (update(messages)..where((m) => m.id.equals(messageId))).write(
+      const MessagesCompanion(localFilePath: Value(null)),
+    );
+    imLogInfo('🗑️ MessagesDao: 已清理本地文件路径 - ID: $messageId', tag: 'MessagesDao');
+  }
 }

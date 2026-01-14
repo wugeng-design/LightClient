@@ -307,9 +307,9 @@ class ApiGroupsDao extends DatabaseAccessor<AppDatabase> with _$ApiGroupsDaoMixi
     return serverVersion > group.memberVersion;
   }
 
-  /// 更新成员版本号
+  /// 更新成员版本号（API 返回的版本）
   ///
-  /// 成功同步成员后调用
+  /// API 响应时调用，记录服务器返回的版本号
   Future<void> updateMemberVersion(String roomBareJid, int version) async {
     final bareJid = JidHelper.normalizeBareJid(roomBareJid);
     await (update(apiGroups)..where((g) => g.roomBareJid.equals(bareJid))).write(
@@ -319,6 +319,41 @@ class ApiGroupsDao extends DatabaseAccessor<AppDatabase> with _$ApiGroupsDaoMixi
       ),
     );
     imLogInfo('📁 ApiGroupsDao: 更新成员版本 $bareJid → v$version');
+  }
+
+  /// 更新已同步的成员版本号
+  ///
+  /// v22: 成员同步成功后调用，记录本地已同步到的版本
+  /// 用于判断是否需要重新同步成员：
+  /// - syncedMemberVersion == null → 从未同步过，需要同步
+  /// - memberVersion > syncedMemberVersion → 版本有更新，需要同步
+  /// - memberVersion <= syncedMemberVersion → 已是最新，跳过
+  Future<void> updateSyncedMemberVersion(String roomBareJid, int version) async {
+    final bareJid = JidHelper.normalizeBareJid(roomBareJid);
+    await (update(apiGroups)..where((g) => g.roomBareJid.equals(bareJid))).write(
+      ApiGroupsCompanion(
+        syncedMemberVersion: Value(version),
+        syncedAt: Value(DateTime.now()),
+      ),
+    );
+    imLogInfo('📁 ApiGroupsDao: 更新已同步成员版本 $bareJid → synced v$version');
+  }
+
+  /// 检查是否需要同步成员（使用 syncedMemberVersion）
+  ///
+  /// v22: 比较 API 返回的版本与本地已同步版本
+  /// 返回 true 如果：
+  /// - syncedMemberVersion 为 null（从未同步过）
+  /// - memberVersion > syncedMemberVersion（有更新）
+  Future<bool> needsMemberSyncV2(String roomBareJid) async {
+    final bareJid = JidHelper.normalizeBareJid(roomBareJid);
+    final group = await getGroup(bareJid);
+    if (group == null) return true; // 新群组，需要同步
+
+    final syncedVersion = group.syncedMemberVersion;
+    if (syncedVersion == null) return true; // 从未同步过
+
+    return group.memberVersion > syncedVersion;
   }
 
   // ============ 权限查询 ============
