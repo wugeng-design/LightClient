@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../../core/async/cancellation_token.dart';
 import '../../../data/features/conversations/datasources/api_conversation_list_source.dart';
@@ -7,10 +9,14 @@ import '../../../data/features/conversations/datasources/conversation_dto.dart';
 import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
     show communityAggregateItemProvider, conversationListDataSourceProvider;
 import '../../../domain/entities/conversation_list_item.dart';
+import '../../providers/conversation/conversation_provider.dart' show conversationOperationsProvider;
 import '../../providers/infrastructure/coordinator_providers.dart' show mamManagerProvider;
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/conversation_tile.dart';
 import '../chat/chat_detail_page.dart';
+
+/// 当前打开的 Slidable Controller（用于手动关闭）
+final _openSlidableControllerProvider = StateProvider<SlidableController?>((ref) => null);
 
 /// 社区详情页
 ///
@@ -80,34 +86,59 @@ class CommunityDetailPage extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () => _onRefresh(ref),
-        child: ListView(
-          children: [
-            // 社区头部
-            _buildCommunityHeader(communityItem, colors),
+        // VisibilityDetector: 页面不可见时关闭所有 Slidable（类似 iOS viewDidDisappear）
+        child: VisibilityDetector(
+          key: Key('community_detail_$communityId'),
+          onVisibilityChanged: (info) {
+            if (info.visibleFraction == 0) {
+              // 回调可能在 widget disposed 后触发，需要捕获异常
+              try {
+                ref.read(_openSlidableControllerProvider)?.close();
+                ref.read(_openSlidableControllerProvider.notifier).state = null;
+              } catch (_) {
+                // Widget 已 disposed，忽略
+              }
+            }
+          },
+          // 滚动时关闭已打开的 Slidable
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification is ScrollStartNotification) {
+                ref.read(_openSlidableControllerProvider)?.close();
+                ref.read(_openSlidableControllerProvider.notifier).state = null;
+              }
+              return false;
+            },
+            child: ListView(
+              children: [
+                // 社区头部
+                _buildCommunityHeader(communityItem, colors),
 
-            const SizedBox(height: ImDesignTokens.spacing8),
+                const SizedBox(height: ImDesignTokens.spacing8),
 
-            // 公告群（如果有）
-            if (communityItem.announcementGroup != null) ...[
-              _buildSectionHeader('公告群', colors),
-              _buildGroupItem(
-                  context, communityItem.announcementGroup!, colors),
-            ],
+                // 公告群（如果有）
+                if (communityItem.announcementGroup != null) ...[
+                  _buildSectionHeader('公告群', colors),
+                  _buildGroupItem(
+                      context, ref, communityItem.announcementGroup!, colors),
+                ],
 
-            // 其他群聊
-            if (communityItem.otherGroups.isNotEmpty) ...[
-              _buildSectionHeader(
-                '群聊 (${communityItem.otherGroups.length})',
-                colors,
-              ),
-              ...communityItem.otherGroups.map(
-                (group) => _buildGroupItem(context, group, colors),
-              ),
-            ],
+                // 其他群聊
+                if (communityItem.otherGroups.isNotEmpty) ...[
+                  _buildSectionHeader(
+                    '群聊 (${communityItem.otherGroups.length})',
+                    colors,
+                  ),
+                  ...communityItem.otherGroups.map(
+                    (group) => _buildGroupItem(context, ref, group, colors),
+                  ),
+                ],
 
-            // 底部安全区域
-            SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
-          ],
+                // 底部安全区域
+                SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -223,16 +254,90 @@ class CommunityDetailPage extends ConsumerWidget {
   }
 
   /// 构建群聊项
+  ///
+  /// 支持左滑操作：置顶/取消置顶、删除
   Widget _buildGroupItem(
     BuildContext context,
+    WidgetRef ref,
     ConversationDto group,
     ImColorScheme colors,
   ) {
-    return Container(
-      color: colors.surface,
-      child: ConversationTile(
-        conversation: group.toDomain(),
-        onTap: () => _openChat(context, group),
+    final conversation = group.toDomain();
+    // ClipRect 防止 Slidable 滑动时内容越界（如越过侧边栏）
+    return ClipRect(
+      child: Container(
+        color: colors.surface,
+        child: Slidable(
+          key: ValueKey(conversation.id),
+          endActionPane: ActionPane(
+            motion: const DrawerMotion(),
+            children: [
+              SlidableAction(
+                onPressed: (_) async {
+                  final ops = ref.read(conversationOperationsProvider);
+                  await ops.togglePin(conversation.id);
+                },
+                backgroundColor: colors.slidableMute,
+                foregroundColor: Colors.white,
+                icon: conversation.isPinned
+                    ? Icons.push_pin_outlined
+                    : Icons.push_pin,
+                label: conversation.isPinned ? '取消置顶' : '置顶',
+              ),
+              SlidableAction(
+                onPressed: (_) async {
+                  final ops = ref.read(conversationOperationsProvider);
+                  await ops.delete(conversation.id);
+                },
+                backgroundColor: colors.slidableDelete,
+                foregroundColor: Colors.white,
+                icon: Icons.delete_outline,
+                label: '删除',
+              ),
+            ],
+          ),
+          // 使用 Builder 获取 Slidable 子树的 context，跟踪打开状态
+          child: Builder(
+            builder: (slidableContext) {
+              final controller = Slidable.of(slidableContext);
+
+              // 监听 Slidable 打开/关闭状态
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                try {
+                  if (controller != null && controller.animation.value > 0) {
+                    final current = ref.read(_openSlidableControllerProvider);
+                    if (current != controller) {
+                      current?.close();
+                      ref.read(_openSlidableControllerProvider.notifier).state = controller;
+                    }
+                  }
+                } catch (_) {
+                  // Widget 已 disposed，忽略
+                }
+              });
+
+              return ConversationTile(
+                conversation: conversation,
+                onTap: () {
+                  // 先关闭其他已打开的 Slidable（不阻止导航）
+                  try {
+                    final openController = ref.read(_openSlidableControllerProvider);
+                    if (openController != null) {
+                      openController.close();
+                      ref.read(_openSlidableControllerProvider.notifier).state = null;
+                    }
+                  } catch (_) {
+                    // Widget 已 disposed，忽略
+                  }
+                  // 关闭自己的 Slidable（如果打开）
+                  controller?.close();
+                  // 执行导航
+                  _openChat(context, group);
+                },
+              );
+            },
+          ),
+        ),
       ),
     );
   }
