@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../../../core/logging/logger.dart';
 import 'apns_push_service.dart';
 
 /// 通知权限状态
@@ -42,17 +43,26 @@ class NotificationPermissionService {
   /// iOS/macOS: 使用原生层检测，更准确
   /// Android: 使用 permission_handler
   static Future<NotificationPermissionStatus> checkStatus() async {
+    Logger.debug('🔔 [权限检查] 开始检查通知权限, 平台: ${Platform.operatingSystem}');
+
     // iOS/macOS 使用原生层检测（permission_handler 在 iOS 上不准确）
     if (Platform.isIOS || Platform.isMacOS) {
+      Logger.debug('🔔 [权限检查] iOS/macOS 使用原生层检测');
       final nativeStatus = await ApnsPushService.checkPermissionStatus();
+      Logger.debug('🔔 [权限检查] 原生层返回: $nativeStatus');
       if (nativeStatus != null) {
-        return _mapNativeStatus(nativeStatus);
+        final mappedStatus = _mapNativeStatus(nativeStatus);
+        Logger.debug('🔔 [权限检查] 映射后状态: $mappedStatus');
+        return mappedStatus;
       }
-      // 原生层调用失败，回退到 permission_handler
+      Logger.debug('🔔 [权限检查] 原生层调用失败，回退到 permission_handler');
     }
 
     final status = await Permission.notification.status;
-    return _mapPermissionStatus(status);
+    Logger.debug('🔔 [权限检查] permission_handler 返回: $status');
+    final mappedStatus = _mapPermissionStatus(status);
+    Logger.debug('🔔 [权限检查] 最终状态: $mappedStatus');
+    return mappedStatus;
   }
 
   /// 映射原生层权限状态

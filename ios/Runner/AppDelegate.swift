@@ -66,8 +66,10 @@ import UIKit
     /// - "denied": 已拒绝（首次拒绝）
     /// - "notDetermined": 未确定（从未请求过）
     private func checkPermissionStatus(result: @escaping FlutterResult) {
+        print("🔔 [iOS原生] checkPermissionStatus 被调用")
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             DispatchQueue.main.async {
+                print("🔔 [iOS原生] authorizationStatus: \(settings.authorizationStatus.rawValue)")
                 let status: String
                 switch settings.authorizationStatus {
                 case .authorized, .provisional, .ephemeral:
@@ -79,6 +81,7 @@ import UIKit
                 @unknown default:
                     status = "denied"
                 }
+                print("🔔 [iOS原生] 返回状态: \(status)")
                 result(status)
             }
         }
