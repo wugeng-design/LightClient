@@ -1,6 +1,6 @@
 # 推送系统技术文档
 
-> 最后更新: 2026-01-13 (v4 - 补充 Android 原生配置和日志)
+> 最后更新: 2026-01-14 (v5 - 整理归档，移除 FCM/JPush 文档)
 
 ## 概述
 
@@ -604,7 +604,7 @@ setNotificationClickListener() → PushNavigationHandler
 
 ---
 
-## 附录 B: Pushy SDK API (Android)
+## 附录 C: Pushy SDK API (Android)
 
 **App ID**: `69671a85e5ab0cc758910959`
 
