@@ -139,6 +139,8 @@ class MediaMessageSender {
     imLog('📸 图片: ${originalWidth}x$originalHeight → 预览: ${previewWidth}x$previewHeight', tag: tag);
 
     // 创建占位消息
+    // fileUrl 初始为空，上传成功后才设置远程 URL
+    // localFilePath 保留原始本地路径，用于 UI 显示（服务器处理可能有延迟）
     final placeholderMessage = ImMessage(
       id: messageId,
       fromJid: fromJid,
@@ -150,7 +152,8 @@ class MediaMessageSender {
       status: MessageStatus.sending,
       isSentByMe: true,
       media: MessageMediaInfo(
-        fileUrl: file.path,
+        fileUrl: '', // 上传成功后设置远程 URL
+        localFilePath: file.path, // 本地路径用于 UI 显示
         fileName: fileName,
         fileSize: fileSize,
         mimeType: 'image/jpeg',
@@ -224,6 +227,8 @@ class MediaMessageSender {
     imLog('🎬 视频: ${originalWidth}x$originalHeight → 预览: ${previewWidth}x$previewHeight, 时长: ${durationMs?.toStringAsFixed(0)}ms', tag: tag);
 
     // 创建占位消息
+    // fileUrl 初始为空，上传成功后才设置远程 URL
+    // localFilePath 保留原始本地路径，用于 UI 显示
     final placeholderMessage = ImMessage(
       id: messageId,
       fromJid: fromJid,
@@ -235,7 +240,8 @@ class MediaMessageSender {
       status: MessageStatus.sending,
       isSentByMe: true,
       media: MessageMediaInfo(
-        fileUrl: file.path,
+        fileUrl: '', // 上传成功后设置远程 URL
+        localFilePath: file.path, // 本地路径用于 UI 显示
         fileName: fileName,
         fileSize: fileSize,
         mimeType: mimeType,
@@ -287,6 +293,8 @@ class MediaMessageSender {
     imLog('📄 开始发送文件: $messageId ($fileName)', tag: tag);
 
     // 创建占位消息
+    // fileUrl 初始为空，上传成功后才设置远程 URL
+    // localFilePath 保留原始本地路径，用于 UI 显示
     final placeholderMessage = ImMessage(
       id: messageId,
       fromJid: fromJid,
@@ -298,7 +306,8 @@ class MediaMessageSender {
       status: MessageStatus.sending,
       isSentByMe: true,
       media: MessageMediaInfo(
-        fileUrl: file.path,
+        fileUrl: '', // 上传成功后设置远程 URL
+        localFilePath: file.path, // 本地路径用于 UI 显示
         fileName: fileName,
         fileSize: fileSize,
         mimeType: mimeType,
@@ -433,7 +442,8 @@ class MediaMessageSender {
       status: MessageStatus.sending,
       isSentByMe: true,
       media: MessageMediaInfo(
-        fileUrl: file.path, // 使用本地路径
+        fileUrl: '', // 上传成功后设置远程 URL
+        localFilePath: file.path, // 本地路径用于 UI 显示
         fileName: fileName,
         fileSize: fileSize,
         mimeType: 'image/jpeg',
@@ -539,7 +549,8 @@ class MediaMessageSender {
       status: MessageStatus.sending,
       isSentByMe: true,
       media: MessageMediaInfo(
-        fileUrl: file.path,
+        fileUrl: '', // 上传成功后设置远程 URL
+        localFilePath: file.path, // 本地路径用于 UI 显示
         fileName: fileName,
         fileSize: fileSize,
         mimeType: mimeType,
@@ -643,7 +654,8 @@ class MediaMessageSender {
       status: MessageStatus.sending,
       isSentByMe: true,
       media: MessageMediaInfo(
-        fileUrl: file.path,
+        fileUrl: '', // 上传成功后设置远程 URL
+        localFilePath: file.path, // 本地路径用于 UI 显示
         fileName: fileName,
         fileSize: fileSize,
         mimeType: mimeType,

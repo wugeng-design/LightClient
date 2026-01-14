@@ -3,7 +3,17 @@
 /// 用于图片、文件、音频、视频消息的元数据
 class MessageMediaInfo {
   /// 文件URL（XEP-0363: HTTP File Upload）
+  ///
+  /// - 发送中：本地文件路径
+  /// - 上传成功后：远程URL
   final String fileUrl;
+
+  /// 本地文件路径（发送的媒体消息）
+  ///
+  /// 上传成功后保留原始本地路径，用于：
+  /// - 优先从本地加载（服务器处理可能有延迟）
+  /// - 本地文件不存在时回退到远程URL
+  final String? localFilePath;
 
   /// 文件名（原始文件名）
   final String? fileName;
@@ -35,6 +45,7 @@ class MessageMediaInfo {
 
   const MessageMediaInfo({
     required this.fileUrl,
+    this.localFilePath,
     this.fileName,
     this.fileSize,
     this.mimeType,
@@ -47,6 +58,7 @@ class MessageMediaInfo {
 
   MessageMediaInfo copyWith({
     String? fileUrl,
+    String? localFilePath,
     String? fileName,
     int? fileSize,
     String? mimeType,
@@ -58,6 +70,7 @@ class MessageMediaInfo {
   }) {
     return MessageMediaInfo(
       fileUrl: fileUrl ?? this.fileUrl,
+      localFilePath: localFilePath ?? this.localFilePath,
       fileName: fileName ?? this.fileName,
       fileSize: fileSize ?? this.fileSize,
       mimeType: mimeType ?? this.mimeType,
@@ -72,6 +85,7 @@ class MessageMediaInfo {
   Map<String, dynamic> toJson() {
     return {
       'fileUrl': fileUrl,
+      if (localFilePath != null) 'localFilePath': localFilePath,
       if (fileName != null) 'fileName': fileName,
       if (fileSize != null) 'fileSize': fileSize,
       if (mimeType != null) 'mimeType': mimeType,
@@ -86,6 +100,7 @@ class MessageMediaInfo {
   factory MessageMediaInfo.fromJson(Map<String, dynamic> json) {
     return MessageMediaInfo(
       fileUrl: json['fileUrl'] as String,
+      localFilePath: json['localFilePath'] as String?,
       fileName: json['fileName'] as String?,
       fileSize: json['fileSize'] as int?,
       mimeType: json['mimeType'] as String?,

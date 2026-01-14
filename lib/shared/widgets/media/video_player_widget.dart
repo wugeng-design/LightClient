@@ -27,7 +27,9 @@ class VideoPlayerWidget extends StatefulWidget {
     super.key,
     required this.videoUrl,
     this.cacheKey,
+    this.localFilePath,
     this.onProgressChanged,
+    this.onLocalFileNotFound,
     this.initialPosition,
     this.autoPlay = false,
     this.showControls = true,
@@ -46,11 +48,25 @@ class VideoPlayerWidget extends StatefulWidget {
   /// 传入稳定的 cacheKey（如文件 md5）可确保缓存命中
   final String? cacheKey;
 
+  /// 本地文件路径（发送的媒体消息）
+  ///
+  /// 如果提供且文件存在，优先使用本地文件播放，避免：
+  /// - 服务器处理延迟导致的加载失败
+  /// - 不必要的网络请求
+  final String? localFilePath;
+
   /// 会话 ID（用于按会话聚合元数据缓存）
   final String? conversationId;
 
   /// 进度变化回调 (秒)
   final void Function(Duration position)? onProgressChanged;
+
+  /// 本地文件不存在回调
+  ///
+  /// 当 localFilePath 指定的文件不存在时触发，
+  /// 父组件可以在此回调中清理数据库中的 localFilePath，
+  /// 避免下次仍尝试加载不存在的本地文件。
+  final VoidCallback? onLocalFileNotFound;
 
   /// 初始播放位置 (秒)
   final Duration? initialPosition;
@@ -284,9 +300,121 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     return localPath;
   }
 
+  /// 设置 Chewie 控制器（从 _initializePlayer 提取，避免重复代码）
+  void _setupChewieController() {
+    // 跳转到初始位置
+    if (widget.initialPosition != null) {
+      _videoPlayerController.seekTo(widget.initialPosition!);
+    }
+
+    _chewieController = ChewieController(
+      videoPlayerController: _videoPlayerController,
+      autoPlay: widget.autoPlay,
+      looping: false,
+      showControls: widget.showControls,
+      aspectRatio: widget.aspectRatio ?? _videoPlayerController.value.aspectRatio,
+
+      // 全屏配置
+      allowFullScreen: widget.allowFullScreen,
+      allowedScreenSleep: false, // 播放时保持屏幕常亮
+      deviceOrientationsAfterFullScreen: [
+        DeviceOrientation.portraitUp, // 退出全屏后恢复竖屏
+      ],
+      deviceOrientationsOnEnterFullScreen: [
+        DeviceOrientation.landscapeLeft, // 进入全屏时横屏
+        DeviceOrientation.landscapeRight,
+      ],
+
+      // 倍速配置
+      allowPlaybackSpeedChanging: widget.allowPlaybackSpeedChanging,
+      playbackSpeeds: widget.allowPlaybackSpeedChanging
+          ? [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+          : [1.0],
+
+      // 样式配置
+      materialProgressColors: ChewieProgressColors(
+        playedColor: Theme.of(context).colorScheme.primary,
+        handleColor: Theme.of(context).colorScheme.primary,
+        bufferedColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+        backgroundColor: Colors.grey.shade300,
+      ),
+
+      // 加载占位符
+      placeholder: Container(
+        color: Colors.black,
+        child: const Center(
+          child: CircularProgressIndicator(color: Colors.white),
+        ),
+      ),
+
+      // 错误处理
+      errorBuilder: (context, errorMessage) {
+        return Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, size: 64, color: Colors.white),
+              const SizedBox(height: 16),
+              Text(
+                '视频播放失败',
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                errorMessage,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    // 监听播放进度
+    if (widget.onProgressChanged != null) {
+      _videoPlayerController.addListener(() {
+        if (_videoPlayerController.value.isPlaying) {
+          widget.onProgressChanged!(_videoPlayerController.value.position);
+        }
+      });
+    }
+
+    // 保存视频元数据到缓存（供消息列表显示时长）
+    final duration = _videoPlayerController.value.duration;
+    if (duration.inMilliseconds > 0) {
+      _saveMetadataCache(widget.videoUrl, duration);
+    }
+
+    setState(() {
+      _isInitialized = true;
+    });
+  }
+
   Future<void> _initializePlayer({bool forceRedownload = false}) async {
     try {
       String videoSource = widget.videoUrl;
+
+      // 优先使用本地文件（发送的媒体消息）
+      // 避免服务器处理延迟导致的加载失败
+      if (widget.localFilePath != null && widget.localFilePath!.isNotEmpty) {
+        final localPath = widget.localFilePath!.startsWith('file://')
+            ? widget.localFilePath!.substring(7)
+            : widget.localFilePath!;
+        final localFile = File(localPath);
+        if (await localFile.exists()) {
+          debugPrint('🎬 VideoPlayerWidget: 优先使用本地文件 $localPath');
+          _videoPlayerController = VideoPlayerController.file(localFile);
+          await _videoPlayerController.initialize();
+          if (!mounted) return;
+          _setupChewieController();
+          return;
+        } else {
+          debugPrint('🎬 VideoPlayerWidget: 本地文件不存在，使用远程URL');
+          // 通知父组件清理数据库中的 localFilePath
+          widget.onLocalFileNotFound?.call();
+        }
+      }
 
       // 如果是 HTTPS，先下载到本地（解决自签名证书问题）
       if (_needsDownload(widget.videoUrl)) {
@@ -306,93 +434,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
 
       if (!mounted) return;
 
-      // 跳转到初始位置
-      if (widget.initialPosition != null) {
-        await _videoPlayerController.seekTo(widget.initialPosition!);
-      }
-
-      _chewieController = ChewieController(
-        videoPlayerController: _videoPlayerController,
-        autoPlay: widget.autoPlay,
-        looping: false,
-        showControls: widget.showControls,
-        aspectRatio: widget.aspectRatio ?? _videoPlayerController.value.aspectRatio,
-
-        // 全屏配置
-        allowFullScreen: widget.allowFullScreen,
-        allowedScreenSleep: false, // 播放时保持屏幕常亮
-        deviceOrientationsAfterFullScreen: [
-          DeviceOrientation.portraitUp, // 退出全屏后恢复竖屏
-        ],
-        deviceOrientationsOnEnterFullScreen: [
-          DeviceOrientation.landscapeLeft, // 进入全屏时横屏
-          DeviceOrientation.landscapeRight,
-        ],
-
-        // 倍速配置
-        allowPlaybackSpeedChanging: widget.allowPlaybackSpeedChanging,
-        playbackSpeeds: widget.allowPlaybackSpeedChanging
-            ? [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
-            : [1.0],
-
-        // 样式配置
-        materialProgressColors: ChewieProgressColors(
-          playedColor: Theme.of(context).colorScheme.primary,
-          handleColor: Theme.of(context).colorScheme.primary,
-          bufferedColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-          backgroundColor: Colors.grey.shade300,
-        ),
-
-        // 加载占位符
-        placeholder: Container(
-          color: Colors.black,
-          child: const Center(
-            child: CircularProgressIndicator(color: Colors.white),
-          ),
-        ),
-
-        // 错误处理
-        errorBuilder: (context, errorMessage) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, size: 64, color: Colors.white),
-                const SizedBox(height: 16),
-                Text(
-                  '视频播放失败',
-                  style: const TextStyle(color: Colors.white),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  errorMessage,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          );
-        },
-      );
-
-      // 监听播放进度
-      if (widget.onProgressChanged != null) {
-        _videoPlayerController.addListener(() {
-          if (_videoPlayerController.value.isPlaying) {
-            widget.onProgressChanged!(_videoPlayerController.value.position);
-          }
-        });
-      }
-
-      // 保存视频元数据到缓存（供消息列表显示时长）
-      final duration = _videoPlayerController.value.duration;
-      if (duration.inMilliseconds > 0) {
-        _saveMetadataCache(widget.videoUrl, duration);
-      }
-
-      setState(() {
-        _isInitialized = true;
-      });
+      _setupChewieController();
     } catch (e) {
       debugPrint('🎬 VideoPlayerWidget: 播放初始化失败 $e');
       setState(() {

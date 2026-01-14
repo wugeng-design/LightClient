@@ -47,15 +47,21 @@ class MessageMapper {
     switch (imMessage.contentType) {
       case MessageContentType.image:
         // 优化：列表用缩略图，全屏用原图
-        // source 优先用 thumbnailUrl（列表显示）
-        // fileUrl 放 metadata（全屏预览用）
+        // source 优先级：thumbnailUrl > localFilePath > fileUrl
+        // - thumbnailUrl: 服务器生成的缩略图（接收的消息）
+        // - localFilePath: 本地文件路径（发送中的消息，fileUrl 为空）
+        // - fileUrl: 远程原图 URL（上传成功后）
         final thumbnailUrl = imMessage.media?.thumbnailUrl;
-        final fileUrl = imMessage.media?.fileUrl ?? '';
+        final localFilePath = imMessage.media?.localFilePath;
+        final fileUrl = imMessage.media?.fileUrl;
+        final source = thumbnailUrl?.isNotEmpty == true
+            ? thumbnailUrl!
+            : (localFilePath?.isNotEmpty == true ? localFilePath! : (fileUrl ?? ''));
         return chat_core.ImageMessage(
           id: imMessage.id,
           authorId: authorId,
           createdAt: createdAt,
-          source: thumbnailUrl?.isNotEmpty == true ? thumbnailUrl! : fileUrl,
+          source: source,
           size: imMessage.media?.fileSize,
           width: imMessage.media?.mediaWidth?.toDouble(),
           height: imMessage.media?.mediaHeight?.toDouble(),
@@ -65,11 +71,19 @@ class MessageMapper {
         );
 
       case MessageContentType.video:
+        // source 优先级：localFilePath > fileUrl
+        // - localFilePath: 本地文件路径（发送中的视频）
+        // - fileUrl: 远程 URL（上传成功后）
+        final videoLocalPath = imMessage.media?.localFilePath;
+        final videoFileUrl = imMessage.media?.fileUrl;
+        final videoSource = videoLocalPath?.isNotEmpty == true
+            ? videoLocalPath!
+            : (videoFileUrl ?? '');
         return chat_core.VideoMessage(
           id: imMessage.id,
           authorId: authorId,
           createdAt: createdAt,
-          source: imMessage.media?.fileUrl ?? '',
+          source: videoSource,
           name: imMessage.media?.fileName,
           size: imMessage.media?.fileSize,
           width: imMessage.media?.mediaWidth?.toDouble(),
@@ -83,11 +97,17 @@ class MessageMapper {
         final audioDuration = imMessage.media?.mediaDuration != null
             ? Duration(milliseconds: imMessage.media!.mediaDuration!)
             : const Duration(seconds: 0);
+        // source 优先级：localFilePath > fileUrl
+        final audioLocalPath = imMessage.media?.localFilePath;
+        final audioFileUrl = imMessage.media?.fileUrl;
+        final audioSource = audioLocalPath?.isNotEmpty == true
+            ? audioLocalPath!
+            : (audioFileUrl ?? '');
         return chat_core.AudioMessage(
           id: imMessage.id,
           authorId: authorId,
           createdAt: createdAt,
-          source: imMessage.media?.fileUrl ?? '',
+          source: audioSource,
           duration: audioDuration,
           size: imMessage.media?.fileSize,
           waveform: imMessage.media?.audioWaveform,
@@ -97,11 +117,17 @@ class MessageMapper {
         );
 
       case MessageContentType.file:
+        // source 优先级：localFilePath > fileUrl
+        final fileLocalPath = imMessage.media?.localFilePath;
+        final fileFileUrl = imMessage.media?.fileUrl;
+        final fileSource = fileLocalPath?.isNotEmpty == true
+            ? fileLocalPath!
+            : (fileFileUrl ?? '');
         return chat_core.FileMessage(
           id: imMessage.id,
           authorId: authorId,
           createdAt: createdAt,
-          source: imMessage.media?.fileUrl ?? '',
+          source: fileSource,
           name: imMessage.media?.fileName ?? 'file',
           size: imMessage.media?.fileSize,
           mimeType: imMessage.media?.mimeType,
@@ -135,14 +161,21 @@ class MessageMapper {
   ///
   /// 包含：
   /// - 原图 URL（用于全屏预览）
+  /// - localFilePath（本地文件路径，优先加载）
   /// - uploadTaskId（用于上传进度追踪，Phase 20 乐观更新）
   /// - isRetracted（撤回状态）
   static Map<String, dynamic>? _buildImageMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
 
-    // 原图 URL（全屏预览用）
-    if (imMessage.media?.fileUrl != null) {
+    // 远程 URL（本地文件不存在时回退用，全屏预览用）
+    if (imMessage.media?.fileUrl != null &&
+        imMessage.media!.fileUrl!.isNotEmpty) {
       metadata['fileUrl'] = imMessage.media!.fileUrl;
+    }
+
+    // 本地文件路径（优先从本地加载，服务器处理可能有延迟）
+    if (imMessage.media?.localFilePath != null) {
+      metadata['localFilePath'] = imMessage.media!.localFilePath;
     }
 
     // Phase 20: uploadTaskId 用于追踪上传状态
@@ -162,9 +195,15 @@ class MessageMapper {
 
   /// 构建视频消息的 metadata
   ///
-  /// 包含：缩略图 URL、时长、撤回状态等
+  /// 包含：远程 URL（回退用）、缩略图 URL、时长、本地文件路径、撤回状态等
   static Map<String, dynamic>? _buildVideoMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
+
+    // 远程 URL（本地文件不存在时回退用）
+    if (imMessage.media?.fileUrl != null &&
+        imMessage.media!.fileUrl!.isNotEmpty) {
+      metadata['fileUrl'] = imMessage.media!.fileUrl;
+    }
 
     // 缩略图 URL (XEP-0385 SIMS)
     if (imMessage.media?.thumbnailUrl != null) {
@@ -174,6 +213,11 @@ class MessageMapper {
     // 视频时长（毫秒）
     if (imMessage.media?.mediaDuration != null) {
       metadata['duration'] = imMessage.media!.mediaDuration;
+    }
+
+    // 本地文件路径（优先从本地播放，服务器处理可能有延迟）
+    if (imMessage.media?.localFilePath != null) {
+      metadata['localFilePath'] = imMessage.media!.localFilePath;
     }
 
     // 撤回状态
@@ -186,9 +230,20 @@ class MessageMapper {
 
   /// 构建音频消息的 metadata
   ///
-  /// 包含：撤回状态
+  /// 包含：远程 URL（回退用）、本地文件路径、撤回状态
   static Map<String, dynamic>? _buildAudioMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
+
+    // 远程 URL（本地文件不存在时回退用）
+    if (imMessage.media?.fileUrl != null &&
+        imMessage.media!.fileUrl!.isNotEmpty) {
+      metadata['fileUrl'] = imMessage.media!.fileUrl;
+    }
+
+    // 本地文件路径（优先从本地播放，服务器处理可能有延迟）
+    if (imMessage.media?.localFilePath != null) {
+      metadata['localFilePath'] = imMessage.media!.localFilePath;
+    }
 
     // 撤回状态
     if (imMessage.isRetracted) {
@@ -200,9 +255,20 @@ class MessageMapper {
 
   /// 构建文件消息的 metadata
   ///
-  /// 包含：撤回状态
+  /// 包含：远程 URL（回退用）、本地文件路径、撤回状态
   static Map<String, dynamic>? _buildFileMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
+
+    // 远程 URL（本地文件不存在时回退用）
+    if (imMessage.media?.fileUrl != null &&
+        imMessage.media!.fileUrl!.isNotEmpty) {
+      metadata['fileUrl'] = imMessage.media!.fileUrl;
+    }
+
+    // 本地文件路径（优先从本地打开，服务器处理可能有延迟）
+    if (imMessage.media?.localFilePath != null) {
+      metadata['localFilePath'] = imMessage.media!.localFilePath;
+    }
 
     // 撤回状态
     if (imMessage.isRetracted) {

@@ -314,14 +314,24 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
     // 获取文件名
     final filename = widget.message.name ?? 'video.mp4';
 
+    // 从 metadata 获取本地文件路径和远程 URL
+    final localFilePath = widget.message.metadata?['localFilePath'] as String?;
+    final fileUrl = widget.message.metadata?['fileUrl'] as String?;
+
+    // URL 优先级：metadata.fileUrl（远程）> source（可能是本地路径）
+    // 确保 url 参数是远程 URL，用于本地文件不存在时的回退
+    final effectiveUrl = (fileUrl?.isNotEmpty == true) ? fileUrl! : widget.message.source;
+
     // 跳转到视频播放页面
     // 注：IM 消息暂不使用 MD5 转换，待验证后再启用
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => AttachmentViewerPage(
-          url: widget.message.source,
+          url: effectiveUrl,
           filename: filename,
           fileSize: widget.message.size,
+          localFilePath: localFilePath,
+          messageId: widget.message.id, // 用于清理数据库中不存在的本地文件路径
         ),
       ),
     );

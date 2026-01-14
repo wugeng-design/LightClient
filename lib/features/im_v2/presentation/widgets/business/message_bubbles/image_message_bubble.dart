@@ -31,6 +31,7 @@ class ImageMessageBubble extends StatelessWidget {
     this.onTap,
     this.onCancelUpload,
     this.onRetryUpload,
+    this.onLocalFileNotFound,
   });
 
   /// 图片消息
@@ -52,6 +53,12 @@ class ImageMessageBubble extends StatelessWidget {
 
   /// 重试上传回调
   final VoidCallback? onRetryUpload;
+
+  /// 本地文件不存在回调
+  ///
+  /// 当预览页面检测到 localFilePath 对应的文件不存在时触发，
+  /// 用于清理数据库中的 localFilePath，避免下次仍尝试加载不存在的文件。
+  final VoidCallback? onLocalFileNotFound;
 
   /// 默认尺寸（当图片没有宽高信息时使用，如 OOB 消息）
   static const double _defaultSize = 180.0;
@@ -313,6 +320,9 @@ class ImageMessageBubble extends StatelessWidget {
     final fileUrl = message.metadata?['fileUrl'] as String?;
     final fullImageUrl = fileUrl?.isNotEmpty == true ? fileUrl! : message.source;
 
+    // 从 metadata 获取本地文件路径（用于优先加载本地文件）
+    final localFilePath = message.metadata?['localFilePath'] as String?;
+
     // 从 URL 获取文件名（ImageMessage 没有 name 属性）
     final fileName = _extractFileNameFromUrl(fullImageUrl) ?? 'image_${message.id}.jpg';
 
@@ -323,6 +333,9 @@ class ImageMessageBubble extends StatelessWidget {
           imageUrl: fullImageUrl,
           heroTag: 'image_${message.id}',
           fileName: fileName,
+          localFilePath: localFilePath,
+          messageId: message.id, // 用于清理数据库中不存在的本地文件路径
+          onLocalFileNotFound: onLocalFileNotFound, // 兼容旧的回调方式
         ),
       ),
     );

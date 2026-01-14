@@ -15,6 +15,7 @@ import 'pdf_viewer_widget.dart';
 import 'video_player_widget.dart';
 import 'audio_player_widget.dart';
 import '../../di/shared_dependency_injection.dart';
+import '../../../features/im_v2/presentation/providers/message/messages_provider.dart';
 
 /// 附件预览页
 ///
@@ -37,6 +38,9 @@ class AttachmentViewerPage extends ConsumerStatefulWidget {
     required this.filename,
     this.fileSize,
     this.md5,
+    this.localFilePath,
+    this.messageId,
+    this.onLocalFileNotFound,
   });
 
   /// 原始文件 URL
@@ -53,6 +57,25 @@ class AttachmentViewerPage extends ConsumerStatefulWidget {
   /// 场景1：Lesson 附件直接传入 md5
   /// 场景2：IM 文件消息从 URL 中解析
   final String? md5;
+
+  /// 本地文件路径（发送的媒体消息）
+  ///
+  /// 如果提供且文件存在，优先使用本地文件播放/显示，避免：
+  /// - 服务器处理延迟导致的加载失败
+  /// - 不必要的网络请求
+  final String? localFilePath;
+
+  /// 消息 ID（可选）
+  ///
+  /// 用于当本地文件不存在时清理数据库中的 localFilePath。
+  /// 传入此参数后，组件会在检测到本地文件不存在时自动清理数据库。
+  final String? messageId;
+
+  /// 本地文件不存在回调
+  ///
+  /// 当 localFilePath 指定的文件不存在时触发，
+  /// 调用方可以在此回调中清理数据库中的 localFilePath。
+  final VoidCallback? onLocalFileNotFound;
 
   @override
   ConsumerState<AttachmentViewerPage> createState() => _AttachmentViewerPageState();
@@ -395,10 +418,36 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
       child: VideoPlayerWidget(
         videoUrl: _effectiveUrl,
         cacheKey: _cacheKey, // 使用稳定的原始 URL 作为缓存 key
+        localFilePath: widget.localFilePath, // 优先使用本地文件
+        onLocalFileNotFound: _handleLocalFileNotFound, // 本地文件不存在时清理数据库
         autoPlay: false,
         showControls: true,
       ),
     );
+  }
+
+  /// 处理本地文件不存在的情况
+  ///
+  /// 同时清理数据库（如果有 messageId）和调用外部回调（如果有）
+  void _handleLocalFileNotFound() {
+    // 清理数据库中的 localFilePath（如果有 messageId）
+    _clearLocalFilePathInDb();
+    // 兼容：调用外部回调（如果有）
+    widget.onLocalFileNotFound?.call();
+  }
+
+  /// 清理数据库中的 localFilePath
+  Future<void> _clearLocalFilePathInDb() async {
+    final messageId = widget.messageId;
+    if (messageId == null) return;
+
+    try {
+      final messagesDao = ref.read(messagesDaoProvider);
+      await messagesDao.clearLocalFilePath(messageId);
+      debugPrint('🗑️ AttachmentViewerPage: 已清理本地文件路径 - ID: $messageId');
+    } catch (e) {
+      debugPrint('清理本地文件路径失败: $e');
+    }
   }
 
   /// 音频播放

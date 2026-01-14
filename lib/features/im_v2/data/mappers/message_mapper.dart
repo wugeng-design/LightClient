@@ -58,6 +58,7 @@ class MessageMapper {
       contentType: Value(message.contentType.name),
       // 媒体信息（嵌套 → 扁平）
       fileUrl: Value(message.media?.fileUrl),
+      localFilePath: Value(message.media?.localFilePath),
       fileName: Value(message.media?.fileName),
       fileSize: Value(message.media?.fileSize),
       mimeType: Value(message.media?.mimeType),
@@ -113,6 +114,7 @@ class MessageMapper {
       media: row.fileUrl != null
           ? MessageMediaInfo(
               fileUrl: row.fileUrl!,
+              localFilePath: row.localFilePath,
               fileName: row.fileName,
               fileSize: row.fileSize,
               mimeType: row.mimeType,
