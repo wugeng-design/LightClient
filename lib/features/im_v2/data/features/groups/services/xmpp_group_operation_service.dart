@@ -37,7 +37,8 @@ class XmppGroupOperationService implements GroupOperationService {
   @override
   Future<CreateGroupResult> createGroup({
     required String name,
-    required List<String> memberJids,
+    List<String> memberJids = const [],
+    List<int> memberUserIds = const [],  // XMPP 模式不使用，仅为接口兼容
     String? description,
   }) async {
     try {
@@ -157,7 +158,8 @@ class XmppGroupOperationService implements GroupOperationService {
   @override
   Future<InviteMembersResult> inviteMembers({
     required String roomBareJid,
-    required List<String> memberJids,
+    List<String> memberJids = const [],
+    List<int> memberUserIds = const [],  // XMPP 模式不使用，仅为接口兼容
     String? reason,
   }) async {
     try {
@@ -471,6 +473,47 @@ class XmppGroupOperationService implements GroupOperationService {
         errorMessage: e.toString(),
       );
     }
+  }
+
+  @override
+  Future<UpdateGroupResult> setMuteAll({
+    required String roomBareJid,
+    required bool muteAll,
+  }) async {
+    // XMPP 模式暂不支持全员禁言
+    imLogWarn('setMuteAll: XMPP 模式暂不支持全员禁言', tag: _tag);
+    return UpdateGroupResult.failure(
+      errorCode: GroupOperationErrorCodes.unknown,
+      errorMessage: 'XMPP 模式暂不支持全员禁言',
+    );
+  }
+
+  @override
+  Future<UpdateGroupResult> muteMember({
+    required String roomBareJid,
+    required String memberJid,
+    required bool muted,
+    int? duration,
+  }) async {
+    // XMPP 模式暂不支持禁言成员
+    imLogWarn('muteMember: XMPP 模式暂不支持禁言成员', tag: _tag);
+    return UpdateGroupResult.failure(
+      errorCode: GroupOperationErrorCodes.unknown,
+      errorMessage: 'XMPP 模式暂不支持禁言成员',
+    );
+  }
+
+  @override
+  Future<UpdateGroupResult> updateMyNickname({
+    required String roomBareJid,
+    required String nickname,
+  }) async {
+    // XMPP 模式暂不支持修改群内昵称
+    imLogWarn('updateMyNickname: XMPP 模式暂不支持修改群内昵称', tag: _tag);
+    return UpdateGroupResult.failure(
+      errorCode: GroupOperationErrorCodes.unknown,
+      errorMessage: 'XMPP 模式暂不支持修改群内昵称',
+    );
   }
 
   // ===========================================================================

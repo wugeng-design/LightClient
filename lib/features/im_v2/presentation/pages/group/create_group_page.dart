@@ -11,9 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
-import '../../../domain/usecases/group/create_group_usecase.dart';
-import '../../providers/usecase_providers.dart';
-import '../../providers/user/im_permission_provider.dart';
+import '../../../data/features/groups/services/group_operation_service_provider.dart';
+import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/base/im_avatar.dart';
 
@@ -22,11 +21,16 @@ class SelectableContact {
   const SelectableContact({
     required this.userBareJid,
     required this.name,
+    this.userId,
     this.avatarUrl,
   });
 
-  /// 用户 bareJid（用于群组成员标识）
+  /// 用户 bareJid（用于 XMPP 群组成员标识）
   final String userBareJid;
+
+  /// 用户 ID（用于 API 模式添加成员）
+  final int? userId;
+
   final String name;
   final String? avatarUrl;
 }
@@ -349,34 +353,54 @@ class _CreateGroupPageState extends ConsumerState<CreateGroupPage> {
   }
 
   /// 创建群聊
+  ///
+  /// 根据 DataSourceMode 自动选择创建方式：
+  /// - xmpp: 使用 XMPP 协议 (XEP-0045)
+  /// - hybridClassId/apiIncremental: 使用业务 API
   Future<void> _onCreate() async {
     if (!_canCreate()) return;
 
     setState(() => _isCreating = true);
 
-    final useCase = ref.read(createGroupUseCaseProvider);
-
+    final service = ref.read(groupOperationServiceProvider);
     final l10n = AppLocalizations.of(context);
+
+    // 获取当前用户 JID（创建者）
+    final currentUserJid = ref.read(connectedImJidProvider);
+    if (currentUserJid == null) {
+      setState(() => _isCreating = false);
+      AppToast.error(context, l10n.networkError);
+      return;
+    }
 
     // 群名称：如果用户未输入，生成默认名称
     final groupName = _groupNameController.text.trim().isNotEmpty
         ? _groupNameController.text.trim()
         : l10n.defaultGroupName(_selectedMembers.length + 1);
 
-    // Phase 15.3: 使用权限 Provider 检查创建权限
-    final permissions = ref.read(imPermissionsProvider);
+    // 成员列表：包含选择的成员 + 创建者自己
+    final allMemberJids = [..._selectedMembers, currentUserJid];
 
-    final result = await useCase.execute(CreateGroupRequest(
+    // 提取选中成员的 userId（用于 API 模式）
+    final selectedContacts = widget.contacts
+        .where((c) => _selectedMembers.contains(c.userBareJid))
+        .toList();
+    final memberUserIds = selectedContacts
+        .map((c) => c.userId)
+        .whereType<int>()
+        .toList();
+
+    final result = await service.createGroup(
       name: groupName,
-      memberBareJids: _selectedMembers.toList(),
-      isCreatorAdmin: permissions.isAdmin,
-    ));
+      memberJids: allMemberJids,
+      memberUserIds: memberUserIds,
+    );
 
     if (!mounted) return;
     setState(() => _isCreating = false);
 
-    if (result.success && result.group != null) {
-      Navigator.of(context).pop(result.group!.roomBareJid);
+    if (result.success && result.roomBareJid != null) {
+      Navigator.of(context).pop(result.roomBareJid);
       AppToast.success(context, l10n.groupCreatedSuccess);
     } else {
       AppToast.error(context, result.errorMessage ?? l10n.createFailed);

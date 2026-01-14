@@ -32,13 +32,17 @@ abstract class GroupOperationService {
   /// 创建群组
   ///
   /// [name] 群名称
-  /// [memberJids] 初始成员 bareJid 列表（不含创建者）
+  /// [memberJids] 初始成员 bareJid 列表（XMPP 模式使用）
+  /// [memberUserIds] 初始成员 userId 列表（API 模式使用）
   /// [description] 群描述（可选）
+  ///
+  /// 注意：API 模式优先使用 memberUserIds，XMPP 模式使用 memberJids
   ///
   /// 返回创建结果，包含 roomBareJid
   Future<CreateGroupResult> createGroup({
     required String name,
-    required List<String> memberJids,
+    List<String> memberJids = const [],
+    List<int> memberUserIds = const [],
     String? description,
   });
 
@@ -75,11 +79,15 @@ abstract class GroupOperationService {
   /// 邀请成员
   ///
   /// [roomBareJid] 群 JID
-  /// [memberJids] 要邀请的成员 bareJid 列表
+  /// [memberJids] 要邀请的成员 bareJid 列表（XMPP 模式使用）
+  /// [memberUserIds] 要邀请的成员 userId 列表（API 模式使用）
   /// [reason] 邀请原因（可选）
+  ///
+  /// 注意：API 模式优先使用 memberUserIds，XMPP 模式使用 memberJids
   Future<InviteMembersResult> inviteMembers({
     required String roomBareJid,
-    required List<String> memberJids,
+    List<String> memberJids = const [],
+    List<int> memberUserIds = const [],
     String? reason,
   });
 
@@ -140,6 +148,41 @@ abstract class GroupOperationService {
   Future<UpdateGroupResult> setAnnouncement({
     required String roomBareJid,
     required String announcement,
+  });
+
+  /// 设置全员禁言
+  ///
+  /// [roomBareJid] 群 JID
+  /// [muteAll] 是否全员禁言
+  ///
+  /// 仅管理员可执行
+  Future<UpdateGroupResult> setMuteAll({
+    required String roomBareJid,
+    required bool muteAll,
+  });
+
+  /// 禁言成员
+  ///
+  /// [roomBareJid] 群 JID
+  /// [memberJid] 成员 bareJid
+  /// [muted] 是否禁言
+  /// [duration] 禁言时长（秒），0 表示永久
+  ///
+  /// 仅管理员可执行
+  Future<UpdateGroupResult> muteMember({
+    required String roomBareJid,
+    required String memberJid,
+    required bool muted,
+    int? duration,
+  });
+
+  /// 修改群内昵称
+  ///
+  /// [roomBareJid] 群 JID
+  /// [nickname] 新昵称
+  Future<UpdateGroupResult> updateMyNickname({
+    required String roomBareJid,
+    required String nickname,
   });
 
   // ===========================================================================

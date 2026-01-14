@@ -11,9 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
-import '../../../domain/usecases/group/set_announcement_usecase.dart';
+import '../../../data/features/groups/services/group_operation_service_provider.dart';
 import '../../providers/group/group_members_provider.dart';
-import '../../providers/usecase_providers.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 群公告编辑页
@@ -193,16 +192,20 @@ class _AnnouncementEditPageState extends ConsumerState<AnnouncementEditPage> {
   }
 
   /// 保存公告
+  ///
+  /// v2.10: 使用 GroupOperationService，根据 DataSourceMode 自动选择实现：
+  /// - apiIncremental: API (PATCH /api/v2/im/conversations/:id)
+  /// - xmpp: XMPP (XEP-0045 room config)
   Future<void> _onSave(AppLocalizations l10n) async {
     if (_isLoading) return;
 
     setState(() => _isLoading = true);
 
-    final useCase = ref.read(setAnnouncementUseCaseProvider);
-    final result = await useCase.execute(SetAnnouncementRequest(
-      groupBareJid: widget.groupBareJid,
+    final service = ref.read(groupOperationServiceProvider);
+    final result = await service.setAnnouncement(
+      roomBareJid: widget.groupBareJid,
       announcement: _controller.text.trim(),
-    ));
+    );
 
     if (!mounted) return;
 

@@ -46,17 +46,23 @@ class ApiGroupOperationService implements GroupOperationService {
   @override
   Future<CreateGroupResult> createGroup({
     required String name,
-    required List<String> memberJids,
+    List<String> memberJids = const [],
+    List<int> memberUserIds = const [],
     String? description,
   }) async {
     try {
-      imLog('创建群组: $name, 成员: ${memberJids.length}', tag: _tag);
+      imLog('创建群组: $name, 成员UserIds: ${memberUserIds.length}, 成员Jids: ${memberJids.length}', tag: _tag);
+
+      // API 模式需要 memberUserIds（整数用户 ID）
+      if (memberUserIds.isEmpty) {
+        imLogWarn('⚠️ memberUserIds 为空，API 可能无法正确添加成员', tag: _tag);
+      }
 
       final response = await _dio.post(
         _basePath,
         data: {
           'name': name,
-          'memberJids': memberJids,
+          'memberUserIds': memberUserIds,
           if (description != null) 'description': description,
         },
       );
@@ -137,8 +143,9 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
-      final response = await _dio.delete(
-        '$_basePath/$conversationId/members/me',
+      // API: POST /api/v2/im/conversations/:id/quit
+      final response = await _dio.post(
+        '$_basePath/$conversationId/quit',
       );
 
       final data = SafeJsonParser.asMap(response.data);
@@ -224,13 +231,16 @@ class ApiGroupOperationService implements GroupOperationService {
   @override
   Future<InviteMembersResult> inviteMembers({
     required String roomBareJid,
-    required List<String> memberJids,
+    List<String> memberJids = const [],
+    List<int> memberUserIds = const [],
     String? reason,
   }) async {
     try {
-      imLog('邀请成员: $roomBareJid, 成员数: ${memberJids.length}', tag: _tag);
+      imLog('邀请成员: $roomBareJid, userIds: ${memberUserIds.length}, jids: ${memberJids.length}', tag: _tag);
 
-      if (memberJids.isEmpty) {
+      // API 模式需要 memberUserIds
+      if (memberUserIds.isEmpty) {
+        imLogWarn('⚠️ memberUserIds 为空，API 可能无法正确添加成员', tag: _tag);
         return InviteMembersResult.failure(
           errorCode: GroupOperationErrorCodes.unknown,
           errorMessage: '请选择要邀请的成员',
@@ -245,11 +255,11 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
+      // API: POST /api/v2/im/conversations/:id/members, body: { userIds: [int] }
       final response = await _dio.post(
         '$_basePath/$conversationId/members',
         data: {
-          'memberJids': memberJids,
-          if (reason != null) 'reason': reason,
+          'userIds': memberUserIds,
         },
       );
 
@@ -264,15 +274,11 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
-      final resultData = SafeJsonParser.getMap(data, 'data');
-      final invitedCount = SafeJsonParser.getInt(resultData, 'invitedCount') ?? memberJids.length;
-      final failedJidsList = SafeJsonParser.getList(resultData, 'failedJids');
-      final failedJids = failedJidsList.whereType<String>().toList();
-
-      imLog('邀请成员成功: $invitedCount', tag: _tag);
+      // API 返回可能不含详细结果，使用传入数量作为默认值
+      imLog('邀请成员成功: ${memberUserIds.length}', tag: _tag);
       return InviteMembersResult.success(
-        invitedCount: invitedCount,
-        failedJids: failedJids,
+        invitedCount: memberUserIds.length,
+        failedJids: [],
       );
     } on DioException catch (e) {
       imLogError('邀请成员失败: ${e.message}', tag: _tag);
@@ -344,12 +350,22 @@ class ApiGroupOperationService implements GroupOperationService {
     }
   }
 
+  /// 设置成员角色
+  ///
+  /// **注意**: apiIncremental 模式下暂不使用此功能。
+  /// 业务系统中成员角色由业务角色（班级身份等）决定，
+  /// 而非 IM 层面的群角色，因此此 API 调用不会产生实际业务效果。
+  ///
+  /// 保留此实现以保持接口完整性，未来如需使用可直接启用。
   @override
   Future<SetMemberRoleResult> setMemberRole({
     required String roomBareJid,
     required String memberJid,
     required GroupMemberRole role,
   }) async {
+    // apiIncremental 模式下，角色由业务系统管理，此 API 暂不使用
+    imLogWarn('setMemberRole: apiIncremental 模式下暂不使用，角色由业务系统管理', tag: _tag);
+
     try {
       imLog('设置成员角色: $roomBareJid, 成员: $memberJid, 角色: $role', tag: _tag);
 
@@ -363,10 +379,12 @@ class ApiGroupOperationService implements GroupOperationService {
 
       final userId = _extractUserIdFromJid(memberJid);
 
-      final response = await _dio.patch(
-        '$_basePath/$conversationId/members/$userId',
+      // API: PUT /api/v2/im/conversations/:id/members/:userId/role
+      // body: { role: int } (0=普通成员, 1=管理员)
+      final response = await _dio.put(
+        '$_basePath/$conversationId/members/$userId/role',
         data: {
-          'role': _memberRoleToApiRole(role),
+          'role': _memberRoleToApiRoleInt(role),
         },
       );
 
@@ -414,13 +432,21 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
-      final userId = _extractUserIdFromJid(newOwnerJid);
+      final userIdStr = _extractUserIdFromJid(newOwnerJid);
+      final newOwnerUserId = int.tryParse(userIdStr);
+      if (newOwnerUserId == null) {
+        return TransferOwnerResult.failure(
+          errorCode: GroupOperationErrorCodes.unknown,
+          errorMessage: '无效的用户ID',
+        );
+      }
 
-      // 设置新群主角色
-      final response = await _dio.patch(
-        '$_basePath/$conversationId/members/$userId',
+      // API: PUT /api/v2/im/conversations/:id/transfer
+      // body: { newOwnerUserId: int }
+      final response = await _dio.put(
+        '$_basePath/$conversationId/transfer',
         data: {
-          'role': 'owner',
+          'newOwnerUserId': newOwnerUserId,
         },
       );
 
@@ -479,7 +505,8 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
-      final response = await _dio.patch(
+      // API: PUT /api/v2/im/conversations/:id
+      final response = await _dio.put(
         '$_basePath/$conversationId',
         data: {
           'name': newName,
@@ -530,7 +557,8 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
-      final response = await _dio.patch(
+      // API: PUT /api/v2/im/conversations/:id
+      final response = await _dio.put(
         '$_basePath/$conversationId',
         data: {
           'announcement': announcement,
@@ -558,6 +586,167 @@ class ApiGroupOperationService implements GroupOperationService {
       );
     } catch (e) {
       imLogError('设置群公告失败: $e', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: GroupOperationErrorCodes.unknown,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  @override
+  Future<UpdateGroupResult> setMuteAll({
+    required String roomBareJid,
+    required bool muteAll,
+  }) async {
+    try {
+      imLog('设置全员禁言: $roomBareJid, muteAll: $muteAll', tag: _tag);
+
+      final conversationId = await _getConversationIdByJid(roomBareJid);
+      if (conversationId == null) {
+        return UpdateGroupResult.failure(
+          errorCode: GroupOperationErrorCodes.groupNotFound,
+          errorMessage: '群组不存在',
+        );
+      }
+
+      // API: PUT /api/v2/im/conversations/:id/mute-all
+      final response = await _dio.put(
+        '$_basePath/$conversationId/mute-all',
+        data: {
+          'muteAll': muteAll,
+        },
+      );
+
+      final data = SafeJsonParser.asMap(response.data);
+      final code = SafeJsonParser.getInt(data, 'code');
+
+      if (code != 0) {
+        final message = SafeJsonParser.getString(data, 'message') ?? 'Unknown error';
+        return UpdateGroupResult.failure(
+          errorCode: GroupOperationErrorCodes.apiError,
+          errorMessage: message,
+        );
+      }
+
+      imLog('设置全员禁言成功', tag: _tag);
+      return UpdateGroupResult.success();
+    } on DioException catch (e) {
+      imLogError('设置全员禁言失败: ${e.message}', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: _mapDioErrorCode(e),
+        errorMessage: e.message ?? 'Network error',
+      );
+    } catch (e) {
+      imLogError('设置全员禁言失败: $e', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: GroupOperationErrorCodes.unknown,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  @override
+  Future<UpdateGroupResult> muteMember({
+    required String roomBareJid,
+    required String memberJid,
+    required bool muted,
+    int? duration,
+  }) async {
+    try {
+      imLog('禁言成员: $roomBareJid, 成员: $memberJid, muted: $muted', tag: _tag);
+
+      final conversationId = await _getConversationIdByJid(roomBareJid);
+      if (conversationId == null) {
+        return UpdateGroupResult.failure(
+          errorCode: GroupOperationErrorCodes.groupNotFound,
+          errorMessage: '群组不存在',
+        );
+      }
+
+      final userId = _extractUserIdFromJid(memberJid);
+
+      // API: PUT /api/v2/im/conversations/:id/members/:userId/mute
+      final response = await _dio.put(
+        '$_basePath/$conversationId/members/$userId/mute',
+        data: {
+          'muted': muted,
+          if (duration != null) 'duration': duration,
+        },
+      );
+
+      final data = SafeJsonParser.asMap(response.data);
+      final code = SafeJsonParser.getInt(data, 'code');
+
+      if (code != 0) {
+        final message = SafeJsonParser.getString(data, 'message') ?? 'Unknown error';
+        return UpdateGroupResult.failure(
+          errorCode: GroupOperationErrorCodes.apiError,
+          errorMessage: message,
+        );
+      }
+
+      imLog('禁言成员成功', tag: _tag);
+      return UpdateGroupResult.success();
+    } on DioException catch (e) {
+      imLogError('禁言成员失败: ${e.message}', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: _mapDioErrorCode(e),
+        errorMessage: e.message ?? 'Network error',
+      );
+    } catch (e) {
+      imLogError('禁言成员失败: $e', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: GroupOperationErrorCodes.unknown,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  @override
+  Future<UpdateGroupResult> updateMyNickname({
+    required String roomBareJid,
+    required String nickname,
+  }) async {
+    try {
+      imLog('修改群内昵称: $roomBareJid', tag: _tag);
+
+      final conversationId = await _getConversationIdByJid(roomBareJid);
+      if (conversationId == null) {
+        return UpdateGroupResult.failure(
+          errorCode: GroupOperationErrorCodes.groupNotFound,
+          errorMessage: '群组不存在',
+        );
+      }
+
+      // API: PUT /api/v2/im/conversations/:id/my-nickname
+      final response = await _dio.put(
+        '$_basePath/$conversationId/my-nickname',
+        data: {
+          'nickname': nickname,
+        },
+      );
+
+      final data = SafeJsonParser.asMap(response.data);
+      final code = SafeJsonParser.getInt(data, 'code');
+
+      if (code != 0) {
+        final message = SafeJsonParser.getString(data, 'message') ?? 'Unknown error';
+        return UpdateGroupResult.failure(
+          errorCode: GroupOperationErrorCodes.apiError,
+          errorMessage: message,
+        );
+      }
+
+      imLog('修改群内昵称成功', tag: _tag);
+      return UpdateGroupResult.success();
+    } on DioException catch (e) {
+      imLogError('修改群内昵称失败: ${e.message}', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: _mapDioErrorCode(e),
+        errorMessage: e.message ?? 'Network error',
+      );
+    } catch (e) {
+      imLogError('修改群内昵称失败: $e', tag: _tag);
       return UpdateGroupResult.failure(
         errorCode: GroupOperationErrorCodes.unknown,
         errorMessage: e.toString(),
@@ -612,7 +801,7 @@ class ApiGroupOperationService implements GroupOperationService {
     return memberJid;
   }
 
-  /// GroupMemberRole -> API 角色字符串
+  /// GroupMemberRole -> API 角色字符串 (已废弃，保留用于 XMPP 模式)
   String _memberRoleToApiRole(GroupMemberRole role) {
     switch (role) {
       case GroupMemberRole.owner:
@@ -623,6 +812,21 @@ class ApiGroupOperationService implements GroupOperationService {
         return 'member';
       case GroupMemberRole.visitor:
         return 'visitor';
+    }
+  }
+
+  /// GroupMemberRole -> API 角色整数
+  ///
+  /// API 使用 int 类型：0=普通成员, 1=管理员, 2=群主
+  int _memberRoleToApiRoleInt(GroupMemberRole role) {
+    switch (role) {
+      case GroupMemberRole.owner:
+        return 2;
+      case GroupMemberRole.admin:
+        return 1;
+      case GroupMemberRole.member:
+      case GroupMemberRole.visitor:
+        return 0;
     }
   }
 

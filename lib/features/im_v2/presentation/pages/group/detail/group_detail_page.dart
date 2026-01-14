@@ -14,7 +14,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../../core/config/dist_config.dart';
-import '../../../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../../../core/i18n/app_localizations.dart';
 import '../../../../../../core/utils/error_utils.dart';
 import '../../../../../../shared/widgets/common/async_value_builder.dart';
@@ -26,11 +25,15 @@ import '../../../../data/infrastructure/database/app_database.dart' show GroupsC
 import '../../../../domain/entities/contact_info.dart';
 import '../../../../domain/entities/group_member.dart';
 import '../../../../domain/entities/group.dart' show GroupRole;
-import '../../../../domain/usecases/group/invite_member_usecase.dart';
+import '../../../../data/features/groups/services/group_operation_service_provider.dart';
 import '../../../providers/infrastructure/api_data_providers.dart' show apiGroupsDaoProvider;
+import '../../../../data/features/conversations/datasources/data_source_mode.dart';
+import '../../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationListDataSourceModeProvider, conversationApiDatasourceProvider, apiGroupSyncServiceProvider;
+import '../../../../core/monitoring/im_metrics.dart' show apiCallMetricsProvider, ApiEndpoint;
 import '../../../providers/group/bookmark_provider.dart';
 import '../../../providers/connection/connection_provider.dart' show connectedImJidProvider, connectionProvider;
-import '../../../providers/conversation/conversation_provider.dart' show conversationByIdProvider, conversationOperationsProvider, conversationRepositoryProvider, groupsDaoProvider;
+import '../../../providers/conversation/conversation_provider.dart' show conversationByIdProvider, conversationOperationsProvider, groupsDaoProvider;
 import '../../../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import '../../../providers/group/group_members_provider.dart';
 import '../../../theme/im_design_tokens.dart';
@@ -40,8 +43,9 @@ import '../../contact/class_contacts_page.dart';
 import '../../contact/contact_detail_page.dart';
 import '../../contact/contact_picker_page.dart';
 import '../group_members_page.dart';
+import '../../../providers/contact/contact_list_provider.dart' show filteredContactsProvider;
+import '../../../providers/group/group_detail_permission_provider.dart';
 import '../../chat/message_search_page.dart';
-import '../../../providers/usecase_providers.dart';
 import 'group_detail_actions.dart';
 import 'group_detail_dialogs.dart';
 
@@ -145,9 +149,6 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     final conversation = ref.watch(conversationByIdProvider(widget.groupBareJid));
     final isBookmarked = ref.watch(isGroupBookmarkedProvider(widget.groupBareJid));
     final connectionState = ref.watch(connectionProvider);
-    // ⭐ 业务管理员权限检查：只有业务管理员才能看到群成员列表
-    final authState = ref.watch(authProvider);
-    final isBusinessAdmin = authState.user?.isAdmin ?? false;
 
     final isMuted = _localMuted ?? conversation?.isMuted ?? false;
     final isPinned = _localPinned ?? conversation?.isPinned ?? false;
@@ -158,6 +159,13 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     // v18: 班级群判断：使用传入的 widget.classId
     // (ImGroup.classId 已迁移到 ApiGroups，在 build 中使用 widget.classId 作为同步来源)
     final effectiveClassId = widget.classId;
+
+    // v2.11: 使用 GroupDetailPermissionService 统一权限判断
+    final permissionParams = GroupDetailPermissionParams(
+      groupBareJid: widget.groupBareJid,
+      classId: effectiveClassId,
+    );
+    final permission = ref.watch(groupDetailPermissionProvider(permissionParams));
 
     // ⭐ Phase 27: Admin/Owner 自动查询 Affiliations，获取完整成员列表
     _queryAffiliationsIfNeeded(myRole, connectionState.isConnected);
@@ -176,9 +184,9 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           isMuted: isMuted,
           isPinned: isPinned,
           isBookmarked: isBookmarked,
-          myRole: myRole, // ⭐ 使用已计算的 myRole
-          isBusinessAdmin: isBusinessAdmin, // ⭐ 业务管理员权限
-          effectiveClassId: effectiveClassId, // v2.7.1: 传递有效的 classId
+          myRole: myRole,
+          effectiveClassId: effectiveClassId,
+          permission: permission,
         ),
       ),
     );
@@ -221,10 +229,10 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     required bool isPinned,
     required bool isBookmarked,
     required GroupRole myRole,
-    required bool isBusinessAdmin,
     required int? effectiveClassId,
+    required GroupDetailPermission? permission,
   }) {
-    // v2.7.1: 班级群支持下拉刷新（刷新群信息和群成员信息）
+    // v2.11: 使用 GroupDetailPermissionService 统一权限判断
     final Widget listView = ListView(
       children: [
         GroupInfoCard(
@@ -277,22 +285,22 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           myRole: myRole,
           onViewAllTap: () => _navigateToMemberList(effectiveClassId),
           onMemberTap: _onMemberTap,
-          // ⭐ 群成员管理按钮：只有业务管理员才能看到，班级群禁用
-          onAddMemberTap: effectiveClassId == null && isBusinessAdmin && myRole.canInviteMember
+          // v2.11: 使用 GroupDetailPermissionService 统一权限判断
+          onAddMemberTap: permission?.canManageMembers == true
               ? () => _onInviteMembers(l10n)
               : null,
-          onRemoveMemberTap: effectiveClassId == null && isBusinessAdmin && myRole.canRemoveMember
+          onRemoveMemberTap: permission?.canManageMembers == true
               ? () => _navigateToMemberList(effectiveClassId)
               : null,
         ),
-        // ⭐ 退出/解散群按钮：只有业务管理员才能看到，班级群完全隐藏（通过后台管理）
-        if (isBusinessAdmin && effectiveClassId == null) ...[
+        // v2.11: 使用 GroupDetailPermissionService 统一权限判断
+        if (permission?.canShowGroupActions == true) ...[
           const SizedBox(height: 12),
           GroupActionSection(
             colors: colors,
             leaveGroupText: l10n.leaveGroup,
             onLeaveGroup: () => _handleLeaveGroup(l10n),
-            isOwner: myRole.isOwner,
+            isOwner: permission?.canDisbandGroup ?? false,
             disbandGroupText: l10n.disbandGroup,
             onDisbandGroup: () => _handleDisbandGroup(l10n),
           ),
@@ -300,30 +308,120 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
       ],
     );
 
-    // v2.7.1: 班级群添加下拉刷新支持
-    // v2.8: 刷新失败时显示 Toast 提示
-    if (effectiveClassId != null) {
+    // v2.11: 使用 GroupDetailPermissionService 统一权限判断
+    if (permission?.canRefresh == true) {
       return RefreshIndicator(
-        onRefresh: () async {
-          imLog('下拉刷新触发 - classId=$effectiveClassId, groupBareJid=${widget.groupBareJid}', tag: 'GroupDetailPage');
-          try {
-            final orchestrator = ref.read(dataSyncOrchestratorProvider);
-            final count = await orchestrator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
-            imLogSuccess('刷新完成 - 同步了 $count 个成员', tag: 'GroupDetailPage');
-          } catch (e, stack) {
-            imLogError('刷新失败', tag: 'GroupDetailPage', error: e, stackTrace: stack);
-            // 显示 toast 提示刷新失败
-            if (mounted) {
-              final message = ErrorUtils.extractMessage(e, fallback: l10n.networkError);
-              AppToast.error(context, message);
-            }
-          }
-        },
+        onRefresh: () => _onRefresh(effectiveClassId, l10n),
         child: listView,
       );
     }
 
     return listView;
+  }
+
+  // ===========================================================================
+  // v2.9.1: 下拉刷新
+  // ===========================================================================
+
+  /// 下拉刷新处理
+  ///
+  /// 根据数据源模式执行不同的刷新逻辑：
+  /// - apiIncremental: 调用 v2 API 刷新群信息和成员
+  /// - hybridClassId (班级群): 同步班级群成员
+  Future<void> _onRefresh(int? effectiveClassId, AppLocalizations l10n) async {
+    final mode = ref.read(conversationListDataSourceModeProvider);
+    final normalizedJid = JidHelper.normalizeBareJid(widget.groupBareJid);
+
+    imLog('下拉刷新触发 - mode=$mode, groupBareJid=$normalizedJid', tag: 'GroupDetailPage');
+
+    if (mode == DataSourceMode.apiIncremental) {
+      // apiIncremental 模式：调用 v2 API 刷新
+      await _refreshFromApiIncremental(normalizedJid, l10n);
+    } else if (effectiveClassId != null) {
+      // hybridClassId 模式且是班级群：同步班级群成员
+      await _refreshClassGroupMembers(effectiveClassId, l10n);
+    } else {
+      // 其他情况：仅提示暂无刷新支持
+      imLog('当前模式不支持刷新: mode=$mode', tag: 'GroupDetailPage');
+    }
+  }
+
+  /// apiIncremental 模式下的刷新逻辑
+  ///
+  /// 1. 调用 by-jid API 获取最新群信息
+  /// 2. 同步到 ApiGroups 表
+  /// 3. 同步群成员到 ApiGroupMembers 表
+  Future<void> _refreshFromApiIncremental(String normalizedJid, AppLocalizations l10n) async {
+    final apiDatasource = ref.read(conversationApiDatasourceProvider);
+    final apiGroupSyncService = ref.read(apiGroupSyncServiceProvider);
+    final apiMetrics = ref.read(apiCallMetricsProvider);
+
+    try {
+      // 1. 调用 by-jid API 获取群信息
+      imLog('📡 调用 by-jid API 刷新群信息', tag: 'GroupDetailPage');
+      final stopwatch = Stopwatch()..start();
+
+      final conversation = await apiDatasource.getConversationByJid(normalizedJid);
+      stopwatch.stop();
+
+      // 记录 API 调用
+      apiMetrics.recordCall(
+        ApiEndpoint.conversationByJid,
+        stopwatch,
+        param: normalizedJid,
+        error: conversation == null ? 'not_found' : null,
+      );
+
+      if (conversation == null) {
+        imLogWarn('by-jid API 未找到会话: $normalizedJid', tag: 'GroupDetailPage');
+        if (mounted) {
+          AppToast.info(context, '群信息暂无更新');
+        }
+        return;
+      }
+
+      // 2. 同步群信息到数据库
+      await apiGroupSyncService.syncConversationsToLocal([conversation]);
+      imLogSuccess('群信息已同步: name=${conversation.name}', tag: 'GroupDetailPage');
+
+      // 3. 同步群成员
+      final result = await apiGroupSyncService.syncGroupMembers(
+        conversationId: conversation.id,
+        roomBareJid: normalizedJid,
+      );
+
+      // 记录成员 API 调用
+      apiMetrics.recordCall(ApiEndpoint.members, stopwatch, param: normalizedJid);
+
+      imLogSuccess('群成员已同步: ${result.total} 个成员', tag: 'GroupDetailPage');
+
+      if (mounted) {
+        // 通知 groupMembersProvider 刷新
+        ref.invalidate(groupMembersProvider(normalizedJid));
+        AppToast.success(context, '刷新成功');
+      }
+    } catch (e, stack) {
+      imLogError('apiIncremental 刷新失败', tag: 'GroupDetailPage', error: e, stackTrace: stack);
+      if (mounted) {
+        final message = ErrorUtils.extractMessage(e, fallback: l10n.networkError);
+        AppToast.error(context, message);
+      }
+    }
+  }
+
+  /// 班级群成员刷新逻辑
+  Future<void> _refreshClassGroupMembers(int classId, AppLocalizations l10n) async {
+    try {
+      final orchestrator = ref.read(dataSyncOrchestratorProvider);
+      final count = await orchestrator.syncClassGroupMembers(widget.groupBareJid, classId);
+      imLogSuccess('刷新完成 - 同步了 $count 个成员', tag: 'GroupDetailPage');
+    } catch (e, stack) {
+      imLogError('刷新失败', tag: 'GroupDetailPage', error: e, stackTrace: stack);
+      if (mounted) {
+        final message = ErrorUtils.extractMessage(e, fallback: l10n.networkError);
+        AppToast.error(context, message);
+      }
+    }
   }
 
   // ===========================================================================
@@ -461,6 +559,10 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
   // ===========================================================================
 
   /// 邀请成员（直接跳转到联系人选择页）
+  ///
+  /// v2.10: 使用 GroupOperationService，根据 DataSourceMode 自动选择实现：
+  /// - apiIncremental: API (POST /api/v2/im/conversations/:id/members)
+  /// - xmpp: XMPP (MUC invite)
   Future<void> _onInviteMembers(AppLocalizations l10n) async {
     // 获取现有成员 JID 列表，用于排除
     final membersAsync = ref.read(groupMembersProvider(widget.groupBareJid));
@@ -478,12 +580,21 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
 
     if (selectedJids == null || selectedJids.isEmpty || !mounted) return;
 
+    // 从联系人列表中提取 memberUserIds（用于 API 模式）
+    final contactsAsync = ref.read(filteredContactsProvider);
+    final contacts = contactsAsync.valueOrNull ?? [];
+    final selectedContacts = contacts
+        .where((c) => selectedJids.contains(JidHelper.normalizeBareJid(c.userBareJid)))
+        .toList();
+    final memberUserIds = selectedContacts.map((c) => c.uid).toList();
+
     // 执行邀请操作
-    final useCase = ref.read(inviteMemberUseCaseProvider);
-    final result = await useCase.execute(InviteMemberRequest(
-      groupBareJid: widget.groupBareJid,
+    final service = ref.read(groupOperationServiceProvider);
+    final result = await service.inviteMembers(
+      roomBareJid: widget.groupBareJid,
       memberJids: selectedJids,
-    ));
+      memberUserIds: memberUserIds,
+    );
 
     if (!mounted) return;
 
