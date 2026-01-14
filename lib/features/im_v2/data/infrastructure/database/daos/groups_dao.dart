@@ -227,20 +227,26 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
 
   /// 删除群组
   ///
-  /// 使用事务确保原子性：同时删除群组和所有成员
+  /// 使用事务确保原子性：同时删除群组、所有成员和对应的会话
+  ///
+  /// 场景：
+  /// - 群主解散群组（disbandGroup）
+  /// - 数据清理
   Future<void> deleteGroup(String roomBareJid) async {
     // ⭐ 入口规范化：确保 JID 小写化
     final bareJid = JidHelper.normalizeBareJid(roomBareJid);
 
     // ⭐ 使用事务确保原子性
     await transaction(() async {
-      // 先删除群组成员
+      // 1. 删除群组成员
       await (delete(groupMembers)..where((m) => m.roomBareJid.equals(bareJid))).go();
-      // 再删除群组
+      // 2. 删除群组
       await (delete(groups)..where((g) => g.roomBareJid.equals(bareJid))).go();
+      // 3. 删除对应的会话（群组 JID 就是会话 JID）
+      await (delete(db.conversations)..where((c) => c.bareJid.equals(bareJid))).go();
     });
 
-    Logger.info('🗑️ GroupsDao: 删除群组 $bareJid（含成员，事务完成）');
+    Logger.info('🗑️ GroupsDao: 删除群组 $bareJid（含成员和会话，事务完成）');
   }
 
   /// 更新群组最后活跃时间
