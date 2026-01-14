@@ -7,6 +7,7 @@ import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/debug/build_info_page.dart';
 import '../../../../shared/debug/env_switch_page.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
+import '../../../im_v2/presentation/services/push_initializer.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/password_field.dart';
 
@@ -450,8 +451,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           AppToast.info(context, '首次登录，请修改密码');
           context.go('/change-password');
         } else {
+          // 登录成功后检查通知权限（带 context 显示弹窗）
+          // ignore: use_build_context_synchronously
+          await PushInitializer.requestNotificationPermission(context);
           // 正常登录，跳转到首页
-          context.go('/');
+          if (mounted) context.go('/');
         }
       }
     } catch (e) {

@@ -5,6 +5,7 @@ import 'mobile_layout.dart';
 import 'desktop_layout.dart';
 import '../responsive/responsive_helper.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
+import '../../features/im_v2/presentation/services/push_initializer.dart';
 
 /// 主布局组件 - AriseEdx响应式布局入口
 ///
@@ -114,13 +115,20 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
         (_previousAuthStatus == AuthStatus.unauthenticated ||
             _previousAuthStatus == null);
 
-    if (isJustAuthenticated && _currentIndex != 0) {
+    if (isJustAuthenticated) {
       // 使用 addPostFrameCallback 避免在 build 中调用 setState
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          setState(() {
-            _currentIndex = 0;
-          });
+          // 重置到首页
+          if (_currentIndex != 0) {
+            setState(() {
+              _currentIndex = 0;
+            });
+          }
+          // 检查通知权限（带 context 显示弹窗）
+          // 仅在 App 启动时恢复登录态的场景触发
+          // 登录页登录的场景在 login_page.dart 中处理
+          PushInitializer.requestNotificationPermission(context);
         }
       });
     }
