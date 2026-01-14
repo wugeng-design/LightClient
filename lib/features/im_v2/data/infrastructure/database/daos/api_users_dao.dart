@@ -61,6 +61,12 @@ class ApiUsersDao extends DatabaseAccessor<AppDatabase>
       updatedAt: Value(DateTime.now()),
     );
 
+    // 判断是否有有效数据（有 name 说明是有效用户）
+    // 有效数据时自动恢复 status 为 active
+    final hasValidName = normalizedUser.name.present &&
+        normalizedUser.name.value != null &&
+        normalizedUser.name.value!.isNotEmpty;
+
     await into(apiUsers).insert(
       normalizedUser,
       onConflict: DoUpdate(
@@ -79,6 +85,10 @@ class ApiUsersDao extends DatabaseAccessor<AppDatabase>
               : const Value.absent(),
           gender: normalizedUser.gender.present
               ? normalizedUser.gender
+              : const Value.absent(),
+          // 有有效 name 时自动恢复为 active（说明用户数据有效）
+          status: hasValidName
+              ? const Value('active')
               : const Value.absent(),
           updatedAt: Value(DateTime.now()),
         ),
@@ -154,6 +164,11 @@ class ApiUsersDao extends DatabaseAccessor<AppDatabase>
           updatedAt: Value(DateTime.now()),
         );
 
+        // 判断是否有有效数据（有 name 说明是有效用户）
+        final hasValidName = normalizedUser.name.present &&
+            normalizedUser.name.value != null &&
+            normalizedUser.name.value!.isNotEmpty;
+
         batch.insert(
           apiUsers,
           normalizedUser,
@@ -173,6 +188,10 @@ class ApiUsersDao extends DatabaseAccessor<AppDatabase>
                   : const Value.absent(),
               gender: normalizedUser.gender.present
                   ? normalizedUser.gender
+                  : const Value.absent(),
+              // 有有效 name 时自动恢复为 active
+              status: hasValidName
+                  ? const Value('active')
                   : const Value.absent(),
               updatedAt: Value(DateTime.now()),
             ),
@@ -280,5 +299,76 @@ class ApiUsersDao extends DatabaseAccessor<AppDatabase>
   Future<void> deleteAll() async {
     await delete(apiUsers).go();
     imLog('已清空所有业务用户信息', tag: 'ApiUsersDao');
+  }
+
+  // ============ 用户状态管理 ============
+
+  /// 检查用户是否被标记为无效
+  ///
+  /// 无效用户：API 查询不到 uid 的用户（可能已被删除）
+  /// 用于避免对无效用户重复触发同步请求
+  Future<bool> isUserInvalid(String bareJid) async {
+    final normalizedJid = JidHelper.normalizeBareJid(bareJid);
+    final user = await getByBareJid(normalizedJid);
+    return user?.status == 'invalid';
+  }
+
+  /// 标记用户为无效
+  ///
+  /// 当同步群成员后仍查不到该用户的 uid 时调用
+  /// 无效用户不会再触发同步请求
+  Future<void> markAsInvalid(String bareJid) async {
+    final normalizedJid = JidHelper.normalizeBareJid(bareJid);
+
+    // 如果用户不存在，先创建一条记录
+    final existing = await getByBareJid(normalizedJid);
+    if (existing == null) {
+      await into(apiUsers).insert(ApiUsersCompanion(
+        bareJid: Value(normalizedJid),
+        status: const Value('invalid'),
+        updatedAt: Value(DateTime.now()),
+      ));
+      imLog('创建无效用户记录: $normalizedJid', tag: 'ApiUsersDao');
+    } else {
+      await (update(apiUsers)
+            ..where((u) => u.bareJid.equals(normalizedJid)))
+          .write(ApiUsersCompanion(
+        status: const Value('invalid'),
+        updatedAt: Value(DateTime.now()),
+      ));
+      imLog('标记用户为无效: $normalizedJid', tag: 'ApiUsersDao');
+    }
+  }
+
+  /// 恢复用户为有效状态
+  ///
+  /// 当通过任何途径成功获取到用户信息时调用
+  Future<void> markAsActive(String bareJid) async {
+    final normalizedJid = JidHelper.normalizeBareJid(bareJid);
+    await (update(apiUsers)
+          ..where((u) => u.bareJid.equals(normalizedJid)))
+        .write(ApiUsersCompanion(
+      status: const Value('active'),
+      updatedAt: Value(DateTime.now()),
+    ));
+  }
+
+  /// 获取所有无效用户
+  ///
+  /// 用于调试和统计
+  Future<List<ApiUser>> getInvalidUsers() async {
+    final query = select(apiUsers)
+      ..where((u) => u.status.equals('invalid'))
+      ..orderBy([(u) => OrderingTerm.desc(u.updatedAt)]);
+    return query.get();
+  }
+
+  /// 获取无效用户数量
+  Future<int> getInvalidUserCount() async {
+    final query = selectOnly(apiUsers)
+      ..where(apiUsers.status.equals('invalid'))
+      ..addColumns([apiUsers.bareJid.count()]);
+    final result = await query.getSingle();
+    return result.read(apiUsers.bareJid.count()) ?? 0;
   }
 }

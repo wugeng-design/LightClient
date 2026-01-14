@@ -32,6 +32,7 @@ import '../../data/features/conversations/datasources/conversation_list_data_sou
     show conversationListDataSourceModeProvider, conversationApiDatasourceProvider, apiGroupSyncServiceProvider;
 import '../providers/infrastructure/api_data_providers.dart'
     show apiGroupsDaoRequiredProvider, apiGroupMembersDaoRequiredProvider;
+import '../providers/conversation/conversation_provider.dart' show apiUsersDaoProvider;
 
 /// 群成员同步触发器 Provider
 ///
@@ -227,7 +228,31 @@ class GroupMemberSyncTrigger {
     _debounceTimers.remove(roomBareJid);
 
     // 取出待验证成员
-    final membersToVerify = _pendingMembers.remove(roomBareJid) ?? {};
+    var membersToVerify = _pendingMembers.remove(roomBareJid) ?? {};
+
+    // 过滤掉数据库中已标记为无效的用户
+    final apiUsersDao = _ref.read(apiUsersDaoProvider);
+    if (membersToVerify.isNotEmpty) {
+      final validMembers = <String>{};
+      for (final jid in membersToVerify) {
+        final isInvalid = await apiUsersDao.isUserInvalid(jid);
+        if (!isInvalid) {
+          validMembers.add(jid);
+        } else {
+          imLog('跳过数据库中标记为无效的用户: $jid', tag: 'GroupMemberSyncTrigger');
+        }
+      }
+      membersToVerify = validMembers;
+    }
+
+    // 如果所有待验证成员都是无效用户，跳过同步
+    if (membersToVerify.isEmpty) {
+      imLog(
+        '所有待验证成员都是无效用户，跳过同步: $roomBareJid',
+        tag: 'GroupMemberSyncTrigger',
+      );
+      return;
+    }
 
     // 标记为正在同步
     _syncingGroups.add(roomBareJid);
@@ -313,7 +338,10 @@ class GroupMemberSyncTrigger {
 
   /// 验证待验证成员（同步完成后检查是否已存在）
   ///
-  /// 如果同步成功但成员仍不存在，标记为"已知缺失"
+  /// 验证逻辑：
+  /// 1. 检查成员是否在 api_group_members 中（活跃成员）
+  /// 2. 如果不在，检查 api_users 是否有该用户的 uid
+  /// 3. 如果没有 uid，标记用户为无效（持久化到数据库）
   Future<void> _verifyPendingMembers(
     String roomBareJid,
     Set<String> membersToVerify,
@@ -322,6 +350,7 @@ class GroupMemberSyncTrigger {
 
     try {
       final apiGroupMembersDao = _ref.read(apiGroupMembersDaoRequiredProvider);
+      final apiUsersDao = _ref.read(apiUsersDaoProvider);
 
       // 获取当前群的所有成员 JID
       final existingMembers = await apiGroupMembersDao.getActiveMembers(roomBareJid);
@@ -335,13 +364,26 @@ class GroupMemberSyncTrigger {
           .toList();
 
       if (stillMissing.isNotEmpty) {
-        // 标记为已知缺失
+        // 标记为内存中的已知缺失（快速查找）
         _addKnownMissingMembers(roomBareJid, stillMissing);
 
+        // 检查这些缺失成员是否有有效的 uid
+        // 如果没有 uid，标记为无效用户（持久化到数据库）
+        int invalidCount = 0;
+        for (final jid in stillMissing) {
+          final user = await apiUsersDao.getByBareJid(jid);
+          // 用户不存在 或 用户存在但没有 uid → 标记为无效
+          if (user == null || user.uid == null) {
+            await apiUsersDao.markAsInvalid(jid);
+            invalidCount++;
+          }
+        }
+
         imLogWarn(
-          '同步完成但 ${stillMissing.length} 个成员仍未找到，标记为已知缺失:\n'
+          '同步完成但 ${stillMissing.length} 个成员仍未找到:\n'
           '群: $roomBareJid\n'
           '缺失成员: ${stillMissing.take(5).join(", ")}${stillMissing.length > 5 ? "..." : ""}\n'
+          '标记为无效用户: $invalidCount 个\n'
           '可能原因: 用户已被删除 / 从未在该群 / API 数据不完整',
           tag: 'GroupMemberSyncTrigger',
         );

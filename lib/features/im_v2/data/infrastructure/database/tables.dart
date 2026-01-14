@@ -962,6 +962,21 @@ class ApiUsers extends Table {
   /// 值域：male, female, unknown
   TextColumn get gender => text().nullable()();
 
+  /// 用户状态
+  ///
+  /// 值域：
+  /// - active: 正常用户（默认）
+  /// - invalid: 无效用户（API 查询不到，可能已被删除）
+  ///
+  /// 标记逻辑：
+  /// - 同步群成员后仍查不到该用户 → 标记为 invalid
+  /// - 任何途径（class/group/contact）成功获取到用户信息 → 自动恢复为 active
+  ///
+  /// 用途：
+  /// - 避免对无效用户重复触发同步请求
+  /// - 全局生效，该用户在所有群都不会再触发同步
+  TextColumn get status => text().withDefault(const Constant('active'))();
+
   /// 最后更新时间
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
