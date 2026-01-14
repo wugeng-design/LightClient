@@ -360,6 +360,23 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['noMembersFound'] ?? '未找到相关成员';
   String get noMembers =>
       _localizedValues[locale.languageCode]?['noMembers'] ?? '暂无成员';
+  String get noMembersToRemove =>
+      _localizedValues[locale.languageCode]?['noMembersToRemove'] ?? '没有可移除的成员';
+  String get confirmRemove =>
+      _localizedValues[locale.languageCode]?['confirmRemove'] ?? '确认移除';
+  String removeMembersConfirm(int count) =>
+      _localizedValues[locale.languageCode]?['removeMembersConfirm']
+          ?.replaceAll('{count}', count.toString()) ??
+      '确定要将 $count 名成员移出群聊吗？';
+  String removeMembersSuccess(int count) =>
+      _localizedValues[locale.languageCode]?['removeMembersSuccess']
+          ?.replaceAll('{count}', count.toString()) ??
+      '成功移除 $count 名成员';
+  String removeMembersPartial(int success, int fail) =>
+      _localizedValues[locale.languageCode]?['removeMembersPartial']
+          ?.replaceAll('{success}', success.toString())
+          .replaceAll('{fail}', fail.toString()) ??
+      '成功移除 $success 名，$fail 名失败';
   String get loadFailed =>
       _localizedValues[locale.languageCode]?['loadFailed'] ?? '加载失败';
   String get viewClassMembers =>
@@ -1329,6 +1346,11 @@ class AppLocalizations {
       'searchMembers': '搜索成员',
       'noMembersFound': '未找到相关成员',
       'noMembers': '暂无成员',
+      'noMembersToRemove': '没有可移除的成员',
+      'confirmRemove': '确认移除',
+      'removeMembersConfirm': '确定要将 {count} 名成员移出群聊吗？',
+      'removeMembersSuccess': '成功移除 {count} 名成员',
+      'removeMembersPartial': '成功移除 {success} 名，{fail} 名失败',
       'loadFailed': '加载失败',
       'viewClassMembers': '查看班级成员',
       'all': '全部',
@@ -1773,6 +1795,11 @@ class AppLocalizations {
       'searchMembers': 'Search members',
       'noMembersFound': 'No members found',
       'noMembers': 'No members',
+      'noMembersToRemove': 'No members to remove',
+      'confirmRemove': 'Confirm Remove',
+      'removeMembersConfirm': 'Are you sure you want to remove {count} members from the group?',
+      'removeMembersSuccess': 'Successfully removed {count} members',
+      'removeMembersPartial': 'Removed {success} members, {fail} failed',
       'loadFailed': 'Failed to load',
       'viewClassMembers': 'View Class Members',
       'all': 'All',
