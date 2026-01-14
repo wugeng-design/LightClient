@@ -66,31 +66,43 @@ class ApiTestService {
     final stopwatch = Stopwatch()..start();
     final endpoint = _buildEndpoint(operation, conversationId, userId, params);
 
+    // 根据操作类型选择 API 基础路径
+    final basePath = operation.isBusinessApi ? _businessBasePath : _basePath;
+    final body = _buildRequestBody(operation, params);
+    final query = _buildQueryParams(operation, params);
+
+    // 构建完整 URL（用于显示）
+    final fullUrl = '$basePath$endpoint';
+
+    // 创建请求信息
+    final requestInfo = ApiRequestInfo(
+      method: operation.method,
+      url: fullUrl,
+      queryParams: query.isNotEmpty ? query : null,
+      body: body.isNotEmpty ? body : null,
+    );
+
     try {
       Response response;
-      final body = _buildRequestBody(operation, params);
-      final query = _buildQueryParams(operation, params);
-      // 根据操作类型选择 API 基础路径
-      final basePath = operation.isBusinessApi ? _businessBasePath : _basePath;
 
       switch (operation.method) {
         case 'GET':
           response = await _dio.get(
-            '$basePath$endpoint',
+            fullUrl,
             queryParameters: query.isNotEmpty ? query : null,
           );
         case 'POST':
           response = await _dio.post(
-            '$basePath$endpoint',
+            fullUrl,
             data: body.isNotEmpty ? body : null,
           );
         case 'PUT':
           response = await _dio.put(
-            '$basePath$endpoint',
+            fullUrl,
             data: body.isNotEmpty ? body : null,
           );
         case 'DELETE':
-          response = await _dio.delete('$basePath$endpoint');
+          response = await _dio.delete(fullUrl);
         default:
           throw UnsupportedError('Unsupported method: ${operation.method}');
       }
@@ -101,6 +113,7 @@ class ApiTestService {
         statusCode: response.statusCode ?? 200,
         response: _formatResponse(response.data),
         duration: stopwatch.elapsed,
+        requestInfo: requestInfo,
       );
     } on DioException catch (e) {
       stopwatch.stop();
@@ -112,6 +125,7 @@ class ApiTestService {
             : null,
         errorMessage: e.message ?? 'Network error',
         duration: stopwatch.elapsed,
+        requestInfo: requestInfo,
       );
     } catch (e) {
       stopwatch.stop();
@@ -119,6 +133,7 @@ class ApiTestService {
       return ApiTestResult.failure(
         errorMessage: e.toString(),
         duration: stopwatch.elapsed,
+        requestInfo: requestInfo,
       );
     }
   }

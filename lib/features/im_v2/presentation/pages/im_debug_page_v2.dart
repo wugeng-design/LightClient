@@ -11,11 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:arise_edx/core/storage/storage_manager.dart';
 import 'package:arise_edx/features/im_v2/core/logging/im_debug_settings.dart';
 import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/monitoring/im_metrics.dart' show apiCallMetricsProvider;
 import 'package:arise_edx/shared/widgets/overlay/overlay.dart';
 
 import '../../domain/events/im_event.dart' as im;
 import 'debug/data_source_comparison_page.dart';
 import 'debug/debug_lifecycle_panel.dart';
+import 'debug/debug_metrics_panel.dart' show DebugApiMetricsPanel;
 import 'debug/debug_server_capabilities_panel.dart';
 import 'debug/im_api_test_page.dart';
 import '../providers/connection/connection_provider.dart';
@@ -70,6 +72,18 @@ class _ImDebugPageV2State extends ConsumerState<ImDebugPageV2> {
           // 生命周期监控面板
           const Card(
             child: DebugLifecyclePanel(),
+          ),
+          const SizedBox(height: 16),
+
+          // v2 API 调用监控面板
+          Card(
+            child: DebugApiMetricsPanel(
+              apiMetrics: ref.watch(apiCallMetricsProvider),
+              onReset: () {
+                ref.read(apiCallMetricsProvider).reset();
+                setState(() {});
+              },
+            ),
           ),
           const SizedBox(height: 16),
 

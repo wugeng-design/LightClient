@@ -2,6 +2,7 @@
 ///
 /// 显示流量、时延、错误、队列等统计信息
 /// Phase 5: 添加初始化性能面板
+/// v2.9: 添加 v2 API 调用监控面板
 library;
 
 import 'package:flutter/material.dart';
@@ -306,5 +307,234 @@ class DebugMetricsPanel extends StatelessWidget {
         ...items.map((item) => Text(item, style: const TextStyle(fontSize: 11))),
       ],
     );
+  }
+}
+
+// ============================================================================
+// v2.9: API 调用监控面板
+// ============================================================================
+
+/// v2 API 调用监控面板
+///
+/// 显示 v2 API 的调用统计：
+/// - 各端点的调用次数、成功率、平均时延
+/// - 最近调用记录
+class DebugApiMetricsPanel extends StatelessWidget {
+  const DebugApiMetricsPanel({
+    super.key,
+    required this.apiMetrics,
+    required this.onReset,
+  });
+
+  final ApiCallMetricsCollector apiMetrics;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = apiMetrics.toJson();
+    final recentCalls = apiMetrics.recentCalls;
+
+    return ExpansionTile(
+      title: Row(
+        children: [
+          const Text('v2 API 调用'),
+          const SizedBox(width: 8),
+          _buildTotalCallsBadge(data),
+        ],
+      ),
+      initiallyExpanded: false,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 端点统计
+              _buildEndpointStatsSection(data),
+              const SizedBox(height: 12),
+              // 最近调用记录
+              if (recentCalls.isNotEmpty) ...[
+                _buildRecentCallsSection(recentCalls),
+                const SizedBox(height: 8),
+              ],
+              // 重置按钮
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: onReset,
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('重置统计'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTotalCallsBadge(Map<String, dynamic> data) {
+    final endpoints = data['endpoints'] as Map<String, dynamic>;
+    int totalCalls = 0;
+    for (final stats in endpoints.values) {
+      totalCalls += (stats['totalCalls'] as int?) ?? 0;
+    }
+
+    if (totalCalls == 0) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.blue,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        '$totalCalls',
+        style: const TextStyle(
+          fontSize: 11,
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEndpointStatsSection(Map<String, dynamic> data) {
+    final endpoints = data['endpoints'] as Map<String, dynamic>;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          '端点统计',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        ...ApiEndpoint.values.map((e) {
+          final stats = endpoints[e.name] as Map<String, dynamic>?;
+          if (stats == null) return const SizedBox.shrink();
+
+          final totalCalls = stats['totalCalls'] as int? ?? 0;
+          if (totalCalls == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '${_getEndpointDisplayName(e)}: 无调用',
+                style: const TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+            );
+          }
+
+          final successRate = stats['successRate'] as String? ?? '0%';
+          final avgDurationMs = stats['avgDurationMs'] as String? ?? '0';
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    _getEndpointDisplayName(e),
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    '次数: $totalCalls',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    '成功: $successRate',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: successRate == '100.0%' ? Colors.green : Colors.orange,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    '时延: ${avgDurationMs}ms',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  String _getEndpointDisplayName(ApiEndpoint endpoint) {
+    switch (endpoint) {
+      case ApiEndpoint.conversationList:
+        return '会话列表';
+      case ApiEndpoint.conversationByJid:
+        return 'by-jid';
+      case ApiEndpoint.members:
+        return '群成员';
+    }
+  }
+
+  Widget _buildRecentCallsSection(List<ApiCallRecord> recentCalls) {
+    // 显示最近 5 条记录
+    final displayCalls = recentCalls.reversed.take(5).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '最近调用 (${recentCalls.length})',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+        ),
+        const SizedBox(height: 4),
+        ...displayCalls.map((call) {
+          final timeStr = _formatTime(call.timestamp);
+          final statusIcon = call.success ? '✓' : '✗';
+          final statusColor = call.success ? Colors.green : Colors.red;
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Row(
+              children: [
+                Text(
+                  statusIcon,
+                  style: TextStyle(fontSize: 11, color: statusColor),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  timeStr,
+                  style: const TextStyle(fontSize: 10, color: Colors.grey),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${_getEndpointDisplayName(call.endpoint)} ${call.param ?? ''}',
+                    style: const TextStyle(fontSize: 10),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(
+                  '${call.durationMs}ms',
+                  style: const TextStyle(fontSize: 10, color: Colors.grey),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  String _formatTime(DateTime time) {
+    return '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}:'
+        '${time.second.toString().padLeft(2, '0')}';
   }
 }

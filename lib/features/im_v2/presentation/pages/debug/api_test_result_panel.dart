@@ -146,13 +146,25 @@ class ApiTestResultPanel extends StatelessWidget {
       );
     }
 
-    // 错误信息
-    if (result!.errorMessage != null && !result!.success) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 请求信息
+          if (result!.requestInfo != null) ...[
+            _buildSectionHeader('📤 Request', Colors.blue),
+            const SizedBox(height: 8),
+            _buildRequestInfo(result!.requestInfo!),
+            const SizedBox(height: 16),
+          ],
+
+          // 响应信息
+          _buildSectionHeader('📥 Response', Colors.green),
+          const SizedBox(height: 8),
+
+          // 错误信息
+          if (result!.errorMessage != null && !result!.success) ...[
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
@@ -176,23 +188,61 @@ class ApiTestResultPanel extends StatelessWidget {
               const SizedBox(height: 12),
               _buildJsonView(result!.response!),
             ],
+          ] else if (result!.response != null) ...[
+            _buildJsonView(result!.response!),
+          ] else ...[
+            Text(
+              '无响应内容',
+              style: TextStyle(color: Colors.grey[500], fontSize: 12),
+            ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// 构建区块标题
+  Widget _buildSectionHeader(String title, Color color) {
+    return Row(
+      children: [
+        Container(
+          width: 3,
+          height: 14,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
+          ),
         ),
-      );
-    }
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
 
-    // 正常响应
-    if (result!.response != null) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: _buildJsonView(result!.response!),
-      );
-    }
-
-    return Center(
-      child: Text(
-        '无响应内容',
-        style: TextStyle(color: Colors.grey[500], fontSize: 12),
+  /// 构建请求信息
+  Widget _buildRequestInfo(ApiRequestInfo info) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.blue.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Colors.blue.withValues(alpha: 0.2)),
+      ),
+      child: SelectableText(
+        info.toFormattedString(),
+        style: const TextStyle(
+          fontFamily: 'monospace',
+          fontSize: 11,
+          color: Colors.white70,
+          height: 1.4,
+        ),
       ),
     );
   }

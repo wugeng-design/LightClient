@@ -104,6 +104,41 @@ class ApiRequestHistory {
   }
 }
 
+/// API 请求信息
+class ApiRequestInfo {
+  const ApiRequestInfo({
+    required this.method,
+    required this.url,
+    this.queryParams,
+    this.body,
+  });
+
+  final String method;
+  final String url;
+  final Map<String, dynamic>? queryParams;
+  final Map<String, dynamic>? body;
+
+  /// 格式化为可读字符串
+  String toFormattedString() {
+    final buffer = StringBuffer();
+    buffer.writeln('$method $url');
+
+    if (queryParams != null && queryParams!.isNotEmpty) {
+      buffer.writeln('\n📎 Query Params:');
+      const encoder = JsonEncoder.withIndent('  ');
+      buffer.writeln(encoder.convert(queryParams));
+    }
+
+    if (body != null && body!.isNotEmpty) {
+      buffer.writeln('\n📦 Request Body:');
+      const encoder = JsonEncoder.withIndent('  ');
+      buffer.writeln(encoder.convert(body));
+    }
+
+    return buffer.toString();
+  }
+}
+
 /// API 测试结果
 class ApiTestResult {
   const ApiTestResult({
@@ -112,6 +147,7 @@ class ApiTestResult {
     this.response,
     this.duration,
     this.errorMessage,
+    this.requestInfo,
   });
 
   final bool success;
@@ -119,17 +155,20 @@ class ApiTestResult {
   final String? response;
   final Duration? duration;
   final String? errorMessage;
+  final ApiRequestInfo? requestInfo;
 
   factory ApiTestResult.success({
     required int statusCode,
     required String response,
     required Duration duration,
+    ApiRequestInfo? requestInfo,
   }) {
     return ApiTestResult(
       success: true,
       statusCode: statusCode,
       response: response,
       duration: duration,
+      requestInfo: requestInfo,
     );
   }
 
@@ -138,6 +177,7 @@ class ApiTestResult {
     String? response,
     required String errorMessage,
     Duration? duration,
+    ApiRequestInfo? requestInfo,
   }) {
     return ApiTestResult(
       success: false,
@@ -145,6 +185,7 @@ class ApiTestResult {
       response: response,
       duration: duration,
       errorMessage: errorMessage,
+      requestInfo: requestInfo,
     );
   }
 }

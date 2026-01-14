@@ -506,7 +506,7 @@ class GetConnectionStatusUseCase extends UseCase<NoParams, ConnectionStatus> {
 ### 8.4 待与服务器团队确认
 
 - [ ] ejabberd Admin API 访问权限配置
-- [ ] API 路径规范（/api/im/...）
+- [ ] API 路径规范（/api/v2/...）
 - [ ] 认证方式（Bearer Token）
 - [ ] 错误码定义
 - [ ] 禁言功能是否需要

@@ -9,7 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/features/conversations/datasources/api_conversation_list_source.dart';
 import '../../../data/features/conversations/datasources/conversation_dto.dart';
 import '../../../data/features/conversations/datasources/conversation_list_data_source.dart';
-import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationApiDatasourceProvider, apiGroupSyncServiceProvider;
 import '../../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../../data/features/conversations/datasources/hybrid_conversation_list_source.dart';
 import '../../../data/features/conversations/datasources/xmpp_conversation_list_source.dart';
@@ -78,10 +79,12 @@ final comparisonDataSourceProvider =
       final apiDatasource = ref.watch(conversationApiDatasourceProvider);
       final conversationRepository =
           ref.watch(conversationRepositoryProvider);
+      final apiGroupSyncService = ref.watch(apiGroupSyncServiceProvider);
 
       return ApiConversationListSource(
         conversationApiDatasource: apiDatasource,
         conversationRepository: conversationRepository,
+        apiGroupSyncService: apiGroupSyncService,
       );
   }
 });
