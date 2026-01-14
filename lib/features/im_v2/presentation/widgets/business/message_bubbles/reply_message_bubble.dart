@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../../domain/entities/im_message.dart';
+import '../../../../domain/utils/message_format_parser.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
 import '../../../utils/time_formatter.dart';
@@ -165,9 +166,11 @@ class ReplyMessageBubble extends StatelessWidget {
       case MessageContentType.system:
         return _buildTextQuote(colors, senderName: senderName, body: '[系统消息]');
       case MessageContentType.text:
-        final body = original.body.length > 100
-            ? '${original.body.substring(0, 100)}...'
-            : original.body;
+        // 🔧 修复：转换为纯文本，避免暴露 @提及中的 bareJid
+        final plainText = ImMessageFormatParser.getPlainText(original.body);
+        final body = plainText.length > 100
+            ? '${plainText.substring(0, 100)}...'
+            : plainText;
         return _buildTextQuote(colors, senderName: senderName, body: body);
     }
   }

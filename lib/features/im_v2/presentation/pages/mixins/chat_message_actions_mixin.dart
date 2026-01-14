@@ -15,6 +15,7 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../domain/usecases/message/retract_message_usecase.dart';
 import '../../../domain/usecases/message/edit_message_usecase.dart';
+import '../../../domain/utils/message_format_parser.dart';
 import '../../providers/message/messages_provider.dart';
 import 'chat_detail_base.dart';
 import 'chat_draft_mixin.dart';
@@ -246,7 +247,8 @@ mixin ChatMessageActionsMixin<T extends ConsumerStatefulWidget>
     final l10n = AppLocalizations.of(context);
     String? messageBody;
     if (message is chat_core.TextMessage) {
-      messageBody = message.text;
+      // 🔧 修复：转换为纯文本，避免暴露 @提及中的 bareJid
+      messageBody = ImMessageFormatParser.getPlainText(message.text);
     } else if (message is chat_core.ImageMessage) {
       messageBody = l10n.imageMessage;
     } else if (message is chat_core.FileMessage) {

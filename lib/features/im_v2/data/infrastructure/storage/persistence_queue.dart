@@ -48,6 +48,7 @@ import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/monitoring/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/domain/actions/persistence_action.dart';
+import 'package:arise_edx/features/im_v2/domain/utils/message_format_parser.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/group.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
@@ -1301,7 +1302,9 @@ class PersistenceQueue {
       case 'text':
       default:
         // 文本消息：截断长文本
-        final body = message.body;
+        // 🔧 修复：转换为纯文本，避免暴露 @提及中的 bareJid
+        // 原始消息格式如 @[张三](user1@server) 需要转换为 @张三
+        final body = ImMessageFormatParser.getPlainText(message.body);
         if (body.length > 100) {
           return '${body.substring(0, 100)}...';
         }

@@ -183,6 +183,9 @@ class MentionOverlayState extends State<MentionOverlay> {
   }
 
   /// 过滤匹配的成员
+  ///
+  /// 🔧 修复：只通过 nickname 搜索，不通过 bareJid 搜索
+  /// 避免通过试探暴露内部 bareJid 信息
   List<MentionableMember> _filterMembers() {
     if (widget.query.isEmpty) {
       return widget.members;
@@ -190,8 +193,7 @@ class MentionOverlayState extends State<MentionOverlay> {
 
     final lowerQuery = widget.query.toLowerCase();
     return widget.members.where((m) {
-      return m.nickname.toLowerCase().contains(lowerQuery) ||
-          m.userBareJid.toLowerCase().contains(lowerQuery);
+      return m.nickname.toLowerCase().contains(lowerQuery);
     }).toList();
   }
 
