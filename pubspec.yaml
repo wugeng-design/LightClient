@@ -119,6 +119,7 @@ dependencies:
   pull_to_refresh: ^2.0.0        # 下拉刷新
   badges: ^3.1.2                 # 徽章组件
   flutter_slidable: ^3.1.1       # 滑动操作
+  visibility_detector: ^0.4.0+2  # Widget 可见性检测
   shake: ^2.2.0                  # 摇一摇检测
 
   # 日志系统

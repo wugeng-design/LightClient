@@ -5,6 +5,13 @@ import 'desktop_layout.dart';
 import '../responsive/responsive_helper.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 
+/// 当前 Tab 索引 Provider
+///
+/// 用于在主导航 Tab 切换时通知其他组件，例如：
+/// - 关闭已打开的 Slidable
+/// - 暂停/恢复某些操作
+final currentTabIndexProvider = StateProvider<int>((ref) => 0);
+
 /// 主布局组件 - AriseEdx响应式布局入口
 ///
 /// 🎯 设计规格: docs/RESPONSIVE_DESIGN_SPECIFICATION.md
@@ -57,6 +64,8 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
     setState(() {
       _currentIndex = index;
     });
+    // 更新 Provider，通知其他组件 tab 已切换
+    ref.read(currentTabIndexProvider.notifier).state = index;
   }
 
   @override
