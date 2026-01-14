@@ -5,8 +5,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
-import '../../../../core/utils/safe_json_parser.dart';
-import '../models/notification_device_model.dart';
+import '../../../../../core/utils/safe_json_parser.dart';
+import '../../models/notification_device_model.dart';
 
 /// 推送设备 API 数据源
 class NotificationDeviceApi {
