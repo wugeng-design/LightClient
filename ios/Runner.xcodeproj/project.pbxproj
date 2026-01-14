@@ -202,7 +202,6 @@
 			buildPhases = (
 				81866A7F39D1FB381D6D1A7A /* [CP] Check Pods Manifest.lock */,
 				9740EEB61CF901F6004384FC /* Run Script */,
-				AABBCC001122334455667788 /* Remove JPush Flutter */,
 				97C146EA1CF9000F007C117D /* Sources */,
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
@@ -391,21 +390,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" build";
-		};
-		AABBCC001122334455667788 /* Remove JPush Flutter */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			name = "Remove JPush Flutter";
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "# iOS uses native APNs, remove jpush_flutter\n\"${SRCROOT}/scripts/patch_generated_plugin_registrant.sh\"";
 		};
 /* End PBXShellScriptBuildPhase section */
 
