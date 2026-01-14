@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import '../../../../core/async/cancellation_token.dart';
 import '../../../../core/logging/im_logger.dart';
 import '../../../../domain/repositories/conversation_repository.dart';
 import '../../communities/community_dto.dart';
+import '../../sync/api/api_group_sync_service.dart';
 import 'conversation_api_datasource.dart';
 import 'conversation_dto.dart';
 import 'conversation_list_data_source.dart';
@@ -36,11 +38,14 @@ class ApiConversationListSource implements ConversationListDataSource {
   ApiConversationListSource({
     required ConversationApiDatasource conversationApiDatasource,
     required ConversationRepository conversationRepository,
+    required ApiGroupSyncService apiGroupSyncService,
   })  : _apiDatasource = conversationApiDatasource,
-        _conversationRepository = conversationRepository;
+        _conversationRepository = conversationRepository,
+        _apiGroupSyncService = apiGroupSyncService;
 
   final ConversationApiDatasource _apiDatasource;
   final ConversationRepository _conversationRepository;
+  final ApiGroupSyncService _apiGroupSyncService;
 
   /// API 获取的会话缓存（业务信息）
   final Map<String, ConversationDto> _apiConversationsCache = {};
@@ -53,6 +58,12 @@ class ApiConversationListSource implements ConversationListDataSource {
 
   /// 是否已完成首次 API 加载
   bool _initialLoaded = false;
+
+  /// 是否已触发后台成员同步
+  bool _memberSyncTriggered = false;
+
+  /// 取消令牌（用于后台成员同步）
+  CancellationToken _cancellationToken = CancellationToken();
 
   /// Stream 控制器
   StreamController<List<ConversationDto>>? _streamController;
@@ -85,20 +96,23 @@ class ApiConversationListSource implements ConversationListDataSource {
 
     try {
       // 1. 从 API 获取会话列表（分页获取全部）
-      final apiConversations = await _fetchAllFromApi();
+      final fetchResult = await _fetchAllFromApi();
 
-      // 2. 缓存 API 数据
-      _apiConversationsCache.clear();
-      for (final conv in apiConversations) {
-        _apiConversationsCache[conv.roomBareJid] = conv;
-      }
-
-      // 3. 获取本地数据（lastMessage、unreadCount 等）
+      // 2. 获取本地数据（lastMessage、unreadCount 等）
       final localConversations =
           await _conversationRepository.getAllConversations();
 
-      // 4. 合并 API 业务数据 + 本地实时数据
-      final merged = _mergeApiAndLocalData(apiConversations, localConversations);
+      // 3. 合并 API 业务数据 + 本地实时数据
+      final merged = _mergeApiAndLocalData(fetchResult.conversations, localConversations);
+
+      // 4. 成功后才更新缓存
+      _apiConversationsCache.clear();
+      for (final conv in fetchResult.conversations) {
+        _apiConversationsCache[conv.roomBareJid] = conv;
+      }
+      _communitiesCache
+        ..clear()
+        ..addAll(fetchResult.communities);
 
       _initialLoaded = true;
       imLog(
@@ -109,6 +123,7 @@ class ApiConversationListSource implements ConversationListDataSource {
     } catch (e) {
       imLogError('📋 ApiSource: fetchConversations failed: $e',
           tag: 'DataSource');
+      // 失败时不清除缓存，保留旧数据
       rethrow;
     }
   }
@@ -193,8 +208,10 @@ class ApiConversationListSource implements ConversationListDataSource {
     final stopwatch = Stopwatch()..start();
 
     try {
-      // TODO(api-sync): 实现 API 数据同步到 ApiGroups 表
-      // 当前阶段只做缓存，后续实现持久化
+      // 1. 调用 ApiGroupSyncService 持久化到数据库
+      final syncedCount = await _apiGroupSyncService.syncConversationsToLocal(conversations);
+
+      // 2. 更新内存缓存
       for (final conv in conversations) {
         _apiConversationsCache[conv.roomBareJid] = conv;
       }
@@ -202,13 +219,14 @@ class ApiConversationListSource implements ConversationListDataSource {
       stopwatch.stop();
       return DataSourceSyncResult.success(
         totalCount: conversations.length,
-        newCount: conversations.length,
+        newCount: syncedCount,
         updatedCount: 0,
         deletedCount: 0,
         duration: stopwatch.elapsed,
       );
     } catch (e) {
       stopwatch.stop();
+      imLogError('📋 ApiSource: syncToLocal failed: $e', tag: 'DataSource');
       return DataSourceSyncResult.failure(
         error: e.toString(),
         duration: stopwatch.elapsed,
@@ -220,18 +238,114 @@ class ApiConversationListSource implements ConversationListDataSource {
   Future<List<ConversationDto>> forceRefresh() async {
     imLog('📋 ApiSource: forceRefresh', tag: 'DataSource');
 
-    // 清除缓存
-    _apiConversationsCache.clear();
-    _communitiesCache.clear();
-    _initialLoaded = false;
+    // 取消当前的后台同步，重新创建 token
+    _cancellationToken.cancel();
+    _cancellationToken = CancellationToken();
 
-    // 重新获取
-    final conversations = await fetchConversations();
+    try {
+      // 1. 从 API 获取会话列表（不清除旧缓存，失败时保留旧数据）
+      final fetchResult = await _fetchAllFromApi();
 
-    // 通知 Stream 订阅者
-    _streamController?.add(conversations);
+      // 2. 获取本地数据
+      final localConversations =
+          await _conversationRepository.getAllConversations();
 
-    return conversations;
+      // 3. 合并数据
+      final merged = _mergeApiAndLocalData(fetchResult.conversations, localConversations);
+
+      // 4. 成功后才更新缓存
+      _apiConversationsCache.clear();
+      for (final conv in fetchResult.conversations) {
+        _apiConversationsCache[conv.roomBareJid] = conv;
+      }
+      _communitiesCache
+        ..clear()
+        ..addAll(fetchResult.communities);
+      _initialLoaded = true;
+
+      // 5. 同步到本地数据库
+      await syncToLocal(merged);
+
+      // 6. 触发后台成员同步（forceRefresh 时强制重新同步）
+      _triggerBackgroundMemberSync(merged, force: true);
+
+      // 8. 通知 Stream 订阅者
+      _streamController?.add(merged);
+
+      imLog(
+        '📋 ApiSource: forceRefresh success, count=${merged.length}',
+        tag: 'DataSource',
+      );
+      return merged;
+    } catch (e) {
+      imLogError('📋 ApiSource: forceRefresh failed: $e', tag: 'DataSource');
+      // 失败时不清除缓存，保留旧数据
+      rethrow;
+    }
+  }
+
+  /// 刷新特定社区的会话
+  ///
+  /// 仅获取指定社区的会话，更新缓存并通知 UI
+  ///
+  /// 参数:
+  /// - communityId: 社区 ID
+  ///
+  /// 返回:
+  /// - 该社区下的所有会话（已合并本地数据）
+  Future<List<ConversationDto>> refreshCommunity(int communityId) async {
+    imLog('📋 ApiSource: refreshCommunity($communityId)', tag: 'DataSource');
+
+    try {
+      // 1. 从 API 获取该社区的会话
+      final response = await _apiDatasource.getConversations(
+        page: 1,
+        pageSize: 100, // 社区内群数量通常较少
+        communityId: communityId,
+      );
+
+      if (!response.isSuccess) {
+        throw Exception('API error: ${response.message}');
+      }
+
+      final communityConversations = response.data;
+      imLog(
+        '📋 ApiSource: refreshCommunity got ${communityConversations.length} conversations',
+        tag: 'DataSource',
+      );
+
+      // 2. 更新社区信息缓存
+      for (final community in response.communities) {
+        _communitiesCache[community.id] = community;
+      }
+
+      // 3. 更新会话缓存（替换该社区的会话）
+      // 先移除旧的该社区会话
+      _apiConversationsCache.removeWhere((_, conv) => conv.communityId == communityId);
+      // 添加新的会话
+      for (final conv in communityConversations) {
+        _apiConversationsCache[conv.roomBareJid] = conv;
+      }
+
+      // 4. 获取本地数据并合并
+      final localConversations = await _conversationRepository.getAllConversations();
+      final merged = _mergeApiAndLocalData(
+        _apiConversationsCache.values.toList(),
+        localConversations,
+      );
+
+      // 5. 通知 Stream 订阅者
+      _streamController?.add(merged);
+
+      // 6. 触发后台成员同步（仅该社区的群）
+      _triggerBackgroundMemberSyncForCommunity(communityConversations);
+
+      // 7. 返回该社区的会话（已合并本地数据）
+      return merged.where((c) => c.communityId == communityId).toList();
+    } catch (e) {
+      imLogError('📋 ApiSource: refreshCommunity failed: $e', tag: 'DataSource');
+      rethrow;
+    }
   }
 
   // ===========================================================================
@@ -241,11 +355,17 @@ class ApiConversationListSource implements ConversationListDataSource {
   @override
   void dispose() {
     imLog('📋 ApiSource: dispose', tag: 'DataSource');
+
+    // 取消后台成员同步
+    _cancellationToken.cancel();
+    _cancellationToken = CancellationToken();
+
     _xmppSubscription?.cancel();
     _streamController?.close();
     _apiConversationsCache.clear();
     _communitiesCache.clear();
     _initialLoaded = false;
+    _memberSyncTriggered = false;
   }
 
   // ===========================================================================
@@ -254,15 +374,14 @@ class ApiConversationListSource implements ConversationListDataSource {
 
   /// 从 API 获取所有会话（分页）
   ///
-  /// 同时缓存返回的社区信息（用于社区聚合显示）
-  Future<List<ConversationDto>> _fetchAllFromApi() async {
+  /// 同时返回社区信息（用于社区聚合显示）
+  /// 注意：此方法不直接更新缓存，由调用者在成功后更新
+  Future<_FetchResult> _fetchAllFromApi() async {
     final allConversations = <ConversationDto>[];
+    final communities = <int, CommunityDto>{};
     int page = 1;
     const pageSize = 50;
     bool hasMore = true;
-
-    // 清除社区缓存，准备重新收集
-    _communitiesCache.clear();
 
     while (hasMore) {
       final response = await _apiDatasource.getConversations(
@@ -275,14 +394,18 @@ class ApiConversationListSource implements ConversationListDataSource {
           '📋 ApiSource: API error at page $page: ${response.message}',
           tag: 'DataSource',
         );
+        // 第一页失败则抛出异常，后续页失败则返回已获取的数据
+        if (page == 1) {
+          throw Exception('API error: ${response.message}');
+        }
         break;
       }
 
       allConversations.addAll(response.data);
 
-      // 缓存社区信息（通常只在第一页返回，但做增量收集更安全）
+      // 收集社区信息（通常只在第一页返回，但做增量收集更安全）
       for (final community in response.communities) {
-        _communitiesCache[community.id] = community;
+        communities[community.id] = community;
       }
 
       hasMore = response.hasMore;
@@ -295,30 +418,40 @@ class ApiConversationListSource implements ConversationListDataSource {
       }
     }
 
-    if (_communitiesCache.isNotEmpty) {
+    if (communities.isNotEmpty) {
       imLog(
-        '📋 ApiSource: cached ${_communitiesCache.length} communities',
+        '📋 ApiSource: fetched ${communities.length} communities',
         tag: 'DataSource',
       );
     }
 
-    return allConversations;
+    return _FetchResult(
+      conversations: allConversations,
+      communities: communities,
+    );
   }
 
   /// 合并 API 业务数据和本地实时数据
+  ///
+  /// 注意：JID 需要规范化（小写）后进行匹配，因为：
+  /// - API 返回的 roomBareJid 可能包含大写字母
+  /// - 本地数据库的 bareJid 已规范化为小写
   List<ConversationDto> _mergeApiAndLocalData(
     List<ConversationDto> apiData,
     List<dynamic> localData,
   ) {
-    // 创建本地数据映射（id → 本地数据）
+    // 创建本地数据映射（规范化的 id → 本地数据）
     final localMap = <String, dynamic>{};
     for (final local in localData) {
+      // local.id 已经是规范化的 bareJid
       localMap[local.id] = local;
     }
 
     // 合并：API 数据 + 本地实时数据
     return apiData.map((api) {
-      final local = localMap[api.roomBareJid];
+      // 规范化 API 的 roomBareJid 以匹配本地数据
+      final normalizedJid = api.roomBareJid.toLowerCase();
+      final local = localMap[normalizedJid];
       if (local != null) {
         return api.copyWith(
           lastMessage: local.lastMessage,
@@ -347,10 +480,78 @@ class ApiConversationListSource implements ConversationListDataSource {
     if (!_initialLoaded) {
       fetchConversations().then((data) {
         _streamController?.add(data);
+
+        // 首次加载后，同步会话数据到本地数据库
+        syncToLocal(data);
+
+        // 触发后台成员同步（不阻塞 UI）
+        _triggerBackgroundMemberSync(data);
       }).catchError((e) {
         imLogError('📋 ApiSource: Initial load failed: $e', tag: 'DataSource');
       });
     }
+  }
+
+  /// 触发后台成员同步
+  ///
+  /// 首次加载会话列表后，在后台同步所有群的成员信息。
+  ///
+  /// 参数：
+  /// - [force]: 是否强制同步（用于 forceRefresh）
+  ///
+  /// 防抖机制：
+  /// - 同步进行中时，新的非强制请求会被忽略
+  /// - 强制请求会取消当前同步并开始新的同步
+  void _triggerBackgroundMemberSync(
+    List<ConversationDto> conversations, {
+    bool force = false,
+  }) {
+    // 非强制请求：如果已触发过，直接返回
+    if (!force && _memberSyncTriggered) return;
+
+    // 强制请求：取消当前同步
+    if (force && _memberSyncTriggered) {
+      imLog('📋 ApiSource: 取消当前同步，开始新的同步', tag: 'DataSource');
+      _cancellationToken.cancel();
+      _cancellationToken = CancellationToken();
+    }
+
+    _memberSyncTriggered = true;
+
+    imLog('📋 ApiSource: 触发后台成员同步 (force=$force)', tag: 'DataSource');
+
+    // 异步执行，不阻塞
+    _apiGroupSyncService
+        .syncAllGroupMembersBackground(_cancellationToken, conversations)
+        .then((_) {
+      // 同步完成后重置标志，允许下次同步
+      _memberSyncTriggered = false;
+      imLog('📋 ApiSource: 后台成员同步完成', tag: 'DataSource');
+    }).catchError((e) {
+      // 同步失败也重置标志
+      _memberSyncTriggered = false;
+      imLogWarn('📋 ApiSource: 后台成员同步失败: $e', tag: 'DataSource');
+    });
+  }
+
+  /// 触发后台成员同步（仅指定会话）
+  ///
+  /// 社区刷新时使用，仅同步该社区下的群成员
+  /// 每次刷新都会触发（不受 _memberSyncTriggered 限制）
+  void _triggerBackgroundMemberSyncForCommunity(List<ConversationDto> conversations) {
+    if (conversations.isEmpty) return;
+
+    imLog(
+      '📋 ApiSource: 触发社区成员同步 (${conversations.length} groups)',
+      tag: 'DataSource',
+    );
+
+    // 异步执行，不阻塞
+    _apiGroupSyncService
+        .syncAllGroupMembersBackground(_cancellationToken, conversations)
+        .catchError((e) {
+      imLogWarn('📋 ApiSource: 社区成员同步失败: $e', tag: 'DataSource');
+    });
   }
 
   /// Stream 取消监听时
@@ -414,4 +615,17 @@ class ApiConversationListSource implements ConversationListDataSource {
       }
     }
   }
+}
+
+/// API 获取结果
+///
+/// 包含会话列表和社区信息，用于缓存更新
+class _FetchResult {
+  final List<ConversationDto> conversations;
+  final Map<int, CommunityDto> communities;
+
+  const _FetchResult({
+    required this.conversations,
+    required this.communities,
+  });
 }

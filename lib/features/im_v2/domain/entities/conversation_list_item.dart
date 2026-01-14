@@ -143,21 +143,46 @@ class CommunityAggregateItem implements ConversationListItem {
 
   @override
   DateTime? get lastActivityTime {
+    final latestGroup = _findLatestGroup();
+    return latestGroup?.lastMessageTime;
+  }
+
+  /// 最新消息内容（来自活动时间最晚的群）
+  ///
+  /// 用于一级项显示最新消息预览
+  String? get lastMessage {
+    final latestGroup = _findLatestGroup();
+    return latestGroup?.lastMessage;
+  }
+
+  /// 最新消息来源群名称
+  ///
+  /// 用于一级项显示消息来源（如 "[物理班]: 今天上课"）
+  String? get lastMessageGroupName {
+    final latestGroup = _findLatestGroup();
+    return latestGroup?.name;
+  }
+
+  /// 查找最新活动的群
+  ConversationDto? _findLatestGroup() {
+    ConversationDto? latestGroup;
     DateTime? latest;
 
     if (announcementGroup?.lastMessageTime != null) {
+      latestGroup = announcementGroup;
       latest = announcementGroup!.lastMessageTime;
     }
 
     for (final group in otherGroups) {
       if (group.lastMessageTime != null) {
         if (latest == null || group.lastMessageTime!.isAfter(latest)) {
+          latestGroup = group;
           latest = group.lastMessageTime;
         }
       }
     }
 
-    return latest;
+    return latestGroup;
   }
 
   @override
@@ -165,12 +190,144 @@ class CommunityAggregateItem implements ConversationListItem {
       identical(this, other) ||
       other is CommunityAggregateItem &&
           runtimeType == other.runtimeType &&
-          community == other.community;
+          community == other.community &&
+          _conversationContentEquals(announcementGroup, other.announcementGroup) &&
+          _conversationListContentEquals(otherGroups, other.otherGroups);
+
+  /// 比较两个会话的显示内容是否相等
+  ///
+  /// 用于 UI 更新检测，比较影响显示的字段：
+  /// - roomBareJid: 会话标识
+  /// - lastMessage: 最后消息
+  /// - lastMessageTime: 最后消息时间
+  /// - unreadCount: 未读数
+  /// - isPinned: 置顶状态
+  /// - name: 群名称
+  ///
+  /// 注意：这不同于 ConversationDto.== 的 identity 比较
+  static bool _conversationContentEquals(ConversationDto? a, ConversationDto? b) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null) return a == b;
+
+    return a.roomBareJid == b.roomBareJid &&
+        a.lastMessage == b.lastMessage &&
+        a.lastMessageTime == b.lastMessageTime &&
+        a.unreadCount == b.unreadCount &&
+        a.isPinned == b.isPinned &&
+        a.name == b.name;
+  }
+
+  /// 比较两个会话列表的显示内容是否相等
+  static bool _conversationListContentEquals(
+      List<ConversationDto> a, List<ConversationDto> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (!_conversationContentEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
 
   @override
-  int get hashCode => community.hashCode;
+  int get hashCode {
+    // v2.9.1: hashCode 必须与 == 保持一致（Dart 契约）
+    // == 比较的是内容字段，因此 hashCode 也基于内容字段
+    int hash = community.hashCode;
+
+    // announcementGroup 的内容 hash
+    if (announcementGroup != null) {
+      hash = Object.hash(
+        hash,
+        announcementGroup!.roomBareJid,
+        announcementGroup!.lastMessage,
+        announcementGroup!.lastMessageTime,
+        announcementGroup!.unreadCount,
+        announcementGroup!.isPinned,
+        announcementGroup!.name,
+      );
+    }
+
+    // otherGroups 的内容 hash
+    for (final group in otherGroups) {
+      hash = Object.hash(
+        hash,
+        group.roomBareJid,
+        group.lastMessage,
+        group.lastMessageTime,
+        group.unreadCount,
+        group.isPinned,
+        group.name,
+      );
+    }
+
+    return hash;
+  }
 
   @override
   String toString() =>
       'CommunityAggregateItem(${community.name}, $groupCount groups)';
+}
+
+// =============================================================================
+// 聚合缓存（用于优化性能）
+// =============================================================================
+
+/// 聚合结果缓存
+///
+/// 用于优化会话列表性能，避免每次数据变化都全量重新聚合。
+///
+/// 主要功能：
+/// - 缓存社区聚合项，支持 O(1) 查找
+/// - 缓存普通会话项，支持快速合并更新
+/// - 保存排序后的列表，避免重复排序
+///
+/// 使用场景：
+/// - conversationListItemsProvider: 主列表使用 sortedItems
+/// - communityAggregateItemProvider: 社区详情页使用 communityItems[id]
+class AggregationCache {
+  const AggregationCache({
+    required this.communityItems,
+    required this.singleItems,
+    required this.sortedItems,
+    required this.conversationIds,
+  });
+
+  /// 社区聚合项映射（communityId -> CommunityAggregateItem）
+  ///
+  /// 用于社区详情页快速查找
+  final Map<int, CommunityAggregateItem> communityItems;
+
+  /// 普通会话项映射（roomBareJid -> SingleConversationItem）
+  ///
+  /// 用于快速更新普通会话
+  final Map<String, SingleConversationItem> singleItems;
+
+  /// 排序后的列表（顶层排序结果）
+  ///
+  /// 用于主列表显示
+  final List<ConversationListItem> sortedItems;
+
+  /// 会话 ID 集合（用于结构变化检测）
+  ///
+  /// 当集合变化时，需要全量重新聚合
+  final Set<String> conversationIds;
+
+  /// 是否为空
+  bool get isEmpty => sortedItems.isEmpty;
+
+  /// 列表长度
+  int get length => sortedItems.length;
+
+  /// 通过 communityId 获取社区聚合项
+  CommunityAggregateItem? getCommunity(int communityId) {
+    return communityItems[communityId];
+  }
+
+  /// 通过 roomBareJid 获取普通会话项
+  SingleConversationItem? getSingle(String roomBareJid) {
+    return singleItems[roomBareJid];
+  }
+
+  @override
+  String toString() =>
+      'AggregationCache(communities: ${communityItems.length}, singles: ${singleItems.length}, total: ${sortedItems.length})';
 }

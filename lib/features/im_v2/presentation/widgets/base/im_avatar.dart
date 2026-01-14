@@ -8,6 +8,7 @@ import '../../theme/im_design_tokens.dart';
 /// - 显示用户/群组头像
 /// - 支持三种尺寸 (small/medium/large)
 /// - 支持占位符 (用户名首字母 + 随机背景色)
+/// - 支持群名头像模式 (显示群名前几个字符)
 /// - 支持在线状态指示器
 /// - 圆形头像
 class ImAvatar extends StatelessWidget {
@@ -19,6 +20,7 @@ class ImAvatar extends StatelessWidget {
     this.size,
     this.showOnlineStatus = false,
     this.isOnline = false,
+    this.isGroupNameAvatar = false,
   });
 
   /// bareJid 标识符（用于生成占位符颜色和缓存键）
@@ -41,6 +43,12 @@ class ImAvatar extends StatelessWidget {
   /// 是否在线
   final bool isOnline;
 
+  /// 是否为群名头像模式
+  ///
+  /// 为 true 时，占位符显示群名的前 2-4 个字符（而非单字符）
+  /// 适用于群聊头像，群名不变时头像不会闪烁
+  final bool isGroupNameAvatar;
+
   /// 命名构造函数：小尺寸
   const ImAvatar.small({
     super.key,
@@ -49,6 +57,7 @@ class ImAvatar extends StatelessWidget {
     this.name,
     this.showOnlineStatus = false,
     this.isOnline = false,
+    this.isGroupNameAvatar = false,
   }) : size = ImDesignTokens.avatarSizeSmall;
 
   /// 命名构造函数：中尺寸
@@ -59,6 +68,7 @@ class ImAvatar extends StatelessWidget {
     this.name,
     this.showOnlineStatus = false,
     this.isOnline = false,
+    this.isGroupNameAvatar = false,
   }) : size = ImDesignTokens.avatarSizeMedium;
 
   /// 命名构造函数：大尺寸
@@ -69,6 +79,7 @@ class ImAvatar extends StatelessWidget {
     this.name,
     this.showOnlineStatus = false,
     this.isOnline = false,
+    this.isGroupNameAvatar = false,
   }) : size = ImDesignTokens.avatarSizeLarge;
 
   @override
@@ -138,14 +149,19 @@ class ImAvatar extends StatelessWidget {
     );
   }
 
-  /// 构建占位符（首字母 + 背景色）
+  /// 构建占位符（首字母/群名 + 背景色）
   Widget _buildPlaceholder(double avatarSize, ImColorScheme colors) {
     final placeholderText = _getPlaceholderText();
     final backgroundColor = _getPlaceholderColor();
 
+    // 群名头像字体稍小，以适应更多字符
+    final fontSize = isGroupNameAvatar
+        ? avatarSize * 0.28 // 群名头像字体为头像的 28%
+        : avatarSize * 0.4; // 单字符字体为头像的 40%
+
     return Container(
-      // 使用 bareJid 作为 key，相同用户时复用 widget 避免刷新抖动
-      key: ValueKey('placeholder_$bareJid'),
+      // 使用 bareJid + name 作为 key，群名不变时复用 widget 避免刷新抖动
+      key: ValueKey('placeholder_${bareJid}_$name'),
       width: avatarSize,
       height: avatarSize,
       color: backgroundColor,
@@ -154,18 +170,31 @@ class ImAvatar extends StatelessWidget {
         placeholderText,
         style: TextStyle(
           color: Colors.white,
-          fontSize: avatarSize * 0.4, // 字体大小为头像的 40%
+          fontSize: fontSize,
           fontWeight: ImDesignTokens.fontWeightMedium,
         ),
+        textAlign: TextAlign.center,
+        maxLines: isGroupNameAvatar ? 2 : 1,
+        overflow: TextOverflow.clip,
       ),
     );
   }
 
-  /// 获取占位符文本（用户名首字母）
+  /// 获取占位符文本
+  ///
+  /// - 普通模式：用户名首字母
+  /// - 群名头像模式：群名前 2-4 个字符
   String _getPlaceholderText() {
     if (name == null || name!.isEmpty) return '?';
 
-    // 获取第一个字符
+    if (isGroupNameAvatar) {
+      // 群名头像：取前 4 个字符
+      final chars = name!.characters;
+      final length = chars.length.clamp(1, 4);
+      return chars.take(length).join();  // 使用 join() 而非 toString()
+    }
+
+    // 普通头像：取第一个字符
     final firstChar = name!.characters.first;
     return firstChar.toUpperCase();
   }

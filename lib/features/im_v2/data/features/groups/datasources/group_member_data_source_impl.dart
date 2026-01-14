@@ -1,7 +1,7 @@
 /// 群成员数据源实现
 ///
 /// 分为两个实现：
-/// - [ApiGroupMemberDataSourceImpl]: 调用业务 API（API 就绪后使用）
+/// - [ApiGroupMemberDataSourceImpl]: 调用 v2 API 获取群成员
 /// - [LocalGroupMemberDataSourceImpl]: 本地 DAO 封装（用于查询缓存）
 library;
 
@@ -13,6 +13,7 @@ import '../../../infrastructure/database/app_database.dart';
 import '../../../infrastructure/database/daos/api_group_members_dao.dart';
 import '../../../infrastructure/database/daos/api_groups_dao.dart';
 import '../../../infrastructure/database/daos/vcards_dao.dart';
+import '../../conversations/datasources/conversation_api_datasource.dart';
 import 'group_member_data_source.dart';
 import 'api_group_info.dart';
 import '../../../models/business_role.dart';
@@ -20,46 +21,113 @@ import '../../../models/member_sync_result.dart';
 
 /// API 群成员数据源实现
 ///
-/// 调用业务 API 获取群成员
-/// 目前使用占位实现，待 API 就绪后替换
+/// 使用 v2 API 获取群成员:
+/// - `/api/v2/im/conversations/:id/members`
+///
+/// 数据流:
+/// 1. 通过 JID 查找 conversationId
+/// 2. 调用 v2 API 获取成员
+/// 3. 转换为 ApiGroupMemberInfo 返回
 class ApiGroupMemberDataSourceImpl implements GroupMemberDataSource {
   final ApiGroupMembersDao _membersDao;
   final ApiGroupsDao _groupsDao;
   final VCardsDao _userCacheDao;
-  // TODO: 添加 API Client 依赖
-  // final GroupApiClient _apiClient;
+  final ConversationApiDatasource _apiDatasource;
 
   ApiGroupMemberDataSourceImpl({
     required ApiGroupMembersDao membersDao,
     required ApiGroupsDao groupsDao,
     required VCardsDao userCacheDao,
-    // required GroupApiClient apiClient,
+    required ConversationApiDatasource apiDatasource,
   })  : _membersDao = membersDao,
         _groupsDao = groupsDao,
-        _userCacheDao = userCacheDao;
-  // _apiClient = apiClient;
+        _userCacheDao = userCacheDao,
+        _apiDatasource = apiDatasource;
 
   @override
   Future<List<ApiGroupMemberInfo>> fetchMembersByJid(String roomBareJid) async {
-    // TODO: 替换为真实 API 调用
-    // final response = await _apiClient.getGroupMembers(roomBareJid);
-    // return response.map((e) => ApiGroupMemberInfo.fromJson(e)).toList();
+    final normalizedJid = JidHelper.normalizeBareJid(roomBareJid);
 
-    imLogWarn('📡 ApiGroupMemberDataSource: fetchMembersByJid() 使用占位实现', tag: 'GroupMember');
+    imLog('📡 ApiGroupMemberDataSource: fetchMembersByJid($normalizedJid)', tag: 'GroupMember');
 
-    // 占位：返回本地缓存数据（v16: 使用 WithDetails 获取 role）
-    final membersWithCache =
+    try {
+      // 1. 通过 JID 查找 conversationId
+      final conversation = await _apiDatasource.getConversationByJid(normalizedJid);
+
+      if (conversation == null) {
+        imLogWarn('📡 ApiGroupMemberDataSource: 未找到会话 $normalizedJid，使用本地缓存', tag: 'GroupMember');
+        return _getFromLocalCache(normalizedJid);
+      }
+
+      // 2. 获取当前本地 memberVersion
+      final apiGroup = await _groupsDao.getGroup(normalizedJid);
+      final localVersion = apiGroup?.memberVersion ?? 0;
+
+      // 3. 调用 v2 API 获取成员（分页获取全部）
+      final allMembers = <ApiGroupMemberInfo>[];
+      int page = 1;
+      const pageSize = 50;
+      bool hasMore = true;
+      int latestVersion = localVersion;
+
+      while (hasMore) {
+        final result = await _apiDatasource.getMembers(
+          conversationId: conversation.id,
+          version: localVersion > 0 ? localVersion : null,
+          page: page,
+          pageSize: pageSize,
+        );
+
+        // 转换 MemberDto → ApiGroupMemberInfo
+        for (final m in result.members) {
+          allMembers.add(ApiGroupMemberInfo(
+            memberJid: JidHelper.normalizeBareJid(m.bareJid),
+            uid: m.userId,
+            businessRole: BusinessRole.fromInt(m.role),
+            nickname: m.userName,
+            avatarUrl: m.userAvatar,
+          ));
+        }
+
+        latestVersion = result.version;
+        hasMore = result.hasMore;
+        page++;
+
+        // 安全限制：最多 20 页
+        if (page > 20) {
+          imLogWarn('📡 ApiGroupMemberDataSource: 成员数量过多，达到分页上限', tag: 'GroupMember');
+          break;
+        }
+      }
+
+      imLogSuccess(
+        '📡 ApiGroupMemberDataSource: 获取成员完成 - ${allMembers.length} 个成员，version=$latestVersion',
+        tag: 'GroupMember',
+      );
+
+      return allMembers;
+    } catch (e) {
+      imLogError('📡 ApiGroupMemberDataSource: 获取成员失败: $e', tag: 'GroupMember');
+      // API 失败时回退到本地缓存
+      return _getFromLocalCache(normalizedJid);
+    }
+  }
+
+  /// 从本地缓存获取成员（API 失败时的 fallback）
+  ///
+  /// v2.9.1: 改用 ApiUsers 的 name 字段
+  Future<List<ApiGroupMemberInfo>> _getFromLocalCache(String roomBareJid) async {
+    final membersWithInfo =
         await _membersDao.getActiveMembersWithDetails(roomBareJid);
-    return membersWithCache.map((record) {
+    return membersWithInfo.map((record) {
       final member = record.member;
-      final cache = record.userCache;
+      final userInfo = record.userInfo;
       return ApiGroupMemberInfo(
         memberJid: member.memberJid,
         uid: member.uid,
-        // v18: businessRole 存在 ApiGroupMembers 表
-        businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
-        nickname: cache?.nickname,
-        avatarUrl: cache?.avatar,
+        businessRole: BusinessRole.fromString(member.businessRole),
+        nickname: userInfo?.name,
+        avatarUrl: userInfo?.avatar,
         joinedAt: member.joinedAt,
       );
     }).toList();
@@ -154,33 +222,31 @@ class ApiGroupMemberDataSourceImpl implements GroupMemberDataSource {
 /// 本地群成员数据源实现
 ///
 /// 封装 ApiGroupMembersDao，提供本地缓存查询
-/// v18: 从 VCards 获取用户信息
+/// v2.9.1: 改为 JOIN ApiUsers 获取用户信息（apiIncremental 模式）
 class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
   final ApiGroupMembersDao _membersDao;
-  final VCardsDao _userCacheDao;
 
   LocalGroupMemberDataSourceImpl({
     required ApiGroupMembersDao membersDao,
-    required VCardsDao userCacheDao,
-  })  : _membersDao = membersDao,
-        _userCacheDao = userCacheDao;
+  }) : _membersDao = membersDao;
 
   @override
   Future<List<ApiGroupMemberInfo>> getActiveMembers(String roomBareJid) async {
-    final membersWithCache =
+    final membersWithInfo =
         await _membersDao.getActiveMembersWithDetails(roomBareJid);
 
-    return membersWithCache.map((record) {
+    return membersWithInfo.map((record) {
       final member = record.member;
-      final cache = record.userCache;
+      final userInfo = record.userInfo;
 
       return ApiGroupMemberInfo(
         memberJid: member.memberJid,
         uid: member.uid,
         // v18: businessRole 存在 ApiGroupMembers 表
-        businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
-        nickname: cache?.nickname,
-        avatarUrl: cache?.avatar,
+        businessRole: BusinessRole.fromString(member.businessRole),
+        // v2.9.1: 改用 ApiUsers.name
+        nickname: userInfo?.name,
+        avatarUrl: userInfo?.avatar,
         joinedAt: member.joinedAt,
       );
     }).toList();
@@ -188,20 +254,21 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
 
   @override
   Future<List<ApiGroupMemberInfo>> getAllMembers(String roomBareJid) async {
-    final membersWithCache =
+    final membersWithInfo =
         await _membersDao.getAllMembersWithDetails(roomBareJid);
 
-    return membersWithCache.map((record) {
+    return membersWithInfo.map((record) {
       final member = record.member;
-      final cache = record.userCache;
+      final userInfo = record.userInfo;
 
       return ApiGroupMemberInfo(
         memberJid: member.memberJid,
         uid: member.uid,
         // v18: businessRole 存在 ApiGroupMembers 表
-        businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
-        nickname: cache?.nickname,
-        avatarUrl: cache?.avatar,
+        businessRole: BusinessRole.fromString(member.businessRole),
+        // v2.9.1: 改用 ApiUsers.name
+        nickname: userInfo?.name,
+        avatarUrl: userInfo?.avatar,
         joinedAt: member.joinedAt,
       );
     }).toList();
@@ -217,18 +284,21 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
     String roomBareJid,
     String memberJid,
   ) async {
-    final member = await _membersDao.getMember(roomBareJid, memberJid);
-    if (member == null) return null;
+    // v2.9.1: 使用 JOIN 查询获取用户详情（与 watchActiveMembers 一致）
+    final result = await _membersDao.getMemberWithDetails(roomBareJid, memberJid);
+    if (result == null) return null;
 
-    final cache = await _userCacheDao.getByBareJid(memberJid);
+    final member = result.member;
+    final userInfo = result.userInfo;
 
     return ApiGroupMemberInfo(
       memberJid: member.memberJid,
       uid: member.uid,
       // v18: businessRole 存在 ApiGroupMembers 表
-      businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
-      nickname: cache?.nickname,
-      avatarUrl: cache?.avatar,
+      businessRole: BusinessRole.fromString(member.businessRole),
+      // v2.9.1: 改用 ApiUsers.name（与 watchActiveMembers 一致）
+      nickname: userInfo?.name,
+      avatarUrl: userInfo?.avatar,
       joinedAt: member.joinedAt,
     );
   }
@@ -238,18 +308,21 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
     String roomBareJid,
     int uid,
   ) async {
-    final member = await _membersDao.getMemberByUid(roomBareJid, uid);
-    if (member == null) return null;
+    // v2.9.1: 使用 JOIN 查询获取用户详情（与 watchActiveMembers 一致）
+    final result = await _membersDao.getMemberByUidWithDetails(roomBareJid, uid);
+    if (result == null) return null;
 
-    final cache = await _userCacheDao.getByBareJid(member.memberJid);
+    final member = result.member;
+    final userInfo = result.userInfo;
 
     return ApiGroupMemberInfo(
       memberJid: member.memberJid,
       uid: member.uid,
       // v18: businessRole 存在 ApiGroupMembers 表
-      businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
-      nickname: cache?.nickname,
-      avatarUrl: cache?.avatar,
+      businessRole: BusinessRole.fromString(member.businessRole),
+      // v2.9.1: 改用 ApiUsers.name（与 watchActiveMembers 一致）
+      nickname: userInfo?.name,
+      avatarUrl: userInfo?.avatar,
       joinedAt: member.joinedAt,
     );
   }
@@ -260,15 +333,16 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
       (records) {
         return records.map((record) {
           final member = record.member;
-          final cache = record.userCache;
+          final userInfo = record.userInfo;
 
           return ApiGroupMemberInfo(
             memberJid: member.memberJid,
             uid: member.uid,
             // v18: businessRole 存在 ApiGroupMembers 表
-            businessRole: BusinessRole.fromString(member.businessRole ?? 'member'),
-            nickname: cache?.nickname,
-            avatarUrl: cache?.avatar,
+            businessRole: BusinessRole.fromString(member.businessRole),
+            // v2.9.1: 改用 ApiUsers.name
+            nickname: userInfo?.name,
+            avatarUrl: userInfo?.avatar,
             joinedAt: member.joinedAt,
           );
         }).toList();

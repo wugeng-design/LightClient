@@ -12,6 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/infrastructure/database/daos/api_group_members_dao.dart';
 import '../../../data/infrastructure/database/daos/api_groups_dao.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationApiDatasourceProvider;
 import '../../../data/features/groups/datasources/datasources.dart';
 import '../../../data/module/conversation_visibility.dart';
 import '../../../data/features/groups/services/group_status_manager.dart';
@@ -93,11 +95,17 @@ final localGroupListDataSourceProvider =
 
 /// GroupMemberDataSource Provider（API 版本）
 ///
-/// 从业务 API 获取群成员
+/// 使用 v2 API 获取群成员
+///
+/// 数据流:
+/// 1. 通过 JID 查找 conversationId
+/// 2. 调用 v2 API `/api/v2/im/conversations/:id/members`
+/// 3. 转换为 ApiGroupMemberInfo 返回
 final apiGroupMemberDataSourceProvider = Provider<GroupMemberDataSource?>((ref) {
   final membersDao = ref.watch(apiGroupMembersDaoProvider);
   final groupsDao = ref.watch(apiGroupsDaoProvider);
   final userCacheDao = ref.watch(vCardsDaoProvider);
+  final apiDatasource = ref.watch(conversationApiDatasourceProvider);
 
   if (membersDao == null || groupsDao == null || userCacheDao == null) {
     return null;
@@ -107,6 +115,7 @@ final apiGroupMemberDataSourceProvider = Provider<GroupMemberDataSource?>((ref) 
     membersDao: membersDao,
     groupsDao: groupsDao,
     userCacheDao: userCacheDao,
+    apiDatasource: apiDatasource,
   );
 });
 
@@ -116,15 +125,12 @@ final apiGroupMemberDataSourceProvider = Provider<GroupMemberDataSource?>((ref) 
 final localGroupMemberDataSourceProvider =
     Provider<GroupMemberLocalDataSource?>((ref) {
   final membersDao = ref.watch(apiGroupMembersDaoProvider);
-  final userCacheDao = ref.watch(vCardsDaoProvider);
-
-  if (membersDao == null || userCacheDao == null) {
+  if (membersDao == null) {
     return null;
   }
 
   return LocalGroupMemberDataSourceImpl(
     membersDao: membersDao,
-    userCacheDao: userCacheDao,
   );
 });
 
