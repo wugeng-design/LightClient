@@ -95,12 +95,15 @@ abstract class GroupOperationService {
   ///
   /// [roomBareJid] 群 JID
   /// [memberJid] 要移除的成员 bareJid
+  /// [memberUserId] 成员的数字用户 ID（API 模式优先使用）
   /// [reason] 移除原因（可选）
   ///
   /// 注意：不能移除群主，管理员只能移除普通成员
+  /// API 模式优先使用 memberUserId，XMPP 模式使用 memberJid
   Future<RemoveMemberResult> removeMember({
     required String roomBareJid,
     required String memberJid,
+    int? memberUserId,
     String? reason,
   });
 
@@ -108,12 +111,15 @@ abstract class GroupOperationService {
   ///
   /// [roomBareJid] 群 JID
   /// [memberJid] 成员 bareJid
+  /// [memberUserId] 成员的数字用户 ID（API 模式优先使用）
   /// [role] 目标角色
   ///
   /// 注意：只有群主可以设置管理员
+  /// API 模式优先使用 memberUserId，XMPP 模式使用 memberJid
   Future<SetMemberRoleResult> setMemberRole({
     required String roomBareJid,
     required String memberJid,
+    int? memberUserId,
     required GroupMemberRole role,
   });
 
@@ -121,11 +127,14 @@ abstract class GroupOperationService {
   ///
   /// [roomBareJid] 群 JID
   /// [newOwnerJid] 新群主 bareJid
+  /// [newOwnerUserId] 新群主的数字用户 ID（API 模式优先使用）
   ///
   /// 仅群主可执行，转让后原群主变为管理员
+  /// API 模式优先使用 newOwnerUserId，XMPP 模式使用 newOwnerJid
   Future<TransferOwnerResult> transferOwner({
     required String roomBareJid,
     required String newOwnerJid,
+    int? newOwnerUserId,
   });
 
   // ===========================================================================
@@ -165,13 +174,16 @@ abstract class GroupOperationService {
   ///
   /// [roomBareJid] 群 JID
   /// [memberJid] 成员 bareJid
+  /// [memberUserId] 成员的数字用户 ID（API 模式优先使用）
   /// [muted] 是否禁言
   /// [duration] 禁言时长（秒），0 表示永久
   ///
   /// 仅管理员可执行
+  /// API 模式优先使用 memberUserId，XMPP 模式使用 memberJid
   Future<UpdateGroupResult> muteMember({
     required String roomBareJid,
     required String memberJid,
+    int? memberUserId,
     required bool muted,
     int? duration,
   });

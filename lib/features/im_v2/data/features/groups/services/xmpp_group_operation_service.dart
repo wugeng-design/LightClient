@@ -205,6 +205,7 @@ class XmppGroupOperationService implements GroupOperationService {
   Future<RemoveMemberResult> removeMember({
     required String roomBareJid,
     required String memberJid,
+    int? memberUserId, // XMPP 模式忽略此参数
     String? reason,
   }) async {
     try {
@@ -269,6 +270,7 @@ class XmppGroupOperationService implements GroupOperationService {
   Future<SetMemberRoleResult> setMemberRole({
     required String roomBareJid,
     required String memberJid,
+    int? memberUserId, // XMPP 模式忽略此参数
     required GroupMemberRole role,
   }) async {
     try {
@@ -329,6 +331,7 @@ class XmppGroupOperationService implements GroupOperationService {
   Future<TransferOwnerResult> transferOwner({
     required String roomBareJid,
     required String newOwnerJid,
+    int? newOwnerUserId, // XMPP 模式忽略此参数
   }) async {
     try {
       imLog('转让群主: $roomBareJid -> $newOwnerJid', tag: _tag);
@@ -492,6 +495,7 @@ class XmppGroupOperationService implements GroupOperationService {
   Future<UpdateGroupResult> muteMember({
     required String roomBareJid,
     required String memberJid,
+    int? memberUserId, // XMPP 模式忽略此参数
     required bool muted,
     int? duration,
   }) async {

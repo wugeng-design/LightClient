@@ -8,11 +8,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
+import '../../../core/logging/im_logger.dart';
+import '../../../core/utils/jid_helper.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationListDataSourceModeProvider, apiGroupSyncServiceProvider;
+import '../../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../../data/features/groups/services/group_operation_service.dart';
 import '../../../data/features/groups/services/group_operation_service_provider.dart';
 import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/entities/group_member.dart';
 import '../../providers/group/group_members_provider.dart';
+import '../../providers/infrastructure/api_data_providers.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 import 'group_role_tag.dart';
@@ -237,10 +243,13 @@ class _GroupMemberActionsContent extends ConsumerWidget {
     final result = await service.setMemberRole(
       roomBareJid: groupBareJid,
       memberJid: member.memberXmppJid,
+      memberUserId: member.uid,
       role: isAdmin ? GroupMemberRole.admin : GroupMemberRole.member,
     );
     if (!context.mounted) return;
     if (result.success) {
+      // 静默从服务器同步，确保本地角色数据一致性
+      _silentSyncFromServer(container);
       container.invalidate(groupMembersProvider(groupBareJid));
       AppToast.success(context, isAdmin ? l10n.setAdmin : l10n.removeAdmin);
     } else {
@@ -280,9 +289,12 @@ class _GroupMemberActionsContent extends ConsumerWidget {
     final result = await service.transferOwner(
       roomBareJid: groupBareJid,
       newOwnerJid: member.memberXmppJid,
+      newOwnerUserId: member.uid,
     );
     if (!context.mounted) return;
     if (result.success) {
+      // 静默从服务器同步，确保本地角色数据一致性
+      _silentSyncFromServer(container);
       container.invalidate(groupMembersProvider(groupBareJid));
       container.invalidate(groupInfoProvider(groupBareJid));
       AppToast.success(context, l10n.transferOwnerSuccess);
@@ -323,13 +335,72 @@ class _GroupMemberActionsContent extends ConsumerWidget {
     final result = await service.removeMember(
       roomBareJid: groupBareJid,
       memberJid: member.memberXmppJid,
+      memberUserId: member.uid,
     );
     if (!context.mounted) return;
     if (result.success) {
+      // apiIncremental 模式：删除本地记录
+      await _removeLocalMemberRecord(container);
       container.invalidate(groupMembersProvider(groupBareJid));
       AppToast.success(context, l10n.removeMemberSuccess);
     } else {
       AppToast.error(context, result.errorMessage ?? l10n.operationFailed);
     }
+  }
+
+  /// 删除本地成员记录（apiIncremental 模式）
+  Future<void> _removeLocalMemberRecord(ProviderContainer container) async {
+    final mode = container.read(conversationListDataSourceModeProvider);
+    if (mode != DataSourceMode.apiIncremental) return;
+
+    try {
+      final apiGroupMembersDao = container.read(apiGroupMembersDaoProvider);
+      if (apiGroupMembersDao == null) return;
+
+      final normalizedRoomJid = JidHelper.normalizeBareJid(groupBareJid);
+      final normalizedMemberJid = JidHelper.normalizeBareJid(member.memberXmppJid);
+
+      // 标记为非活跃（保留历史记录）或直接删除
+      await apiGroupMembersDao.setMemberInactive(normalizedRoomJid, normalizedMemberJid);
+      imLog('本地成员记录已标记为非活跃: $normalizedMemberJid', tag: 'GroupMemberActions');
+
+      // 静默从服务器同步，确保本地数据一致性
+      _silentSyncFromServer(container);
+    } catch (e) {
+      imLogError('删除本地成员记录失败: $e', tag: 'GroupMemberActions');
+    }
+  }
+
+  /// 静默从服务器同步群成员（不阻塞 UI）
+  void _silentSyncFromServer(ProviderContainer container) {
+    final mode = container.read(conversationListDataSourceModeProvider);
+    if (mode != DataSourceMode.apiIncremental) return;
+
+    // 异步执行，不等待结果
+    Future(() async {
+      try {
+        final apiGroupsDao = container.read(apiGroupsDaoProvider);
+        if (apiGroupsDao == null) return;
+
+        final normalizedRoomJid = JidHelper.normalizeBareJid(groupBareJid);
+        final group = await apiGroupsDao.getGroup(normalizedRoomJid);
+        if (group?.conversationId == null) {
+          imLogWarn('静默同步: 无 conversationId', tag: 'GroupMemberActions');
+          return;
+        }
+
+        final apiGroupSyncService = container.read(apiGroupSyncServiceProvider);
+        await apiGroupSyncService.syncGroupMembers(
+          conversationId: group!.conversationId!,
+          roomBareJid: normalizedRoomJid,
+        );
+        imLog('静默同步群成员完成', tag: 'GroupMemberActions');
+
+        // 同步完成后再次刷新 provider
+        container.invalidate(groupMembersProvider(groupBareJid));
+      } catch (e) {
+        imLogError('静默同步群成员失败: $e', tag: 'GroupMemberActions');
+      }
+    });
   }
 }

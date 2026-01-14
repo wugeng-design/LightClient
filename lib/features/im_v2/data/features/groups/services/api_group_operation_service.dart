@@ -2,7 +2,10 @@ import 'package:dio/dio.dart';
 
 import 'package:arise_edx/core/utils/safe_json_parser.dart';
 import '../../../../core/logging/im_logger.dart';
+import '../../../../core/utils/jid_helper.dart';
 import '../../conversations/datasources/data_source_mode.dart';
+import '../../../infrastructure/database/daos/api_group_members_dao.dart';
+import '../../../infrastructure/database/daos/api_groups_dao.dart';
 import 'group_operation_service.dart';
 
 /// API 群管理操作服务
@@ -25,11 +28,17 @@ class ApiGroupOperationService implements GroupOperationService {
   ApiGroupOperationService({
     required Dio dio,
     required DataSourceMode dataSourceMode,
+    ApiGroupMembersDao? apiGroupMembersDao,
+    ApiGroupsDao? apiGroupsDao,
   })  : _dio = dio,
-        _dataSourceMode = dataSourceMode;
+        _dataSourceMode = dataSourceMode,
+        _apiGroupMembersDao = apiGroupMembersDao,
+        _apiGroupsDao = apiGroupsDao;
 
   final Dio _dio;
   final DataSourceMode _dataSourceMode;
+  final ApiGroupMembersDao? _apiGroupMembersDao;
+  final ApiGroupsDao? _apiGroupsDao;
 
   static const String _tag = 'ApiGroupOperationService';
 
@@ -267,10 +276,10 @@ class ApiGroupOperationService implements GroupOperationService {
       final code = SafeJsonParser.getInt(data, 'code');
 
       if (code != 0) {
-        final message = SafeJsonParser.getString(data, 'message') ?? 'Unknown error';
+        final rawMessage = SafeJsonParser.getString(data, 'message');
         return InviteMembersResult.failure(
           errorCode: GroupOperationErrorCodes.apiError,
-          errorMessage: message,
+          errorMessage: _friendlyErrorMessage(rawMessage),
         );
       }
 
@@ -299,10 +308,11 @@ class ApiGroupOperationService implements GroupOperationService {
   Future<RemoveMemberResult> removeMember({
     required String roomBareJid,
     required String memberJid,
+    int? memberUserId,
     String? reason,
   }) async {
     try {
-      imLog('移除成员: $roomBareJid, 成员: $memberJid', tag: _tag);
+      imLog('移除成员: $roomBareJid, 成员: $memberJid, uid: $memberUserId', tag: _tag);
 
       final conversationId = await _getConversationIdByJid(roomBareJid);
       if (conversationId == null) {
@@ -312,8 +322,16 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
-      // 需要将 memberJid 转换为 userId
-      final userId = _extractUserIdFromJid(memberJid);
+      // 优先使用传入的 memberUserId，否则从本地数据库查询
+      final userId = memberUserId ?? await _getMemberUserId(roomBareJid, memberJid);
+
+      if (userId == null) {
+        imLogError('❌ 无法获取成员的数字 userId，memberJid: $memberJid', tag: _tag);
+        return RemoveMemberResult.failure(
+          errorCode: GroupOperationErrorCodes.unknown,
+          errorMessage: '无法获取成员信息，请刷新成员列表后重试',
+        );
+      }
 
       final response = await _dio.delete(
         '$_basePath/$conversationId/members/$userId',
@@ -361,13 +379,14 @@ class ApiGroupOperationService implements GroupOperationService {
   Future<SetMemberRoleResult> setMemberRole({
     required String roomBareJid,
     required String memberJid,
+    int? memberUserId,
     required GroupMemberRole role,
   }) async {
     // apiIncremental 模式下，角色由业务系统管理，此 API 暂不使用
     imLogWarn('setMemberRole: apiIncremental 模式下暂不使用，角色由业务系统管理', tag: _tag);
 
     try {
-      imLog('设置成员角色: $roomBareJid, 成员: $memberJid, 角色: $role', tag: _tag);
+      imLog('设置成员角色: $roomBareJid, 成员: $memberJid, uid: $memberUserId, 角色: $role', tag: _tag);
 
       final conversationId = await _getConversationIdByJid(roomBareJid);
       if (conversationId == null) {
@@ -377,7 +396,14 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
-      final userId = _extractUserIdFromJid(memberJid);
+      // 优先使用传入的 memberUserId，否则从本地数据库查询
+      final userId = memberUserId ?? await _getMemberUserId(roomBareJid, memberJid);
+      if (userId == null) {
+        return SetMemberRoleResult.failure(
+          errorCode: GroupOperationErrorCodes.unknown,
+          errorMessage: '无法获取成员信息，请刷新成员列表后重试',
+        );
+      }
 
       // API: PUT /api/v2/im/conversations/:id/members/:userId/role
       // body: { role: int } (0=普通成员, 1=管理员)
@@ -420,9 +446,10 @@ class ApiGroupOperationService implements GroupOperationService {
   Future<TransferOwnerResult> transferOwner({
     required String roomBareJid,
     required String newOwnerJid,
+    int? newOwnerUserId,
   }) async {
     try {
-      imLog('转让群主: $roomBareJid -> $newOwnerJid', tag: _tag);
+      imLog('转让群主: $roomBareJid -> $newOwnerJid, uid: $newOwnerUserId', tag: _tag);
 
       final conversationId = await _getConversationIdByJid(roomBareJid);
       if (conversationId == null) {
@@ -432,21 +459,20 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
-      final userIdStr = _extractUserIdFromJid(newOwnerJid);
-      final newOwnerUserId = int.tryParse(userIdStr);
-      if (newOwnerUserId == null) {
+      // 优先使用传入的 newOwnerUserId，否则从本地数据库查询
+      final userId = newOwnerUserId ?? await _getMemberUserId(roomBareJid, newOwnerJid);
+      if (userId == null) {
         return TransferOwnerResult.failure(
           errorCode: GroupOperationErrorCodes.unknown,
-          errorMessage: '无效的用户ID',
+          errorMessage: '无法获取成员信息，请刷新成员列表后重试',
         );
       }
-
       // API: PUT /api/v2/im/conversations/:id/transfer
       // body: { newOwnerUserId: int }
       final response = await _dio.put(
         '$_basePath/$conversationId/transfer',
         data: {
-          'newOwnerUserId': newOwnerUserId,
+          'newOwnerUserId': userId,
         },
       );
 
@@ -649,11 +675,12 @@ class ApiGroupOperationService implements GroupOperationService {
   Future<UpdateGroupResult> muteMember({
     required String roomBareJid,
     required String memberJid,
+    int? memberUserId,
     required bool muted,
     int? duration,
   }) async {
     try {
-      imLog('禁言成员: $roomBareJid, 成员: $memberJid, muted: $muted', tag: _tag);
+      imLog('禁言成员: $roomBareJid, 成员: $memberJid, uid: $memberUserId, muted: $muted', tag: _tag);
 
       final conversationId = await _getConversationIdByJid(roomBareJid);
       if (conversationId == null) {
@@ -663,7 +690,14 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
-      final userId = _extractUserIdFromJid(memberJid);
+      // 优先使用传入的 memberUserId，否则从本地数据库查询
+      final userId = memberUserId ?? await _getMemberUserId(roomBareJid, memberJid);
+      if (userId == null) {
+        return UpdateGroupResult.failure(
+          errorCode: GroupOperationErrorCodes.unknown,
+          errorMessage: '无法获取成员信息，请刷新成员列表后重试',
+        );
+      }
 
       // API: PUT /api/v2/im/conversations/:id/members/:userId/mute
       final response = await _dio.put(
@@ -769,9 +803,22 @@ class ApiGroupOperationService implements GroupOperationService {
 
   /// 通过 roomBareJid 获取 conversationId
   ///
-  /// TODO: 优化为本地缓存查询，避免每次都请求 API
+  /// 优先从本地数据库查询，避免每次都请求 API
   Future<String?> _getConversationIdByJid(String roomBareJid) async {
+    final normalizedJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    // 1. 优先从本地数据库查询
+    if (_apiGroupsDao != null) {
+      final group = await _apiGroupsDao.getGroup(normalizedJid);
+      if (group?.conversationId != null) {
+        imLog('从本地获取 conversationId: ${group!.conversationId}', tag: _tag);
+        return group.conversationId.toString();
+      }
+    }
+
+    // 2. 本地不存在，从 API 获取
     try {
+      imLog('本地无 conversationId，从 API 获取: $normalizedJid', tag: _tag);
       final response = await _dio.get(
         '/api/v2/im/conversations/by-jid/$roomBareJid',
       );
@@ -790,29 +837,28 @@ class ApiGroupOperationService implements GroupOperationService {
     }
   }
 
-  /// 从 JID 中提取 userId
+  /// 从本地数据库获取成员的数字 userId
   ///
-  /// 例如：123@example.com → 123
-  String _extractUserIdFromJid(String memberJid) {
-    final atIndex = memberJid.indexOf('@');
-    if (atIndex > 0) {
-      return memberJid.substring(0, atIndex);
+  /// API 需要数字 userId，而不是 JID localpart
+  /// 从 ApiGroupMembers 表查询成员的 uid 字段
+  ///
+  /// [roomBareJid] 群组 JID
+  /// [memberJid] 成员 JID
+  /// 返回数字 userId，失败返回 null
+  Future<int?> _getMemberUserId(String roomBareJid, String memberJid) async {
+    if (_apiGroupMembersDao == null) {
+      imLogWarn('ApiGroupMembersDao 未初始化，无法获取成员 uid', tag: _tag);
+      return null;
     }
-    return memberJid;
-  }
 
-  /// GroupMemberRole -> API 角色字符串 (已废弃，保留用于 XMPP 模式)
-  String _memberRoleToApiRole(GroupMemberRole role) {
-    switch (role) {
-      case GroupMemberRole.owner:
-        return 'owner';
-      case GroupMemberRole.admin:
-        return 'admin';
-      case GroupMemberRole.member:
-        return 'member';
-      case GroupMemberRole.visitor:
-        return 'visitor';
-    }
+    final normalizedRoomJid = JidHelper.normalizeBareJid(roomBareJid);
+    final normalizedMemberJid = JidHelper.normalizeBareJid(memberJid);
+
+    final member = await _apiGroupMembersDao.getMember(normalizedRoomJid, normalizedMemberJid);
+    final uid = member?.uid;
+
+    imLog('获取成员 uid: $uid (memberJid: $normalizedMemberJid)', tag: _tag);
+    return uid;
   }
 
   /// GroupMemberRole -> API 角色整数
@@ -850,5 +896,32 @@ class ApiGroupOperationService implements GroupOperationService {
       default:
         return GroupOperationErrorCodes.unknown;
     }
+  }
+
+  /// 转换 API 错误消息为用户友好的提示
+  ///
+  /// 服务器可能返回技术性错误信息（如 SQL 错误），需要转换为用户可理解的消息
+  String _friendlyErrorMessage(String? rawMessage) {
+    if (rawMessage == null || rawMessage.isEmpty) {
+      return '操作失败，请稍后重试';
+    }
+
+    // Duplicate entry 错误 - 成员已存在
+    if (rawMessage.contains('Duplicate entry') &&
+        rawMessage.contains('conversation_member')) {
+      return '该成员已在群内';
+    }
+
+    // 其他 SQL 错误
+    if (rawMessage.contains('Error') && rawMessage.contains('(')) {
+      // 尝试提取有意义的部分
+      if (rawMessage.contains('Duplicate')) {
+        return '数据已存在，操作已取消';
+      }
+      return '服务器处理失败，请稍后重试';
+    }
+
+    // 直接返回原始消息（如果是中文或已友好的消息）
+    return rawMessage;
   }
 }

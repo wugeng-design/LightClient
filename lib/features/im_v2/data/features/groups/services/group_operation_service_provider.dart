@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../../shared/providers/shared_providers.dart' show dioProvider;
+import '../../../../presentation/providers/infrastructure/api_data_providers.dart'
+    show apiGroupMembersDaoProvider, apiGroupsDaoProvider;
 import '../../../../presentation/providers/infrastructure/repository_providers.dart'
     show groupRepositoryProvider;
 import '../../../../presentation/providers/user/im_session_provider.dart'
@@ -45,9 +47,13 @@ final groupOperationServiceProvider = Provider<GroupOperationService>((ref) {
     case DataSourceMode.apiIncremental:
       // API 模式：使用业务 API
       final dio = ref.watch(dioProvider);
+      final apiGroupMembersDao = ref.watch(apiGroupMembersDaoProvider);
+      final apiGroupsDao = ref.watch(apiGroupsDaoProvider);
       return ApiGroupOperationService(
         dio: dio,
         dataSourceMode: mode,
+        apiGroupMembersDao: apiGroupMembersDao,
+        apiGroupsDao: apiGroupsDao,
       );
   }
 });
