@@ -22,6 +22,7 @@ import '../../../core/config/progressive_display_config.dart' show ProgressiveDi
 import '../../../data/infrastructure/database/app_database.dart' show ApiUser;
 import '../../../domain/entities/group_member.dart';
 import '../../services/im_user_info_service.dart' show ImUserInfoService, SyncMode;
+import '../../services/group_member_sync_trigger.dart' show groupMemberSyncTriggerProvider;
 import '../infrastructure/api_data_providers.dart'
     show apiGroupsDaoRequiredProvider, apiGroupMembersDaoRequiredProvider;
 import '../conversation/conversation_provider.dart'
@@ -154,10 +155,20 @@ String _resolveGroupMemberNickname(
         }
       }
 
-      // 未找到：从 xmppNickname 推断 bareJid 并查缓存
+      // 未找到：推断 bareJid 并触发群成员同步（带防抖和节流）
+      // 场景：新邀请的成员发送消息，但成员列表尚未同步
       final session = ref.read(imSessionProvider);
       if (session == null) return xmppNickname;
       final inferredBareJid = session.buildJid(xmppNickname);
+
+      // 触发群成员同步，传入具体的成员 JID 用于追踪
+      _triggerGroupMemberSyncIfNeeded(
+        ref,
+        params.conversationBareJid,
+        memberBareJid: inferredBareJid,
+      );
+
+      // 从 xmppNickname 推断 bareJid 并查缓存
       return _resolveBareJidNickname(ref, inferredBareJid, config);
     },
     loading: () => xmppNickname,
@@ -208,6 +219,22 @@ String _resolveBareJidNickname(Ref ref, String bareJid, ImConfig config) {
 void _triggerLazyLoadIfNeeded(Ref ref, String normalizedBareJid) {
   final service = ref.read(imUserInfoServiceProvider);
   service.queueUserInfoFetchByJid(normalizedBareJid);
+}
+
+/// 触发群成员同步（如果条件满足）
+///
+/// 当消息中出现未知成员时调用，自动同步群成员列表
+/// 带防抖（2秒）和节流（30秒）机制，避免频繁同步
+///
+/// [roomBareJid] 群 JID
+/// [memberBareJid] 触发同步的成员 JID（用于追踪已知缺失成员）
+void _triggerGroupMemberSyncIfNeeded(
+  Ref ref,
+  String roomBareJid, {
+  String? memberBareJid,
+}) {
+  final trigger = ref.read(groupMemberSyncTriggerProvider);
+  trigger.queueMemberSync(roomBareJid, memberBareJid: memberBareJid);
 }
 
 /// 提取兜底昵称（从 JID 或 occupant JID）

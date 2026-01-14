@@ -20,7 +20,6 @@ import '../../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../providers/infrastructure/api_data_providers.dart'
     show apiGroupsDaoProvider;
 import '../../providers/connection/connection_provider.dart' show connectedImJidProvider, connectionProvider;
-import '../../providers/contact/contact_list_provider.dart' show filteredContactsProvider;
 import '../../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import '../../providers/group/group_members_provider.dart';
 import '../../theme/im_design_tokens.dart';
@@ -627,42 +626,88 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
   /// - apiIncremental: API (POST /api/v2/im/conversations/:id/members)
   /// - xmpp: XMPP (MUC invite)
   Future<void> _onInviteMembers(AppLocalizations l10n) async {
+    // 获取现有成员 JID 列表，用于排除
     final membersAsync = ref.read(groupMembersProvider(widget.groupBareJid));
-    final existingJids = membersAsync.valueOrNull
-            ?.map((m) => JidHelper.normalizeBareJid(m.memberXmppJid))
-            .toList() ??
-        [];
+    final existingJids = membersAsync.whenOrNull(
+      data: (members) => members
+          .map((m) => JidHelper.normalizeBareJid(m.memberXmppJid))
+          .toList(),
+    ) ?? [];
 
-    final selectedJids = await Navigator.of(context).push<List<String>>(
+    imLog(
+      '邀请成员 - 排除已有成员: ${existingJids.length} 人',
+      tag: 'GroupMembersPage',
+    );
+
+    // 跳转到联系人选择页，返回 List<ContactInfo>
+    final selectedContacts = await Navigator.of(context).push<List<ContactInfo>>(
       MaterialPageRoute(
         builder: (_) => ContactPickerPage(excludeJids: existingJids),
       ),
     );
 
-    if (selectedJids == null || selectedJids.isEmpty || !mounted) return;
+    if (selectedContacts == null || selectedContacts.isEmpty || !mounted) return;
 
-    // 获取联系人列表，提取选中联系人的 userId（用于 API 模式）
-    final contactsAsync = ref.read(filteredContactsProvider);
-    final contacts = contactsAsync.valueOrNull ?? [];
-    final selectedContacts = contacts
-        .where((c) => selectedJids.contains(JidHelper.normalizeBareJid(c.userBareJid)))
-        .toList();
+    // 从选中的联系人提取 JID 和 UID
+    final memberJids = selectedContacts.map((c) => c.userBareJid).toList();
     final memberUserIds = selectedContacts.map((c) => c.uid).toList();
 
     final service = ref.read(groupOperationServiceProvider);
     final result = await service.inviteMembers(
       roomBareJid: widget.groupBareJid,
-      memberJids: selectedJids,
+      memberJids: memberJids,
       memberUserIds: memberUserIds,
     );
 
     if (!mounted) return;
 
     if (result.success) {
-      ref.invalidate(groupMembersProvider(widget.groupBareJid));
       AppToast.success(context, '${l10n.inviteSuccess} (${result.invitedCount})');
+      // 延时 500ms 后同步成员列表，等待后端处理完成
+      Future.delayed(const Duration(milliseconds: 500), () async {
+        if (!mounted) return;
+        await _syncMembersAfterInvite();
+      });
     } else {
       AppToast.error(context, result.errorMessage ?? l10n.operationFailed);
+    }
+  }
+
+  /// 邀请成员后同步成员列表
+  ///
+  /// 根据数据源模式执行不同的同步逻辑：
+  /// - apiIncremental: 调用 v2 API 同步成员到本地数据库
+  /// - 其他模式: 直接 invalidate provider
+  Future<void> _syncMembersAfterInvite() async {
+    final mode = ref.read(conversationListDataSourceModeProvider);
+    final normalizedJid = JidHelper.normalizeBareJid(widget.groupBareJid);
+
+    if (mode == DataSourceMode.apiIncremental) {
+      try {
+        // 获取 conversationId
+        final apiGroupsDao = ref.read(apiGroupsDaoProvider);
+        final apiGroup = await apiGroupsDao?.getGroup(normalizedJid);
+        final conversationId = apiGroup?.conversationId;
+
+        if (conversationId != null) {
+          // 调用 API 同步成员
+          final apiGroupSyncService = ref.read(apiGroupSyncServiceProvider);
+          await apiGroupSyncService.syncGroupMembers(
+            conversationId: conversationId,
+            roomBareJid: normalizedJid,
+          );
+          imLogSuccess('邀请后成员同步完成', tag: 'GroupMembersPage');
+        } else {
+          imLogWarn('无 conversationId，跳过成员同步', tag: 'GroupMembersPage');
+        }
+      } catch (e) {
+        imLogError('邀请后成员同步失败: $e', tag: 'GroupMembersPage');
+      }
+    }
+
+    // 刷新 UI
+    if (mounted) {
+      ref.invalidate(groupMembersProvider(normalizedJid));
     }
   }
 }
