@@ -83,6 +83,34 @@ class MamQueryException implements Exception {
   /// 房间是否不存在
   bool get isRoomNotFound => errorCondition == 'item-not-found';
 
+  /// 是否为不可恢复的错误（不应重试）
+  ///
+  /// 包含以下情况：
+  /// - item-not-found: 房间不存在
+  /// - forbidden: 无权限访问
+  /// - not-allowed: 操作不允许
+  /// - undefined-condition + "does not exist": 房间不存在的另一种表示
+  bool get isUnrecoverable {
+    // 明确的不可恢复条件
+    if (errorCondition == 'item-not-found' ||
+        errorCondition == 'forbidden' ||
+        errorCondition == 'not-allowed') {
+      return true;
+    }
+
+    // undefined-condition 需要检查 errorText
+    if (errorCondition == 'undefined-condition') {
+      final text = errorText?.toLowerCase() ?? '';
+      if (text.contains('does not exist') ||
+          text.contains('not found') ||
+          text.contains('no such')) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   @override
   String toString() =>
       'MamQueryException($errorCondition: $errorText, jid: $conversationBareJid)';
@@ -481,6 +509,19 @@ class MamTaskExecutor {
 
   /// 处理任务失败
   Future<void> _handleTaskFailure(MamSyncTask task, Object error) async {
+    // 检查是否为不可恢复的错误（如房间不存在）
+    if (error is MamQueryException && error.isUnrecoverable) {
+      _retryCountMap.remove(task.id);
+      await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.failed);
+      await _syncMetaDao.resetSyncProgress(task.conversationBareJid);
+      imLogWarn(
+        '⏭️ 任务 ${task.id} 遇到不可恢复错误，跳过重试: '
+        '${error.errorCondition} - ${error.errorText}',
+        tag: _tag,
+      );
+      return;
+    }
+
     final retryCount = _retryCountMap[task.id] ?? 0;
 
     if (retryCount < _maxRetryCount) {
