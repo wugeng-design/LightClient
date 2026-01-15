@@ -173,6 +173,7 @@ class XmppPushHandler {
   ///       <field var='platform'><value>ios</value></field>
   ///       <field var='region'><value>global</value></field>
   ///       <field var='token'><value>...</value></field>
+  ///       <field var='user_jid'><value>user@domain.com</value></field>
   ///     </x>
   ///   </enable>
   /// </iq>
@@ -201,6 +202,7 @@ class XmppPushHandler {
       Field(variable: 'platform', values: [_platform]),
       Field(variable: 'region', values: ['global']), // 目前统一使用 global
       Field(variable: 'token', values: [_token]),
+      Field(variable: 'user_jid', values: [_boundUserBareJid]),
     ]);
 
     try {
@@ -210,7 +212,7 @@ class XmppPushHandler {
         '   node: $node\n'
         '   platform: $_platform\n'
         '   token: ${_token.length > 20 ? '${_token.substring(0, 20)}...' : _token}\n'
-        '   (user=$_boundUserBareJid)',
+        '   user_jid: $_boundUserBareJid',
         tag: 'XmppPushHandler',
       );
 
