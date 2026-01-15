@@ -2,7 +2,11 @@ import 'dart:async';
 
 import '../../../../core/async/cancellation_token.dart';
 import '../../../../core/logging/im_logger.dart';
+import '../../../../core/utils/jid_helper.dart';
 import '../../../../domain/repositories/conversation_repository.dart';
+import '../../../infrastructure/database/daos/api_groups_dao.dart';
+import '../../../infrastructure/database/daos/api_users_dao.dart';
+import '../../../infrastructure/database/daos/vcards_dao.dart';
 import '../../communities/community_dto.dart';
 import '../../sync/api/api_group_sync_service.dart';
 import 'conversation_api_datasource.dart';
@@ -39,13 +43,22 @@ class ApiConversationListSource implements ConversationListDataSource {
     required ConversationApiDatasource conversationApiDatasource,
     required ConversationRepository conversationRepository,
     required ApiGroupSyncService apiGroupSyncService,
+    required ApiGroupsDao apiGroupsDao,
+    required ApiUsersDao apiUsersDao,
+    required VCardsDao vCardsDao,
   })  : _apiDatasource = conversationApiDatasource,
         _conversationRepository = conversationRepository,
-        _apiGroupSyncService = apiGroupSyncService;
+        _apiGroupSyncService = apiGroupSyncService,
+        _apiGroupsDao = apiGroupsDao,
+        _apiUsersDao = apiUsersDao,
+        _vCardsDao = vCardsDao;
 
   final ConversationApiDatasource _apiDatasource;
   final ConversationRepository _conversationRepository;
   final ApiGroupSyncService _apiGroupSyncService;
+  final ApiGroupsDao _apiGroupsDao;
+  final ApiUsersDao _apiUsersDao;
+  final VCardsDao _vCardsDao;
 
   /// API 获取的会话缓存（业务信息）
   final Map<String, ConversationDto> _apiConversationsCache = {};
@@ -539,8 +552,40 @@ class ApiConversationListSource implements ConversationListDataSource {
 
         // 触发后台成员同步（不阻塞 UI）
         _triggerBackgroundMemberSync(data);
-      }).catchError((e) {
+      }).catchError((e) async {
         imLogError('📋 ApiSource: Initial load failed: $e', tag: 'DataSource');
+
+        // 🔧 修复：API 失败时回退到本地缓存，避免 UI 永远 loading
+        // 优先从 ApiGroups 表加载完整业务数据（之前 API 成功时已持久化）
+        imLog('📋 ApiSource: 回退到本地缓存', tag: 'DataSource');
+        try {
+          final cachedDtos = await _loadFromLocalCache();
+
+          if (cachedDtos.isNotEmpty) {
+            _streamController?.add(cachedDtos);
+            imLog(
+              '📋 ApiSource: 使用本地缓存 (${cachedDtos.length} 条，含业务数据)',
+              tag: 'DataSource',
+            );
+
+            // 更新内存缓存
+            for (final dto in cachedDtos) {
+              _apiConversationsCache[dto.roomBareJid] = dto;
+            }
+            _initialLoaded = true;
+          } else {
+            // 本地缓存也没数据，返回空列表（避免永久 loading）
+            _streamController?.add([]);
+            imLog('📋 ApiSource: 本地无缓存数据，返回空列表', tag: 'DataSource');
+          }
+        } catch (localError) {
+          // 本地缓存也获取失败，将错误传递给 Stream
+          imLogError(
+            '📋 ApiSource: 本地缓存获取也失败: $localError',
+            tag: 'DataSource',
+          );
+          _streamController?.addError(e);
+        }
       });
     }
   }
@@ -657,19 +702,33 @@ class ApiConversationListSource implements ConversationListDataSource {
   }
 
   /// 获取新发现的会话信息
+  ///
+  /// 分两类处理：
+  /// - 群聊 JID：从 API 获取业务信息
+  /// - 单聊 JID：从 VCards 获取联系人信息（API 不支持创建单聊）
   Future<void> _fetchNewConversations(List<String> jids) async {
+    bool hasNewConversation = false;
+
     for (final jid in jids) {
       try {
+        // 单聊 JID：从 VCards 获取联系人信息
+        if (!JidHelper.isGroupJid(jid)) {
+          final singleChatDto = await _createSingleChatDto(jid);
+          if (singleChatDto != null) {
+            _apiConversationsCache[jid] = singleChatDto;
+            hasNewConversation = true;
+            imLog(
+              '📋 ApiSource: Created single chat from VCard: ${singleChatDto.name}',
+              tag: 'DataSource',
+            );
+          }
+          continue;
+        }
+
+        // 群聊 JID：从 API 获取
         final conversation = await fetchConversationByJid(jid);
         if (conversation != null) {
-          // 更新缓存后，重新推送数据
-          final localData =
-              await _conversationRepository.getAllConversations();
-          final merged = _mergeApiAndLocalData(
-            _apiConversationsCache.values.toList(),
-            localData,
-          );
-          _streamController?.add(merged);
+          hasNewConversation = true;
         }
       } catch (e) {
         imLogWarn(
@@ -678,6 +737,161 @@ class ApiConversationListSource implements ConversationListDataSource {
         );
       }
     }
+
+    // 有新会话时，重新合并并推送数据
+    if (hasNewConversation) {
+      final localData = await _conversationRepository.getAllConversations();
+      final merged = _mergeApiAndLocalData(
+        _apiConversationsCache.values.toList(),
+        localData,
+      );
+      _streamController?.add(merged);
+    }
+  }
+
+  /// 创建单聊会话 DTO
+  ///
+  /// 用于用户主动创建的单聊，这类单聊不在 API 返回列表中。
+  ///
+  /// 数据源优先级（apiIncremental 模式）：
+  /// 1. ApiUsers 业务数据（name, avatar）
+  /// 2. VCards XMPP 数据（nickname, fullName, avatar）
+  /// 3. 不允许显示 uid 或 bareJid 作为名称
+  Future<ConversationDto?> _createSingleChatDto(String bareJid) async {
+    try {
+      // 1. 优先从 ApiUsers 获取业务数据
+      final apiUser = await _apiUsersDao.getByBareJid(bareJid);
+
+      // 2. 回退到 VCards 获取 XMPP 数据
+      final vCard = await _vCardsDao.getByBareJid(bareJid);
+
+      // 从本地 Conversations 获取实时数据
+      final localConv = await _conversationRepository.getConversationByJid(bareJid);
+
+      // 构建单聊 DTO
+      // 名称优先级：ApiUser name > vCard nickname > vCard fullName
+      // 注意：不允许显示 uid 或 bareJid 作为名称
+      String? name;
+      if (apiUser?.name?.isNotEmpty == true) {
+        name = apiUser!.name!;
+      } else if (vCard?.nickname?.isNotEmpty == true) {
+        name = vCard!.nickname!;
+      } else if (vCard?.fullName?.isNotEmpty == true) {
+        name = vCard!.fullName!;
+      }
+
+      // 头像优先级：ApiUser avatar > vCard avatar
+      final avatar = apiUser?.avatar?.isNotEmpty == true
+          ? apiUser!.avatar
+          : vCard?.avatar;
+
+      // 如果没有有效名称，返回 null（不显示无名称的单聊）
+      if (name == null || name.isEmpty) {
+        imLogWarn(
+          '📋 ApiSource: No valid name for single chat $bareJid, skipping',
+          tag: 'DataSource',
+        );
+        return null;
+      }
+
+      return ConversationDto(
+        id: 0, // 单聊无 API id
+        communityId: null,
+        name: name,
+        type: ConversationType.singleChat.value, // type=0 单聊
+        sourceId: null,
+        avatar: avatar,
+        memberCount: 2, // 单聊固定 2 人
+        memberVersion: null,
+        roomBareJid: bareJid,
+        muteAll: false,
+        myRole: 0, // 单聊无角色概念
+        myMuted: localConv?.isMuted ?? false,
+        lastMessage: localConv?.lastMessage,
+        lastMessageTime: localConv?.lastMessageTime ?? DateTime.now(),
+        unreadCount: localConv?.unreadCount ?? 0,
+        isPinned: localConv?.isPinned ?? false,
+        draft: localConv?.draft,
+      );
+    } catch (e) {
+      imLogWarn(
+        '📋 ApiSource: Failed to create single chat DTO for $bareJid: $e',
+        tag: 'DataSource',
+      );
+      return null;
+    }
+  }
+
+  /// 从本地 ApiGroups 表加载业务数据（API 失败回退用）
+  ///
+  /// 当 API 超时但 XMPP 连接成功时，使用此方法从本地缓存加载完整业务数据。
+  /// 数据来源：
+  /// - ApiGroups 表：业务数据（conversationId, communityId, memberVersion 等）
+  /// - Conversations 表：实时数据（lastMessage, unreadCount 等）
+  Future<List<ConversationDto>> _loadFromLocalCache() async {
+    // 1. 从 ApiGroups 表读取业务数据
+    final apiGroups = await _apiGroupsDao.getVisibleGroups();
+
+    if (apiGroups.isEmpty) {
+      imLog('📋 ApiSource: ApiGroups 表无缓存数据', tag: 'DataSource');
+      return [];
+    }
+
+    // 2. 从 Conversations 表读取实时数据
+    final localConversations =
+        await _conversationRepository.getAllConversations();
+    final localMap = <String, dynamic>{};
+    for (final local in localConversations) {
+      localMap[local.id] = local;
+    }
+
+    // 3. 合并：ApiGroups（业务）+ Conversations（实时）
+    final result = apiGroups.map((group) {
+      final local = localMap[group.roomBareJid];
+
+      // 推断会话类型
+      int type;
+      if (group.classId != null) {
+        type = ConversationType.classGroup.value; // 班级群
+      } else {
+        type = ConversationType.normalGroup.value; // 普通群
+      }
+
+      // 解析业务角色到 myRole
+      int myRole = 0;
+      if (group.myBusinessRole == 'admin' || group.myBusinessRole == 'teacher') {
+        myRole = 1; // 管理员
+      }
+
+      return ConversationDto(
+        id: group.conversationId ?? 0,
+        communityId: group.communityId != null
+            ? int.tryParse(group.communityId!)
+            : null,
+        name: group.title,
+        type: type,
+        sourceId: group.classId,
+        avatar: null, // ApiGroups 不存头像
+        memberCount: null,
+        memberVersion: group.memberVersion,
+        roomBareJid: group.roomBareJid,
+        muteAll: false,
+        myRole: myRole,
+        myMuted: local?.isMuted ?? false,
+        lastMessage: local?.lastMessage,
+        lastMessageTime: local?.lastMessageTime,
+        unreadCount: local?.unreadCount ?? 0,
+        isPinned: local?.isPinned ?? false,
+        draft: local?.draft,
+      );
+    }).toList();
+
+    imLog(
+      '📋 ApiSource: 从本地缓存加载 ${result.length} 条会话',
+      tag: 'DataSource',
+    );
+
+    return result;
   }
 }
 

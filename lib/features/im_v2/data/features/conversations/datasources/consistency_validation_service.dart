@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/logging/im_logger.dart';
 import '../../../../presentation/providers/conversation/conversation_provider.dart'
     show
+        apiUsersDaoProvider,
+        contactRepositoryProvider,
         conversationRepositoryProvider,
         groupsDaoProvider,
-        vCardsDaoProvider,
-        contactRepositoryProvider;
+        vCardsDaoProvider;
+import '../../../../presentation/providers/infrastructure/api_data_providers.dart'
+    show apiGroupsDaoRequiredProvider;
 import '../../../../presentation/providers/user/im_session_provider.dart'
     show imUserIdProvider;
 import '../../../../presentation/providers/user/im_user_info_provider.dart'
@@ -356,11 +359,17 @@ ConversationListDataSource _createDataSourceForMode(Ref ref, DataSourceMode mode
       final apiDatasource = ref.read(conversationApiDatasourceProvider);
       final conversationRepository = ref.read(conversationRepositoryProvider);
       final apiGroupSyncService = ref.read(apiGroupSyncServiceProvider);
+      final apiGroupsDao = ref.read(apiGroupsDaoRequiredProvider);
+      final apiUsersDao = ref.read(apiUsersDaoProvider);
+      final vCardsDao = ref.read(vCardsDaoProvider);
 
       return ApiConversationListSource(
         conversationApiDatasource: apiDatasource,
         conversationRepository: conversationRepository,
         apiGroupSyncService: apiGroupSyncService,
+        apiGroupsDao: apiGroupsDao,
+        apiUsersDao: apiUsersDao,
+        vCardsDao: vCardsDao,
       );
   }
 }

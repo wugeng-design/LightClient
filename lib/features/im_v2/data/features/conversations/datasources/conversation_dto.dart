@@ -173,6 +173,40 @@ class ConversationDto {
     );
   }
 
+  /// 从本地 Conversation 实体创建
+  ///
+  /// 用于 API 失败时回退到本地数据的场景。
+  /// 由于没有 API 业务信息，以下字段使用默认值：
+  /// - id: 0（无业务ID）
+  /// - communityId: null
+  /// - memberVersion: null
+  /// - myRole: 0（普通成员）
+  /// - muteAll: false
+  /// - myMuted: 由 isMuted 推断
+  ///
+  /// 注意：type 从 isGroup 推断（群聊=1, 单聊=0），可能不完全准确
+  factory ConversationDto.fromLocal(Conversation local) {
+    return ConversationDto(
+      id: 0, // 无业务ID，仅用于本地展示
+      communityId: null,
+      name: local.name,
+      type: local.isGroup ? ConversationType.normalGroup.value : ConversationType.singleChat.value,
+      sourceId: null,
+      avatar: local.avatarUrl,
+      memberCount: null,
+      memberVersion: null,
+      roomBareJid: local.id,
+      muteAll: false,
+      myRole: 0,
+      myMuted: local.isMuted,
+      lastMessage: local.lastMessage,
+      lastMessageTime: local.lastMessageTime,
+      unreadCount: local.unreadCount,
+      isPinned: local.isPinned,
+      draft: local.draft,
+    );
+  }
+
   /// 从 API JSON 创建 (V7)
   ///
   /// 注意：roomBareJid 会被规范化为小写，确保与本地数据库一致

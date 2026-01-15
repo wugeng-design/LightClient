@@ -5,12 +5,12 @@ import '../../../../domain/entities/conversation_list_item.dart';
 import '../../../../domain/usecases/conversation/aggregate_conversations_use_case.dart';
 import '../../../../presentation/providers/conversation/conversation_provider.dart'
     show
+        apiUsersDaoProvider,
+        contactRepositoryProvider,
         conversationRepositoryProvider,
         groupsDaoProvider,
-        vCardsDaoProvider,
-        contactRepositoryProvider,
         imConfigProvider,
-        apiUsersDaoProvider;
+        vCardsDaoProvider;
 import '../../../../presentation/providers/infrastructure/api_data_providers.dart'
     show apiGroupsDaoRequiredProvider, apiGroupMembersDaoRequiredProvider;
 import '../../../../presentation/providers/user/im_session_provider.dart'
@@ -111,6 +111,9 @@ final conversationListDataSourceProvider =
       final apiDatasource = ref.watch(conversationApiDatasourceProvider);
       final conversationRepository = ref.watch(conversationRepositoryProvider);
       final apiGroupSyncService = ref.watch(apiGroupSyncServiceProvider);
+      final apiGroupsDao = ref.watch(apiGroupsDaoRequiredProvider);
+      final apiUsersDao = ref.watch(apiUsersDaoProvider);
+      final vCardsDao = ref.watch(vCardsDaoProvider);
 
       // 激活群 API 同步触发器（监听 XMPP 消息，自动同步未知群）
       ref.watch(groupApiSyncTriggerProvider);
@@ -119,6 +122,9 @@ final conversationListDataSourceProvider =
         conversationApiDatasource: apiDatasource,
         conversationRepository: conversationRepository,
         apiGroupSyncService: apiGroupSyncService,
+        apiGroupsDao: apiGroupsDao,
+        apiUsersDao: apiUsersDao,
+        vCardsDao: vCardsDao,
       );
   }
 });

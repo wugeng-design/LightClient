@@ -12,6 +12,7 @@ import '../../../../core/utils/jid_helper.dart';
 import '../../../infrastructure/database/app_database.dart';
 import '../../../infrastructure/database/daos/api_group_members_dao.dart';
 import '../../../infrastructure/database/daos/api_groups_dao.dart';
+import '../../../infrastructure/database/daos/api_users_dao.dart';
 import '../../../infrastructure/database/daos/vcards_dao.dart';
 import '../../conversations/datasources/conversation_api_datasource.dart';
 import 'group_member_data_source.dart';
@@ -32,16 +33,19 @@ class ApiGroupMemberDataSourceImpl implements GroupMemberDataSource {
   final ApiGroupMembersDao _membersDao;
   final ApiGroupsDao _groupsDao;
   final VCardsDao _userCacheDao;
+  final ApiUsersDao _apiUsersDao;
   final ConversationApiDatasource _apiDatasource;
 
   ApiGroupMemberDataSourceImpl({
     required ApiGroupMembersDao membersDao,
     required ApiGroupsDao groupsDao,
     required VCardsDao userCacheDao,
+    required ApiUsersDao apiUsersDao,
     required ConversationApiDatasource apiDatasource,
   })  : _membersDao = membersDao,
         _groupsDao = groupsDao,
         _userCacheDao = userCacheDao,
+        _apiUsersDao = apiUsersDao,
         _apiDatasource = apiDatasource;
 
   @override
@@ -166,10 +170,22 @@ class ApiGroupMemberDataSourceImpl implements GroupMemberDataSource {
         syncedAt: Value(DateTime.now()),
       ));
 
-      // v18: VCards 只存 XMPP vCard 数据（无 role）
+      // v2.9.2: 同时写入 ApiUsers 和 VCards（确保查询时能找到用户信息）
+      // - ApiUsers: 主要数据源，用于 DAO JOIN 查询
+      // - VCards: 兼容旧逻辑，XMPP vCard 缓存
+      final normalizedMemberJid = JidHelper.normalizeBareJid(member.memberJid);
       if (member.nickname != null || member.avatarUrl != null) {
+        // 写入 ApiUsers（主要数据源）
+        await _apiUsersDao.upsertFromApi(
+          bareJid: normalizedMemberJid,
+          uid: member.uid,
+          name: member.nickname,
+          avatar: member.avatarUrl,
+        );
+
+        // 写入 VCards（兼容旧逻辑）
         await _userCacheDao.upsertVCard(
-          bareJid: member.memberJid,
+          bareJid: normalizedMemberJid,
           nickname: member.nickname,
           avatar: member.avatarUrl,
         );
