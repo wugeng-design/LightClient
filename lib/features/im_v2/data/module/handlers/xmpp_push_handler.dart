@@ -214,11 +214,21 @@ class XmppPushHandler {
         tag: 'XmppPushHandler',
       );
 
-      Push.enableNotifications(
+      final (_, response) = await Push.enableNotifications(
         JabberID(pushServiceJid),
         node: node,
         payload: form,
       );
+
+      // 检查服务端响应
+      if (response.type == 'error') {
+        imLogWarn(
+          '⚠️ 推送注册失败（服务端返回错误）(user=$_boundUserBareJid)',
+          tag: 'XmppPushHandler',
+        );
+        // 不设置 _pushEnabled，允许后续重试
+        return;
+      }
 
       _pushEnabled = true;
       imLogSuccess('✅ 推送注册成功 (user=$_boundUserBareJid)', tag: 'XmppPushHandler');
@@ -270,30 +280,29 @@ class XmppPushHandler {
     final pushServiceJid = JidHelper.getPushServiceJid(_boundUserBareJid);
     final node = _deviceId; // 与业务 API 的 deviceId 保持一致
 
-    try {
-      imLog(
-        '🔕 注销推送\n'
-        '   jid: $pushServiceJid\n'
-        '   node: $node\n'
-        '   (user=$_boundUserBareJid)',
-        tag: 'XmppPushHandler',
-      );
+    // 注销推送使用 fire-and-forget 模式，不阻塞用户注销流程
+    // 只需确保 IQ 发送出去即可，不等待服务端响应
+    imLog(
+      '🔕 注销推送 (fire-and-forget)\n'
+      '   jid: $pushServiceJid\n'
+      '   node: $node\n'
+      '   (user=$_boundUserBareJid)',
+      tag: 'XmppPushHandler',
+    );
 
-      await Push.disableNotifications(
+    try {
+      // 不等待响应，直接发送
+      // ignore: unawaited_futures
+      Push.disableNotifications(
         JabberID(pushServiceJid),
         node: node,
       );
-
       _pushEnabled = false;
-      imLogSuccess('✅ 推送注销成功 (user=$_boundUserBareJid)', tag: 'XmppPushHandler');
-    } catch (e, stackTrace) {
-      imLogError(
-        '❌ 推送注销失败 (user=$_boundUserBareJid)',
-        tag: 'XmppPushHandler',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      _pushEnabled = false; // 即使失败也重置状态
+      imLog('✅ 推送注销已发送 (user=$_boundUserBareJid)', tag: 'XmppPushHandler');
+    } catch (e) {
+      // 发送失败也不阻塞，仅记录日志
+      imLogWarn('推送注销发送失败: $e (user=$_boundUserBareJid)', tag: 'XmppPushHandler');
+      _pushEnabled = false;
     }
   }
 
