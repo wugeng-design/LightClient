@@ -200,8 +200,8 @@ class ChatBuildersFactory {
     // 系统消息不显示发送者头像和昵称
     final isSystemMessage = message is chat_core.SystemMessage;
 
-    // 单聊、自己发送的消息、系统消息：使用默认包装
-    if (!isGroupChat || isSentByMe || isSystemMessage) {
+    // 单聊、系统消息：使用默认包装（不显示头像）
+    if (!isGroupChat || isSystemMessage) {
       return ChatMessage(
         message: message,
         index: index,
@@ -212,9 +212,29 @@ class ChatBuildersFactory {
       );
     }
 
-    // 群聊中他人消息：显示头像和昵称
+    // 群聊中所有消息（包括自己发送的）：显示头像
+    // 这样可以长按头像查看调试信息
     final showAvatar = groupStatus?.isLast ?? true;
-    final showUsername = groupStatus?.isFirst ?? true;
+    final showUsername = (groupStatus?.isFirst ?? true) && !isSentByMe;
+
+    // 构建头像 Widget
+    final avatarWidget = showAvatar
+        ? Padding(
+            padding: isSentByMe
+                ? MessageStyles.avatarPaddingLeft
+                : MessageStyles.avatarPaddingRight,
+            child: Avatar(
+              userId: message.authorId,
+              size: MessageStyles.avatarSize,
+              onTap: onAvatarTap != null
+                  ? () => onAvatarTap!(message.authorId)
+                  : null,
+              onLongPress: onAvatarLongPress != null
+                  ? () => onAvatarLongPress!(message.authorId)
+                  : null,
+            ),
+          )
+        : SizedBox(width: MessageStyles.avatarPlaceholderWidth);
 
     return ChatMessage(
       message: message,
@@ -222,7 +242,7 @@ class ChatBuildersFactory {
       animation: animation,
       isRemoved: isRemoved,
       groupStatus: groupStatus,
-      // 昵称显示在消息上方
+      // 昵称显示在消息上方（仅他人消息）
       topWidget: showUsername
           ? Padding(
               padding: MessageStyles.avatarNamePadding,
@@ -232,22 +252,9 @@ class ChatBuildersFactory {
               ),
             )
           : null,
-      // 头像显示在消息左侧
-      leadingWidget: showAvatar
-          ? Padding(
-              padding: MessageStyles.avatarPaddingRight,
-              child: Avatar(
-                userId: message.authorId,
-                size: MessageStyles.avatarSize,
-                onTap: onAvatarTap != null
-                    ? () => onAvatarTap!(message.authorId)
-                    : null,
-                onLongPress: onAvatarLongPress != null
-                    ? () => onAvatarLongPress!(message.authorId)
-                    : null,
-              ),
-            )
-          : SizedBox(width: MessageStyles.avatarPlaceholderWidth), // 占位保持对齐
+      // 他人消息：头像在左侧；自己消息：头像在右侧
+      leadingWidget: isSentByMe ? null : avatarWidget,
+      trailingWidget: isSentByMe ? avatarWidget : null,
       child: child,
     );
   }

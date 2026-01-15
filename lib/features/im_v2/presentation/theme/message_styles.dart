@@ -125,6 +125,9 @@ class MessageStyles {
   /// 头像右边距
   static const avatarPaddingRight = EdgeInsets.only(right: 8);
 
+  /// 头像左边距（自己发送的消息用）
+  static const avatarPaddingLeft = EdgeInsets.only(left: 8);
+
   /// 状态指示器内边距
   static const statusIndicatorPadding = EdgeInsets.all(2);
 
