@@ -116,8 +116,11 @@ class DataSyncOrchestrator {
   final ConversationsDao _conversationsDao;
   final ImConfig _config;
 
-  /// 当前用户 JID（用于加入 MUC 房间时作为昵称）
-  final String? _currentUserBareJid;
+  /// 获取当前用户 JID 的回调（用于加入 MUC 房间时作为昵称）
+  ///
+  /// 🔧 修复：改用回调方式获取 JID，避免 Provider 因 JID 变化而重建
+  /// 断网时 JID 变为 null，但不应导致 Orchestrator 被销毁重建
+  final String? Function()? _getCurrentUserBareJid;
 
   /// 撤回消息原文 DAO（用于定期清理过期记录）
   final RetractedOriginalsDao? _retractedOriginalsDao;
@@ -160,7 +163,7 @@ class DataSyncOrchestrator {
     required EventBus eventBus,
     required ConversationsDao conversationsDao,
     required ImConfig config,
-    String? currentUserBareJid,
+    String? Function()? getCurrentUserBareJid,
     RetractedOriginalsDao? retractedOriginalsDao,
     InitPerformanceCollector? perfCollector,
     Future<void> Function(List<String> bareJids)? batchEnsureUsersInfo,
@@ -172,7 +175,7 @@ class DataSyncOrchestrator {
         _eventBus = eventBus,
         _conversationsDao = conversationsDao,
         _config = config,
-        _currentUserBareJid = currentUserBareJid,
+        _getCurrentUserBareJid = getCurrentUserBareJid,
         _retractedOriginalsDao = retractedOriginalsDao,
         _perfCollector = perfCollector,
         _batchEnsureUsersInfo = batchEnsureUsersInfo {
@@ -220,8 +223,26 @@ class DataSyncOrchestrator {
     // 后台清理过期撤回原文
     _cleanupExpiredRetractedOriginals();
 
+    // 🔧 修复：恢复因断网而中断的 MAM 任务
+    // 场景：上次断网时有 inProgress 任务，重连后需要继续执行
+    _resumePendingMamTasks();
+
     // 后台执行完整同步
     _runBackgroundSync();
+  }
+
+  /// 恢复因断网而中断的 MAM 任务
+  void _resumePendingMamTasks() {
+    Future(() async {
+      try {
+        final resumedCount = await _mamManager.resumePendingTasks();
+        if (resumedCount > 0) {
+          imLog('📋 已恢复 $resumedCount 个中断的 MAM 任务', tag: _tag);
+        }
+      } catch (e) {
+        imLogWarn('恢复 MAM 任务失败: $e', tag: _tag);
+      }
+    });
   }
 
   /// 请求停止同步（非阻塞）
@@ -308,6 +329,21 @@ class DataSyncOrchestrator {
   Future<int> syncClassGroupMembers(String roomBareJid, int classId) async {
     final token = CancellationToken();
     return _classSyncManager.syncClassGroupMembers(roomBareJid, classId, token);
+  }
+
+  /// 触发 MAM 任务执行
+  ///
+  /// 用于外部创建 MAM 任务后触发执行。
+  /// 例如：SyncRepository.createMamSyncTask() 创建任务后调用此方法。
+  void triggerMamTaskExecution() {
+    imLog('🔄 触发 MAM 任务执行', tag: _tag);
+    Future(() async {
+      try {
+        await _mamManager.resumePendingTasks();
+      } catch (e) {
+        imLogWarn('触发 MAM 任务执行失败: $e', tag: _tag);
+      }
+    });
   }
 
   /// 释放资源
@@ -488,10 +524,31 @@ class DataSyncOrchestrator {
 
     // 3. 加入群聊
     final groups = await _mucManager.getAllGroups();
-    if (groups.isNotEmpty) {
-      final nickname = _currentUserBareJid != null
-          ? (_extractLocalpart(_currentUserBareJid!) ?? 'user')
-          : 'user';
+    imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: _tag);
+    imLog('🔍 准备加入群聊', tag: _tag);
+    imLog('   groups.length: ${groups.length}', tag: _tag);
+    if (groups.isEmpty) {
+      imLog('   ⚠️ 没有群组需要加入', tag: _tag);
+      imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: _tag);
+    } else {
+      final currentJid = _getCurrentUserBareJid?.call();
+      imLog('   currentJid: $currentJid', tag: _tag);
+      if (currentJid == null || currentJid.isEmpty) {
+        imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: _tag);
+        throw StateError('无法加入群聊：当前用户 JID 为空，请检查连接状态');
+      }
+
+      final nickname = _extractLocalpart(currentJid);
+      imLog('   nickname: $nickname', tag: _tag);
+      if (nickname == null || nickname.isEmpty) {
+        imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: _tag);
+        throw StateError('无法加入群聊：从 JID "$currentJid" 提取 localpart 失败');
+      }
+
+      for (final g in groups) {
+        imLog('   → ${g.name} (${g.roomBareJid})', tag: _tag);
+      }
+      imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: _tag);
 
       final joinResult = await _mucManager.joinGroups(
         groups,

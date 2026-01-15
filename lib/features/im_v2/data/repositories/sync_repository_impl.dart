@@ -268,8 +268,47 @@ class SyncRepositoryImpl implements SyncRepository {
     required DateTime rangeEndTime,
     bool isForward = false,
   }) async {
+    // 🔧 智能去重：避免创建重复或冲突的任务
+    final existingTask = await _tasksDao.getPendingTask(conversationBareJid);
+    if (existingTask != null) {
+      final existingIsForward = existingTask.isForward ?? false;
+      final existingStatus = existingTask.status;
+
+      // Case 1: 有 in_progress 任务 - 正在执行，不创建新任务
+      if (existingStatus == 'in_progress') {
+        imLog(
+          '⏭️ 跳过: 已有执行中的任务 - $conversationBareJid (taskId=${existingTask.id})',
+          tag: 'SyncRepo',
+        );
+        return existingTask.id;
+      }
+
+      // Case 2: pending 任务，方向相同，时间范围接近（5秒内）- 视为重复请求
+      if (existingStatus == 'pending' && existingIsForward == isForward) {
+        final existingEnd = existingTask.rangeEndTime;
+        if (existingEnd != null) {
+          final timeDiff = (rangeEndTime.difference(existingEnd)).abs();
+          if (timeDiff.inSeconds < 5) {
+            imLog(
+              '⏭️ 跳过: 已有相似的 pending 任务 - $conversationBareJid (taskId=${existingTask.id})',
+              tag: 'SyncRepo',
+            );
+            // 触发执行（可能任务创建了但未执行）
+            _dataSyncOrchestrator.triggerMamTaskExecution();
+            return existingTask.id;
+          }
+        }
+      }
+
+      // Case 3: 其他情况（不同方向、不同时间范围）- 创建新任务
+      imLog(
+        '📝 创建新任务: 与现有任务不同 (existing: id=${existingTask.id}, forward=$existingIsForward, status=$existingStatus)',
+        tag: 'SyncRepo',
+      );
+    }
+
     imLog(
-      '创建 MAM 同步任务 - $conversationBareJid [$rangeStartTime - $rangeEndTime]',
+      '创建 MAM 同步任务 - $conversationBareJid [$rangeStartTime - $rangeEndTime] forward=$isForward',
       tag: 'SyncRepo',
     );
 
@@ -281,6 +320,10 @@ class SyncRepositoryImpl implements SyncRepository {
     );
 
     _emitStatusUpdate();
+
+    // 🔧 修复：创建任务后立即触发执行
+    _dataSyncOrchestrator.triggerMamTaskExecution();
+
     return taskId;
   }
 
