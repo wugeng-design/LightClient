@@ -1,7 +1,7 @@
 # 数据分析功能 - 待办事项
 
 > 更新: 2025-01-15
-> 状态: 基础设施已完成 ✅
+> 状态: 基础设施已完成 ✅（含用户基础信息注入）
 
 ---
 
@@ -30,10 +30,18 @@
   - [x] 统一的追踪方法
   - [x] 生命周期处理
 
+- [x] 用户基础信息注入 `analytics_queue.dart`
+  - [x] 自动注入 userId、deviceId、platform 等
+  - [x] 从 SharedPreferences 读取 userId
+  - [x] 从 DeviceInfoHelper 获取设备信息
+  - [x] 支持离线缓存事件的基础信息注入
+
 - [x] 编写单元测试 `analytics_service_test.dart`
   - [x] 6 个测试用例全部通过
 
 - [x] 编写集成文档 `analytics-integration.md`
+  - [x] 基础信息字段说明
+  - [x] API 接口设计文档
 
 **编译状态**: ✅ 无错误、无警告
 
@@ -81,11 +89,35 @@ Logger.info('✅ AnalyticsService 初始化完成');
 
 ---
 
+#### 3. 用户ID缓存
+
+**文件**: `lib/features/auth/presentation/providers/auth_provider.dart`
+
+**任务**:
+- [ ] 在 `login()` 方法中保存 userId 到 SharedPreferences
+- [ ] 在 `logout()` 方法中清除 userId 缓存
+- [ ] 在 `_initializeAuth()` 方法中保存 userId（自动登录场景）
+
+**代码示例**:
+```dart
+// 登录成功后
+final prefs = await SharedPreferences.getInstance();
+await prefs.setInt('user_id', session.user.id);
+
+// 退出登录时
+final prefs = await SharedPreferences.getInstance();
+await prefs.remove('user_id');
+```
+
+**说明**: Analytics 服务需要 userId 来关联用户行为数据
+
+---
+
 ### 🟡 中优先级 (P1)
 
-#### 3. 用户行为追踪组件
+#### 4. 用户行为追踪组件
 
-##### 3.1 路由监听器
+##### 4.1 路由监听器
 
 **文件**: `lib/app/router/analytics_route_observer.dart` (新建)
 
@@ -100,7 +132,7 @@ Logger.info('✅ AnalyticsService 初始化完成');
 
 ---
 
-##### 3.2 可追踪按钮组件
+##### 4.2 可追踪按钮组件
 
 **文件**: `lib/shared/widgets/analytics/trackable_button.dart` (新建)
 
@@ -114,7 +146,7 @@ Logger.info('✅ AnalyticsService 初始化完成');
 
 ---
 
-##### 3.3 Tab 切换追踪器
+##### 4.3 Tab 切换追踪器
 
 **文件**: `lib/app/navigation/` (集成到主导航页面)
 
@@ -130,7 +162,7 @@ Logger.info('✅ AnalyticsService 初始化完成');
 
 ### 🟢 低优先级 (P2)
 
-#### 4. 关键功能埋点
+#### 5. 关键功能埋点
 
 **任务**:
 - [ ] 进入直播按钮埋点
@@ -143,9 +175,9 @@ Logger.info('✅ AnalyticsService 初始化完成');
 
 ---
 
-#### 5. 学习行为追踪
+#### 6. 学习行为追踪
 
-##### 5.1 直播出勤
+##### 6.1 直播出勤
 
 **文件**: `lib/features/home/presentation/widgets/lesson/lesson_live_button.dart`
 
@@ -157,7 +189,7 @@ Logger.info('✅ AnalyticsService 初始化完成');
 
 ---
 
-##### 5.2 视频观看进度
+##### 6.2 视频观看进度
 
 **文件**: `lib/shared/widgets/video_player/src/core/video_player_controller.dart`
 
@@ -172,7 +204,7 @@ Logger.info('✅ AnalyticsService 初始化完成');
 
 ---
 
-##### 5.3 文档预览
+##### 6.3 文档预览
 
 **文件**: `lib/features/workspace/presentation/pages/resource_center_page.dart`
 
@@ -185,7 +217,7 @@ Logger.info('✅ AnalyticsService 初始化完成');
 
 ---
 
-#### 6. 学习统计页面
+#### 7. 学习统计页面
 
 **文件**: `lib/features/workspace/presentation/pages/learning_stats_page.dart` (新建)
 

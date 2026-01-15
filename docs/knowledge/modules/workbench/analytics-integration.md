@@ -169,18 +169,38 @@ print('缓存中有 $cacheSize 个事件');
 - **触发条件1**: 累积 10 条事件
 - **触发条件2**: 距离上次上报超过 30 秒
 - **自动去重**: 1 秒内相同事件自动过滤
+- **基础信息注入**: 发送时自动添加 userId、deviceId、platform 等
 
 ### 5.2 离线缓存
 
 - **缓存上限**: 1000 条事件
 - **触发时机**: 无网络或上报失败时
 - **补报时机**: 网络恢复后自动补报
+- **补报处理**: 补报时同样会注入最新的基础信息
 
 ### 5.3 生命周期处理
 
 - **App 进入后台**: 立即上报队列中的所有事件
 - **App 恢复前台**: 自动检查并补报离线事件
 - **网络状态变化**: 自动切换在线/离线模式
+
+### 5.4 用户基础信息
+
+每个事件上报时会自动注入以下基础信息：
+
+| 字段 | 来源 | 说明 |
+|------|------|------|
+| `userId` | SharedPreferences | 登录用户的ID（未登录时不包含） |
+| `deviceId` | DeviceInfoHelper | 设备唯一标识（iOS: identifierForVendor, Android: androidId） |
+| `platform` | DeviceInfoHelper | 平台（ios/android/macos） |
+| `deviceModel` | DeviceInfoHelper | 设备型号（如 "iPhone 14 Pro"） |
+| `osVersion` | DeviceInfoHelper | 系统版本（如 "17.0"） |
+| `appVersion` | PackageInfo | App版本（如 "1.0.0+1"） |
+
+**注意事项：**
+- 基础信息在发送时动态获取，确保数据准确性
+- 如果获取失败，会使用默认值（deviceId: "unknown", platform: "unknown"）
+- userId 依赖 auth provider 的缓存，需要确保登录后正确缓存用户ID
 
 ## 六、调试
 
@@ -203,27 +223,115 @@ print('缓存中有 $cacheSize 个事件');
 - `Logger.warning`: 警告信息（服务未初始化、离线缓存等）
 - `Logger.error`: 错误信息（上报失败、缓存错误等）
 
-## 七、注意事项
+## 七、API 接口设计
 
-### 7.1 初始化时机
+### 7.1 批量上报接口
+
+**接口路径:** `POST /api/v1/analytics/events`
+
+**请求头:**
+```
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+**请求体示例:**
+```json
+{
+  "events": [
+    {
+      "userId": 123,
+      "deviceId": "ABCD1234-5678-90EF",
+      "platform": "ios",
+      "deviceModel": "iPhone 14 Pro",
+      "osVersion": "17.0",
+      "appVersion": "1.0.0+1",
+      "type": "page_view",
+      "timestamp": 1234567890,
+      "data": {
+        "page_name": "home",
+        "page_route": "/home",
+        "referrer": "login"
+      }
+    },
+    {
+      "userId": 123,
+      "deviceId": "ABCD1234-5678-90EF",
+      "platform": "ios",
+      "deviceModel": "iPhone 14 Pro",
+      "osVersion": "17.0",
+      "appVersion": "1.0.0+1",
+      "type": "button_click",
+      "timestamp": 1234567895,
+      "data": {
+        "button_id": "live_enter_btn",
+        "button_name": "进入直播",
+        "page_name": "home",
+        "context": {
+          "lessonId": 123,
+          "courseId": 456
+        }
+      }
+    }
+  ]
+}
+```
+
+**响应示例:**
+```json
+{
+  "success": true,
+  "processed": 2
+}
+```
+
+**字段说明:**
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `userId` | int | 否 | 用户ID（未登录时不包含） |
+| `deviceId` | string | 是 | 设备唯一标识 |
+| `platform` | string | 是 | 平台（ios/android/macos） |
+| `deviceModel` | string | 否 | 设备型号 |
+| `osVersion` | string | 否 | 系统版本 |
+| `appVersion` | string | 否 | App版本号 |
+| `type` | string | 是 | 事件类型 |
+| `timestamp` | int | 是 | Unix时间戳（秒） |
+| `data` | object | 是 | 事件具体数据 |
+
+**说明：**
+- 基础信息（userId、deviceId 等）由客户端自动注入，无需手动添加
+- 事件类型包括：page_view、page_leave、tab_switch、button_click、live_*、video_*、document_*
+- timestamp 为秒级 Unix 时间戳
+
+## 八、注意事项
+
+### 8.1 初始化时机
 
 - ✅ **正确**: 在 `main()` 函数中初始化
 - ❌ **错误**: 在页面 `initState()` 中初始化（会多次初始化）
 
-### 7.2 性能影响
+### 8.2 性能影响
 
 - ✅ 异步批量上报，不阻塞 UI
 - ✅ 离线补报延迟 2 秒启动，不影响启动性能
 - ✅ 事件去重避免重复上报
 - ⚠️ 大量频繁的事件追踪可能影响性能，建议合理控制频率
 
-### 7.3 数据隐私
+### 8.3 数据隐私
 
 - ⚠️ 用户行为数据收集需要用户授权同意
 - ⚠️ 不应收集敏感个人信息
 - ⚠️ 遵守相关隐私法规（GDPR、个人信息保护法等）
 
-## 八、TODO
+### 8.4 用户ID 缓存
+
+当前实现从 SharedPreferences 读取 `user_id`，需要确保：
+- 登录成功后将 userId 写入 SharedPreferences
+- 退出登录时清除 userId 缓存
+- 建议在 AuthNotifier 的 login/logout 方法中处理
+
+## 九、TODO
 
 - [ ] 实现实际的网络请求（替换模拟代码）
 - [ ] 实现路由监听器 `AnalyticsRouteObserver`

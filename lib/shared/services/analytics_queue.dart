@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/core.dart';
+import '../../features/im_v2/data/models/notification_device_model.dart';
 import 'analytics_events.dart';
 import 'analytics_cache.dart';
 
@@ -94,8 +96,21 @@ class AnalyticsReportQueue {
     // TODO: 实现实际的网络请求
     // 这里需要调用后端的 POST /api/v1/analytics/events 接口
 
+    // 获取用户基础信息
+    final commonInfo = await _getCommonInfo();
+
+    // 将事件转换为 JSON 并注入基础信息
+    final eventsWithCommonInfo = events.map((e) {
+      final eventJson = e.toJson();
+      // 将基础信息添加到每个事件的顶层
+      return {
+        ...commonInfo,
+        ...eventJson,
+      };
+    }).toList();
+
     final payload = {
-      'events': events.map((e) => e.toJson()).toList(),
+      'events': eventsWithCommonInfo,
     };
 
     // 模拟网络请求
@@ -109,8 +124,40 @@ class AnalyticsReportQueue {
     //   throw Exception('Server returned ${response.statusCode}');
     // }
 
-    // 临时：只记录日志
+    // 临时：只记录日志（显示第一个事件的完整结构）
     Logger.debug('[Analytics] Payload ready: ${payload['events']!.length} events');
+    if (eventsWithCommonInfo.isNotEmpty) {
+      Logger.debug('[Analytics] Sample event with common info: ${eventsWithCommonInfo.first}');
+    }
+  }
+
+  /// 获取公共基础信息（用户ID、设备ID等）
+  Future<Map<String, dynamic>> _getCommonInfo() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // 获取用户ID（从 auth state 缓存中读取）
+      final userId = prefs.getInt('user_id');
+
+      // 获取设备信息
+      final deviceInfo = await DeviceInfoHelper.getDeviceInfo();
+
+      return {
+        if (userId != null) 'userId': userId,
+        'deviceId': deviceInfo.deviceId,
+        'platform': deviceInfo.platform,
+        if (deviceInfo.deviceModel != null) 'deviceModel': deviceInfo.deviceModel,
+        if (deviceInfo.osVersion != null) 'osVersion': deviceInfo.osVersion,
+        if (deviceInfo.appVersion != null) 'appVersion': deviceInfo.appVersion,
+      };
+    } catch (e) {
+      Logger.error('[Analytics] Failed to get common info: $e');
+      // 返回最基本的信息
+      return {
+        'deviceId': 'unknown',
+        'platform': 'unknown',
+      };
+    }
   }
 
   /// 去重检查
@@ -185,11 +232,27 @@ class AnalyticsReportQueue {
   /// 发送缓存的事件（JSON 格式）
   Future<void> _sendCachedEvents(List<Map<String, dynamic>> events) async {
     // TODO: 实现实际的网络请求
-    // final payload = {'events': events};
+
+    // 获取用户基础信息
+    final commonInfo = await _getCommonInfo();
+
+    // 将基础信息注入到缓存的事件中
+    final eventsWithCommonInfo = events.map((eventJson) {
+      return {
+        ...commonInfo,
+        ...eventJson,
+      };
+    }).toList();
+
+    // TODO: 实现网络请求
+    // final payload = {'events': eventsWithCommonInfo};
     // final response = await http.post(...);
 
     // 模拟网络请求
-    Logger.debug('[Analytics] Sending ${events.length} cached events');
+    Logger.debug('[Analytics] Sending ${eventsWithCommonInfo.length} cached events with common info');
+    if (eventsWithCommonInfo.isNotEmpty) {
+      Logger.debug('[Analytics] Sample cached event: ${eventsWithCommonInfo.first}');
+    }
 
     // 临时：直接成功
     await Future.delayed(const Duration(milliseconds: 100));
