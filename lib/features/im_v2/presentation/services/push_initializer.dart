@@ -253,8 +253,7 @@ class PushInitializer {
 
     // 计算退避延迟：initialDelay * (multiplier ^ attempt)
     // 例如：2s, 4s, 8s...
-    final delaySeconds = _initialRetryDelay.inSeconds *
-        pow(_retryBackoffMultiplier, _currentRetryAttempt - 1);
+    final delaySeconds = _initialRetryDelay.inSeconds * pow(_retryBackoffMultiplier, _currentRetryAttempt - 1);
     final delay = Duration(seconds: delaySeconds.toInt());
 
     Logger.debug('📱 将在 ${delay.inSeconds} 秒后重试 (第 ${_currentRetryAttempt + 1} 次)');

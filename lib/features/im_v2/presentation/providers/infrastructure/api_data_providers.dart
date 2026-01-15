@@ -23,7 +23,7 @@ import '../../../data/features/groups/services/group_status_manager.dart';
 import '../../../data/services/permission_service.dart';
 import '../../../data/services/permission_service_impl.dart';
 import '../../../data/models/business_role.dart';
-import '../conversation/conversation_provider.dart' show appDatabaseProvider, vCardsDaoProvider;
+import '../conversation/conversation_provider.dart' show appDatabaseProvider, vCardsDaoProvider, apiUsersDaoProvider;
 import '../message/messages_provider.dart' show messagesDaoProvider;
 import '../user/im_session_provider.dart' show imXmppDomainRequiredProvider;
 
@@ -129,6 +129,7 @@ final apiGroupMemberDataSourceProvider = Provider<GroupMemberDataSource?>((ref) 
   final membersDao = ref.watch(apiGroupMembersDaoProvider);
   final groupsDao = ref.watch(apiGroupsDaoProvider);
   final userCacheDao = ref.watch(vCardsDaoProvider);
+  final apiUsersDao = ref.watch(apiUsersDaoProvider);
   final apiDatasource = ref.watch(conversationApiDatasourceProvider);
 
   if (membersDao == null || groupsDao == null || userCacheDao == null) {
@@ -139,6 +140,7 @@ final apiGroupMemberDataSourceProvider = Provider<GroupMemberDataSource?>((ref) 
     membersDao: membersDao,
     groupsDao: groupsDao,
     userCacheDao: userCacheDao,
+    apiUsersDao: apiUsersDao,
     apiDatasource: apiDatasource,
   );
 });

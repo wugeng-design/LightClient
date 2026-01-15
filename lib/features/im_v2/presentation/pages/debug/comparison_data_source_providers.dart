@@ -15,6 +15,8 @@ import '../../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../../data/features/conversations/datasources/hybrid_conversation_list_source.dart';
 import '../../../data/features/conversations/datasources/xmpp_conversation_list_source.dart';
 import '../../providers/conversation/conversation_provider.dart';
+import '../../providers/infrastructure/api_data_providers.dart'
+    show apiGroupsDaoRequiredProvider;
 import '../../providers/user/im_session_provider.dart';
 import '../../providers/user/im_user_info_provider.dart';
 import 'comparison_models.dart';
@@ -80,11 +82,17 @@ final comparisonDataSourceProvider =
       final conversationRepository =
           ref.watch(conversationRepositoryProvider);
       final apiGroupSyncService = ref.watch(apiGroupSyncServiceProvider);
+      final apiGroupsDao = ref.watch(apiGroupsDaoRequiredProvider);
+      final apiUsersDao = ref.watch(apiUsersDaoProvider);
+      final vCardsDao = ref.watch(vCardsDaoProvider);
 
       return ApiConversationListSource(
         conversationApiDatasource: apiDatasource,
         conversationRepository: conversationRepository,
         apiGroupSyncService: apiGroupSyncService,
+        apiGroupsDao: apiGroupsDao,
+        apiUsersDao: apiUsersDao,
+        vCardsDao: vCardsDao,
       );
   }
 });
