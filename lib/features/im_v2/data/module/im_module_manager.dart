@@ -1174,6 +1174,53 @@ class ImModuleManager {
   }
 
   // =========================================================================
+  // 手动重试
+  // =========================================================================
+
+  /// 手动重试连接
+  ///
+  /// 用于从 error 状态恢复，由 UI 层的"点击重试"按钮触发。
+  ///
+  /// 处理场景：
+  /// - 首次连接超时/失败后的手动重试
+  /// - 网络恢复后的手动重试
+  /// - 任何 error 状态下的手动重试
+  ///
+  /// 返回值：
+  /// - true: 重试已触发（不代表连接成功）
+  /// - false: 无法重试（状态不允许或组件未就绪）
+  bool retryConnection() {
+    imLog(
+      '[手动重试] 当前状态=$_state, xmppConnected=${_xmppConnection?.isConnected}',
+      tag: 'ImModule',
+    );
+
+    // 允许从 error/disconnected 状态重试
+    if (_state != ImModuleState.error &&
+        _state != ImModuleState.disconnected) {
+      imLogWarn('[手动重试] 状态不允许重试: $_state', tag: 'ImModule');
+      return false;
+    }
+
+    // 检查组件是否就绪
+    if (_xmppConnection == null) {
+      imLogWarn('[手动重试] XmppConnection 未初始化', tag: 'ImModule');
+      return false;
+    }
+
+    // 从 error 状态转换为 connecting，允许重连
+    if (_state == ImModuleState.error) {
+      _setState(ImModuleState.disconnected);
+      imLog('[手动重试] 状态已重置: error → disconnected', tag: 'ImModule');
+    }
+
+    // 触发重连
+    imLog('[手动重试] 触发 XmppConnection 重连', tag: 'ImModule');
+    _xmppConnection!.scheduleReconnect(reason: DisconnectReason.appResumed);
+    return true;
+  }
+
+  // =========================================================================
   // 生命周期事件处理
   // =========================================================================
 

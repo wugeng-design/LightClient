@@ -24,7 +24,7 @@ import '../../domain/entities/conversation_list_item.dart';
 import '../providers/conversation/conversation_provider.dart';
 import '../../core/async/cancellation_token.dart';
 import '../providers/connection/connection_provider.dart' show connectionProvider;
-import '../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mamManagerProvider;
+import '../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mamManagerProvider, autoSyncTriggerProvider;
 import '../providers/sync/class_group_sync_provider.dart';
 import '../providers/user/im_permission_provider.dart';
 import '../providers/contact/subscription_provider.dart';
@@ -56,6 +56,10 @@ class ConversationListPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 激活自动同步触发器：监听连接状态，连接成功时自动启动数据同步
+    // 这解决了 imModuleManagerProvider 的循环依赖问题
+    ref.watch(autoSyncTriggerProvider);
+
     final colors = ImDesignTokens.colorSchemeOf(context);
     // 使用聚合 Provider：支持社区聚合显示（apiIncremental 模式）
     final listItemsAsync = ref.watch(conversationListItemsProvider);

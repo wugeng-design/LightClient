@@ -468,9 +468,33 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
   /// 用户点击"网络连接异常，点击重试"时调用
   void _triggerReconnect() {
     imLog('🔄 [按钮点击] 重试按钮', tag: 'ConnectionBanner');
-    // 通过 ImModuleManager 触发重连
+    // 通过 ImModuleManager 触发重连（支持从 error 状态恢复）
     final moduleManager = ref.read(imModuleManagerProvider);
-    moduleManager.onAppResumed(); // 模拟应用回前台，触发重连逻辑
+    final triggered = moduleManager.retryConnection();
+    if (!triggered) {
+      // 组件已销毁（initialize 或 shutdown 失败），需要重新初始化
+      imLogWarn('重试未触发，尝试重新初始化', tag: 'ConnectionBanner');
+      // 触发 ImModuleManager 重新初始化（通过模拟 Auth 状态变化）
+      _reinitializeImModule();
+    }
+  }
+
+  /// 重新初始化 IM 模块
+  ///
+  /// 当 retryConnection() 返回 false 时调用（组件已销毁）
+  /// 通过 invalidate imModuleManagerProvider 触发重建
+  void _reinitializeImModule() {
+    imLog('🔄 重新初始化 IM 模块', tag: 'ConnectionBanner');
+    try {
+      // 强制重建 ImModuleManager，会触发重新初始化
+      ref.invalidate(imModuleManagerProvider);
+      imLogSuccess('IM 模块已重新初始化', tag: 'ConnectionBanner');
+    } catch (e) {
+      imLogError('重新初始化失败', tag: 'ConnectionBanner', error: e);
+      if (mounted) {
+        AppToast.error(context, '连接恢复失败，请重新登录');
+      }
+    }
   }
 
   /// 手动触发数据同步
