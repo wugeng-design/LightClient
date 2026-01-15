@@ -299,6 +299,17 @@ class _MenuPopup extends StatelessWidget {
       onTap: () => Navigator.pop(context, MessageMenuAction.delete),
     ));
 
+    // 调试：复制消息详情（仅开发模式）
+    assert(() {
+      items.add(_MenuItemData(
+        icon: Icons.bug_report_outlined,
+        label: '调试',
+        action: MessageMenuAction.debug,
+        onTap: () => Navigator.pop(context, MessageMenuAction.debug),
+      ));
+      return true;
+    }());
+
     return items;
   }
 }

@@ -34,7 +34,8 @@ import '../../../../core/monitoring/im_metrics.dart' show apiCallMetricsProvider
 import '../../../providers/group/bookmark_provider.dart';
 import '../../../providers/connection/connection_provider.dart' show connectedImJidProvider, connectionProvider;
 import '../../../providers/conversation/conversation_provider.dart' show conversationByIdProvider, conversationOperationsProvider, groupsDaoProvider;
-import '../../../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider;
+import '../../../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mucManagerProvider;
+import '../../../../core/async/cancellation_token.dart';
 import '../../../providers/group/group_members_provider.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../widgets/business/group_detail/group_detail_widgets.dart';
@@ -780,6 +781,30 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
                 'memberCount: ${group?.memberCount ?? members.length}',
               ], colors),
               const SizedBox(height: 16),
+              // 🔍 Occupant JID 分析（用于调试 user_73 问题）
+              Builder(builder: (context) {
+                final expectedNickname = JidHelper.getJidLocalpart(currentUserBareJid) ?? 'user';
+                final actualNickname = rawDbGroup?.myNickname ?? group?.myNickname;
+                final occupantJid = actualNickname != null
+                    ? '${widget.groupBareJid}/$actualNickname'
+                    : 'N/A (无 nickname)';
+                final isMatch = actualNickname == expectedNickname;
+                return _debugSection('🔍 Occupant JID Analysis', [
+                  '📍 My Occupant JID:',
+                  '   $occupantJid',
+                  '',
+                  '📊 Nickname 对比:',
+                  '   Expected (from bareJid): $expectedNickname',
+                  '   Actual (in DB): ${actualNickname ?? "null"}',
+                  '   Match: ${isMatch ? "✅ YES" : "❌ NO"}',
+                  '',
+                  if (!isMatch && actualNickname != null)
+                    '⚠️ Nickname 不匹配！可能是服务器创建群时使用了不同格式',
+                  if (actualNickname == null)
+                    '⚠️ 尚未加入群组，无 nickname 记录',
+                ], colors);
+              }),
+              const SizedBox(height: 16),
               _debugSection('班级群识别', [
                 'widget.classId: ${widget.classId ?? "null"}',
                 // v18: classId 现在从 ApiGroups 表获取
@@ -857,6 +882,14 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           ),
         ),
         actions: [
+          // 🔧 DEBUG: 重新加入群聊（用于测试 MUC nickname）
+          TextButton(
+            onPressed: () async {
+              Navigator.of(dialogContext).pop();
+              await _handleRejoinRoom(pageContext);
+            },
+            child: Text('Rejoin', style: TextStyle(color: colors.error)),
+          ),
           // 从服务器拉取群成员
           TextButton(
             onPressed: () async {
@@ -1094,6 +1127,71 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     } catch (e) {
       if (mounted) {
         AppToast.error(context, '设置失败: $e');
+      }
+    }
+  }
+
+  /// 🔧 DEBUG: 重新加入群聊
+  ///
+  /// 用于测试 MUC nickname 更新：
+  /// 1. 离开群聊（发送 unavailable presence）
+  /// 2. 等待服务器处理
+  /// 3. 使用当前 bareJid 的 localpart 作为新 nickname 重新加入
+  Future<void> _handleRejoinRoom(BuildContext pageContext) async {
+    final normalizedJid = JidHelper.normalizeBareJid(widget.groupBareJid);
+    final mucManager = ref.read(mucManagerProvider);
+    final currentUserBareJid = ref.read(connectedImJidProvider);
+
+    if (currentUserBareJid == null) {
+      if (mounted) {
+        AppToast.error(pageContext, '未连接，无法重新加入');
+      }
+      return;
+    }
+
+    // 从当前用户 JID 提取 localpart 作为 nickname
+    final nickname = JidHelper.getJidLocalpart(currentUserBareJid) ?? 'user';
+
+    AppToast.info(pageContext, '🔄 正在重新加入群聊...\nnickname: $nickname');
+    imLog('🔧 DEBUG: 开始重新加入群聊', tag: 'GroupDetailPage');
+    imLog('   roomBareJid: $normalizedJid', tag: 'GroupDetailPage');
+    imLog('   currentUserBareJid: $currentUserBareJid', tag: 'GroupDetailPage');
+    imLog('   new nickname: $nickname', tag: 'GroupDetailPage');
+
+    try {
+      // Step 1: 离开群聊
+      imLog('🔧 Step 1: 离开群聊...', tag: 'GroupDetailPage');
+      await mucManager.leaveRoom(normalizedJid);
+
+      // Step 2: 等待服务器处理
+      imLog('🔧 Step 2: 等待服务器处理 (1秒)...', tag: 'GroupDetailPage');
+      await Future.delayed(const Duration(seconds: 1));
+
+      // Step 3: 重新加入
+      imLog('🔧 Step 3: 重新加入群聊，nickname=$nickname', tag: 'GroupDetailPage');
+      final token = CancellationToken();
+      final success = await mucManager.joinSingleRoom(
+        normalizedJid,
+        widget.groupName,
+        nickname,
+        token,
+      );
+
+      if (mounted) {
+        if (success) {
+          AppToast.success(pageContext, '✅ 已重新加入\nnickname: $nickname');
+          imLogSuccess('🔧 DEBUG: 重新加入成功', tag: 'GroupDetailPage');
+        } else {
+          AppToast.warning(pageContext, '⚠️ 加入超时，但可能已成功\nnickname: $nickname');
+          imLogWarn('🔧 DEBUG: 重新加入超时', tag: 'GroupDetailPage');
+        }
+        // 刷新群信息
+        ref.invalidate(groupInfoProvider(normalizedJid));
+      }
+    } catch (e, stack) {
+      imLogError('🔧 DEBUG: 重新加入失败', tag: 'GroupDetailPage', error: e, stackTrace: stack);
+      if (mounted) {
+        AppToast.error(pageContext, '❌ 重新加入失败: $e');
       }
     }
   }

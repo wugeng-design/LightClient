@@ -49,6 +49,15 @@ class RoomSender {
     int? maxHistoryStanzas,
     String? password,
   }) async {
+    // 🔍 DEBUG: 打印即将使用的 occupant JID
+    final occupantJid = '$roomJid/$nickname';
+    imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: 'MUC-JOIN');
+    imLog('🚪 发送 MUC Join Presence', tag: 'MUC-JOIN');
+    imLog('   roomJid: $roomJid', tag: 'MUC-JOIN');
+    imLog('   nickname: $nickname', tag: 'MUC-JOIN');
+    imLog('   → occupantJid: $occupantJid', tag: 'MUC-JOIN');
+    imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: 'MUC-JOIN');
+
     try {
       final stanza = _serializer.serializeJoinRoom(
         roomJid,
@@ -58,9 +67,9 @@ class RoomSender {
       );
 
       await _send(stanza);
-      imLog('加入群聊: $roomJid (nick=$nickname)', tag: 'MUC');
+      imLog('✅ 加入群聊成功: $occupantJid', tag: 'MUC');
     } catch (e, stack) {
-      imLogError('加入群聊失败: $roomJid', tag: 'MUC', error: e, stackTrace: stack);
+      imLogError('❌ 加入群聊失败: $occupantJid', tag: 'MUC', error: e, stackTrace: stack);
       _eventBus.emit(SystemError(
         source: 'RoomSender.join',
         error: e,
@@ -74,12 +83,21 @@ class RoomSender {
 
   /// 离开群聊
   Future<void> leave(String roomJid, String nickname) async {
+    // 🔍 DEBUG: 打印即将使用的 occupant JID
+    final occupantJid = '$roomJid/$nickname';
+    imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: 'MUC-LEAVE');
+    imLog('🚶 发送 MUC Leave Presence', tag: 'MUC-LEAVE');
+    imLog('   roomJid: $roomJid', tag: 'MUC-LEAVE');
+    imLog('   nickname: $nickname', tag: 'MUC-LEAVE');
+    imLog('   → occupantJid: $occupantJid', tag: 'MUC-LEAVE');
+    imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: 'MUC-LEAVE');
+
     try {
       final stanza = _serializer.serializeLeaveRoom(roomJid, nickname);
       await _send(stanza);
-      imLog('离开群聊: $roomJid', tag: 'MUC');
+      imLog('✅ 离开群聊成功: $occupantJid', tag: 'MUC');
     } catch (e) {
-      imLogWarn('离开群聊失败: $roomJid - $e', tag: 'MUC');
+      imLogWarn('❌ 离开群聊失败: $occupantJid - $e', tag: 'MUC');
       // 离开群聊失败不抛出异常
     }
   }

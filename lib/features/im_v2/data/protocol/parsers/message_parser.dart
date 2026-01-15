@@ -231,6 +231,17 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
     final subject = innerMessage.subject;
     final thread = innerMessage.thread;
 
+    // 🔍 DEBUG: 打印 MAM 原始消息的 from 字段
+    imLog(
+      '🔍 MAM 原始消息:\n'
+      '   from: $from\n'
+      '   to: $to\n'
+      '   type: $type\n'
+      '   body: ${body?.substring(0, (body.length > 30 ? 30 : body.length)) ?? "(空)"}...\n'
+      '   archiveId: $archiveId',
+      tag: 'MAM-Debug',
+    );
+
     // 获取消息 ID
     String? id = innerMessage.id;
 
