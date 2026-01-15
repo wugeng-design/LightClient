@@ -10,6 +10,7 @@ import 'package:photo_view/photo_view.dart';
 
 import '../../../../core/core.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../shared/widgets/video_player/video_player.dart';
 import '../../domain/entities/document.dart';
 import '../widgets/file_type_icon.dart';
 
@@ -377,8 +378,14 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
         ),
       );
     } else {
-      // 下载文件
-      _downloadFile(context, document);
+      final ext = _getFileExtension(document);
+      // 视频文件直接播放，不走下载逻辑
+      if (_isVideo(ext)) {
+        _playVideo(context, document);
+      } else {
+        // 其他文件下载
+        _downloadFile(context, document);
+      }
     }
   }
 
@@ -396,6 +403,43 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
 
   /// 判断是否为 PDF
   bool _isPdf(String ext) => ext == 'pdf';
+
+  /// 判断是否为视频文件
+  bool _isVideo(String ext) {
+    return ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', 'flv'].contains(ext);
+  }
+
+  /// 播放视频文件
+  Future<void> _playVideo(BuildContext context, Document document) async {
+    try {
+      // 获取视频下载链接
+      final repository = ref.read(documentRepositoryProvider);
+      final url = await repository.getDownloadUrl(document.id);
+      final filename = document.file?.filename ?? document.name;
+
+      if (!context.mounted) return;
+
+      // 打开视频播放页面
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => _VideoPlayerPage(
+            videoUrl: url,
+            title: filename,
+            md5: document.file?.md5,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('加载视频失败: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
 
   /// 下载并打开文件
   Future<void> _downloadFile(BuildContext context, Document document) async {
@@ -569,6 +613,78 @@ class _ImageViewerPage extends StatelessWidget {
         minScale: PhotoViewComputedScale.contained,
         maxScale: PhotoViewComputedScale.covered * 3,
         backgroundDecoration: const BoxDecoration(color: Colors.black),
+      ),
+    );
+  }
+}
+
+/// 视频播放器页面
+class _VideoPlayerPage extends ConsumerWidget {
+  const _VideoPlayerPage({
+    required this.videoUrl,
+    required this.title,
+    this.md5,
+  });
+
+  final String videoUrl;
+  final String title;
+  final String? md5;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = AppTheme.of(ref);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: theme.surface,
+        foregroundColor: theme.textPrimary,
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 16),
+        ),
+        centerTitle: true,
+        elevation: 0,
+      ),
+      body: Column(
+        children: [
+          // 视频播放器
+          VideoPlayerWidget(
+            source: VideoSource.url(videoUrl),
+            engine: VideoPlayerEngine.auto,
+            overlay: const FullVideoPlayerOverlay(),
+            autoPlay: true,
+            title: title,
+          ),
+          // 视频信息区域
+          Expanded(
+            child: Container(
+              color: theme.surface,
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppTypography.bodyLarge.copyWith(
+                      color: theme.textPrimary,
+                      height: 1.2,
+                    ),
+                  ),
+                  if (md5 != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'MD5: $md5',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
