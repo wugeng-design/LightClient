@@ -167,7 +167,7 @@ class XmppPushHandler {
   /// 发送 IQ 包到 ejabberd 注册推送：
   /// ```xml
   /// <iq type='set' id='...'>
-  ///   <enable xmlns='urn:xmpp:push:0' jid='push.{domain}' node='device_id_{deviceId}'>
+  ///   <enable xmlns='urn:xmpp:push:0' jid='push.{domain}' node='{deviceId}'>
   ///     <x xmlns='jabber:x:data' type='submit'>
   ///       <field var='FORM_TYPE'><value>http://jabber.org/protocol/pubsub#publish-options</value></field>
   ///       <field var='platform'><value>ios</value></field>
@@ -177,6 +177,8 @@ class XmppPushHandler {
   ///   </enable>
   /// </iq>
   /// ```
+  ///
+  /// **注意**：node 直接使用 deviceId，与业务 API 注册的 deviceId 保持一致
   Future<void> _enablePush() async {
     if (!_isConnected()) {
       imLogWarn(
@@ -187,7 +189,7 @@ class XmppPushHandler {
     }
 
     final pushServiceJid = JidHelper.getPushServiceJid(_boundUserBareJid);
-    final node = 'device_id_$_deviceId';
+    final node = _deviceId; // 与业务 API 的 deviceId 保持一致
 
     // 构建 payload Form (XEP-0004 Data Forms)
     final form = Form(type: FormType.submit, fields: [
@@ -235,7 +237,7 @@ class XmppPushHandler {
   /// 发送 IQ 包到 ejabberd 注销推送：
   /// ```xml
   /// <iq type='set' id='...'>
-  ///   <disable xmlns='urn:xmpp:push:0' jid='push.{domain}' node='device_id_{deviceId}'/>
+  ///   <disable xmlns='urn:xmpp:push:0' jid='push.{domain}' node='{deviceId}'/>
   /// </iq>
   /// ```
   ///
@@ -266,7 +268,7 @@ class XmppPushHandler {
     }
 
     final pushServiceJid = JidHelper.getPushServiceJid(_boundUserBareJid);
-    final node = 'device_id_$_deviceId';
+    final node = _deviceId; // 与业务 API 的 deviceId 保持一致
 
     try {
       imLog(
