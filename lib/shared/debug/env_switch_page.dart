@@ -71,6 +71,10 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
           _buildDataSourceModeSelector(theme),
           const SizedBox(height: 16),
 
+          // 数据清理卡片
+          _buildClearDataCard(theme),
+          const SizedBox(height: 16),
+
           // 说明卡片
           _buildInfoCard(theme),
         ],
@@ -579,6 +583,155 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
     );
   }
 
+  Widget _buildClearDataCard(AppThemeExtension theme) {
+    return _buildCard(
+      theme: theme,
+      title: '数据清理',
+      icon: Icons.delete_sweep,
+      iconColor: Colors.red,
+      children: [
+        Text(
+          '清理所有本地数据，包括用户数据、IM 消息、缓存和设置。',
+          style: AppTypography.bodySmall.copyWith(
+            color: theme.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: () => _showClearAllDataDialog(context),
+            icon: const Icon(Icons.delete_forever, size: 18),
+            label: const Text('清理所有数据'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showClearAllDataDialog(BuildContext context) async {
+    // 先加载存储使用情况
+    StorageUsage? usage;
+    try {
+      final storageManager = StorageManager();
+      usage = await storageManager.getTotalStorageUsage();
+    } catch (e) {
+      // 忽略错误
+    }
+
+    if (!mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning, color: Colors.red),
+            SizedBox(width: 8),
+            Text('清理所有数据'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '此操作将删除所有本地数据，包括：\n'
+              '• 所有用户数据\n'
+              '• IM 消息和会话\n'
+              '• 缓存文件\n'
+              '• 本地设置\n\n'
+              '删除后需要重启应用！',
+            ),
+            if (usage != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Column(
+                  children: [
+                    _buildStorageRow('用户数据', usage.formatSize(usage.usersSize)),
+                    const SizedBox(height: 4),
+                    _buildStorageRow('其他存储', usage.formatSize(usage.hiveSize)),
+                    const Divider(height: 12),
+                    _buildStorageRow('总计', usage.formatSize(usage.totalSize), isBold: true),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('确定清理'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final storageManager = StorageManager();
+      await storageManager.clearAllData();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('所有数据已清理，请重启应用'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('清理失败: $e'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildStorageRow(String label, String value, {bool isBold = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+            fontFamily: 'monospace',
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildInfoCard(AppThemeExtension theme) {
     return _buildCard(
       theme: theme,
@@ -604,6 +757,7 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
     required String title,
     required IconData icon,
     required List<Widget> children,
+    Color? iconColor,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -625,7 +779,7 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                Icon(icon, color: theme.primary, size: 20),
+                Icon(icon, color: iconColor ?? theme.primary, size: 20),
                 const SizedBox(width: 8),
                 Text(
                   title,
