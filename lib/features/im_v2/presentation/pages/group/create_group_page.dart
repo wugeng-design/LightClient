@@ -13,6 +13,9 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../data/features/groups/services/group_operation_service_provider.dart';
 import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
+import '../../providers/conversation/conversation_provider.dart'
+    show conversationsDaoProvider;
+import '../../services/im_navigation_service.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/base/im_avatar.dart';
 
@@ -348,8 +351,76 @@ class _CreateGroupPageState extends ConsumerState<CreateGroupPage> {
   }
 
   /// 是否可以创建
+  ///
+  /// - 1 人: 创建单聊
+  /// - 2+ 人: 创建群聊
   bool _canCreate() {
-    return _selectedMembers.length >= 2 && !_isCreating;
+    return _selectedMembers.isNotEmpty && !_isCreating;
+  }
+
+  /// 创建会话
+  ///
+  /// - 1 人: 创建单聊（直接导航到聊天页）
+  /// - 2+ 人: 创建群聊（根据 DataSourceMode 自动选择方式）
+  Future<void> _onCreate() async {
+    if (!_canCreate()) return;
+
+    setState(() => _isCreating = true);
+
+    final l10n = AppLocalizations.of(context);
+
+    // 单人时创建单聊
+    if (_selectedMembers.length == 1) {
+      await _createSingleChat();
+      return;
+    }
+
+    // 多人时创建群聊
+    await _createGroupChat(l10n);
+  }
+
+  /// 创建单聊
+  ///
+  /// 流程：
+  /// 1. 创建本地会话记录（确保会话立即出现在列表中）
+  /// 2. 导航到聊天页面
+  ///
+  /// 注意：联系人信息（ApiUsers）已在通讯录同步时保存，无需重复保存
+  Future<void> _createSingleChat() async {
+    // 获取选中的联系人
+    final selectedJid = _selectedMembers.first;
+    final contact = widget.contacts.firstWhere(
+      (c) => c.userBareJid == selectedJid,
+      orElse: () => SelectableContact(
+        userBareJid: selectedJid,
+        name: selectedJid.split('@').first,
+      ),
+    );
+
+    if (!mounted) return;
+
+    // 1. 创建本地会话记录（确保会话立即出现在列表中）
+    final conversationsDao = ref.read(conversationsDaoProvider);
+    await conversationsDao.ensureExists(contact.userBareJid);
+
+    if (!mounted) return;
+
+    // 2. 导航到私聊页面
+    final success = await ImNavigationService.openPrivateChat(
+      context: context,
+      ref: ref,
+      userBareJid: contact.userBareJid,
+      userName: contact.name,
+      avatarUrl: contact.avatarUrl,
+    );
+
+    if (!mounted) return;
+    setState(() => _isCreating = false);
+
+    // 成功打开聊天后关闭创建页面
+    if (success) {
+      Navigator.of(context).pop();
+    }
   }
 
   /// 创建群聊
@@ -357,13 +428,8 @@ class _CreateGroupPageState extends ConsumerState<CreateGroupPage> {
   /// 根据 DataSourceMode 自动选择创建方式：
   /// - xmpp: 使用 XMPP 协议 (XEP-0045)
   /// - hybridClassId/apiIncremental: 使用业务 API
-  Future<void> _onCreate() async {
-    if (!_canCreate()) return;
-
-    setState(() => _isCreating = true);
-
+  Future<void> _createGroupChat(AppLocalizations l10n) async {
     final service = ref.read(groupOperationServiceProvider);
-    final l10n = AppLocalizations.of(context);
 
     // 获取当前用户 JID（创建者）
     final currentUserJid = ref.read(connectedImJidProvider);
