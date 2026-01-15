@@ -200,7 +200,17 @@ print('缓存中有 $cacheSize 个事件');
 **注意事项：**
 - 基础信息在发送时动态获取，确保数据准确性
 - 如果获取失败，会使用默认值（deviceId: "unknown", platform: "unknown"）
-- userId 依赖 auth provider 的缓存，需要确保登录后正确缓存用户ID
+- userId 持久化在 SharedPreferences，键名: `analytics_user_id`
+- 数据生命周期：持久化存储，App 重启后仍然有效
+
+**设置用户ID：**
+```dart
+// 登录成功后（异步）
+await AnalyticsService.instance.setUserId(userId);
+
+// 退出登录时（异步）
+await AnalyticsService.instance.clearUserId();
+```
 
 ## 六、调试
 
@@ -324,12 +334,28 @@ Content-Type: application/json
 - ⚠️ 不应收集敏感个人信息
 - ⚠️ 遵守相关隐私法规（GDPR、个人信息保护法等）
 
-### 8.4 用户ID 缓存
+### 8.4 用户ID 管理
 
-当前实现从 SharedPreferences 读取 `user_id`，需要确保：
-- 登录成功后将 userId 写入 SharedPreferences
-- 退出登录时清除 userId 缓存
-- 建议在 AuthNotifier 的 login/logout 方法中处理
+userId 持久化在 SharedPreferences，需要在 AuthNotifier 中调用：
+
+```dart
+// 登录成功（包括自动登录）
+await AnalyticsService.instance.setUserId(session.user.id);
+
+// 退出登录
+await AnalyticsService.instance.clearUserId();
+```
+
+**实现位置：** [lib/features/auth/presentation/providers/auth_provider.dart](../../../../lib/features/auth/presentation/providers/auth_provider.dart)
+- `login()` 方法：登录成功后
+- `_initializeAuth()` 方法：自动登录成功后
+- `logout()` 方法：退出登录前
+
+**优势：**
+- 持久化存储，App 重启后仍然有效
+- 完全解耦，Analytics 不依赖 Auth 模块
+- 防止遗忘，SharedPreferences 操作更容易被代码审查发现
+- 数据安全，与 token 生命周期一致
 
 ## 九、TODO
 

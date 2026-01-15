@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/core.dart';
 import 'analytics_events.dart';
 import 'analytics_queue.dart';
@@ -38,6 +39,46 @@ class AnalyticsService {
 
   // 是否已初始化
   bool _initialized = false;
+
+  // SharedPreferences 键名（与 AnalyticsReportQueue 保持一致）
+  static const String _userIdKey = 'analytics_user_id';
+
+  /// 设置当前用户ID
+  ///
+  /// 应该在登录成功后调用
+  Future<void> setUserId(int userId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_userIdKey, userId);
+      Logger.debug('[Analytics] User ID set: $userId');
+    } catch (e) {
+      Logger.error('[Analytics] Failed to set user ID: $e');
+    }
+  }
+
+  /// 清除当前用户ID
+  ///
+  /// 应该在退出登录时调用
+  Future<void> clearUserId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_userIdKey);
+      Logger.debug('[Analytics] User ID cleared');
+    } catch (e) {
+      Logger.error('[Analytics] Failed to clear user ID: $e');
+    }
+  }
+
+  /// 获取当前用户ID
+  Future<int?> getCurrentUserId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getInt(_userIdKey);
+    } catch (e) {
+      Logger.error('[Analytics] Failed to get user ID: $e');
+      return null;
+    }
+  }
 
   /// 初始化服务
   ///

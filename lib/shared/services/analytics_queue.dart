@@ -32,6 +32,9 @@ class AnalyticsReportQueue {
   bool _isOnline = true;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
+  // SharedPreferences 键名
+  static const String _userIdKey = 'analytics_user_id';
+
   /// 初始化队列（监听网络状态）
   void initialize() {
     _listenToNetworkChanges();
@@ -134,10 +137,9 @@ class AnalyticsReportQueue {
   /// 获取公共基础信息（用户ID、设备ID等）
   Future<Map<String, dynamic>> _getCommonInfo() async {
     try {
+      // 获取用户ID（从 SharedPreferences 读取）
       final prefs = await SharedPreferences.getInstance();
-
-      // 获取用户ID（从 auth state 缓存中读取）
-      final userId = prefs.getInt('user_id');
+      final userId = prefs.getInt(_userIdKey);
 
       // 获取设备信息
       final deviceInfo = await DeviceInfoHelper.getDeviceInfo();

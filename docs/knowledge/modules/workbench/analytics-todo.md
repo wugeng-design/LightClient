@@ -89,27 +89,33 @@ Logger.info('✅ AnalyticsService 初始化完成');
 
 ---
 
-#### 3. 用户ID缓存
+#### 3. 用户ID持久化
 
 **文件**: `lib/features/auth/presentation/providers/auth_provider.dart`
 
 **任务**:
-- [ ] 在 `login()` 方法中保存 userId 到 SharedPreferences
-- [ ] 在 `logout()` 方法中清除 userId 缓存
-- [ ] 在 `_initializeAuth()` 方法中保存 userId（自动登录场景）
+- [ ] 在 `login()` 方法中调用 `AnalyticsService.instance.setUserId()`
+- [ ] 在 `logout()` 方法中调用 `AnalyticsService.instance.clearUserId()`
+- [ ] 在 `_initializeAuth()` 方法中设置 userId（自动登录场景）
 
 **代码示例**:
 ```dart
-// 登录成功后
-final prefs = await SharedPreferences.getInstance();
-await prefs.setInt('user_id', session.user.id);
+// 登录成功后（login 方法末尾）
+await AnalyticsService.instance.setUserId(session.user.id);
 
-// 退出登录时
-final prefs = await SharedPreferences.getInstance();
-await prefs.remove('user_id');
+// 自动登录成功后（_initializeAuth 方法中）
+await AnalyticsService.instance.setUserId(session.user.id);
+
+// 退出登录时（logout 方法开头）
+await AnalyticsService.instance.clearUserId();
 ```
 
-**说明**: Analytics 服务需要 userId 来关联用户行为数据
+**代码位置**:
+- `login()`: Line 283-321（在推送服务绑定后添加）
+- `_initializeAuth()`: Line 95-135（在推送服务绑定后添加）
+- `logout()`: Line 337-383（在断开 IM 之前调用）
+
+**说明**: 使用 SharedPreferences 持久化，键名 `analytics_user_id`
 
 ---
 
