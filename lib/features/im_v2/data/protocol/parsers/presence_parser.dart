@@ -78,10 +78,13 @@ class PresenceParser extends StanzaParser<Presence, ParsedPresence> {
       }
 
       // ❌ 删除：'MUC Presence 解析' - 冗余日志（已在处理完成时打印）
-    } else if (from.contains('/') && from.contains('@conference')) {
-      // ⚠️ 保留 WARN: MUC-like presence 但没有解析到 MucUserX（异常情况）
+    } else if (from.contains('/') &&
+        from.contains('@conference') &&
+        type != 'error') {
+      // ⚠️ 仅在非 error 的 MUC presence 中没有 MucUserX 时警告
+      // error presence 中没有 MucUserX 是正常的（服务器返回客户端发送的 MucX）
       imLogWarn(
-        '⚠️ MUC-like presence 但 MucUserX 为 null: from=$from, '
+        '⚠️ MUC presence 无 MucUserX: from=$from, '
         'payloads=${presence.payloads.map((p) => p.runtimeType).toList()}',
         tag: 'PresenceParser',
       );
