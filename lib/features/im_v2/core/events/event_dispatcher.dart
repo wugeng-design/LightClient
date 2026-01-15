@@ -103,10 +103,12 @@ class EventDispatcher {
 
       // ─────────────────────────────────────────────────────
       // 其他事件 → 默认广播（保持兼容性）
+      // 包括：RosterUpdated, BookmarksUpdated, MamPageCompleted,
+      //       MamQueryError, MamMetadataReceived 等
       // ─────────────────────────────────────────────────────
       default:
-        imLogWarn('未分类事件，使用默认广播: ${event.runtimeType}',
-            tag: 'EventDispatcher');
+        // 使用 debug 级别，避免日志冗余
+        imLog('→ 广播: ${event.runtimeType}', tag: 'EventDispatcher');
         _eventBus.emit(event);
     }
   }

@@ -123,7 +123,7 @@ class InitPerformanceCollector {
   /// 开始某个阶段的计时
   void startPhase(InitPhase phase) {
     if (_totalTimer == null) {
-      imLogWarn('📊 [性能] startPhase 调用前需先调用 startInit', tag: 'InitPerf');
+      // 静默忽略：可能通过 autoSyncTriggerProvider 触发，未经过 startInit()
       return;
     }
     _phaseTimers[phase] = Stopwatch()..start();
@@ -134,7 +134,7 @@ class InitPerformanceCollector {
   void endPhase(InitPhase phase) {
     final timer = _phaseTimers[phase];
     if (timer == null) {
-      imLogWarn('📊 [性能] ${phase.name} 未开始', tag: 'InitPerf');
+      // 静默忽略：阶段未开始
       return;
     }
     timer.stop();
@@ -146,7 +146,7 @@ class InitPerformanceCollector {
   void endInit({required bool success, String? errorMessage}) {
     final totalTimer = _totalTimer;
     if (totalTimer == null) {
-      imLogWarn('📊 [性能] endInit 调用前需先调用 startInit', tag: 'InitPerf');
+      // 静默忽略：可能通过 autoSyncTriggerProvider 触发，未经过 startInit()
       return;
     }
     totalTimer.stop();

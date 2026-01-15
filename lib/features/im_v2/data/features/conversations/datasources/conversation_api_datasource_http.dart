@@ -102,8 +102,9 @@ class ConversationApiDatasourceHttp implements ConversationApiDatasource {
         return result.data;
       }
 
-      imLogWarn(
-        '📡 API: getConversationByJid not found or failed: ${result.message}',
+      // 会话不存在是正常情况（如新创建的群聊），降级为 debug
+      imLog(
+        '📡 API: getConversationByJid: $roomBareJid → 未找到',
         tag: 'ConversationApi',
       );
       return null;

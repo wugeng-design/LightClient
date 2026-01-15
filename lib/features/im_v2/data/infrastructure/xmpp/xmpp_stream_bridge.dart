@@ -65,14 +65,15 @@ class XmppStreamBridge {
     });
 
     final presenceSubscription = onPresence.listen((presence) {
-      // 只在异常情况下打印 WARN
+      // 只在异常情况下打印 WARN（排除 error presence）
       final from = presence.from?.toString() ?? '';
+      final type = presence.type;
       final isMucLike = from.contains('/') && from.contains('@conference');
-      if (isMucLike) {
+      if (isMucLike && type != 'error') {
         final mucUserX = presence.get<MucUserX>();
         if (mucUserX == null) {
           imLogWarn(
-            '⚠️ MUC-like Presence 但无 MucUserX: from=$from',
+            '⚠️ MUC Presence 但无 MucUserX: from=$from',
             tag: 'XmppStreamBridge',
           );
         }
