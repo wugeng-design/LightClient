@@ -5,9 +5,7 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/conversation.dart';
 import '../../providers/group/group_members_provider.dart' show groupMembersProvider, cachedUserCacheProvider;
 import '../../theme/im_design_tokens.dart';
-import '../base/cached_group_avatar.dart';
 import '../base/im_avatar.dart';
-import '../base/im_group_avatar.dart';
 
 /// 聊天页 AppBar
 ///
@@ -25,7 +23,6 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   const ChatAppBar({
     super.key,
     required this.conversation,
-    this.memberPreviews,
     this.memberCount,
     this.onBackPressed,
     this.onMorePressed,
@@ -38,9 +35,6 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
 
   /// 会话信息
   final Conversation conversation;
-
-  /// Phase 13: 群成员预览 (用于组合头像)
-  final List<GroupAvatarMember>? memberPreviews;
 
   /// Phase 13: 群成员总数
   final int? memberCount;
@@ -216,29 +210,18 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
 
   /// Phase 13: 构建头像 (单聊/群聊)
   ///
-  /// 群聊优先使用群专属头像，没有则用九宫格兜底
-  /// 单聊优先从 ImUserCache 获取最新头像
+  /// 统一使用 ImAvatar：
+  /// - 群聊：启用群名头像模式（isGroupNameAvatar）
+  /// - 单聊：优先从 ImUserCache 获取最新头像
   Widget _buildAvatar(WidgetRef ref) {
     if (conversation.isGroup) {
-      // 优先使用群专属头像
-      if (conversation.avatarUrl != null && conversation.avatarUrl!.isNotEmpty) {
-        return ImAvatar(
-          bareJid: conversation.id,
-          name: conversation.name,
-          avatarUrl: conversation.avatarUrl,
-          size: ImDesignTokens.avatarSizeSmall,
-        );
-      }
-      // 兼容旧调用方式：外部传入的 memberPreviews
-      if (memberPreviews != null && memberPreviews!.isNotEmpty) {
-        return ImGroupAvatar(
-          roomBareJid: conversation.id,
-          members: memberPreviews!,
-          size: ImDesignTokens.avatarSizeSmall,
-        );
-      }
-      // 兜底：缓存的九宫格头像
-      return CachedGroupAvatar.small(roomBareJid: conversation.id);
+      // 群聊：统一使用 ImAvatar + 群名头像模式
+      return ImAvatar.small(
+        bareJid: conversation.id,
+        name: conversation.name,
+        avatarUrl: conversation.avatarUrl,
+        isGroupNameAvatar: true,
+      );
     }
 
     // 单聊：从 ImUserCache 获取对方最新头像
@@ -248,11 +231,10 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
         ? userCache!.nickname!
         : conversation.name;
 
-    return ImAvatar(
+    return ImAvatar.small(
       bareJid: conversation.id,
       name: displayName,
       avatarUrl: displayAvatar,
-      size: ImDesignTokens.avatarSizeSmall,
     );
   }
 }

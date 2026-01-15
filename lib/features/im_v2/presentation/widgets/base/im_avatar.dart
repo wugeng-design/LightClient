@@ -1,5 +1,9 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../providers/avatar/avatar_cache_provider.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// IM 头像组件
@@ -11,7 +15,8 @@ import '../../theme/im_design_tokens.dart';
 /// - 支持群名头像模式 (显示群名前几个字符)
 /// - 支持在线状态指示器
 /// - 圆形头像
-class ImAvatar extends StatelessWidget {
+/// - 统一缓存管理（每个会话一个文件夹，按尺寸存储）
+class ImAvatar extends ConsumerWidget {
   const ImAvatar({
     super.key,
     required this.bareJid,
@@ -83,7 +88,7 @@ class ImAvatar extends StatelessWidget {
   }) : size = ImDesignTokens.avatarSizeLarge;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final avatarSize = size ?? ImDesignTokens.avatarSizeMedium;
     final colors = ImDesignTokens.colorSchemeOf(context);
 
@@ -93,7 +98,7 @@ class ImAvatar extends StatelessWidget {
       child: Stack(
         children: [
           // 头像主体
-          _buildAvatar(context, avatarSize, colors),
+          _buildAvatar(context, ref, avatarSize, colors),
 
           // 在线状态指示器
           if (showOnlineStatus)
@@ -110,42 +115,51 @@ class ImAvatar extends StatelessWidget {
   /// 构建头像主体
   Widget _buildAvatar(
     BuildContext context,
+    WidgetRef ref,
     double avatarSize,
     ImColorScheme colors,
   ) {
     return ClipRRect(
       borderRadius: ImDesignTokens.borderRadiusRound,
       child: avatarUrl != null && avatarUrl!.isNotEmpty
-          ? _buildNetworkImage(avatarSize, colors)
+          ? _buildCachedImage(ref, avatarSize, colors)
           : _buildPlaceholder(avatarSize, colors),
     );
   }
 
-  /// 构建网络图片头像（使用三级缓存）
+  /// 构建缓存图片头像
   ///
   /// 缓存策略:
-  /// - 内存缓存: LRU，尺寸限制
-  /// - 磁盘缓存: 7 天过期
-  /// - 网络加载: 失败时显示占位符
-  Widget _buildNetworkImage(double avatarSize, ImColorScheme colors) {
-    return CachedNetworkImage(
-      // 使用 URL 作为 key，相同 URL 时复用 widget 避免刷新抖动
-      key: ValueKey(avatarUrl),
-      imageUrl: avatarUrl!,
-      cacheKey: 'avatar_$bareJid', // 使用 bareJid 作为缓存键
-      width: avatarSize,
-      height: avatarSize,
-      fit: BoxFit.cover,
-      // 磁盘缓存配置
-      maxHeightDiskCache: (avatarSize * 2).toInt(), // Retina 屏幕支持
-      maxWidthDiskCache: (avatarSize * 2).toInt(),
-      // 内存缓存配置
-      memCacheHeight: (avatarSize * 2).toInt(),
-      memCacheWidth: (avatarSize * 2).toInt(),
-      // 占位符 (加载中)
-      placeholder: (context, url) => _buildPlaceholder(avatarSize, colors),
-      // 错误处理 (加载失败)
-      errorWidget: (context, url, error) => _buildPlaceholder(avatarSize, colors),
+  /// - 统一缓存目录: im_avatars/{bareJid}/{size}.png
+  /// - 不同尺寸独立缓存
+  /// - 相同尺寸跨页面复用
+  Widget _buildCachedImage(WidgetRef ref, double avatarSize, ImColorScheme colors) {
+    // 使用实际显示尺寸（考虑 Retina）
+    final cacheSize = (avatarSize * 2).toInt();
+
+    final cachedPathAsync = ref.watch(avatarCacheProvider(AvatarCacheParams(
+      bareJid: bareJid,
+      url: avatarUrl!,
+      size: cacheSize,
+    )));
+
+    return cachedPathAsync.when(
+      data: (path) {
+        if (path != null && File(path).existsSync()) {
+          return Image.file(
+            File(path),
+            key: ValueKey('avatar_${bareJid}_$cacheSize'),
+            width: avatarSize,
+            height: avatarSize,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) =>
+                _buildPlaceholder(avatarSize, colors),
+          );
+        }
+        return _buildPlaceholder(avatarSize, colors);
+      },
+      loading: () => _buildPlaceholder(avatarSize, colors),
+      error: (error, stackTrace) => _buildPlaceholder(avatarSize, colors),
     );
   }
 
@@ -191,7 +205,7 @@ class ImAvatar extends StatelessWidget {
       // 群名头像：取前 4 个字符
       final chars = name!.characters;
       final length = chars.length.clamp(1, 4);
-      return chars.take(length).join();  // 使用 join() 而非 toString()
+      return chars.take(length).join(); // 使用 join() 而非 toString()
     }
 
     // 普通头像：取第一个字符

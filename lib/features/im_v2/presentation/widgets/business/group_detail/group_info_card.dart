@@ -4,7 +4,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/im_design_tokens.dart';
-import '../../base/cached_group_avatar.dart';
 import '../../base/im_avatar.dart';
 
 /// 群信息卡片
@@ -22,7 +21,7 @@ class GroupInfoCard extends StatelessWidget {
   final String groupBareJid;
   final String groupName;
 
-  /// 群专属头像 URL（优先显示，没有则用九宫格兜底）
+  /// 群专属头像 URL（优先显示，没有则用群名头像）
   final String? groupAvatarUrl;
   final ImColorScheme colors;
   final String memberCountText;
@@ -39,8 +38,13 @@ class GroupInfoCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            // 群头像：优先使用群专属头像，没有则用九宫格兜底
-            _buildGroupAvatar(),
+            // 群头像：统一使用 ImAvatar + 群名头像模式
+            ImAvatar.large(
+              bareJid: groupBareJid,
+              name: groupName,
+              avatarUrl: groupAvatarUrl,
+              isGroupNameAvatar: true,
+            ),
             const SizedBox(width: 16),
             // 群信息
             Expanded(
@@ -70,19 +74,5 @@ class GroupInfoCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  /// 构建群头像
-  ///
-  /// 优先使用群专属头像，没有则用九宫格兜底
-  Widget _buildGroupAvatar() {
-    if (groupAvatarUrl != null && groupAvatarUrl!.isNotEmpty) {
-      return ImAvatar.large(
-        bareJid: groupBareJid,
-        name: groupName,
-        avatarUrl: groupAvatarUrl,
-      );
-    }
-    return CachedGroupAvatar.large(roomBareJid: groupBareJid);
   }
 }

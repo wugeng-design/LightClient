@@ -13,7 +13,6 @@ import '../../../data/features/conversations/datasources/conversation_list_data_
 import '../../../domain/entities/conversation_list_item.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
-import '../base/im_group_avatar.dart';
 
 /// 转发消息选择器
 ///
@@ -248,17 +247,12 @@ class _ConversationTile extends StatelessWidget {
     // type=1 是群聊，type=0 是单聊
     final isGroup = conversation.type == 1;
     return ListTile(
-      leading: isGroup
-          ? ImGroupAvatar(
-              roomBareJid: conversation.roomBareJid,
-              members: const [], // 简化显示
-              size: 44,
-            )
-          : ImAvatar(
-              bareJid: conversation.roomBareJid,
-              name: conversation.name,
-              size: 44,
-            ),
+      leading: ImAvatar(
+        bareJid: conversation.roomBareJid,
+        name: conversation.name,
+        size: 44,
+        isGroupNameAvatar: isGroup,
+      ),
       title: Text(
         conversation.name,
         style: TextStyle(

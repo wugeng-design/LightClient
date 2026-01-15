@@ -11,7 +11,7 @@ import '../../../core/utils/jid_helper.dart';
 import '../../../domain/entities/group_invitation.dart';
 import '../../providers/group/group_invitation_provider.dart';
 import '../../theme/im_design_tokens.dart';
-import '../../widgets/base/im_group_avatar.dart';
+import '../../widgets/base/im_avatar.dart';
 
 /// 群聊邀请管理页
 class GroupInvitationsPage extends ConsumerWidget {
@@ -134,10 +134,11 @@ class _InvitationCard extends ConsumerWidget {
           Row(
             children: [
               // 群组头像
-              ImGroupAvatar(
-                roomBareJid: invitation.roomBareJid,
-                members: const [],
+              ImAvatar(
+                bareJid: invitation.roomBareJid,
+                name: invitation.displayRoomName,
                 size: 48,
+                isGroupNameAvatar: true,
               ),
               const SizedBox(width: 12),
               // 群组信息
