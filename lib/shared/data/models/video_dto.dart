@@ -46,7 +46,7 @@ class VideoDto {
   final String? title;
   final String? coverUrl;
   final double? duration; // 视频总时长（秒）
-  final String? status; // completed, processing, failed, etc.
+  final String? status; // completed(转码完成), processing(转码中), failed(转码失败), pending(等待转码)
   final String? createdAt; // ISO 8601 格式
   final List<VideoOutputDto>? outputs; // 转码输出列表
 

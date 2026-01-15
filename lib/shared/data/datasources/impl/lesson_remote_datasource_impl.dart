@@ -131,7 +131,7 @@ class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
   @override
   Future<VideoDto> getVideoUrlByMd5({required String md5}) async {
     final response = await _dio.get<Map<String, dynamic>>(
-      '/api/v1/video/play-by-md5/$md5',
+      '/api/v2/video/play-by-md5/$md5',
     );
 
     if (response.data == null) {

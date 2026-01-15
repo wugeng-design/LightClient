@@ -114,7 +114,7 @@ class _LessonVideoPlayerWidgetState
 
       // 检查视频状态
       final status = videoInfo.status ?? '';
-      if (status != 'Normal') {
+      if (status != 'completed') {
         setState(() {
           _error = _getStatusMessage(status);
           _isLoading = false;
@@ -153,6 +153,8 @@ class _LessonVideoPlayerWidgetState
     return switch (status) {
       'processing' => '视频正在转码中，请稍后再试',
       'failed' => '视频转码失败',
+      'pending' => '视频等待转码中，请稍后再试',
+      'Normal' => '视频已就绪', // 兼容旧版本状态码
       _ => '视频状态异常: $status',
     };
   }
