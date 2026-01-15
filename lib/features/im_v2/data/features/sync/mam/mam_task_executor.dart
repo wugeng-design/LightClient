@@ -61,6 +61,33 @@ class MamPageResult {
       'MamPageResult(first: $firstStanzaId, last: $lastStanzaId, count: $messageCount, complete: $complete)';
 }
 
+/// MAM 查询异常
+///
+/// 当服务器返回 MAM 错误响应时抛出（如 item-not-found）
+class MamQueryException implements Exception {
+  /// 错误条件（如 item-not-found, not-allowed）
+  final String errorCondition;
+
+  /// 错误描述文本
+  final String? errorText;
+
+  /// 会话 JID
+  final String? conversationBareJid;
+
+  const MamQueryException({
+    required this.errorCondition,
+    this.errorText,
+    this.conversationBareJid,
+  });
+
+  /// 房间是否不存在
+  bool get isRoomNotFound => errorCondition == 'item-not-found';
+
+  @override
+  String toString() =>
+      'MamQueryException($errorCondition: $errorText, jid: $conversationBareJid)';
+}
+
 // ============================================================================
 // MAM 任务执行器
 // ============================================================================
@@ -87,6 +114,9 @@ class MamTaskExecutor {
 
   /// MAM 事件订阅
   StreamSubscription<IMEvent>? _mamEventSubscription;
+
+  /// MAM 错误事件订阅
+  StreamSubscription<IMEvent>? _mamErrorSubscription;
 
   /// 最大重试次数
   static const _maxRetryCount = 3;
@@ -130,6 +160,7 @@ class MamTaskExecutor {
 
   /// 订阅 MAM 事件
   void _subscribeToMamEvents() {
+    // 订阅成功响应
     _mamEventSubscription = _eventBus.on<MamPageCompleted>().listen((event) {
       final completer = _mamResponseCompleters.remove(event.queryId);
       if (completer != null && !completer.isCompleted) {
@@ -139,6 +170,20 @@ class MamTaskExecutor {
           messageCount: event.messageCount,
           complete: event.complete,
         ));
+      }
+    });
+
+    // 订阅错误响应（如 item-not-found: Conference room does not exist）
+    _mamErrorSubscription = _eventBus.on<MamQueryError>().listen((event) {
+      final completer = _mamResponseCompleters.remove(event.queryId);
+      if (completer != null && !completer.isCompleted) {
+        completer.completeError(
+          MamQueryException(
+            errorCondition: event.errorCondition,
+            errorText: event.errorText,
+            conversationBareJid: event.conversationBareJid,
+          ),
+        );
       }
     });
   }
@@ -574,6 +619,8 @@ class MamTaskExecutor {
   void dispose() {
     _mamEventSubscription?.cancel();
     _mamEventSubscription = null;
+    _mamErrorSubscription?.cancel();
+    _mamErrorSubscription = null;
     for (final completer in _mamResponseCompleters.values) {
       if (!completer.isCompleted) {
         completer.completeError(Exception('Executor disposed'));

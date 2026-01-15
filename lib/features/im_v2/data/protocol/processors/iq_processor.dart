@@ -423,6 +423,22 @@ class IQProcessor extends StanzaProcessor<ParsedIQ> {
 
   /// 处理 IQ 错误响应
   ProcessResult _processError(ParsedErrorIQ stanza) {
+    // 检查是否是 MAM 查询错误（IQ id 以 mam_ 开头）
+    if (stanza.id.startsWith('mam_')) {
+      final mamError = MamQueryError(
+        queryId: stanza.id,
+        errorCondition: stanza.errorCondition,
+        errorText: stanza.errorText,
+        conversationBareJid: stanza.from,
+      );
+      imLog(
+        '❌ MAM 查询失败: ${stanza.errorCondition} - ${stanza.errorText}',
+        tag: 'MAM',
+      );
+      return ProcessResult.single(event: mamError);
+    }
+
+    // 其他 IQ 错误
     final event = MessageProcessingError(
       stanza.errorCondition,
       stanza.errorText ?? 'IQ error',

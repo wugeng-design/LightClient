@@ -384,6 +384,40 @@ class MamPageCompleted extends IMEvent {
       'MamPageCompleted(queryId: $queryId, complete: $complete, count: $messageCount)';
 }
 
+/// MAM 查询错误事件
+///
+/// 当 MAM 查询返回错误响应时发送（如 item-not-found）
+/// MamTaskExecutor 监听此事件来立即失败，而不是等待超时
+class MamQueryError extends IMEvent {
+  /// 查询 ID（从 IQ id 中提取，格式为 mam_xxx）
+  final String queryId;
+
+  /// 错误条件（如 item-not-found, not-allowed）
+  final String errorCondition;
+
+  /// 错误描述文本
+  final String? errorText;
+
+  /// 会话 JID（群聊为 roomBareJid）
+  final String? conversationBareJid;
+
+  final DateTime _timestamp;
+
+  MamQueryError({
+    required this.queryId,
+    required this.errorCondition,
+    this.errorText,
+    this.conversationBareJid,
+  }) : _timestamp = DateTime.now();
+
+  @override
+  DateTime get timestamp => _timestamp;
+
+  @override
+  String toString() =>
+      'MamQueryError(queryId: $queryId, error: $errorCondition, text: $errorText)';
+}
+
 /// MAM Metadata 接收事件
 ///
 /// IQProcessor 处理完 MAM Metadata 响应后发送

@@ -99,6 +99,12 @@ abstract class MamManager {
   /// 停止完整性同步
   void stopFullSync();
 
+  /// 🔧 恢复未完成的同步任务
+  ///
+  /// 重连后调用，恢复因断网而中断的 pending/inProgress 任务
+  /// 返回恢复的任务数量
+  Future<int> resumePendingTasks();
+
   /// 是否正在进行完整性同步
   bool get isFullSyncRunning;
 
@@ -351,6 +357,9 @@ class MamManagerImpl implements MamManager {
 
   /// 是否因网络问题暂停
   bool _isPausedForNetwork = false;
+
+  /// 是否正在恢复待处理任务（防止并发调用）
+  bool _isResumingPendingTasks = false;
 
   /// 网络状态订阅
   StreamSubscription<NetworkStatus>? _networkSubscription;
@@ -866,6 +875,60 @@ class MamManagerImpl implements MamManager {
     _isRunning = false;
     _gapDetector.stopGapDetection();
     imLog('🔄 MAM 完整性同步已停止', tag: _tag);
+  }
+
+  @override
+  Future<int> resumePendingTasks() async {
+    // 🔧 防止并发调用
+    if (_isResumingPendingTasks) {
+      imLog('📋 已有恢复任务在执行中，跳过', tag: _tag);
+      return 0;
+    }
+
+    _isResumingPendingTasks = true;
+
+    // 🔧 修复：重连后恢复因断网而中断的任务
+    // 场景：断网时任务状态为 inProgress，重连后需要继续执行
+    try {
+      final pendingTasks = await _tasksDao.getAllPendingTasks();
+      if (pendingTasks.isEmpty) {
+        imLog('📋 无待恢复的 MAM 任务', tag: _tag);
+        return 0;
+      }
+
+      imLog('📋 发现 ${pendingTasks.length} 个待恢复的 MAM 任务', tag: _tag);
+
+      // 将 inProgress 任务重置为 pending，让执行器重新调度
+      int resetCount = 0;
+      for (final task in pendingTasks) {
+        if (task.status == 'in_progress') {
+          await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.pending);
+          resetCount++;
+          imLog(
+            '   ↻ 重置任务 ${task.id}: ${task.conversationBareJid} (inProgress → pending)',
+            tag: _tag,
+          );
+        }
+      }
+
+      if (resetCount > 0) {
+        imLog('📋 已重置 $resetCount 个中断的任务为 pending', tag: _tag);
+      }
+
+      // 执行待恢复的任务
+      final tasksToExecute = await _tasksDao.getAllPendingTasks();
+      if (tasksToExecute.isNotEmpty) {
+        imLog('▶️ 开始执行 ${tasksToExecute.length} 个待恢复任务...', tag: _tag);
+        await _taskExecutor.executeTasks(tasksToExecute);
+      }
+
+      return pendingTasks.length;
+    } catch (e, stack) {
+      imLogError('恢复待处理任务失败', tag: _tag, error: e, stackTrace: stack);
+      return 0;
+    } finally {
+      _isResumingPendingTasks = false;
+    }
   }
 
   /// 初始化同步元数据
