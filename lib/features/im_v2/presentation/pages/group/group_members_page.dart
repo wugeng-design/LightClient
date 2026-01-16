@@ -22,6 +22,7 @@ import '../../providers/infrastructure/api_data_providers.dart'
 import '../../providers/connection/connection_provider.dart' show connectedImJidProvider, connectionProvider;
 import '../../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider;
 import '../../providers/group/group_members_provider.dart';
+import '../../providers/group/unified_group_info_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/group_member_tile.dart';
 import '../../widgets/business/group_member_actions_sheet.dart';
@@ -41,20 +42,17 @@ enum GroupMembersPageAction {
 }
 
 /// 群成员列表页
+///
+/// ⭐ 阶段3优化：只需传入 groupBareJid，其他数据通过 Provider 获取
 class GroupMembersPage extends ConsumerStatefulWidget {
   const GroupMembersPage({
     super.key,
     required this.groupBareJid,
-    required this.groupName,
-    this.classId,
     this.initialAction = GroupMembersPageAction.view,
   });
 
+  /// 群 JID（必需）
   final String groupBareJid;
-  final String groupName;
-
-  /// 关联的班级 ID（可选，用于同步成员信息）
-  final int? classId;
 
   /// 进入页面后的初始操作
   final GroupMembersPageAction initialAction;
@@ -95,8 +93,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     if (_hasExecutedInitialAction) return;
     _hasExecutedInitialAction = true;
 
-    // ⭐ 班级群禁用管理操作（通过数据库 classId 判断，不使用正则）
-    final isClassGroup = widget.classId != null;
+    // ⭐ 班级群禁用管理操作（通过 Provider 获取 classId）
+    final isClassGroup = ref.read(isClassGroupProvider(widget.groupBareJid));
 
     final l10n = AppLocalizations.of(context);
     switch (widget.initialAction) {
@@ -122,8 +120,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
       final apiGroupsDao = ref.read(apiGroupsDaoProvider);
       final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
 
-      // v2.7.1: 优先使用数据库中的 classId
-      final effectiveClassId = apiGroup?.classId ?? widget.classId;
+      // ⭐ 阶段3优化：直接从数据库获取 classId
+      final effectiveClassId = apiGroup?.classId;
       if (effectiveClassId == null) return; // 非班级群，跳过
 
       // 检查缓存是否过期（1分钟 = 60秒，用户明确想查看成员）
@@ -162,13 +160,13 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     final colors = ImDesignTokens.colorSchemeOf(context);
     final l10n = AppLocalizations.of(context);
     final membersAsync = ref.watch(groupMembersProvider(widget.groupBareJid));
-    final groupAsync = ref.watch(groupInfoProvider(widget.groupBareJid));
+    // ⭐ 使用统一群信息 Provider
+    final unifiedGroup = ref.watch(unifiedGroupInfoProvider(widget.groupBareJid)).valueOrNull;
     final connectionState = ref.watch(connectionProvider);
 
-    final myRole = groupAsync.valueOrNull?.myRole ?? GroupRole.member;
-    // v18: 班级群判断：使用传入的 widget.classId
-    // (ImGroup.classId 已迁移到 ApiGroups，在 build 中使用 widget.classId 作为同步来源)
-    final isClassGroup = widget.classId != null;
+    final myRole = unifiedGroup?.myRole ?? GroupRole.member;
+    // ⭐ 阶段3优化：完全通过 Provider 获取 classId
+    final isClassGroup = unifiedGroup?.isClassGroup ?? false;
 
     // Admin/Owner 时自动查询完整成员列表
     _queryAffiliationsIfNeeded(myRole, connectionState.isConnected);
@@ -481,7 +479,7 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     // 从 ApiGroups 表读取 classId
     final apiGroupsDao = ref.read(apiGroupsDaoProvider);
     final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
-    final effectiveClassId = apiGroup?.classId ?? widget.classId;
+    final effectiveClassId = apiGroup?.classId;
 
     if (effectiveClassId != null) {
       // 班级群：使用班级成员 API
@@ -510,9 +508,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
   Future<void> _refreshMembersFromXmpp() async {
     imLog('通过 XMPP 获取群成员: ${widget.groupBareJid}', tag: 'GroupMembersPage');
 
-    // 检查当前用户角色
-    final groupAsync = ref.read(groupInfoProvider(widget.groupBareJid));
-    final myRole = groupAsync.valueOrNull?.myRole ?? GroupRole.member;
+    // 检查当前用户角色（使用统一 Provider）
+    final myRole = ref.read(myGroupRoleProvider(widget.groupBareJid));
 
     if (myRole.isAdmin || myRole.isOwner) {
       // Admin/Owner: 可以查询完整 affiliations 列表

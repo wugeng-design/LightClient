@@ -12,14 +12,13 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../core/utils/jid_helper.dart';
 import '../../../data/features/conversations/services/conversation_data_ensurer_provider.dart';
-import '../../../data/features/groups/datasources/group_info_data_source_provider.dart'
-    show groupInfoStreamProvider;
 import '../../../data/features/users/datasources/user_info_data_source_provider.dart'
     show userInfoStreamProvider;
 import '../../../domain/usecases/message/search_messages_usecase.dart';
 import '../../providers/message/message_search_provider.dart';
 import '../../providers/conversation/conversation_provider.dart';
-import '../../providers/group/group_members_provider.dart' show cachedUserCacheProvider;
+import '../../providers/group/group_members_provider.dart' show cachedApiUserProvider;
+import '../../providers/group/unified_group_info_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/base/im_avatar.dart';
 import '../../utils/time_formatter.dart';
@@ -198,15 +197,13 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
     // 获取显示名称
     String displayName;
     if (isGroupChat) {
-      // 群聊：使用 groupInfoStreamProvider（自动适配 apiIncremental/hybrid/xmpp 模式）
-      final groupInfoAsync = ref.watch(groupInfoStreamProvider(result.conversationBareJid));
-      displayName = groupInfoAsync.whenOrNull(
-            data: (groupInfo) => groupInfo?.name,
-          ) ??
+      // 群聊：使用统一群信息 Provider
+      final groupName = ref.watch(groupNameProvider(result.conversationBareJid));
+      displayName = groupName ??
           JidHelper.getJidLocalpart(result.conversationBareJid) ??
           result.conversationBareJid;
     } else {
-      // 单聊：优先 ApiUsers（业务数据），其次会话名称，最后用户缓存昵称
+      // 单聊：优先 ApiUsers（业务数据），其次会话名称
       final userInfoAsync = ref.watch(userInfoStreamProvider(result.conversationBareJid));
       final apiUserName = userInfoAsync.whenOrNull(
         data: (userInfo) => userInfo?.displayName,
@@ -219,8 +216,9 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
         if (conversation?.name != null && conversation!.name.isNotEmpty) {
           displayName = conversation.name;
         } else {
-          final userCache = ref.watch(cachedUserCacheProvider(result.conversationBareJid));
-          displayName = userCache?.nickname ??
+          // 使用 cachedApiUserProvider（业务数据）而不是已废弃的 cachedUserCacheProvider
+          final apiUser = ref.watch(cachedApiUserProvider(result.conversationBareJid));
+          displayName = apiUser?.name ??
               JidHelper.getJidLocalpart(result.conversationBareJid) ??
               result.conversationBareJid;
         }

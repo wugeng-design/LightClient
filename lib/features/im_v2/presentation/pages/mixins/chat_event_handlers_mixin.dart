@@ -578,11 +578,11 @@ isGroupChat: $isGroupChat
   void handleMorePressed(Conversation conversation) {
     if (conversation.isGroup) {
       // 群聊：跳转群详情页
+      // ⭐ 阶段3优化：只传 groupBareJid，群名通过 Provider 获取
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => GroupDetailPage(
             groupBareJid: conversation.id,
-            groupName: conversation.name,
           ),
         ),
       );

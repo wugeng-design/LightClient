@@ -2,15 +2,15 @@
 ///
 /// 用于联系人列表页面显示单个联系人
 ///
-/// 优化：从 ImUserCache 获取最新的昵称和头像
-/// - 优先使用 ImUserCache 中的数据（最新）
+/// 优化：从 ApiUsers 获取最新的昵称和头像
+/// - 优先使用业务数据（最新）
 /// - fallback 到 ContactInfo 中的数据
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/contact_info.dart';
-import '../../providers/group/group_members_provider.dart' show cachedUserCacheProvider;
+import '../../providers/group/group_members_provider.dart' show cachedApiUserProvider;
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 
@@ -32,12 +32,12 @@ class ContactTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ImDesignTokens.colorSchemeOf(context);
 
-    // 从 ImUserCache 获取最新信息，fallback 到 ContactInfo
-    final userCache = ref.watch(cachedUserCacheProvider(contact.userBareJid));
-    final displayNickname = (userCache?.nickname?.isNotEmpty ?? false)
-        ? userCache!.nickname!
+    // 从 ApiUsers 获取最新信息，fallback 到 ContactInfo
+    final apiUser = ref.watch(cachedApiUserProvider(contact.userBareJid));
+    final displayNickname = (apiUser?.name?.isNotEmpty ?? false)
+        ? apiUser!.name!
         : contact.nickname;
-    final displayAvatar = userCache?.avatar ?? contact.avatar;
+    final displayAvatar = apiUser?.avatar ?? contact.avatar;
 
     return ListTile(
       leading: ImAvatar(

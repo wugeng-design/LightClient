@@ -35,7 +35,7 @@ import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/services/group_detail_permission_service.dart';
 export '../../../domain/services/group_detail_permission_service.dart'
     show GroupDetailPermission, GroupDetailPermissionContext;
-import 'group_members_provider.dart' show groupInfoProvider;
+import 'unified_group_info_provider.dart';
 
 // ===========================================================================
 // 参数类
@@ -151,9 +151,12 @@ final groupDetailPermissionContextProvider = Provider.family<
   final authState = ref.watch(authProvider);
   final isBusinessAdmin = authState.user?.isAdmin ?? false;
 
-  // 获取群信息（XMPP 角色）
-  final groupAsync = ref.watch(groupInfoProvider(params.groupBareJid));
-  final xmppRole = groupAsync.valueOrNull?.myRole ?? GroupRole.member;
+  // ⭐ 使用统一群信息 Provider 获取角色和 classId
+  final unifiedGroup = ref.watch(unifiedGroupInfoProvider(params.groupBareJid)).valueOrNull;
+  final xmppRole = unifiedGroup?.myRole ?? GroupRole.member;
+
+  // ⭐ 优先使用统一 Provider 中的 classId
+  final effectiveClassId = unifiedGroup?.classId ?? params.classId;
 
   // 获取公告群状态（异步）
   final isAnnouncementAsync =
@@ -166,7 +169,7 @@ final groupDetailPermissionContextProvider = Provider.family<
 
   return GroupDetailPermissionContext(
     mode: mode,
-    classId: params.classId,
+    classId: effectiveClassId,
     isAnnouncementGroup: isAnnouncementAsync.valueOrNull ?? false,
     isBusinessAdmin: isBusinessAdmin,
     xmppRole: xmppRole,

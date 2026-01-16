@@ -29,24 +29,21 @@ import '../group/detail/group_detail_page.dart';
 /// ComparisonNavigator.toGroupDetail(
 ///   context,
 ///   groupBareJid: conversation.roomBareJid,
-///   groupName: conversation.name,
 ///   mode: DataSourceMode.hybridClassId,
 /// );
 /// ```
 class ComparisonNavigator {
   /// 导航到群详情页，保持指定的数据源模式
   ///
+  /// ⭐ 阶段3优化：只需传入 groupBareJid，群名通过 Provider 获取
+  ///
   /// [context] 当前上下文
   /// [groupBareJid] 群 JID
-  /// [groupName] 群名称
   /// [mode] 数据源模式
-  /// [classId] 班级 ID（可选）
   static Future<void> toGroupDetail(
     BuildContext context, {
     required String groupBareJid,
-    required String groupName,
     required DataSourceMode mode,
-    int? classId,
   }) {
     return Navigator.of(context).push(
       MaterialPageRoute(
@@ -59,8 +56,6 @@ class ComparisonNavigator {
             mode: mode,
             child: GroupDetailPage(
               groupBareJid: groupBareJid,
-              groupName: groupName,
-              classId: classId,
             ),
           ),
         ),
@@ -104,12 +99,11 @@ class ComparisonNavigator {
     required ConversationDto conversationDto,
     required DataSourceMode mode,
   }) {
+    // ⭐ 阶段3优化：只传 groupBareJid，群名通过 Provider 获取
     return toGroupDetail(
       context,
       groupBareJid: conversationDto.roomBareJid,
-      groupName: conversationDto.name,
       mode: mode,
-      classId: conversationDto.classId,
     );
   }
 

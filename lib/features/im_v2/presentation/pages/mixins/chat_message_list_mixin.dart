@@ -24,7 +24,7 @@ import '../../providers/message/messages_provider.dart'
 import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
 import '../../providers/group/group_members_provider.dart'
-    show groupMemberNicknameProvider, cachedUserCacheProvider, groupMemberMapProvider;
+    show groupMemberNicknameProvider, cachedApiUserProvider, groupMemberMapProvider;
 import '../../mappers/message_mapper.dart' show MessageMapper, GroupMemberResolver;
 import '../../utils/date_separator_helper.dart';
 import 'chat_detail_base.dart';
@@ -313,7 +313,7 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     // 当前用户
     if (JidHelper.equalsBareJid(id, currentUserBareJid)) {
       // 尝试获取当前用户头像
-      final userCache = ref.read(cachedUserCacheProvider(currentUserBareJid));
+      final userCache = ref.read(cachedApiUserProvider(currentUserBareJid));
       return chat_core.User(
         id: id,
         name: '我',
@@ -327,10 +327,10 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     }
 
     // 单聊: 使用会话名称或 UserCache 昵称
-    final userCache = ref.read(cachedUserCacheProvider(id));
+    final userCache = ref.read(cachedApiUserProvider(id));
     return chat_core.User(
       id: id,
-      name: userCache?.nickname ?? conversationName,
+      name: userCache?.name ?? conversationName,
       imageSource: userCache?.avatar,
     );
   }
@@ -380,14 +380,14 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     }
 
     // 不是 occupant JID，按 bareJid 查找（兼容旧数据或非匿名群）
-    final userCache = ref.read(cachedUserCacheProvider(occupantJidOrBareJid));
+    final userCache = ref.read(cachedApiUserProvider(occupantJidOrBareJid));
     final xmppNickname = ref.read(groupMemberNicknameProvider((
       groupBareJid: conversationId,
       memberJid: occupantJidOrBareJid,
     )));
     return chat_core.User(
       id: occupantJidOrBareJid,
-      name: userCache?.nickname ?? xmppNickname,
+      name: userCache?.name ?? xmppNickname,
       imageSource: userCache?.avatar,
     );
   }
@@ -488,9 +488,9 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       }
 
       // 不是 occupant JID，按 bareJid 查找（兼容旧数据）
-      final userCache = ref.read(cachedUserCacheProvider(jid));
-      if (userCache?.nickname?.isNotEmpty == true) {
-        return userCache!.nickname;
+      final userCache = ref.read(cachedApiUserProvider(jid));
+      if (userCache?.name?.isNotEmpty == true) {
+        return userCache!.name;
       }
 
       // 尝试从群成员获取
@@ -502,9 +502,9 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     }
 
     // 单聊: 从 ImUserCache 获取业务昵称
-    final userCache = ref.read(cachedUserCacheProvider(jid));
-    if (userCache?.nickname?.isNotEmpty == true) {
-      return userCache!.nickname;
+    final userCache = ref.read(cachedApiUserProvider(jid));
+    if (userCache?.name?.isNotEmpty == true) {
+      return userCache!.name;
     }
 
     // 返回 null，让调用方使用 fallback（如 message.metadata['replyToSenderName']）

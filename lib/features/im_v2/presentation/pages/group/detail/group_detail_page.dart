@@ -30,8 +30,7 @@ import '../../../providers/infrastructure/api_data_providers.dart' show apiGroup
 import '../../../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
     show conversationListDataSourceModeProvider, conversationApiDatasourceProvider, apiGroupSyncServiceProvider;
-import '../../../../data/features/groups/datasources/group_info_data_source_provider.dart'
-    show groupInfoStreamProvider;
+import '../../../providers/group/unified_group_info_provider.dart';
 import '../../../../core/monitoring/im_metrics.dart' show apiCallMetricsProvider, ApiEndpoint;
 import '../../../providers/group/bookmark_provider.dart';
 import '../../../providers/connection/connection_provider.dart' show connectedImJidProvider, connectionProvider;
@@ -53,23 +52,16 @@ import 'group_detail_actions.dart';
 import 'group_detail_dialogs.dart';
 
 /// 群详情页
+///
+/// ⭐ 阶段3优化：只需传入 groupBareJid，其他数据通过 Provider 获取
 class GroupDetailPage extends ConsumerStatefulWidget {
   const GroupDetailPage({
     super.key,
     required this.groupBareJid,
-    required this.groupName,
-    this.classId,
-    this.className,
   });
 
+  /// 群 JID（必需）
   final String groupBareJid;
-  final String groupName;
-
-  /// 关联的班级 ID（可选，用于显示"查看班级成员"入口）
-  final int? classId;
-
-  /// 关联的班级名称
-  final String? className;
 
   @override
   ConsumerState<GroupDetailPage> createState() => _GroupDetailPageState();
@@ -107,8 +99,8 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
       final apiGroupsDao = ref.read(apiGroupsDaoProvider);
       final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
 
-      // v2.7.1: 优先使用数据库中的 classId
-      final effectiveClassId = apiGroup?.classId ?? widget.classId;
+      // v2.7.1: 使用数据库中的 classId
+      final effectiveClassId = apiGroup?.classId;
       if (effectiveClassId == null) return; // 非班级群，跳过
 
       // 检查缓存是否过期（5分钟 = 300秒）
@@ -148,27 +140,24 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     final colors = ImDesignTokens.colorSchemeOf(context);
     final l10n = AppLocalizations.of(context);
     final membersAsync = ref.watch(groupMembersProvider(widget.groupBareJid));
-    final groupAsync = ref.watch(groupInfoProvider(widget.groupBareJid));
+    // ⭐ 使用统一群信息 Provider（聚合 XMPP + API 数据）
+    final unifiedGroupAsync = ref.watch(unifiedGroupInfoProvider(widget.groupBareJid));
     final conversation = ref.watch(conversationByIdProvider(widget.groupBareJid));
     final isBookmarked = ref.watch(isGroupBookmarkedProvider(widget.groupBareJid));
     final connectionState = ref.watch(connectionProvider);
 
-    // ⭐ 响应式获取最新群名（自动适配 apiIncremental/hybrid/xmpp 模式）
-    final apiGroupInfoAsync = ref.watch(groupInfoStreamProvider(widget.groupBareJid));
-    final displayGroupName = apiGroupInfoAsync.whenOrNull(
-          data: (groupInfo) => groupInfo?.name,
-        ) ??
-        widget.groupName;
+    // ⭐ 从统一 Provider 获取数据（自动合并 XMPP + API）
+    final unifiedGroup = unifiedGroupAsync.valueOrNull;
+    // ⭐ 阶段3优化：群名从 unifiedGroupInfoProvider 获取
+    final displayGroupName = unifiedGroup?.name ?? '';
 
     final isMuted = _localMuted ?? conversation?.isMuted ?? false;
     final isPinned = _localPinned ?? conversation?.isPinned ?? false;
 
-    final groupValue = groupAsync.valueOrNull;
-    final myRole = groupValue?.myRole ?? GroupRole.member;
+    final myRole = unifiedGroup?.myRole ?? GroupRole.member;
 
-    // v18: 班级群判断：使用传入的 widget.classId
-    // (ImGroup.classId 已迁移到 ApiGroups，在 build 中使用 widget.classId 作为同步来源)
-    final effectiveClassId = widget.classId;
+    // ⭐ 班级群判断：从统一 Provider 中获取 classId
+    final effectiveClassId = unifiedGroup?.classId;
 
     // v2.11: 使用 GroupDetailPermissionService 统一权限判断
     final permissionParams = GroupDetailPermissionParams(
@@ -188,7 +177,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
         onRetry: () => ref.invalidate(groupMembersProvider(widget.groupBareJid)),
         builder: (members) => _buildContent(
           members,
-          groupAsync.valueOrNull?.subject,
+          unifiedGroup?.subject,
           colors,
           l10n,
           displayGroupName: displayGroupName,
@@ -295,7 +284,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           adminLabel: l10n.groupAdmin,
           anonymousLabel: l10n.anonymous,
           myRole: myRole,
-          onViewAllTap: () => _navigateToMemberList(effectiveClassId),
+          onViewAllTap: () => _navigateToMemberList(),
           onMemberTap: _onMemberTap,
           // v2.11: 使用 GroupDetailPermissionService 统一权限判断
           onAddMemberTap: permission?.canManageMembers == true
@@ -472,9 +461,11 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
 
   Future<void> _onBookmarkChanged(bool value) async {
     setState(() => _isBookmarkLoading = true);
+    // ⭐ 阶段3优化：从 Provider 获取群名
+    final groupName = ref.read(groupNameProvider(widget.groupBareJid));
     final result = await ref.read(bookmarkActionsProvider).toggle(
           rawGroupBareJid: widget.groupBareJid,
-          groupName: widget.groupName,
+          groupName: groupName,
         );
     if (mounted) {
       setState(() => _isBookmarkLoading = false);
@@ -519,24 +510,25 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     );
   }
 
-  void _navigateToMemberList(int? effectiveClassId) {
+  void _navigateToMemberList() {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => GroupMembersPage(
           groupBareJid: widget.groupBareJid,
-          groupName: widget.groupName,
-          classId: effectiveClassId, // v2.7.1: 传递 classId 用于成员缓存同步
         ),
       ),
     );
   }
 
   void _navigateToClassContacts(int effectiveClassId) {
+    // ⭐ 阶段3优化：从 Provider 获取群名/社区名
+    final unifiedGroup = ref.read(unifiedGroupInfoProvider(widget.groupBareJid)).valueOrNull;
+    final className = unifiedGroup?.communityName ?? unifiedGroup?.name ?? '';
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ClassContactsPage(
           classId: effectiveClassId,
-          className: widget.className ?? widget.groupName,
+          className: className,
         ),
       ),
     );
@@ -671,7 +663,6 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
       MaterialPageRoute(
         builder: (_) => MemberRemovePage(
           groupBareJid: widget.groupBareJid,
-          groupName: widget.groupName,
         ),
       ),
     );
@@ -817,11 +808,10 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
               }),
               const SizedBox(height: 16),
               _debugSection('班级群识别', [
-                'widget.classId: ${widget.classId ?? "null"}',
-                // v18: classId 现在从 ApiGroups 表获取
+                // ⭐ 阶段3优化：classId 从 ApiGroups 表获取，不再通过 widget 传递
                 'apiGroup.classId (DB): ${apiGroup?.classId ?? "null"}',
-                '→ 是否班级群: ${(apiGroup?.classId ?? widget.classId) != null ? "✅ 是" : "❌ 否"}',
-                '→ 下拉刷新可用: ${(apiGroup?.classId ?? widget.classId) != null ? "✅ 是" : "❌ 否"}',
+                '→ 是否班级群: ${apiGroup?.classId != null ? "✅ 是" : "❌ 否"}',
+                '→ 下拉刷新可用: ${apiGroup?.classId != null ? "✅ 是" : "❌ 否"}',
               ], colors),
               const SizedBox(height: 16),
               _debugSection('Self in Members', [
@@ -1008,9 +998,11 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
             onChanged: (value) async {
               Navigator.of(context).pop(); // 关闭对话框
               setState(() => _isBookmarkLoading = true);
+              // ⭐ 阶段3优化：从 Provider 获取群名
+              final groupName = ref.read(groupNameProvider(widget.groupBareJid));
               final result = await ref.read(bookmarkActionsProvider).toggle(
                     rawGroupBareJid: widget.groupBareJid,
-                    groupName: widget.groupName,
+                    groupName: groupName,
                   );
               if (mounted) {
                 setState(() => _isBookmarkLoading = false);
@@ -1181,9 +1173,11 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
       // Step 3: 重新加入
       imLog('🔧 Step 3: 重新加入群聊，nickname=$nickname', tag: 'GroupDetailPage');
       final token = CancellationToken();
+      // ⭐ 阶段3优化：从 Provider 获取群名
+      final groupName = ref.read(groupNameProvider(widget.groupBareJid)) ?? '';
       final success = await mucManager.joinSingleRoom(
         normalizedJid,
-        widget.groupName,
+        groupName,
         nickname,
         token,
       );

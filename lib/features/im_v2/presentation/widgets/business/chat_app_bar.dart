@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
-import '../../../data/features/groups/datasources/group_info_data_source_provider.dart'
-    show groupInfoStreamProvider;
+import '../../providers/group/unified_group_info_provider.dart';
 import '../../../domain/entities/conversation.dart';
 import '../../providers/group/group_members_provider.dart' show groupMembersProvider, cachedApiUserProvider;
 import '../../theme/im_design_tokens.dart';
@@ -180,14 +179,11 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   /// 获取显示名称
   ///
   /// 单聊：优先从 ApiUsers 获取业务昵称，fallback 到 conversation.name
-  /// 群聊：优先从 groupInfoStreamProvider 获取最新群名，fallback 到 conversation.name
+  /// 群聊：优先从统一群信息 Provider 获取最新群名，fallback 到 conversation.name
   String _getDisplayName(WidgetRef ref) {
     if (conversation.isGroup) {
-      // 群聊：响应式获取最新群名（自动适配 apiIncremental/hybrid/xmpp 模式）
-      final groupInfoAsync = ref.watch(groupInfoStreamProvider(conversation.id));
-      final groupName = groupInfoAsync.whenOrNull(
-        data: (groupInfo) => groupInfo?.name,
-      );
+      // 群聊：响应式获取最新群名（使用统一 Provider）
+      final groupName = ref.watch(groupNameProvider(conversation.id));
       if (groupName != null && groupName.isNotEmpty) {
         return groupName;
       }
@@ -225,11 +221,8 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   /// - 单聊：优先从 ApiUsers 获取业务用户头像
   Widget _buildAvatar(WidgetRef ref) {
     if (conversation.isGroup) {
-      // 群聊：响应式获取最新群名用于群名头像
-      final groupInfoAsync = ref.watch(groupInfoStreamProvider(conversation.id));
-      final groupName = groupInfoAsync.whenOrNull(
-        data: (groupInfo) => groupInfo?.name,
-      );
+      // 群聊：响应式获取最新群名用于群名头像（使用统一 Provider）
+      final groupName = ref.watch(groupNameProvider(conversation.id));
       final displayName = (groupName != null && groupName.isNotEmpty)
           ? groupName
           : conversation.name;

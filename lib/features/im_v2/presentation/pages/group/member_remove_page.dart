@@ -26,16 +26,17 @@ import '../../widgets/business/group_role_tag.dart';
 
 /// 移除群成员页面
 ///
+/// ⭐ 阶段3优化：只需传入 groupBareJid，其他数据通过 Provider 获取
+///
 /// 返回值：被移除的成员数量（int），如果取消则返回 null
 class MemberRemovePage extends ConsumerStatefulWidget {
   const MemberRemovePage({
     super.key,
     required this.groupBareJid,
-    required this.groupName,
   });
 
+  /// 群 JID（必需）
   final String groupBareJid;
-  final String groupName;
 
   @override
   ConsumerState<MemberRemovePage> createState() => _MemberRemovePageState();

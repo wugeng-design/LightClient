@@ -29,7 +29,7 @@ import '../conversation/conversation_provider.dart'
     show imConfigProvider, apiUsersDaoProvider;
 import '../infrastructure/coordinator_providers.dart' show apiDependencyProvider;
 import '../group/group_members_provider.dart'
-    show groupMemberMapProvider, cachedUserCacheProvider;
+    show groupMemberMapProvider, cachedApiUserProvider;
 import 'im_session_provider.dart'
     show imUserBareJidProvider, imSessionProvider, imXmppDomainRequiredProvider;
 
@@ -193,8 +193,9 @@ String _getMemberDisplayName(Ref ref, ImGroupMember member, ImConfig config) {
 /// - API 返回后会更新缓存，UI 自动刷新
 String _resolveBareJidNickname(Ref ref, String bareJid, ImConfig config) {
   final normalizedJid = JidHelper.normalizeBareJid(bareJid);
-  final userCache = ref.watch(cachedUserCacheProvider(normalizedJid));
-  final nickname = userCache?.nickname;
+  // ⭐ 使用业务数据源（ApiUsers）而不是已废弃的 VCards
+  final apiUser = ref.watch(cachedApiUserProvider(normalizedJid));
+  final nickname = apiUser?.name;
 
   if (nickname != null && nickname.isNotEmpty) {
     return nickname;
