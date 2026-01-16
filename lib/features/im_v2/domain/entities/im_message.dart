@@ -114,18 +114,47 @@ class ImMessage with Debuggable {
   bool get isGroupMessage => type == 'groupchat';
 
   /// 群组JID（如果是群组消息）
-  /// 从 fromJid 中提取 room@conference.server 部分
-  String? get groupBareJid => isGroupMessage ? fromJid.split('/').first : null;
+  ///
+  /// 注意：群聊消息的 JID 位置取决于消息来源：
+  /// - 自己发送的群消息：群 JID 在 toJid
+  /// - 收到的群消息：群 JID 在 fromJid（格式：room@conference.server/nickname）
+  String? get groupBareJid {
+    if (!isGroupMessage) return null;
+
+    final fromBareJid = JidHelper.toBareJid(fromJid);
+    final toBareJid = JidHelper.toBareJid(toJid);
+
+    // 找到包含 conference 的 JID
+    if (JidHelper.isGroupJid(toBareJid)) {
+      return toBareJid;
+    } else if (JidHelper.isGroupJid(fromBareJid)) {
+      return fromBareJid;
+    }
+    // 兜底：使用 toJid
+    return toBareJid;
+  }
 
   /// 获取消息所属的会话 bare JID
   ///
-  /// - 群聊消息：使用 fromJid 的 bare JID（room@conference.server）
+  /// - 群聊消息：找到包含 conference 的 JID（fromJid 或 toJid）
+  ///   - 自己发送的群消息：群 JID 在 toJid（fromJid 是自己的 JID）
+  ///   - 收到的群消息：群 JID 在 fromJid（格式：room@conference.server/nickname）
   /// - 单聊消息：
   ///   - 自己发送的：使用 toJid（对方的 bare JID）
   ///   - 对方发送的：使用 fromJid 的 bare JID
   String get conversationBareJid {
     if (isGroupMessage) {
-      return JidHelper.toBareJid(fromJid);
+      // 群聊消息：找到包含 conference 的 JID
+      final fromBareJid = JidHelper.toBareJid(fromJid);
+      final toBareJid = JidHelper.toBareJid(toJid);
+
+      if (JidHelper.isGroupJid(toBareJid)) {
+        return toBareJid;
+      } else if (JidHelper.isGroupJid(fromBareJid)) {
+        return fromBareJid;
+      }
+      // 兜底：使用 toJid
+      return toBareJid;
     }
     // 单聊消息：自己发的用 toJid，对方发的用 fromJid
     return isSentByMe
