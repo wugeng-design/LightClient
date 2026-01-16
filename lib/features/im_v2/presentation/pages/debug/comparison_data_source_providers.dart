@@ -1,111 +1,98 @@
 /// 数据源对比调试 Provider
 ///
-/// 为对比调试页面创建独立的数据源实例，每个数据源模式一个独立的 Provider。
-/// 使用 Provider.family 实现数据源隔离，不共用全局配置。
+/// 为对比调试页面提供 XMPP 本地数据和 API 原始数据的对比。
+/// - XMPP 数据：从本地 ConversationRepository 获取的原始数据
+/// - API 数据：直接从 API 接口获取的原始数据
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/features/conversations/datasources/api_conversation_list_source.dart';
+import '../../../core/utils/jid_helper.dart';
 import '../../../data/features/conversations/datasources/conversation_dto.dart';
-import '../../../data/features/conversations/datasources/conversation_list_data_source.dart';
 import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
-    show conversationApiDatasourceProvider, apiGroupSyncServiceProvider;
-import '../../../data/features/conversations/datasources/data_source_mode.dart';
-import '../../../data/features/conversations/datasources/hybrid_conversation_list_source.dart';
+    show conversationApiDatasourceProvider;
 import '../../providers/conversation/conversation_provider.dart';
-import '../../providers/infrastructure/api_data_providers.dart'
-    show apiGroupsDaoRequiredProvider;
-import '../../providers/user/im_session_provider.dart';
-import '../../providers/user/im_user_info_provider.dart';
 import 'comparison_models.dart';
 
 // =============================================================================
-// 独立数据源 Provider（用于对比调试）
+// XMPP 本地数据 Provider
 // =============================================================================
 
-/// 为指定数据源模式创建独立的数据源实例
+/// XMPP 本地数据 Provider
 ///
-/// 使用 Provider.family 根据模式参数创建独立实例，
-/// 与全局 [conversationListDataSourceProvider] 互不影响。
-///
-/// 使用方式：
-/// ```dart
-/// final hybridSource = ref.watch(comparisonDataSourceProvider(DataSourceMode.hybridClassId));
-/// final apiSource = ref.watch(comparisonDataSourceProvider(DataSourceMode.apiIncremental));
-/// ```
-final comparisonDataSourceProvider =
-    Provider.family<ConversationListDataSource?, DataSourceMode>((ref, mode) {
-  switch (mode) {
-    case DataSourceMode.hybridClassId:
-      // Hybrid 模式
-      final conversationRepository =
-          ref.watch(conversationRepositoryProvider);
-      final contactRepository = ref.watch(contactRepositoryProvider);
-      final groupsDao = ref.watch(groupsDaoProvider);
-      final currentUserUid = ref.watch(imUserIdProvider);
-
-      // 获取 ImUserInfoService（可能未初始化）
-      dynamic imUserInfoService;
-      try {
-        imUserInfoService = ref.watch(imUserInfoServiceProvider);
-      } catch (e) {
-        imUserInfoService = null;
-      }
-
-      return HybridConversationListSource(
-        conversationRepository: conversationRepository,
-        contactRepository: contactRepository,
-        groupsDao: groupsDao,
-        imUserInfoService: imUserInfoService,
-        currentUserUid: currentUserUid,
-      );
-
-    case DataSourceMode.apiIncremental:
-      // API 增量模式
-      final apiDatasource = ref.watch(conversationApiDatasourceProvider);
-      final conversationRepository =
-          ref.watch(conversationRepositoryProvider);
-      final apiGroupSyncService = ref.watch(apiGroupSyncServiceProvider);
-      final apiGroupsDao = ref.watch(apiGroupsDaoRequiredProvider);
-      final apiUsersDao = ref.watch(apiUsersDaoProvider);
-      final vCardsDao = ref.watch(vCardsDaoProvider);
-
-      return ApiConversationListSource(
-        conversationApiDatasource: apiDatasource,
-        conversationRepository: conversationRepository,
-        apiGroupSyncService: apiGroupSyncService,
-        apiGroupsDao: apiGroupsDao,
-        apiUsersDao: apiUsersDao,
-        vCardsDao: vCardsDao,
-      );
-  }
-});
-
-// =============================================================================
-// 两个数据源的独立 StreamProvider
-// =============================================================================
-
-/// Hybrid 数据源会话列表 Provider
-final hybridComparisonConversationsProvider =
+/// 直接从 ConversationRepository 获取本地存储的会话数据。
+/// 数据来源：XMPP Bookmarks + 本地消息记录。
+final xmppComparisonConversationsProvider =
     StreamProvider<List<ConversationDto>>((ref) {
-  final dataSource =
-      ref.watch(comparisonDataSourceProvider(DataSourceMode.hybridClassId));
-  if (dataSource == null) {
-    return Stream.value([]);
-  }
-  return dataSource.watchConversations();
+  final conversationRepository = ref.watch(conversationRepositoryProvider);
+
+  return conversationRepository.watchConversations().map((conversations) {
+    // 将 Conversation 转换为 ConversationDto
+    return conversations.map((conv) {
+      final isGroup = JidHelper.isGroupJid(conv.id);
+
+      return ConversationDto(
+        id: 0, // XMPP 数据无业务 ID
+        communityId: null,
+        name: conv.name,
+        type: isGroup
+            ? ConversationType.normalGroup.value
+            : ConversationType.singleChat.value,
+        sourceId: null,
+        avatar: conv.avatarUrl,
+        memberCount: null,
+        memberVersion: null,
+        roomBareJid: conv.id,
+        muteAll: false,
+        myRole: 0,
+        myMuted: conv.isMuted,
+        lastMessage: conv.lastMessage,
+        lastMessageTime: conv.lastMessageTime,
+        unreadCount: conv.unreadCount,
+        isPinned: conv.isPinned,
+        draft: conv.draft,
+      );
+    }).toList();
+  });
 });
 
-/// API 数据源会话列表 Provider
+// =============================================================================
+// API 原始数据 Provider
+// =============================================================================
+
+/// API 原始数据 Provider
+///
+/// 直接从 API 接口获取会话列表，不做本地数据合并。
+/// 仅展示 API 返回的原始业务数据。
 final apiComparisonConversationsProvider =
-    StreamProvider<List<ConversationDto>>((ref) {
-  final dataSource =
-      ref.watch(comparisonDataSourceProvider(DataSourceMode.apiIncremental));
-  if (dataSource == null) {
-    return Stream.value([]);
+    FutureProvider<List<ConversationDto>>((ref) async {
+  final apiDatasource = ref.watch(conversationApiDatasourceProvider);
+
+  // 分页获取所有会话
+  final allConversations = <ConversationDto>[];
+  int page = 1;
+  const pageSize = 50;
+  bool hasMore = true;
+
+  while (hasMore) {
+    final response = await apiDatasource.getConversations(
+      page: page,
+      pageSize: pageSize,
+    );
+
+    if (!response.isSuccess) {
+      throw Exception('API error: ${response.message}');
+    }
+
+    allConversations.addAll(response.data);
+    hasMore = response.hasMore;
+    page++;
+
+    // 安全限制：最多 20 页
+    if (page > 20) break;
   }
-  return dataSource.watchConversations();
+
+  return allConversations;
 });
 
 // =============================================================================
@@ -114,34 +101,34 @@ final apiComparisonConversationsProvider =
 
 /// 数据源对比指标 Provider
 ///
-/// 聚合两个数据源的状态和一致性分析结果
+/// 聚合 XMPP 和 API 数据源的状态和一致性分析结果
 final comparisonMetricsProvider = Provider<ComparisonMetrics>((ref) {
-  final hybridAsync = ref.watch(hybridComparisonConversationsProvider);
+  final xmppAsync = ref.watch(xmppComparisonConversationsProvider);
   final apiAsync = ref.watch(apiComparisonConversationsProvider);
 
   // 构建数据源状态
-  final hybridState = DataSourceState(
-    mode: DataSourceMode.hybridClassId,
-    conversations: hybridAsync,
+  final xmppState = DataSourceState(
+    name: 'XMPP',
+    conversations: xmppAsync,
   );
 
   final apiState = DataSourceState(
-    mode: DataSourceMode.apiIncremental,
+    name: 'API',
     conversations: apiAsync,
   );
 
   // 分析一致性问题
   List<ConsistencyIssue> issues = [];
-  if (hybridAsync.hasValue && apiAsync.hasValue) {
+  if (xmppAsync.hasValue && apiAsync.hasValue) {
     final analyzer = ComparisonAnalyzer();
     issues = analyzer.analyze(
-      hybridList: hybridAsync.value!,
+      xmppList: xmppAsync.value!,
       apiList: apiAsync.value!,
     );
   }
 
   return ComparisonMetrics(
-    hybrid: hybridState,
+    xmpp: xmppState,
     api: apiState,
     issues: issues,
     comparedAt: DateTime.now(),
@@ -156,18 +143,7 @@ final comparisonMetricsProvider = Provider<ComparisonMetrics>((ref) {
 ///
 /// 调用后会触发两个数据源重新获取数据
 final comparisonRefreshProvider = FutureProvider<void>((ref) async {
-  final hybridSource =
-      ref.read(comparisonDataSourceProvider(DataSourceMode.hybridClassId));
-  final apiSource =
-      ref.read(comparisonDataSourceProvider(DataSourceMode.apiIncremental));
-
-  // 并行刷新所有数据源
-  await Future.wait([
-    if (hybridSource != null) hybridSource.forceRefresh(),
-    if (apiSource != null) apiSource.forceRefresh(),
-  ]);
-
-  // 刷新 StreamProvider
-  ref.invalidate(hybridComparisonConversationsProvider);
+  // 刷新两个 Provider
+  ref.invalidate(xmppComparisonConversationsProvider);
   ref.invalidate(apiComparisonConversationsProvider);
 });

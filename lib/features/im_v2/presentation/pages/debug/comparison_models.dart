@@ -1,24 +1,23 @@
 /// 数据源对比调试模型
 ///
-/// 用于两数据源对比调试页面的数据模型
+/// 用于 XMPP 本地数据 vs API 原始数据 对比调试页面的数据模型
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/features/conversations/datasources/conversation_dto.dart';
-import '../../../data/features/conversations/datasources/data_source_mode.dart';
 
 /// 单个数据源的加载状态
 class DataSourceState {
   const DataSourceState({
-    required this.mode,
+    required this.name,
     required this.conversations,
     this.loadTime,
     this.error,
   });
 
-  /// 数据源模式
-  final DataSourceMode mode;
+  /// 数据源名称（XMPP / API）
+  final String name;
 
   /// 会话列表（异步状态）
   final AsyncValue<List<ConversationDto>> conversations;
@@ -45,16 +44,16 @@ class DataSourceState {
 /// 两个数据源的对比指标
 class ComparisonMetrics {
   const ComparisonMetrics({
-    required this.hybrid,
+    required this.xmpp,
     required this.api,
     required this.issues,
     this.comparedAt,
   });
 
-  /// Hybrid 数据源状态
-  final DataSourceState hybrid;
+  /// XMPP 本地数据源状态
+  final DataSourceState xmpp;
 
-  /// API 数据源状态
+  /// API 原始数据源状态
   final DataSourceState api;
 
   /// 一致性问题列表
@@ -64,14 +63,14 @@ class ComparisonMetrics {
   final DateTime? comparedAt;
 
   /// 总会话数（取两者最大值）
-  int get maxCount => [hybrid.count, api.count]
+  int get maxCount => [xmpp.count, api.count]
       .reduce((a, b) => a > b ? a : b);
 
   /// 是否全部加载完成
-  bool get allLoaded => hybrid.isLoaded && api.isLoaded;
+  bool get allLoaded => xmpp.isLoaded && api.isLoaded;
 
   /// 是否有任何加载中
-  bool get anyLoading => hybrid.isLoading || api.isLoading;
+  bool get anyLoading => xmpp.isLoading || api.isLoading;
 
   /// 是否数据一致
   bool get isConsistent => issues.isEmpty;
@@ -81,12 +80,12 @@ class ComparisonMetrics {
 
   /// 空实例
   static ComparisonMetrics empty = ComparisonMetrics(
-    hybrid: DataSourceState(
-      mode: DataSourceMode.hybridClassId,
+    xmpp: DataSourceState(
+      name: 'XMPP',
       conversations: const AsyncValue.loading(),
     ),
     api: DataSourceState(
-      mode: DataSourceMode.apiIncremental,
+      name: 'API',
       conversations: const AsyncValue.loading(),
     ),
     issues: const [],
@@ -99,7 +98,7 @@ class ConsistencyIssue {
     required this.jid,
     required this.type,
     required this.description,
-    this.hybridValue,
+    this.xmppValue,
     this.apiValue,
   });
 
@@ -112,8 +111,8 @@ class ConsistencyIssue {
   /// 问题描述
   final String description;
 
-  /// Hybrid 数据源的值
-  final String? hybridValue;
+  /// XMPP 数据源的值
+  final String? xmppValue;
 
   /// API 数据源的值
   final String? apiValue;
@@ -150,84 +149,68 @@ enum ConsistencyIssueType {
 
 /// 对比分析器
 ///
-/// 用于分析两个数据源之间的差异
+/// 用于分析 XMPP 和 API 两个数据源之间的差异
 class ComparisonAnalyzer {
   const ComparisonAnalyzer();
 
   /// 分析两个数据源的一致性
   List<ConsistencyIssue> analyze({
-    required List<ConversationDto> hybridList,
+    required List<ConversationDto> xmppList,
     required List<ConversationDto> apiList,
   }) {
     final issues = <ConsistencyIssue>[];
 
-    // 转换为 Map 便于查找
-    final hybridMap = {for (var c in hybridList) c.roomBareJid: c};
-    final apiMap = {for (var c in apiList) c.roomBareJid: c};
+    // 转换为 Map 便于查找（统一使用小写 JID 进行匹配）
+    final xmppMap = {for (var c in xmppList) c.roomBareJid.toLowerCase(): c};
+    final apiMap = {for (var c in apiList) c.roomBareJid.toLowerCase(): c};
 
     // 收集所有 JID
     final allJids = <String>{
-      ...hybridMap.keys,
+      ...xmppMap.keys,
       ...apiMap.keys,
     };
 
     for (final jid in allJids) {
-      final hybrid = hybridMap[jid];
+      final xmpp = xmppMap[jid];
       final api = apiMap[jid];
 
       // 检查缺失
-      if (hybrid == null && api != null) {
+      if (xmpp == null && api != null) {
         issues.add(ConsistencyIssue(
           jid: jid,
           type: ConsistencyIssueType.missing,
-          description: 'Hybrid 数据源缺失该会话',
+          description: 'XMPP 本地数据缺失该会话',
           apiValue: api.name,
         ));
       }
 
-      if (api == null && hybrid != null) {
+      if (api == null && xmpp != null) {
         issues.add(ConsistencyIssue(
           jid: jid,
           type: ConsistencyIssueType.missing,
-          description: 'API 数据源缺失该会话',
-          hybridValue: hybrid.name,
+          description: 'API 数据缺失该会话',
+          xmppValue: xmpp.name,
         ));
       }
 
       // 如果两个数据源都有该会话，检查字段差异
-      if (hybrid != null && api != null) {
+      if (xmpp != null && api != null) {
         // 检查名称
-        if (hybrid.name != api.name) {
+        if (xmpp.name != api.name) {
           issues.add(ConsistencyIssue(
             jid: jid,
             type: ConsistencyIssueType.nameMismatch,
             description: '名称不一致',
-            hybridValue: hybrid.name,
+            xmppValue: xmpp.name,
             apiValue: api.name,
           ));
         }
 
-        // 检查成员数
-        if (hybrid.memberCount != api.memberCount) {
-          issues.add(ConsistencyIssue(
-            jid: jid,
-            type: ConsistencyIssueType.memberCountMismatch,
-            description: '成员数不一致',
-            hybridValue: hybrid.memberCount?.toString(),
-            apiValue: api.memberCount?.toString(),
-          ));
-        }
+        // 检查成员数（XMPP 通常没有成员数，跳过此项）
+        // if (xmpp.memberCount != api.memberCount) { ... }
 
-        // 检查角色
-        if (hybrid.myRole != api.myRole) {
-          issues.add(ConsistencyIssue(
-            jid: jid,
-            type: ConsistencyIssueType.roleMismatch,
-            description: '我的角色不一致',
-            hybridValue: hybrid.myRole.toString(),
-            apiValue: api.myRole.toString(),
-          ));
-        }
+        // 检查角色（XMPP 通常没有角色信息，跳过此项）
+        // if (xmpp.myRole != api.myRole) { ... }
       }
     }
 

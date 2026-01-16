@@ -1,6 +1,6 @@
 /// 对比指标面板
 ///
-/// 显示两个数据源的对比指标和一致性问题列表。
+/// 显示 XMPP 和 API 两个数据源的对比指标和一致性问题列表。
 library;
 
 import 'package:flutter/material.dart';
@@ -12,7 +12,7 @@ import 'comparison_models.dart';
 /// 对比指标面板
 ///
 /// 显示：
-/// - 两列对比表格（Hybrid / API）
+/// - 两列对比表格（XMPP / API）
 /// - 一致性问题列表（高亮差异）
 /// - 刷新按钮
 class ComparisonMetricsPanel extends ConsumerWidget {
@@ -130,14 +130,14 @@ class ComparisonMetricsPanel extends ConsumerWidget {
                 // 会话数
                 _buildTableRow(
                   '会话数',
-                  metrics.hybrid,
+                  metrics.xmpp,
                   metrics.api,
                   (state) => state.count.toString(),
                 ),
                 // 状态
                 _buildTableRow(
                   '状态',
-                  metrics.hybrid,
+                  metrics.xmpp,
                   metrics.api,
                   (state) => state.isLoading
                       ? '加载中'
@@ -159,7 +159,7 @@ class ComparisonMetricsPanel extends ConsumerWidget {
       decoration: BoxDecoration(color: Colors.grey[100]),
       children: [
         _buildTableCell('指标', isHeader: true),
-        _buildTableCell('Hybrid', isHeader: true, color: Colors.orange),
+        _buildTableCell('XMPP', isHeader: true, color: Colors.blue),
         _buildTableCell('API', isHeader: true, color: Colors.green),
       ],
     );
@@ -168,7 +168,7 @@ class ComparisonMetricsPanel extends ConsumerWidget {
   /// 构建表格行
   TableRow _buildTableRow(
     String label,
-    DataSourceState hybrid,
+    DataSourceState xmpp,
     DataSourceState api,
     String Function(DataSourceState) getValue,
   ) {
@@ -176,8 +176,8 @@ class ComparisonMetricsPanel extends ConsumerWidget {
       children: [
         _buildTableCell(label),
         _buildTableCell(
-          getValue(hybrid),
-          color: hybrid.hasError ? Colors.red : null,
+          getValue(xmpp),
+          color: xmpp.hasError ? Colors.red : null,
         ),
         _buildTableCell(
           getValue(api),
@@ -351,14 +351,14 @@ class ComparisonMetricsPanel extends ConsumerWidget {
               style: TextStyle(fontSize: 12, color: Colors.grey[600]),
             ),
             // 各数据源值
-            if (issue.hybridValue != null || issue.apiValue != null) ...[
+            if (issue.xmppValue != null || issue.apiValue != null) ...[
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  if (issue.hybridValue != null)
-                    _buildValueChip('Hybrid', issue.hybridValue!, Colors.orange),
+                  if (issue.xmppValue != null)
+                    _buildValueChip('XMPP', issue.xmppValue!, Colors.blue),
                   if (issue.apiValue != null)
                     _buildValueChip('API', issue.apiValue!, Colors.green),
                 ],

@@ -1,34 +1,38 @@
 /// 对比会话列表面板
 ///
 /// 显示单个数据源的会话列表，用于对比调试页面的 Tab 内容。
-/// 点击会话时使用 [ComparisonNavigator] 导航，保持数据源模式。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/features/conversations/datasources/conversation_dto.dart';
-import '../../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../widgets/base/im_avatar.dart';
-import 'comparison_navigation.dart';
 
 /// 对比会话列表面板
 ///
-/// 显示指定数据源模式的会话列表，包含：
+/// 显示指定数据源的会话列表，包含：
 /// - 数据源名称和状态标签
 /// - 加载状态/错误显示
 /// - 会话数统计
-/// - 点击事件使用 [ComparisonNavigator] 导航
 class ComparisonConversationListPanel extends ConsumerWidget {
   const ComparisonConversationListPanel({
     super.key,
-    required this.mode,
+    required this.sourceName,
+    required this.sourceDescription,
+    required this.sourceColor,
     required this.conversationsAsync,
     this.onRefresh,
   });
 
-  /// 数据源模式
-  final DataSourceMode mode;
+  /// 数据源名称（XMPP / API）
+  final String sourceName;
+
+  /// 数据源描述
+  final String sourceDescription;
+
+  /// 数据源主题色
+  final Color sourceColor;
 
   /// 会话列表（异步状态）
   final AsyncValue<List<ConversationDto>> conversationsAsync;
@@ -57,21 +61,20 @@ class ComparisonConversationListPanel extends ConsumerWidget {
 
   /// 构建头部状态栏
   Widget _buildHeader(BuildContext context) {
-    final modeColor = getDataSourceModeColor(mode);
     final count = conversationsAsync.valueOrNull?.length ?? 0;
     final isLoading = conversationsAsync.isLoading;
     final hasError = conversationsAsync.hasError;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: modeColor.withValues(alpha: 0.1),
+      color: sourceColor.withValues(alpha: 0.1),
       child: Row(
         children: [
           // 数据源图标
           Icon(
-            getDataSourceModeIcon(mode),
+            sourceName == 'XMPP' ? Icons.storage : Icons.cloud,
             size: 20,
-            color: modeColor,
+            color: sourceColor,
           ),
           const SizedBox(width: 8),
           // 数据源名称
@@ -80,15 +83,15 @@ class ComparisonConversationListPanel extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  mode.displayName,
+                  sourceName,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: modeColor,
+                    color: sourceColor,
                   ),
                 ),
                 Text(
-                  mode.description,
+                  sourceDescription,
                   style: TextStyle(
                     fontSize: 10,
                     color: Colors.grey[600],
@@ -110,14 +113,14 @@ class ComparisonConversationListPanel extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: modeColor.withValues(alpha: 0.2),
+                color: sourceColor.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
                 '$count 会话',
                 style: TextStyle(
                   fontSize: 12,
-                  color: modeColor,
+                  color: sourceColor,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -164,7 +167,7 @@ class ComparisonConversationListPanel extends ConsumerWidget {
         final conversation = sorted[index];
         return _ConversationTile(
           conversation: conversation,
-          mode: mode,
+          sourceColor: sourceColor,
         );
       },
     );
@@ -247,16 +250,14 @@ class ComparisonConversationListPanel extends ConsumerWidget {
 class _ConversationTile extends StatelessWidget {
   const _ConversationTile({
     required this.conversation,
-    required this.mode,
+    required this.sourceColor,
   });
 
   final ConversationDto conversation;
-  final DataSourceMode mode;
+  final Color sourceColor;
 
   @override
   Widget build(BuildContext context) {
-    final modeColor = getDataSourceModeColor(mode);
-
     return ListTile(
       dense: true,
       leading: Stack(
@@ -337,12 +338,12 @@ class _ConversationTile extends StatelessWidget {
                 margin: const EdgeInsets.only(right: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                 decoration: BoxDecoration(
-                  color: modeColor.withValues(alpha: 0.1),
+                  color: sourceColor.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(2),
                 ),
                 child: Text(
                   ConversationType.fromValue(conversation.type).displayName,
-                  style: TextStyle(fontSize: 9, color: modeColor),
+                  style: TextStyle(fontSize: 9, color: sourceColor),
                 ),
               ),
               // 成员数
@@ -376,25 +377,71 @@ class _ConversationTile extends StatelessWidget {
               style: const TextStyle(fontSize: 10, color: Colors.grey),
             )
           : null,
-      onTap: () => _onTap(context),
+      // 点击显示详情（可选）
+      onTap: () => _showDetail(context),
     );
   }
 
-  void _onTap(BuildContext context) {
-    // 使用 ComparisonNavigator 导航，保持数据源模式
-    if (conversation.isGroup) {
-      ComparisonNavigator.toGroupDetailFromDto(
-        context,
-        conversationDto: conversation,
-        mode: mode,
-      );
-    } else {
-      ComparisonNavigator.toChatDetailFromDto(
-        context,
-        conversationDto: conversation,
-        mode: mode,
-      );
-    }
+  void _showDetail(BuildContext context) {
+    // 显示会话详情弹窗（用于调试查看完整数据）
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(conversation.name),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildDetailRow('JID', conversation.roomBareJid),
+              _buildDetailRow('业务ID', conversation.id.toString()),
+              _buildDetailRow('类型', ConversationType.fromValue(conversation.type).displayName),
+              _buildDetailRow('社区ID', conversation.communityId?.toString() ?? '-'),
+              _buildDetailRow('来源ID', conversation.sourceId?.toString() ?? '-'),
+              _buildDetailRow('成员数', conversation.memberCount?.toString() ?? '-'),
+              _buildDetailRow('成员版本', conversation.memberVersion?.toString() ?? '-'),
+              _buildDetailRow('我的角色', conversation.myRole.toString()),
+              _buildDetailRow('未读数', conversation.unreadCount.toString()),
+              _buildDetailRow('置顶', conversation.isPinned ? '是' : '否'),
+              _buildDetailRow('免打扰', conversation.myMuted ? '是' : '否'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 80,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Colors.grey,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   String _formatTime(DateTime time) {

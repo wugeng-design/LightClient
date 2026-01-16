@@ -1,29 +1,27 @@
 /// 数据源对比调试页面
 ///
-/// 同时展示两种数据源（Hybrid / API）的会话列表，
-/// 便于对比数据差异。点击群聊后，子页面保持对应的数据源模式。
+/// 同时展示 XMPP 本地数据和 API 原始数据的会话列表，
+/// 便于对比数据差异，排查数据不一致问题。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/features/conversations/datasources/data_source_mode.dart';
 import 'comparison_conversation_list_panel.dart';
 import 'comparison_data_source_providers.dart';
 import 'comparison_metrics_panel.dart';
-import 'comparison_navigation.dart';
 
 /// 数据源对比调试页面
 ///
 /// 包含三个 Tab：
-/// - 混合：ClassId + XMPP 混合数据源的会话列表
-/// - API：全 API 增量数据源的会话列表
+/// - XMPP：本地 XMPP 数据（Bookmarks + 消息记录）
+/// - API：API 返回的原始业务数据
 /// - 对比指标：两者的差异分析
 ///
 /// 功能特点：
 /// - 并行获取两个数据源的数据
-/// - 点击会话时保持对应的数据源模式
 /// - 一致性问题分析和展示
+/// - 用于排查 UI 不显示某些群的问题
 class DataSourceComparisonPage extends ConsumerStatefulWidget {
   const DataSourceComparisonPage({super.key});
 
@@ -53,12 +51,12 @@ class _DataSourceComparisonPageState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('数据源对比调试'),
+        title: const Text('XMPP vs API 数据对比'),
         bottom: TabBar(
           controller: _tabController,
           tabs: [
-            _buildTab(DataSourceMode.hybridClassId),
-            _buildTab(DataSourceMode.apiIncremental),
+            _buildTab('XMPP', Icons.storage, Colors.blue),
+            _buildTab('API', Icons.cloud, Colors.green),
             const Tab(
               icon: Icon(Icons.analytics, size: 18),
               text: '对比指标',
@@ -77,7 +75,7 @@ class _DataSourceComparisonPageState
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildHybridPanel(),
+          _buildXmppPanel(),
           _buildApiPanel(),
           const ComparisonMetricsPanel(),
         ],
@@ -88,10 +86,7 @@ class _DataSourceComparisonPageState
   }
 
   /// 构建 Tab 标签
-  Widget _buildTab(DataSourceMode mode) {
-    final color = getDataSourceModeColor(mode);
-    final icon = getDataSourceModeIcon(mode);
-
+  Widget _buildTab(String label, IconData icon, Color color) {
     return Tab(
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -100,7 +95,7 @@ class _DataSourceComparisonPageState
           Icon(icon, size: 16, color: color),
           const SizedBox(width: 4),
           Text(
-            mode.displayName.replaceAll(' + XMPP', ''),
+            label,
             style: TextStyle(color: color, fontSize: 12),
           ),
         ],
@@ -108,14 +103,16 @@ class _DataSourceComparisonPageState
     );
   }
 
-  /// 构建 Hybrid 面板
-  Widget _buildHybridPanel() {
-    final conversationsAsync = ref.watch(hybridComparisonConversationsProvider);
+  /// 构建 XMPP 面板
+  Widget _buildXmppPanel() {
+    final conversationsAsync = ref.watch(xmppComparisonConversationsProvider);
 
     return ComparisonConversationListPanel(
-      mode: DataSourceMode.hybridClassId,
+      sourceName: 'XMPP',
+      sourceDescription: '本地 Bookmarks + 消息记录',
+      sourceColor: Colors.blue,
       conversationsAsync: conversationsAsync,
-      onRefresh: () => ref.invalidate(hybridComparisonConversationsProvider),
+      onRefresh: () => ref.invalidate(xmppComparisonConversationsProvider),
     );
   }
 
@@ -124,7 +121,9 @@ class _DataSourceComparisonPageState
     final conversationsAsync = ref.watch(apiComparisonConversationsProvider);
 
     return ComparisonConversationListPanel(
-      mode: DataSourceMode.apiIncremental,
+      sourceName: 'API',
+      sourceDescription: 'API 返回的原始业务数据',
+      sourceColor: Colors.green,
       conversationsAsync: conversationsAsync,
       onRefresh: () => ref.invalidate(apiComparisonConversationsProvider),
     );
@@ -146,13 +145,13 @@ class _DataSourceComparisonPageState
         top: false,
         child: Row(
           children: [
-            // Hybrid 状态
+            // XMPP 状态
             _buildStatusChip(
-              '混合',
-              metrics.hybrid.count,
-              metrics.hybrid.isLoading,
-              metrics.hybrid.hasError,
-              Colors.orange,
+              'XMPP',
+              metrics.xmpp.count,
+              metrics.xmpp.isLoading,
+              metrics.xmpp.hasError,
+              Colors.blue,
             ),
             const SizedBox(width: 8),
             // API 状态
@@ -254,7 +253,7 @@ class _DataSourceComparisonPageState
 
   /// 刷新所有数据源
   void _onRefresh() {
-    ref.invalidate(hybridComparisonConversationsProvider);
+    ref.invalidate(xmppComparisonConversationsProvider);
     ref.invalidate(apiComparisonConversationsProvider);
 
     ScaffoldMessenger.of(context).showSnackBar(
