@@ -71,12 +71,12 @@ class SearchMessagesUseCase {
         keyword.trim(),
       );
 
-      // 从消息中提取会话 JID
-      final conversationBareJid = _extractConversationJid(message);
-
       return MessageSearchResult(
         message: message,
-        conversationBareJid: conversationBareJid,
+        // 使用 ImMessage.conversationBareJid 获取正确的会话 JID
+        // - 群聊：fromJid 的 bare JID
+        // - 单聊：自己发的用 toJid，对方发的用 fromJid
+        conversationBareJid: message.conversationBareJid,
         conversationName: '', // 由 UI 层通过 ContactRepository 获取
         highlightRanges: highlightRanges,
       );
@@ -99,21 +99,5 @@ class SearchMessagesUseCase {
     }
 
     return ranges;
-  }
-
-  /// 从消息中提取会话 JID
-  String _extractConversationJid(ImMessage message) {
-    // 群聊消息：使用 fromJid 的 bare part（去掉 resource）
-    if (message.isGroupMessage) {
-      return message.fromJid.split('/').first;
-    }
-
-    // 单聊消息：使用不是自己的 JID
-    // fromJid 是发送方，toJid 是接收方
-    // 对于发送的消息：toJid 是对方
-    // 对于接收的消息：fromJid 是对方
-    // 简化：返回两者中的 "对方" - 由于我们不知道当前用户 JID，
-    // 暂时返回 fromJid（大多数搜索结果是收到的消息）
-    return message.fromJid.split('/').first;
   }
 }
