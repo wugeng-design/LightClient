@@ -65,6 +65,14 @@ class ChatSessionCache {
   /// 消息数量
   int get messageCount => _messages.length;
 
+  /// 获取缓存的消息列表
+  ///
+  /// 用于 loading 状态时复用已有消息，避免白屏闪烁
+  List<ImMessage>? get cachedMessages {
+    if (_messages.isEmpty) return null;
+    return _messages.values.toList();
+  }
+
   // ===========================================================================
   // 消息列表缓存 Key
   // ===========================================================================

@@ -75,6 +75,8 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
   }
 
   /// 正常模式：使用 Stream 实时更新
+  ///
+  /// 🔧 优化：loading 时使用缓存消息，避免从 jumpMode 切换时的白屏闪烁
   Widget _buildNormalModeList(ImColorScheme colors, String currentUserBareJid) {
     final messagesAsync = ref.watch(conversationMessagesProvider(conversationId));
 
@@ -82,7 +84,14 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       data: (messages) {
         return _buildMessageListContent(messages, colors, currentUserBareJid);
       },
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () {
+        // 优先使用缓存的消息（从 jumpMode 切换时避免闪烁）
+        final cachedMessages = sessionCache.cachedMessages;
+        if (cachedMessages != null && cachedMessages.isNotEmpty) {
+          return _buildMessageListContent(cachedMessages, colors, currentUserBareJid);
+        }
+        return const Center(child: CircularProgressIndicator());
+      },
       error: (error, stack) => ChatErrorState(error: error, colors: colors),
     );
   }
