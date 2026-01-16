@@ -292,9 +292,34 @@ class ApiConversationListSource implements ConversationListDataSource {
       // 3. 合并数据
       final merged = _mergeApiAndLocalData(fetchResult.conversations, localConversations);
 
+      // 3.1 保留本地单聊（API 不下发临时单聊）
+      final apiJids = fetchResult.conversations
+          .map((c) => c.roomBareJid.toLowerCase())
+          .toSet();
+      final localSingleChats = <ConversationDto>[];
+      for (final local in localConversations) {
+        final jid = local.id.toLowerCase();
+        // 本地有但 API 没有的单聊
+        if (!apiJids.contains(jid) && !JidHelper.isGroupJid(jid)) {
+          final singleChatDto = await _createSingleChatDto(jid);
+          if (singleChatDto != null) {
+            localSingleChats.add(singleChatDto);
+            imLog(
+              '📋 ApiSource: Preserved local single chat: ${singleChatDto.name}',
+              tag: 'DataSource',
+            );
+          }
+        }
+      }
+      merged.addAll(localSingleChats);
+
       // 4. 成功后才更新缓存
       _apiConversationsCache.clear();
       for (final conv in fetchResult.conversations) {
+        _apiConversationsCache[conv.roomBareJid] = conv;
+      }
+      // 4.1 单聊也加入缓存（避免刷新后丢失）
+      for (final conv in localSingleChats) {
         _apiConversationsCache[conv.roomBareJid] = conv;
       }
       _communitiesCache
