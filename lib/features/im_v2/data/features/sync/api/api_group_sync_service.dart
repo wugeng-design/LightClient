@@ -426,4 +426,76 @@ class ApiGroupSyncService implements SyncService {
     final group = await _apiGroupsDao.getGroup(normalizedJid);
     return group?.memberVersion;
   }
+
+  // ===========================================================================
+  // 按 JID 同步单个会话
+  // ===========================================================================
+
+  /// 通过 JID 同步单个会话
+  ///
+  /// 调用 GET /api/v2/im/conversations/by-jid/:jid
+  /// 并同步到 ApiGroups 表（群聊）或返回 DTO（单聊）
+  ///
+  /// 使用场景：
+  /// - 从搜索结果进入聊天页（本地无数据）
+  /// - 创建群后同步数据
+  /// - 从联系人进入新会话
+  ///
+  /// [roomBareJid] 会话 JID
+  /// 返回 ConversationDto 或 null（未找到）
+  Future<ConversationDto?> syncConversationByJid(String roomBareJid) async {
+    final normalizedJid = JidHelper.normalizeBareJid(roomBareJid);
+
+    imLog(
+      '📁 ApiGroupSyncService: 按 JID 同步会话 $normalizedJid',
+      tag: 'ApiGroupSync',
+    );
+
+    try {
+      // 1. 调用 API
+      final conversation = await _apiDatasource.getConversationByJid(normalizedJid);
+      if (conversation == null) {
+        imLog('📁 by-jid API 未找到会话: $normalizedJid', tag: 'ApiGroupSync');
+        return null;
+      }
+
+      // 2. 群聊：同步到 ApiGroups
+      if (conversation.isGroup) {
+        await syncConversationsToLocal([conversation]);
+
+        // 3. 后台异步同步成员（不阻塞主流程）
+        if (conversation.id > 0) {
+          _syncMembersBackground(conversation);
+        }
+      }
+
+      imLogSuccess(
+        '📁 ApiGroupSyncService: 会话同步成功 - ${conversation.name} (isGroup=${conversation.isGroup})',
+        tag: 'ApiGroupSync',
+      );
+
+      return conversation;
+    } catch (e) {
+      imLogError('📁 ApiGroupSyncService: 按 JID 同步失败: $e', tag: 'ApiGroupSync');
+      return null;
+    }
+  }
+
+  /// 后台异步同步成员（不阻塞主流程）
+  void _syncMembersBackground(ConversationDto conversation) {
+    Future.microtask(() async {
+      try {
+        await syncGroupMembers(
+          conversationId: conversation.id,
+          roomBareJid: conversation.roomBareJid,
+        );
+        imLog(
+          '📁 后台成员同步完成: ${conversation.roomBareJid}',
+          tag: 'ApiGroupSync',
+        );
+      } catch (e) {
+        imLogWarn('📁 后台成员同步失败: $e', tag: 'ApiGroupSync');
+      }
+    });
+  }
 }
