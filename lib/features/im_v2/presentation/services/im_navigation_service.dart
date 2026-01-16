@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/dist_config.dart';
 import '../../core/utils/jid_helper.dart';
-import '../../domain/entities/conversation.dart';
+import '../../data/features/conversations/services/conversation_data_ensurer_provider.dart';
 import '../pages/chat/chat_detail_page.dart';
 import '../pages/group/create_group_page.dart';
 import '../providers/connection/connection_provider.dart' show connectedImJidProvider;
@@ -136,15 +136,21 @@ class ImNavigationService {
       final repository = ref.read(conversationRepositoryProvider);
       var conversation = await repository.getConversationByJid(normalizedJid);
 
-      // 如果会话不存在，创建临时会话对象用于导航
-      // 实际会话会在发送第一条消息时创建
-      conversation ??= Conversation(
-        id: normalizedJid,
-        name: name,
-        avatarUrl: avatarUrl,
-        lastMessageTime: DateTime.now(),
-        isGroup: isGroup,
-      );
+      // 如果会话不存在或名称为空，使用 ConversationDataEnsurer 确保数据完整
+      // 这会触发 API 同步，将数据写入 ApiGroups/ApiUsers 表
+      // 场景：ensureExists() 创建的会话只有 bareJid，没有 name
+      final needsDataEnrich = conversation == null ||
+          conversation.name.isEmpty ||
+          conversation.name == normalizedJid;
+
+      if (needsDataEnrich) {
+        final dataEnsurer = ref.read(conversationDataEnsurerProvider);
+        conversation = await dataEnsurer.ensureConversationData(
+          conversationJid: normalizedJid,
+          fallbackName: name,
+          fallbackAvatarUrl: avatarUrl,
+        );
+      }
 
       if (!context.mounted) return false;
 

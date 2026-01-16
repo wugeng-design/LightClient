@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
+import '../../../data/features/conversations/services/conversation_data_ensurer_provider.dart';
 import '../../../data/features/groups/services/group_operation_service_provider.dart';
 import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
 import '../../providers/conversation/conversation_provider.dart'
@@ -466,6 +467,12 @@ class _CreateGroupPageState extends ConsumerState<CreateGroupPage> {
     setState(() => _isCreating = false);
 
     if (result.success && result.roomBareJid != null) {
+      // 同步新群数据到本地 ApiGroups 表
+      // 这样后续进入群详情时可以从本地获取完整数据
+      final dataEnsurer = ref.read(conversationDataEnsurerProvider);
+      await dataEnsurer.ensureGroupData(result.roomBareJid!);
+
+      if (!mounted) return;
       Navigator.of(context).pop(result.roomBareJid);
       AppToast.success(context, l10n.groupCreatedSuccess);
     } else {

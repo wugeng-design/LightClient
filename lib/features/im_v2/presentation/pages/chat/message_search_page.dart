@@ -11,9 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../core/utils/jid_helper.dart';
+import '../../../data/features/conversations/services/conversation_data_ensurer_provider.dart';
 import '../../../data/features/groups/datasources/group_info_data_source_provider.dart'
-    show groupInfoDataSourceProvider, groupInfoStreamProvider;
-import '../../../domain/entities/conversation.dart';
+    show groupInfoStreamProvider;
+import '../../../data/features/users/datasources/user_info_data_source_provider.dart'
+    show userInfoStreamProvider;
 import '../../../domain/usecases/message/search_messages_usecase.dart';
 import '../../providers/message/message_search_provider.dart';
 import '../../providers/conversation/conversation_provider.dart';
@@ -204,15 +206,24 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
           JidHelper.getJidLocalpart(result.conversationBareJid) ??
           result.conversationBareJid;
     } else {
-      // 单聊：优先会话名称，其次用户缓存昵称
-      final conversation = ref.watch(conversationByIdProvider(result.conversationBareJid));
-      if (conversation?.name != null && conversation!.name.isNotEmpty) {
-        displayName = conversation.name;
+      // 单聊：优先 ApiUsers（业务数据），其次会话名称，最后用户缓存昵称
+      final userInfoAsync = ref.watch(userInfoStreamProvider(result.conversationBareJid));
+      final apiUserName = userInfoAsync.whenOrNull(
+        data: (userInfo) => userInfo?.displayName,
+      );
+
+      if (apiUserName != null && apiUserName.isNotEmpty) {
+        displayName = apiUserName;
       } else {
-        final userCache = ref.watch(cachedUserCacheProvider(result.conversationBareJid));
-        displayName = userCache?.nickname ??
-            JidHelper.getJidLocalpart(result.conversationBareJid) ??
-            result.conversationBareJid;
+        final conversation = ref.watch(conversationByIdProvider(result.conversationBareJid));
+        if (conversation?.name != null && conversation!.name.isNotEmpty) {
+          displayName = conversation.name;
+        } else {
+          final userCache = ref.watch(cachedUserCacheProvider(result.conversationBareJid));
+          displayName = userCache?.nickname ??
+              JidHelper.getJidLocalpart(result.conversationBareJid) ??
+              result.conversationBareJid;
+        }
       }
     }
 
@@ -329,35 +340,12 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
       result.conversationBareJid,
     );
 
-    // 如果会话不存在，创建临时会话对象
+    // 如果会话不存在，使用 ConversationDataEnsurer 确保数据完整
+    // 这会触发 API 同步，将数据写入 ApiGroups/ApiUsers 表
     if (conversation == null) {
-      final isGroupChat = JidHelper.isGroupJid(result.conversationBareJid);
-
-      String name;
-      if (isGroupChat) {
-        // 群聊：使用 groupInfoDataSourceProvider（自动适配 apiIncremental/hybrid/xmpp 模式）
-        final groupInfoSource = ref.read(groupInfoDataSourceProvider);
-        final groupInfo = await groupInfoSource.getGroupInfo(result.conversationBareJid);
-        name = groupInfo?.name ??
-            JidHelper.getJidLocalpart(result.conversationBareJid) ??
-            result.conversationBareJid;
-      } else {
-        // 单聊：优先会话名称，其次用户缓存昵称
-        final cachedConversation = ref.read(conversationByIdProvider(result.conversationBareJid));
-        if (cachedConversation?.name != null && cachedConversation!.name.isNotEmpty) {
-          name = cachedConversation.name;
-        } else {
-          final userCache = ref.read(cachedUserCacheProvider(result.conversationBareJid));
-          name = userCache?.nickname ??
-              JidHelper.getJidLocalpart(result.conversationBareJid) ??
-              result.conversationBareJid;
-        }
-      }
-
-      conversation = Conversation(
-        id: result.conversationBareJid,
-        name: name,
-        lastMessageTime: DateTime.now().toUtc(),
+      final dataEnsurer = ref.read(conversationDataEnsurerProvider);
+      conversation = await dataEnsurer.ensureConversationData(
+        conversationJid: result.conversationBareJid,
       );
     }
 
