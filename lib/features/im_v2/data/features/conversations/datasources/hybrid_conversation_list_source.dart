@@ -187,6 +187,13 @@ class HybridConversationListSource implements ConversationListDataSource {
     return fetchConversations();
   }
 
+  @override
+  void hideConversation(String conversationBareJid) {
+    // HybridClassId 模式：会话列表直接来自本地数据库
+    // 删除会话后数据库 Stream 会自动触发更新，无需额外操作
+    imLog('📋 HybridSource: hideConversation($conversationBareJid)', tag: 'DataSource');
+  }
+
   // ===========================================================================
   // 生命周期
   // ===========================================================================

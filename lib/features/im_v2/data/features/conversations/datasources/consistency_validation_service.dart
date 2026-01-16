@@ -16,6 +16,7 @@ import '../../../../presentation/providers/user/im_session_provider.dart'
     show imUserIdProvider;
 import '../../../../presentation/providers/user/im_user_info_provider.dart'
     show imUserInfoServiceProvider;
+import '../../../providers/dao_providers.dart' show conversationsDaoProvider;
 import 'api_conversation_list_source.dart';
 import 'conversation_list_data_source.dart';
 import 'conversation_list_data_source_provider.dart';
@@ -347,6 +348,7 @@ ConversationListDataSource _createDataSourceForMode(Ref ref, DataSourceMode mode
       final apiGroupsDao = ref.read(apiGroupsDaoRequiredProvider);
       final apiUsersDao = ref.read(apiUsersDaoProvider);
       final vCardsDao = ref.read(vCardsDaoProvider);
+      final conversationsDao = ref.read(conversationsDaoProvider);
 
       return ApiConversationListSource(
         conversationApiDatasource: apiDatasource,
@@ -355,6 +357,7 @@ ConversationListDataSource _createDataSourceForMode(Ref ref, DataSourceMode mode
         apiGroupsDao: apiGroupsDao,
         apiUsersDao: apiUsersDao,
         vCardsDao: vCardsDao,
+        conversationsDao: conversationsDao,
       );
   }
 }

@@ -3,9 +3,11 @@ import 'package:dio/dio.dart';
 import 'package:arise_edx/core/utils/safe_json_parser.dart';
 import '../../../../core/logging/im_logger.dart';
 import '../../../../core/utils/jid_helper.dart';
+import '../../conversations/datasources/conversation_list_data_source.dart';
 import '../../conversations/datasources/data_source_mode.dart';
 import '../../../infrastructure/database/daos/api_group_members_dao.dart';
 import '../../../infrastructure/database/daos/api_groups_dao.dart';
+import '../../../infrastructure/database/daos/conversations_dao.dart';
 import 'group_operation_service.dart';
 
 /// API 群管理操作服务
@@ -30,15 +32,21 @@ class ApiGroupOperationService implements GroupOperationService {
     required DataSourceMode dataSourceMode,
     ApiGroupMembersDao? apiGroupMembersDao,
     ApiGroupsDao? apiGroupsDao,
+    ConversationsDao? conversationsDao,
+    ConversationListDataSource? conversationListDataSource,
   })  : _dio = dio,
         _dataSourceMode = dataSourceMode,
         _apiGroupMembersDao = apiGroupMembersDao,
-        _apiGroupsDao = apiGroupsDao;
+        _apiGroupsDao = apiGroupsDao,
+        _conversationsDao = conversationsDao,
+        _conversationListDataSource = conversationListDataSource;
 
   final Dio _dio;
   final DataSourceMode _dataSourceMode;
   final ApiGroupMembersDao? _apiGroupMembersDao;
   final ApiGroupsDao? _apiGroupsDao;
+  final ConversationsDao? _conversationsDao;
+  final ConversationListDataSource? _conversationListDataSource;
 
   static const String _tag = 'ApiGroupOperationService';
 
@@ -177,6 +185,12 @@ class ApiGroupOperationService implements GroupOperationService {
         );
       }
 
+      // API 成功后，清理本地数据
+      await _cleanupLocalGroupData(roomBareJid);
+
+      // 刷新会话列表（API 不再返回该群）
+      await _conversationListDataSource?.forceRefresh();
+
       imLog('退出群组成功', tag: _tag);
       return LeaveGroupResult.success();
     } on DioException catch (e) {
@@ -233,6 +247,12 @@ class ApiGroupOperationService implements GroupOperationService {
           errorMessage: message,
         );
       }
+
+      // API 成功后，清理本地数据
+      await _cleanupLocalGroupData(roomBareJid);
+
+      // 刷新会话列表（API 不再返回该群）
+      await _conversationListDataSource?.forceRefresh();
 
       imLog('解散群组成功', tag: _tag);
       return DisbandGroupResult.success();
@@ -385,6 +405,12 @@ class ApiGroupOperationService implements GroupOperationService {
           errorCode: GroupOperationErrorCodes.apiError,
           errorMessage: message,
         );
+      }
+
+      // API 成功后，删除本地成员记录
+      if (_apiGroupMembersDao != null) {
+        await _apiGroupMembersDao.deleteMember(roomBareJid, memberJid);
+        imLog('✓ 已删除本地成员记录', tag: _tag);
       }
 
       imLog('移除成员成功', tag: _tag);
@@ -1011,5 +1037,45 @@ class ApiGroupOperationService implements GroupOperationService {
 
     // 直接返回原始消息（如果是中文或已友好的消息）
     return rawMessage;
+  }
+
+  // ===========================================================================
+  // 本地数据清理
+  // ===========================================================================
+
+  /// 清理本地群组数据（解散群/退出群后调用）
+  ///
+  /// 删除：
+  /// - ApiGroups 表中的群组记录
+  /// - ApiGroupMembers 表中的所有成员记录
+  /// - Conversations 表中的会话记录
+  Future<void> _cleanupLocalGroupData(String roomBareJid) async {
+    final normalizedJid = JidHelper.normalizeBareJid(roomBareJid);
+    imLog('清理本地群组数据: $normalizedJid', tag: _tag);
+
+    try {
+      // 1. 删除群成员记录
+      if (_apiGroupMembersDao != null) {
+        await _apiGroupMembersDao.deleteAllMembers(normalizedJid);
+        imLog('✓ 已删除群成员记录', tag: _tag);
+      }
+
+      // 2. 删除群组记录
+      if (_apiGroupsDao != null) {
+        await _apiGroupsDao.deleteGroup(normalizedJid);
+        imLog('✓ 已删除群组记录', tag: _tag);
+      }
+
+      // 3. 删除会话记录
+      if (_conversationsDao != null) {
+        await _conversationsDao.deleteConversation(normalizedJid);
+        imLog('✓ 已删除会话记录', tag: _tag);
+      }
+
+      imLogSuccess('本地群组数据清理完成: $normalizedJid', tag: _tag);
+    } catch (e) {
+      // 本地清理失败不影响 API 操作结果，仅记录日志
+      imLogError('本地群组数据清理失败: $e', tag: _tag);
+    }
   }
 }

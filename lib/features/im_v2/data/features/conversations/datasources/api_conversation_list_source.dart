@@ -6,6 +6,7 @@ import '../../../../core/utils/jid_helper.dart';
 import '../../../../domain/repositories/conversation_repository.dart';
 import '../../../infrastructure/database/daos/api_groups_dao.dart';
 import '../../../infrastructure/database/daos/api_users_dao.dart';
+import '../../../infrastructure/database/daos/conversations_dao.dart';
 import '../../../infrastructure/database/daos/vcards_dao.dart';
 import '../../communities/community_dto.dart';
 import '../../sync/api/api_group_sync_service.dart';
@@ -46,12 +47,14 @@ class ApiConversationListSource implements ConversationListDataSource {
     required ApiGroupsDao apiGroupsDao,
     required ApiUsersDao apiUsersDao,
     required VCardsDao vCardsDao,
+    required ConversationsDao conversationsDao,
   })  : _apiDatasource = conversationApiDatasource,
         _conversationRepository = conversationRepository,
         _apiGroupSyncService = apiGroupSyncService,
         _apiGroupsDao = apiGroupsDao,
         _apiUsersDao = apiUsersDao,
-        _vCardsDao = vCardsDao;
+        _vCardsDao = vCardsDao,
+        _conversationsDao = conversationsDao;
 
   final ConversationApiDatasource _apiDatasource;
   final ConversationRepository _conversationRepository;
@@ -59,6 +62,7 @@ class ApiConversationListSource implements ConversationListDataSource {
   final ApiGroupsDao _apiGroupsDao;
   final ApiUsersDao _apiUsersDao;
   final VCardsDao _vCardsDao;
+  final ConversationsDao _conversationsDao;
 
   /// API 获取的会话缓存（业务信息）
   final Map<String, ConversationDto> _apiConversationsCache = {};
@@ -68,6 +72,17 @@ class ApiConversationListSource implements ConversationListDataSource {
   /// key: communityId, value: CommunityDto
   /// 用于社区聚合显示（仅 apiIncremental 模式使用）
   final Map<int, CommunityDto> _communitiesCache = {};
+
+  /// 用户主动隐藏的会话（内存缓存）
+  ///
+  /// key: 规范化后的 JID（小写）
+  /// value: 隐藏时间
+  ///
+  /// 持久化到数据库的 conversations.hiddenAt 字段：
+  /// - 启动时从数据库加载
+  /// - 隐藏时写入数据库
+  /// - 收到晚于 hiddenAt 的新消息时从数据库清除
+  final Map<String, DateTime> _hiddenJidsCache = {};
 
   /// 是否已完成首次 API 加载
   bool _initialLoaded = false;
@@ -125,12 +140,18 @@ class ApiConversationListSource implements ConversationListDataSource {
       var localConversations =
           await _conversationRepository.getAllConversations();
 
-      // 3. 合并 API 业务数据 + 本地实时数据
-      var merged = _mergeApiAndLocalData(fetchResult.conversations, localConversations);
+      // 3. 过滤掉用户隐藏的会话
+      final filteredApiConversations = fetchResult.conversations.where((conv) {
+        final normalizedJid = conv.roomBareJid.toLowerCase();
+        return !_hiddenJidsCache.containsKey(normalizedJid);
+      }).toList();
 
-      // 4. 成功后才更新缓存
+      // 4. 合并 API 业务数据 + 本地实时数据
+      var merged = _mergeApiAndLocalData(filteredApiConversations, localConversations);
+
+      // 5. 成功后才更新缓存
       _apiConversationsCache.clear();
-      for (final conv in fetchResult.conversations) {
+      for (final conv in filteredApiConversations) {
         _apiConversationsCache[conv.roomBareJid] = conv;
       }
       _communitiesCache
@@ -139,7 +160,7 @@ class ApiConversationListSource implements ConversationListDataSource {
 
       _initialLoaded = true;
 
-      // 5. 检查是否有待处理的本地更新（MAM 消息在 API 请求期间到达）
+      // 6. 检查是否有待处理的本地更新（MAM 消息在 API 请求期间到达）
       // 如果有，重新获取本地数据并合并，确保使用最新数据
       if (_hasPendingLocalUpdate) {
         imLog(
@@ -149,7 +170,7 @@ class ApiConversationListSource implements ConversationListDataSource {
         _hasPendingLocalUpdate = false;
         localConversations = await _conversationRepository.getAllConversations();
         merged = _mergeApiAndLocalData(
-          _apiConversationsCache.values.toList(),
+          filteredApiConversations,
           localConversations,
         );
       }
@@ -289,18 +310,24 @@ class ApiConversationListSource implements ConversationListDataSource {
       final localConversations =
           await _conversationRepository.getAllConversations();
 
-      // 3. 合并数据
-      final merged = _mergeApiAndLocalData(fetchResult.conversations, localConversations);
+      // 3. 过滤掉用户隐藏的群聊
+      final filteredApiConversations = fetchResult.conversations.where((conv) {
+        final normalizedJid = conv.roomBareJid.toLowerCase();
+        return !_hiddenJidsCache.containsKey(normalizedJid);
+      }).toList();
 
-      // 3.1 保留本地单聊（API 不下发临时单聊）
-      final apiJids = fetchResult.conversations
+      // 4. 合并数据
+      final merged = _mergeApiAndLocalData(filteredApiConversations, localConversations);
+
+      // 4.1 保留本地单聊（API 不下发临时单聊）
+      final apiJids = filteredApiConversations
           .map((c) => c.roomBareJid.toLowerCase())
           .toSet();
       final localSingleChats = <ConversationDto>[];
       for (final local in localConversations) {
         final jid = local.id.toLowerCase();
-        // 本地有但 API 没有的单聊
-        if (!apiJids.contains(jid) && !JidHelper.isGroupJid(jid)) {
+        // 本地有但 API 没有的单聊（且未被用户隐藏）
+        if (!apiJids.contains(jid) && !JidHelper.isGroupJid(jid) && !_hiddenJidsCache.containsKey(jid)) {
           final singleChatDto = await _createSingleChatDto(jid);
           if (singleChatDto != null) {
             localSingleChats.add(singleChatDto);
@@ -313,12 +340,12 @@ class ApiConversationListSource implements ConversationListDataSource {
       }
       merged.addAll(localSingleChats);
 
-      // 4. 成功后才更新缓存
+      // 5. 成功后才更新缓存
       _apiConversationsCache.clear();
-      for (final conv in fetchResult.conversations) {
+      for (final conv in filteredApiConversations) {
         _apiConversationsCache[conv.roomBareJid] = conv;
       }
-      // 4.1 单聊也加入缓存（避免刷新后丢失）
+      // 5.1 单聊也加入缓存（避免刷新后丢失）
       for (final conv in localSingleChats) {
         _apiConversationsCache[conv.roomBareJid] = conv;
       }
@@ -412,6 +439,42 @@ class ApiConversationListSource implements ConversationListDataSource {
     }
   }
 
+  @override
+  void hideConversation(String conversationBareJid) {
+    final normalizedJid = conversationBareJid.toLowerCase();
+    imLog('📋 ApiSource: hideConversation($normalizedJid)', tag: 'DataSource');
+
+    final now = DateTime.now();
+
+    // 1. 更新内存缓存
+    _hiddenJidsCache[normalizedJid] = now;
+
+    // 2. 持久化到数据库（异步，不阻塞 UI）
+    _conversationsDao.hideConversation(normalizedJid).catchError((e) {
+      imLogError('📋 ApiSource: 持久化隐藏状态失败: $e', tag: 'DataSource');
+    });
+
+    // 3. 从 API 缓存移除
+    _apiConversationsCache.remove(normalizedJid);
+    // 也尝试移除原始大小写的 key（以防万一）
+    _apiConversationsCache.remove(conversationBareJid);
+
+    // 4. 立即推送更新后的列表（乐观更新）
+    if (_streamController != null && !_streamController!.isClosed) {
+      _conversationRepository.getAllConversations().then((localData) {
+        final merged = _mergeApiAndLocalData(
+          _apiConversationsCache.values.toList(),
+          localData,
+        );
+        _streamController?.add(merged);
+        imLog(
+          '📋 ApiSource: 会话已隐藏，列表更新 count=${merged.length}',
+          tag: 'DataSource',
+        );
+      });
+    }
+  }
+
   // ===========================================================================
   // 生命周期
   // ===========================================================================
@@ -428,6 +491,7 @@ class ApiConversationListSource implements ConversationListDataSource {
     _streamController?.close();
     _apiConversationsCache.clear();
     _communitiesCache.clear();
+    _hiddenJidsCache.clear();
     _initialLoaded = false;
     _memberSyncTriggered = false;
     _hasPendingLocalUpdate = false;
@@ -568,8 +632,9 @@ class ApiConversationListSource implements ConversationListDataSource {
     });
 
     // 如果尚未加载，触发首次加载
+    // 先加载隐藏会话列表，再获取会话数据（确保过滤正确）
     if (!_initialLoaded) {
-      fetchConversations().then((data) {
+      _loadHiddenConversations().then((_) => fetchConversations()).then((data) {
         _streamController?.add(data);
 
         // 首次加载后，同步会话数据到本地数据库
@@ -702,6 +767,48 @@ class ApiConversationListSource implements ConversationListDataSource {
 
     imLog('📋 ApiSource: Local data changed, merging...', tag: 'DataSource');
 
+    // 检查隐藏的会话是否有新消息（需要重新显示）
+    // 只有消息时间晚于 hiddenAt 才会取消隐藏
+    final localMap = <String, dynamic>{};
+    for (final local in localData) {
+      localMap[(local.id as String).toLowerCase()] = local;
+    }
+
+    final unhiddenJids = <String>[];
+    for (final entry in _hiddenJidsCache.entries.toList()) {
+      final hiddenJid = entry.key;
+      final hiddenAt = entry.value;
+      final local = localMap[hiddenJid];
+
+      if (local != null) {
+        // 检查消息时间是否晚于隐藏时间
+        final lastMessageTime = local.lastMessageTime as DateTime?;
+        if (lastMessageTime != null && lastMessageTime.isAfter(hiddenAt)) {
+          // 有新消息，取消隐藏
+          _hiddenJidsCache.remove(hiddenJid);
+          unhiddenJids.add(hiddenJid);
+
+          // 持久化到数据库（异步）
+          _conversationsDao.unhideConversation(hiddenJid).catchError((e) {
+            imLogError('📋 ApiSource: 持久化取消隐藏失败: $e', tag: 'DataSource');
+          });
+
+          imLog(
+            '📋 ApiSource: 会话 $hiddenJid 有新消息（$lastMessageTime > $hiddenAt），取消隐藏',
+            tag: 'DataSource',
+          );
+        }
+      }
+    }
+    if (unhiddenJids.isNotEmpty) {
+      imLog(
+        '📋 ApiSource: ${unhiddenJids.length} 个隐藏会话有新消息，重新显示',
+        tag: 'DataSource',
+      );
+      // 异步获取这些会话的业务信息
+      _fetchNewConversations(unhiddenJids);
+    }
+
     // 合并 API 缓存 + 新的本地数据
     final merged = _mergeApiAndLocalData(
       _apiConversationsCache.values.toList(),
@@ -709,9 +816,9 @@ class ApiConversationListSource implements ConversationListDataSource {
     );
 
     // 检查是否有新的会话（XMPP 发现但 API 缓存没有的）
-    final localJids = localData.map((e) => e.id as String).toSet();
-    final apiJids = _apiConversationsCache.keys.toSet();
-    final newJids = localJids.difference(apiJids);
+    final localJids = localMap.keys.toSet();
+    final apiJids = _apiConversationsCache.keys.map((k) => k.toLowerCase()).toSet();
+    final newJids = localJids.difference(apiJids).difference(_hiddenJidsCache.keys.toSet());
 
     if (newJids.isNotEmpty) {
       imLog(
@@ -917,6 +1024,23 @@ class ApiConversationListSource implements ConversationListDataSource {
     );
 
     return result;
+  }
+
+  /// 从数据库加载隐藏的会话
+  ///
+  /// 在 DataSource 启动时调用，恢复持久化的隐藏状态
+  /// 必须在 fetchConversations 之前完成，确保过滤正确
+  Future<void> _loadHiddenConversations() async {
+    try {
+      final hiddenMap = await _conversationsDao.getHiddenConversations();
+      _hiddenJidsCache.addAll(hiddenMap);
+      imLog(
+        '📋 ApiSource: 从数据库加载 ${hiddenMap.length} 个隐藏会话',
+        tag: 'DataSource',
+      );
+    } catch (e) {
+      imLogError('📋 ApiSource: 加载隐藏会话失败: $e', tag: 'DataSource');
+    }
   }
 }
 

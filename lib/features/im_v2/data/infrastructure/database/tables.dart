@@ -277,6 +277,16 @@ class Conversations extends Table {
   // 草稿消息
   TextColumn get draft => text().withDefault(const Constant(''))();
 
+  /// 隐藏时间（用户左滑删除）
+  ///
+  /// - null: 会话正常显示
+  /// - 有值: 会话被隐藏，收到晚于此时间的新消息后自动取消隐藏
+  ///
+  /// 设计目的：
+  /// - 持久化隐藏状态（App 重启后仍然有效）
+  /// - 只有新消息才会让会话重新显示（避免旧消息/MAM 同步触发）
+  DateTimeColumn get hiddenAt => dateTime().nullable()();
+
   // 最后更新时间
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 

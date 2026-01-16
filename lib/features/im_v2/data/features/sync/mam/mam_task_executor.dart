@@ -19,6 +19,7 @@ import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
 import 'package:arise_edx/features/im_v2/domain/models/mam_reference.dart';
 import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/mam_sync_tasks_dao.dart';
 import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/conversation_sync_meta_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/conversations_dao.dart';
 import 'package:arise_edx/features/im_v2/data/infrastructure/database/app_database.dart' show MamSyncTask;
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import '../../../module/send_coordinator.dart';
@@ -128,6 +129,7 @@ class MamTaskExecutor {
   final EventBus _eventBus;
   final MamSyncTasksDao _tasksDao;
   final ConversationSyncMetaDao _syncMetaDao;
+  final ConversationsDao _conversationsDao;
   final ImConfig _config;
   final Future<void> Function()? _flushCallback;
 
@@ -171,6 +173,7 @@ class MamTaskExecutor {
     required EventBus eventBus,
     required MamSyncTasksDao tasksDao,
     required ConversationSyncMetaDao syncMetaDao,
+    required ConversationsDao conversationsDao,
     required ImConfig config,
     required Future<bool> Function() checkNetworkAvailable,
     required void Function(bool) onNetworkPaused,
@@ -179,6 +182,7 @@ class MamTaskExecutor {
         _eventBus = eventBus,
         _tasksDao = tasksDao,
         _syncMetaDao = syncMetaDao,
+        _conversationsDao = conversationsDao,
         _config = config,
         _checkNetworkAvailable = checkNetworkAvailable,
         _onNetworkPaused = onNetworkPaused,
@@ -543,6 +547,10 @@ class MamTaskExecutor {
   }
 
   /// 查询 MAM 分页
+  ///
+  /// 会自动考虑会话隐藏状态：
+  /// - 如果会话被隐藏，只拉取 hiddenAt 之后的消息
+  /// - 防止用户删除会话后，MAM 同步把旧消息拉回来
   Future<MamPageResult> _queryMamPage({
     required String conversationBareJid,
     String? afterId,
@@ -555,6 +563,20 @@ class MamTaskExecutor {
     _mamResponseCompleters[queryId] = completer;
 
     try {
+      // 获取会话隐藏时间，如果被隐藏则只拉取 hiddenAt 之后的消息
+      final hiddenAt = await _conversationsDao.getHiddenAt(conversationBareJid);
+      var effectiveRangeStart = rangeStart;
+      if (hiddenAt != null) {
+        // 使用 max(rangeStart, hiddenAt) 作为起始时间
+        if (effectiveRangeStart == null || hiddenAt.isAfter(effectiveRangeStart)) {
+          effectiveRangeStart = hiddenAt;
+          imLog(
+            '📋 会话已隐藏，MAM 起始时间调整为 hiddenAt: $hiddenAt',
+            tag: _tag,
+          );
+        }
+      }
+
       final isGroupChat = JidHelper.isGroupJid(conversationBareJid);
 
       if (isGroupChat) {
@@ -563,7 +585,7 @@ class MamTaskExecutor {
           max: _config.mamPageSize,
           afterId: afterId,
           beforeId: beforeId ?? '',
-          after: rangeStart,
+          after: effectiveRangeStart,
           before: rangeEnd,
           queryId: queryId,
         );
@@ -573,7 +595,7 @@ class MamTaskExecutor {
           max: _config.mamPageSize,
           afterId: afterId,
           beforeId: beforeId ?? '',
-          after: rangeStart,
+          after: effectiveRangeStart,
           before: rangeEnd,
           queryId: queryId,
         );

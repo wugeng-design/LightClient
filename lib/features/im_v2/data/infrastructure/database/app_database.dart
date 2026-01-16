@@ -104,7 +104,11 @@ class AppDatabase extends _$AppDatabase {
   /// v23: Messages 添加 localFilePath 字段
   ///       保留发送媒体消息的本地文件路径，上传成功后不覆盖
   ///       用于优先从本地加载（服务器处理可能有延迟）
-  int get schemaVersion => 23;
+  /// v24: Conversations 添加 hiddenAt 字段
+  ///       用于持久化会话隐藏状态（左滑删除）
+  ///       - null: 会话正常显示
+  ///       - 有值: 会话被隐藏，收到晚于此时间的新消息后自动取消隐藏
+  int get schemaVersion => 24;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

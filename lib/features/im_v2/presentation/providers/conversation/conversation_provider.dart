@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/im_config.dart';
 import '../../../core/logging/im_logger.dart';
+import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show conversationListDataSourceProvider;
 import 'conversation_usecase_providers.dart';
 import '../../../domain/usecases/conversation/conversation_usecases.dart'
     show PinConversationParams;
@@ -392,12 +394,21 @@ class ConversationOperations {
     );
   }
 
-  /// 删除会话
+  /// 删除会话（隐藏，不退出群）
+  ///
+  /// - 从本地数据库删除会话记录
+  /// - 从会话列表中隐藏（API 缓存移除）
+  /// - 用户仍在群中，收到新消息时会话重新出现
   Future<void> delete(String conversationBareJid) async {
     final useCase = _ref.read(deleteConversationUseCaseProvider);
     final result = await useCase.execute(conversationBareJid);
     result.fold(
-      onSuccess: (_) {},
+      onSuccess: (_) {
+        // 从 DataSource 缓存中隐藏会话（立即更新 UI）
+        final dataSource = _ref.read(conversationListDataSourceProvider);
+        dataSource.hideConversation(conversationBareJid);
+        imLog('会话已隐藏: $conversationBareJid', tag: 'ConvOps');
+      },
       onFailure: (error) {
         imLogError('delete 失败: $error', tag: 'ConvOps');
         throw error;

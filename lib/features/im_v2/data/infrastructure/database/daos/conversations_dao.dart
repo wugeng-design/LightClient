@@ -259,4 +259,70 @@ class ConversationsDao extends DatabaseAccessor<AppDatabase> with _$Conversation
     db.notifyUpdates({TableUpdate.onTable(conversations)});
   }
 
+  // =============================================================================
+  // v24: 会话隐藏功能
+  // =============================================================================
+
+  /// 隐藏会话（设置 hiddenAt 为当前时间）
+  ///
+  /// 用于左滑删除功能。会话被隐藏后：
+  /// - 不出现在会话列表
+  /// - 收到晚于 hiddenAt 的新消息后自动取消隐藏
+  ///
+  /// 使用 UPSERT：会话不存在时也会创建记录（标记为隐藏）
+  Future<void> hideConversation(String conversationBareJid) async {
+    final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    imLog('hideConversation: jid=$bareJid', tag: 'ConversationsDao');
+
+    await customStatement(
+      '''
+      INSERT INTO conversations (bare_jid, hidden_at) VALUES (?, ?)
+      ON CONFLICT (bare_jid) DO UPDATE SET hidden_at = excluded.hidden_at
+      ''',
+      [bareJid, now],
+    );
+    db.notifyUpdates({TableUpdate.onTable(conversations)});
+    imLogSuccess('会话已隐藏: $bareJid', tag: 'ConversationsDao');
+  }
+
+  /// 取消隐藏会话（清除 hiddenAt）
+  ///
+  /// 用于收到新消息后自动恢复显示
+  Future<void> unhideConversation(String conversationBareJid) async {
+    final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
+    imLog('unhideConversation: jid=$bareJid', tag: 'ConversationsDao');
+
+    await (update(conversations)..where((c) => c.bareJid.equals(bareJid)))
+        .write(const ConversationsCompanion(hiddenAt: Value(null)));
+    imLogSuccess('会话已取消隐藏: $bareJid', tag: 'ConversationsDao');
+  }
+
+  /// 获取所有隐藏的会话信息
+  ///
+  /// 返回 Map<bareJid, hiddenAt>
+  /// 用于 DataSource 启动时加载隐藏状态
+  Future<Map<String, DateTime>> getHiddenConversations() async {
+    final query = select(conversations)..where((c) => c.hiddenAt.isNotNull());
+    final results = await query.get();
+
+    final hiddenMap = <String, DateTime>{};
+    for (final conv in results) {
+      if (conv.hiddenAt != null) {
+        hiddenMap[conv.bareJid] = conv.hiddenAt!;
+      }
+    }
+    imLog('getHiddenConversations: 找到 ${hiddenMap.length} 个隐藏会话', tag: 'ConversationsDao');
+    return hiddenMap;
+  }
+
+  /// 检查会话是否被隐藏
+  ///
+  /// 如果 hiddenAt != null，返回隐藏时间；否则返回 null
+  Future<DateTime?> getHiddenAt(String conversationBareJid) async {
+    final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
+    final conv = await getConversationByJid(bareJid);
+    return conv?.hiddenAt;
+  }
+
 }

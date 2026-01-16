@@ -91,6 +91,16 @@ abstract class ConversationListDataSource {
   /// 返回刷新后的会话列表
   Future<List<ConversationDto>> forceRefresh();
 
+  /// 隐藏会话（从列表移除，但不退出群）
+  ///
+  /// 用于左滑删除功能：
+  /// - 从会话列表中隐藏指定会话
+  /// - 用户仍在群中（群聊）或仍可接收消息（单聊）
+  /// - 收到新消息时会话会重新出现
+  ///
+  /// [conversationBareJid] 会话 JID
+  void hideConversation(String conversationBareJid);
+
   // ===========================================================================
   // 生命周期
   // ===========================================================================

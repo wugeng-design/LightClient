@@ -410,6 +410,7 @@ class MamManagerImpl implements MamManager {
       eventBus: _eventBus,
       tasksDao: _tasksDao,
       syncMetaDao: _syncMetaDao,
+      conversationsDao: _conversationsDao,
       config: _config,
       checkNetworkAvailable: _checkNetworkAvailable,
       onNetworkPaused: (paused) => _isPausedForNetwork = paused,

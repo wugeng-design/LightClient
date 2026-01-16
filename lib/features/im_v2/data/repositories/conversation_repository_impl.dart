@@ -203,11 +203,22 @@ class ConversationRepositoryImpl implements ConversationRepository {
   Future<void> togglePin(String conversationBareJid) async {
     final conversation = await getConversationByJid(conversationBareJid);
     if (conversation != null) {
-      // 使用 updateConversation 更新置顶状态
+      // 会话存在：切换置顶状态
       final companion = ConversationMapper.toCompanion(
         conversation.copyWith(isPinned: !conversation.isPinned),
       );
       await _dao.updateConversation(companion);
+    } else {
+      // 会话不存在（API 群还没有消息）：创建记录并设为置顶
+      await _dao.ensureExists(conversationBareJid);
+      // ensureExists 创建的会话默认 isPinned=false，需要再次更新
+      final newConversation = await getConversationByJid(conversationBareJid);
+      if (newConversation != null) {
+        final companion = ConversationMapper.toCompanion(
+          newConversation.copyWith(isPinned: true),
+        );
+        await _dao.updateConversation(companion);
+      }
     }
   }
 
