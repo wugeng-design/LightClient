@@ -401,17 +401,18 @@ class ConversationListPage extends ConsumerWidget {
             }
           }
         },
-        // 使用 NotificationListener 监听滚动，关闭已打开的 Slidable
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (notification) {
-            if (notification is ScrollStartNotification) {
-              // 滚动开始时关闭已打开的 Slidable
-              ref.read(_openSlidableControllerProvider)?.close();
-              ref.read(_openSlidableControllerProvider.notifier).state = null;
-            }
-            return false; // 不阻止事件继续传递
-          },
-          child: ListView.separated(
+        // SlidableAutoCloseBehavior 确保同一 groupTag 的 Slidable 互斥
+        child: SlidableAutoCloseBehavior(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification is ScrollStartNotification) {
+                // 滚动开始时关闭已打开的 Slidable
+                ref.read(_openSlidableControllerProvider)?.close();
+                ref.read(_openSlidableControllerProvider.notifier).state = null;
+              }
+              return false; // 不阻止事件继续传递
+            },
+            child: ListView.separated(
             // Tab 切换时重建列表，关闭所有已打开的 Slidable
             key: ValueKey('list_${ref.watch(currentTabIndexProvider)}'),
             itemCount: items.length,
@@ -420,6 +421,7 @@ class ConversationListPage extends ConsumerWidget {
               final item = items[index];
               return _buildListItem(context, ref, item, colors);
             },
+            ),
           ),
         ),
       ),

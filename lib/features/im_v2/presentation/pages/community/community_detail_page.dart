@@ -100,16 +100,17 @@ class CommunityDetailPage extends ConsumerWidget {
               }
             }
           },
-          // 滚动时关闭已打开的 Slidable
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (notification is ScrollStartNotification) {
-                ref.read(_openSlidableControllerProvider)?.close();
-                ref.read(_openSlidableControllerProvider.notifier).state = null;
-              }
-              return false;
-            },
-            child: ListView(
+          // SlidableAutoCloseBehavior 确保同一 groupTag 的 Slidable 互斥
+          child: SlidableAutoCloseBehavior(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification is ScrollStartNotification) {
+                  ref.read(_openSlidableControllerProvider)?.close();
+                  ref.read(_openSlidableControllerProvider.notifier).state = null;
+                }
+                return false;
+              },
+              child: ListView(
               children: [
                 // 社区头部
                 _buildCommunityHeader(communityItem, colors),
@@ -137,6 +138,7 @@ class CommunityDetailPage extends ConsumerWidget {
                 // 底部安全区域
                 SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
               ],
+              ),
             ),
           ),
         ),
