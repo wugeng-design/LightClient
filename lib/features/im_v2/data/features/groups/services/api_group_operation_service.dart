@@ -430,6 +430,82 @@ class ApiGroupOperationService implements GroupOperationService {
     }
   }
 
+  @override
+  Future<RemoveMembersBatchResult> removeMembersBatch({
+    required String roomBareJid,
+    required List<int> memberUserIds,
+  }) async {
+    // hybridClassId 模式下服务器不支持移除成员
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('removeMembersBatch: hybridClassId 模式不支持批量移除成员', tag: _tag);
+      return RemoveMembersBatchResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持批量移除成员',
+      );
+    }
+
+    if (memberUserIds.isEmpty) {
+      return RemoveMembersBatchResult.failure(
+        errorCode: GroupOperationErrorCodes.unknown,
+        errorMessage: '请选择要移除的成员',
+      );
+    }
+
+    if (memberUserIds.length > 100) {
+      return RemoveMembersBatchResult.failure(
+        errorCode: GroupOperationErrorCodes.unknown,
+        errorMessage: '一次最多移除 100 个成员',
+      );
+    }
+
+    try {
+      imLog('批量移除成员: $roomBareJid, 数量: ${memberUserIds.length}', tag: _tag);
+
+      final conversationId = await _getConversationIdByJid(roomBareJid);
+      if (conversationId == null) {
+        return RemoveMembersBatchResult.failure(
+          errorCode: GroupOperationErrorCodes.groupNotFound,
+          errorMessage: '群组不存在',
+        );
+      }
+
+      // API: DELETE /api/v2/im/conversations/:id/members/batch
+      // body: { userIds: [int] }
+      final response = await _dio.delete(
+        '$_basePath/$conversationId/members/batch',
+        data: {
+          'userIds': memberUserIds,
+        },
+      );
+
+      final data = SafeJsonParser.asMap(response.data);
+      final code = SafeJsonParser.getInt(data, 'code');
+
+      if (code != 0) {
+        final message = SafeJsonParser.getString(data, 'message') ?? 'Unknown error';
+        return RemoveMembersBatchResult.failure(
+          errorCode: GroupOperationErrorCodes.apiError,
+          errorMessage: message,
+        );
+      }
+
+      imLog('批量移除成员成功: ${memberUserIds.length} 人', tag: _tag);
+      return RemoveMembersBatchResult.success();
+    } on DioException catch (e) {
+      imLogError('批量移除成员失败: ${e.message}', tag: _tag);
+      return RemoveMembersBatchResult.failure(
+        errorCode: _mapDioErrorCode(e),
+        errorMessage: e.message ?? 'Network error',
+      );
+    } catch (e) {
+      imLogError('批量移除成员失败: $e', tag: _tag);
+      return RemoveMembersBatchResult.failure(
+        errorCode: GroupOperationErrorCodes.unknown,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
   /// 设置成员角色
   ///
   /// **注意**:

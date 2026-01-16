@@ -34,6 +34,7 @@ IM 群组管理系统提供群组发现、群成员管理、群设置等功能�
 | 群管理 | /api/v2/im/conversations/:id/mute-all | PUT | 是 | 设置全员禁言 |
 | 群管理 | /api/v2/im/conversations/:id/members | POST | 是 | 添加群成员 |
 | 群管理 | /api/v2/im/conversations/:id/members/:userId | DELETE | 是 | 移除群成员 |
+| 群管理 | /api/v2/im/conversations/:id/members/batch | DELETE | 是 | 批量移除群成员 |
 | 群管理 | /api/v2/im/conversations/:id/members/:userId/role | PUT | 是 | 设置成员角色 |
 | 群管理 | /api/v2/im/conversations/:id/members/:userId/mute | PUT | 是 | 禁言成员 |
 | 群管理 | /api/v2/im/conversations/:id/transfer | PUT | 是 | 转让群主 |
@@ -578,6 +579,61 @@ IM 群组管理系统提供群组发现、群成员管理、群设置等功能�
 **说明**:
 - 管理员可以移除任何非管理员成员
 - 不能移除自己（使用退出接口）
+
+---
+
+## 4.1 批量移除群成员
+
+**请求路径**: `DELETE /api/v2/im/conversations/:id/members/batch`
+
+**请求头**: `Authorization: Bearer <access_token>`
+
+**路径参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| id | int | 是 | 群组ID |
+
+**请求体**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| userIds | array | 是 | 待删除的用户ID列表（1-100个） |
+
+**请求示例**:
+```json
+{
+    "userIds": [105, 106, 107]
+}
+```
+
+**响应示例**:
+```json
+{
+    "code": 0,
+    "msg": "批量移除成功",
+    "data": {},
+    "timestamp": 1703577600000
+}
+```
+
+**说明**:
+- 仅群主/管理员可以操作
+- 支持一次性删除1-100个成员
+- 成员不存在时自动跳过，不影响其他成员删除
+- 批量删除后群成员版本号递增一次
+- 实际删除数量会反映到群成员数量中
+- 适用场景：清理僵尸账号、批量移除违规用户、群组重组
+
+**错误响应**:
+```json
+{
+    "code": 40003,
+    "msg": "无权限操作",
+    "data": {},
+    "timestamp": 1703577600000
+}
+```
 
 ---
 

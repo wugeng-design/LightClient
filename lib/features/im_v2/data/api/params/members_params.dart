@@ -62,6 +62,22 @@ class RemoveMemberParams {
   final String? reason;
 }
 
+/// 批量移除成员参数
+///
+/// API: DELETE /api/v2/im/conversations/:conversationId/members/batch
+class RemoveMembersBatchParams {
+  const RemoveMembersBatchParams({
+    required this.conversationId,
+    required this.userIds,
+  });
+
+  /// 会话业务 ID（路径参数）
+  final String conversationId;
+
+  /// 要移除的用户 ID 列表（1-100个）
+  final List<int> userIds;
+}
+
 /// 设置成员角色参数
 ///
 /// API: PUT /api/v2/im/conversations/:conversationId/members/:userId/role

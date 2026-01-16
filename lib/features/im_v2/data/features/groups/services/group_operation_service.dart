@@ -107,6 +107,18 @@ abstract class GroupOperationService {
     String? reason,
   });
 
+  /// 批量移除成员
+  ///
+  /// [roomBareJid] 群 JID
+  /// [memberUserIds] 要移除的成员 userId 列表（1-100个）
+  ///
+  /// 注意：一次最多移除 100 个成员
+  /// 成员不存在时自动跳过，不影响其他成员删除
+  Future<RemoveMembersBatchResult> removeMembersBatch({
+    required String roomBareJid,
+    required List<int> memberUserIds,
+  });
+
   /// 设置成员角色
   ///
   /// [roomBareJid] 群 JID
@@ -428,6 +440,30 @@ class RemoveMemberResult extends GroupOperationResult {
     required String errorMessage,
   }) {
     return RemoveMemberResult(
+      success: false,
+      errorCode: errorCode,
+      errorMessage: errorMessage,
+    );
+  }
+}
+
+/// 批量移除成员结果
+class RemoveMembersBatchResult extends GroupOperationResult {
+  const RemoveMembersBatchResult({
+    required super.success,
+    super.errorCode,
+    super.errorMessage,
+  });
+
+  factory RemoveMembersBatchResult.success() {
+    return const RemoveMembersBatchResult(success: true);
+  }
+
+  factory RemoveMembersBatchResult.failure({
+    required String errorCode,
+    required String errorMessage,
+  }) {
+    return RemoveMembersBatchResult(
       success: false,
       errorCode: errorCode,
       errorMessage: errorMessage,

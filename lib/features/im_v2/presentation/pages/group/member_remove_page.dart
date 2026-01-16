@@ -14,6 +14,7 @@ import '../../../core/utils/jid_helper.dart';
 import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
     show conversationListDataSourceModeProvider, apiGroupSyncServiceProvider;
 import '../../../data/features/conversations/datasources/data_source_mode.dart';
+import '../../../data/features/groups/services/group_operation_service.dart';
 import '../../../data/features/groups/services/group_operation_service_provider.dart';
 import '../../../domain/entities/group.dart' show GroupRole;
 import '../../../domain/entities/group_member.dart';
@@ -289,51 +290,91 @@ class _MemberRemovePageState extends ConsumerState<MemberRemovePage> {
 
     try {
       final service = ref.read(groupOperationServiceProvider);
-      final successfulJids = <String>[];
-      int failCount = 0;
 
-      // 逐个移除成员
-      for (final entry in _selectedMembers.entries) {
-        final memberJid = entry.key;
-        final memberUserId = entry.value;
-        final result = await service.removeMember(
-          roomBareJid: widget.groupBareJid,
-          memberJid: memberJid,
-          memberUserId: memberUserId,
-        );
-        if (result.success) {
-          successfulJids.add(memberJid);
-        } else {
-          failCount++;
-        }
+      // 收集所有有效的 userId
+      final userIds = _selectedMembers.values
+          .whereType<int>()
+          .toList();
+
+      if (userIds.isEmpty) {
+        // 如果没有有效的 userId，回退到逐个删除
+        await _removeOneByOne(service, l10n);
+        return;
       }
+
+      // 使用批量删除 API
+      final result = await service.removeMembersBatch(
+        roomBareJid: widget.groupBareJid,
+        memberUserIds: userIds,
+      );
 
       if (!mounted) return;
 
-      // apiIncremental 模式：更新本地记录
-      await _removeLocalMemberRecords(successfulJids);
+      if (result.success) {
+        // 更新本地记录
+        await _removeLocalMemberRecords(_selectedMembers.keys.toList());
 
-      // 刷新成员列表
-      ref.invalidate(groupMembersProvider(widget.groupBareJid));
+        // 刷新成员列表
+        ref.invalidate(groupMembersProvider(widget.groupBareJid));
 
-      final successCount = successfulJids.length;
+        if (!mounted) return;
 
-      if (failCount == 0) {
+        final successCount = _selectedMembers.length;
         AppToast.success(context, l10n.removeMembersSuccess(successCount));
-      } else {
-        AppToast.warning(
-          context,
-          '${l10n.removeMembersPartial(successCount, failCount)}',
-        );
-      }
 
-      // 返回移除的数量
-      Navigator.of(context).pop(successCount);
+        // 返回移除的数量
+        Navigator.of(context).pop(successCount);
+      } else {
+        if (!mounted) return;
+        AppToast.error(context, result.errorMessage ?? l10n.operationFailed);
+        setState(() => _isRemoving = false);
+      }
     } catch (e) {
       if (!mounted) return;
       AppToast.error(context, l10n.operationFailed);
       setState(() => _isRemoving = false);
     }
+  }
+
+  /// 逐个移除成员（回退方案）
+  Future<void> _removeOneByOne(GroupOperationService service, AppLocalizations l10n) async {
+    final successfulJids = <String>[];
+    int failCount = 0;
+
+    for (final entry in _selectedMembers.entries) {
+      final memberJid = entry.key;
+      final memberUserId = entry.value;
+      final result = await service.removeMember(
+        roomBareJid: widget.groupBareJid,
+        memberJid: memberJid,
+        memberUserId: memberUserId,
+      );
+      if (result.success) {
+        successfulJids.add(memberJid);
+      } else {
+        failCount++;
+      }
+    }
+
+    if (!mounted) return;
+
+    await _removeLocalMemberRecords(successfulJids);
+    ref.invalidate(groupMembersProvider(widget.groupBareJid));
+
+    final successCount = successfulJids.length;
+
+    if (!mounted) return;
+
+    if (failCount == 0) {
+      AppToast.success(context, l10n.removeMembersSuccess(successCount));
+    } else {
+      AppToast.warning(
+        context,
+        '${l10n.removeMembersPartial(successCount, failCount)}',
+      );
+    }
+
+    Navigator.of(context).pop(successCount);
   }
 
   /// 删除本地成员记录（apiIncremental 模式）

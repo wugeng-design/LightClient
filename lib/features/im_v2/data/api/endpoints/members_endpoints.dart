@@ -61,6 +61,21 @@ final removeMemberEndpoint = ApiEndpoint<RemoveMemberParams, RemoveMemberResult>
   parseResponse: _parseRemoveMemberResponse,
 );
 
+/// 批量移除成员端点（v2 API）
+///
+/// API: DELETE /api/v2/im/conversations/{conversationId}/members/batch
+/// 返回: RemoveMembersBatchResult
+///
+/// 请求体：{ userIds: [int] }（1-100个用户ID）
+final removeMembersBatchEndpoint = ApiEndpoint<RemoveMembersBatchParams, RemoveMembersBatchResult>(
+  path: '/api/v2/im/conversations/{conversationId}/members/batch',
+  method: HttpMethod.delete,
+  buildBody: (params) => {
+    'userIds': params.userIds,
+  },
+  parseResponse: _parseRemoveMembersBatchResponse,
+);
+
 /// 设置成员角色端点（v2 API）
 ///
 /// API: PUT /api/v2/im/conversations/{conversationId}/members/{userId}/role
@@ -129,6 +144,25 @@ class RemoveMemberResult {
 
   factory RemoveMemberResult.fromFailure(String message) {
     return RemoveMemberResult(success: false, message: message);
+  }
+}
+
+/// 批量移除成员结果
+class RemoveMembersBatchResult {
+  const RemoveMembersBatchResult({
+    required this.success,
+    this.message,
+  });
+
+  final bool success;
+  final String? message;
+
+  factory RemoveMembersBatchResult.fromSuccess() {
+    return const RemoveMembersBatchResult(success: true);
+  }
+
+  factory RemoveMembersBatchResult.fromFailure(String message) {
+    return RemoveMembersBatchResult(success: false, message: message);
   }
 }
 
@@ -278,6 +312,22 @@ RemoveMemberResult _parseRemoveMemberResponse(
   }
 
   return RemoveMemberResult.fromSuccess();
+}
+
+/// 解析批量移除成员响应
+RemoveMembersBatchResult _parseRemoveMembersBatchResponse(
+  Map<String, dynamic> json,
+  String xmppDomain,
+) {
+  final code = json['code'] as int? ?? -1;
+  if (code != 0) {
+    throw ApiException(
+      code: code,
+      message: json['message'] as String? ?? 'Unknown error',
+    );
+  }
+
+  return RemoveMembersBatchResult.fromSuccess();
 }
 
 /// 解析设置成员角色响应
