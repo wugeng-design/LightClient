@@ -657,15 +657,21 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
 
     Expression<bool> Function(Messages m) whereCondition;
 
+    // 🔧 修复：与 UI 使用相同的过滤条件（排除空消息）
+    // UI (_buildConversationMessagesQuery) 过滤 body 为空且无 fileUrl 的消息
+    // 这里也需要相同过滤，否则 getLastMessage 返回的消息和 UI 显示的不一致
+    // 导致编辑消息后 lastMessage.id != messageId，跳过更新
     if (isGroupChat) {
       whereCondition = (m) =>
           m.type.equals('groupchat') &
           _matchGroupConversation(m, bareJid) &
+          (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false);
     } else {
       whereCondition = (m) =>
           m.type.equals('groupchat').not() &
           _matchDirectConversation(m, bareJid) &
+          (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false);
     }
 
@@ -694,16 +700,19 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
 
     Expression<bool> Function(Messages m) whereCondition;
 
+    // 🔧 修复：与 UI 使用相同的过滤条件（排除空消息）
     if (isGroupChat) {
       whereCondition = (m) =>
           m.type.equals('groupchat') &
           _matchGroupConversation(m, bareJid) &
+          (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false) &
           m.id.equals(excludeMessageId).not();
     } else {
       whereCondition = (m) =>
           m.type.equals('groupchat').not() &
           _matchDirectConversation(m, bareJid) &
+          (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false) &
           m.id.equals(excludeMessageId).not();
     }

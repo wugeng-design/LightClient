@@ -300,6 +300,7 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(l10n.forwarded),
+        duration: const Duration(seconds: 2),
         action: SnackBarAction(
           label: l10n.view,
           onPressed: () => _navigateToTargetConversation(targetConversation),

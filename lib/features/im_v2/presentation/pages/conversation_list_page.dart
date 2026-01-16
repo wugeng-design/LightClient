@@ -258,18 +258,20 @@ class ConversationListPage extends ConsumerWidget {
   /// 新建群聊
   ///
   /// 直接打开选人建群页面，创建普通群聊 (type=1, source=2 临时群)
-  /// 创建成功后自动刷新会话列表
+  /// 创建成功后自动跳转到新群聊
   Future<void> _createGroup(BuildContext context, WidgetRef ref) async {
     final roomBareJid = await ImNavigationService.openCreateGroup(
       context: context,
       ref: ref,
     );
 
-    // 创建成功后刷新会话列表
-    if (roomBareJid != null) {
-      // 触发数据源刷新，确保新群出现在列表中
-      final dataSource = ref.read(conversationListDataSourceProvider);
-      await dataSource.forceRefresh();
+    // 创建成功后跳转到新群聊
+    if (roomBareJid != null && context.mounted) {
+      await ImNavigationService.openGroupChat(
+        context: context,
+        ref: ref,
+        groupBareJid: roomBareJid,
+      );
     }
   }
 

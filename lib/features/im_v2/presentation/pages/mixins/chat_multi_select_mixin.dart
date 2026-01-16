@@ -370,6 +370,7 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
     messenger.showSnackBar(
       SnackBar(
         content: Text(l10n.forwardedMessages(count)),
+        duration: const Duration(seconds: 2),
         action: SnackBarAction(
           label: l10n.view,
           onPressed: () => _navigateToTargetConversation(targetConversation, scrollToMessageId),
