@@ -28,16 +28,14 @@ import 'conversation_dto.dart';
 import 'conversation_list_data_source.dart';
 import 'data_source_mode.dart';
 import 'hybrid_conversation_list_source.dart';
-import 'xmpp_conversation_list_source.dart';
 
 /// 会话列表数据源配置 Provider
 ///
 /// 从 ImConfig 读取数据源模式配置
 ///
-/// 支持三种模式：
-/// - [DataSourceMode.xmpp]: 纯 XMPP 模式
-/// - [DataSourceMode.hybridClassId]: ClassId + XMPP 混合模式（当前默认）
-/// - [DataSourceMode.apiIncremental]: 全 API 增量混合模式
+/// 支持两种模式：
+/// - [DataSourceMode.hybridClassId]: ClassId + XMPP 混合模式（staging/prod）
+/// - [DataSourceMode.apiIncremental]: 全 API 增量混合模式（dev）
 ///
 /// 切换方式：
 /// - 代码配置：修改 ImConfig.conversationListMode 默认值
@@ -63,28 +61,15 @@ final conversationListDataSourceModeProvider = Provider<DataSourceMode>((ref) {
 /// ```
 ///
 /// 支持模式：
-/// - xmpp: 纯 XMPP 模式
-/// - hybridClassId: ClassId + XMPP 混合模式（当前默认）
-/// - apiIncremental: 全 API 增量混合模式
+/// - hybridClassId: ClassId + XMPP 混合模式（staging/prod）
+/// - apiIncremental: 全 API 增量混合模式（dev）
 final conversationListDataSourceProvider =
     Provider<ConversationListDataSource>((ref) {
   final mode = ref.watch(conversationListDataSourceModeProvider);
 
   switch (mode) {
-    case DataSourceMode.xmpp:
-      // 纯 XMPP 模式：只使用本地 XMPP 数据
-      final conversationRepository = ref.watch(conversationRepositoryProvider);
-      final vCardsDao = ref.watch(vCardsDaoProvider);
-      final groupsDao = ref.watch(groupsDaoProvider);
-
-      return XmppConversationListSource(
-        conversationRepository: conversationRepository,
-        vCardsDao: vCardsDao,
-        groupsDao: groupsDao,
-      );
-
     case DataSourceMode.hybridClassId:
-      // 获取依赖
+      // ClassId + XMPP 混合模式
       final conversationRepository = ref.watch(conversationRepositoryProvider);
       final contactRepository = ref.watch(contactRepositoryProvider);
       final groupsDao = ref.watch(groupsDaoProvider);

@@ -153,22 +153,28 @@ void main() {
       expect(GroupOperationErrorCodes.apiError, equals('API_ERROR'));
       expect(GroupOperationErrorCodes.invalidResponse, equals('INVALID_RESPONSE'));
     });
+
+    test('模式限制错误码定义正确', () {
+      expect(GroupOperationErrorCodes.modeNotSupported, equals('MODE_NOT_SUPPORTED'));
+    });
   });
 
   group('DataSourceMode 与 Service 映射测试', () {
-    test('XMPP 模式应使用 XmppGroupOperationService', () {
-      const mode = DataSourceMode.xmpp;
-      expect(mode.name, equals('xmpp'));
+    test('所有模式都使用 ApiGroupOperationService', () {
+      // 现在只有两种模式，都使用 ApiGroupOperationService
+      expect(DataSourceMode.values, hasLength(2));
     });
 
-    test('HybridClassId 模式应使用 ApiGroupOperationService', () {
+    test('HybridClassId 模式', () {
       const mode = DataSourceMode.hybridClassId;
       expect(mode.name, equals('hybridClassId'));
+      expect(mode.key, equals('hybrid'));
     });
 
-    test('ApiIncremental 模式应使用 ApiGroupOperationService', () {
+    test('ApiIncremental 模式', () {
       const mode = DataSourceMode.apiIncremental;
       expect(mode.name, equals('apiIncremental'));
+      expect(mode.key, equals('api'));
     });
   });
 

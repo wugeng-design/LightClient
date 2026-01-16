@@ -11,8 +11,8 @@
 /// 权限判断规则：
 /// - 班级群：禁用所有成员管理和群操作
 /// - 公告群：禁用所有成员管理和群操作
-/// - apiIncremental 模式：使用业务管理员身份
-/// - 其他模式：使用 XMPP 群角色 + 业务管理员身份
+/// - hybridClassId 模式：服务器不支持群管理操作，禁用建群/成员管理/群设置
+/// - apiIncremental 模式：使用业务管理员身份，支持完整群管理功能
 ///
 /// @see GroupDetailPermissionProvider Provider 集成
 /// @see PermissionService 业务管理操作权限（异步）
@@ -85,8 +85,8 @@ class GroupDetailPermission {
   /// 规则：
   /// - 班级群：false（通过后台管理）
   /// - 公告群：false（不允许成员管理）
+  /// - hybridClassId：false（服务器不支持）
   /// - apiIncremental：isBusinessAdmin
-  /// - 其他模式：isBusinessAdmin && xmppRole.canInviteMember
   final bool canManageMembers;
 
   /// 是否显示群操作按钮（退出/解散）
@@ -94,8 +94,8 @@ class GroupDetailPermission {
   /// 规则：
   /// - 班级群：false
   /// - 公告群：false
+  /// - hybridClassId：false（服务器不支持）
   /// - apiIncremental：true（所有人可退出）
-  /// - 其他模式：isBusinessAdmin
   final bool canShowGroupActions;
 
   /// 是否可以解散群
@@ -103,8 +103,8 @@ class GroupDetailPermission {
   /// 规则：
   /// - 班级群：false
   /// - 公告群：false
+  /// - hybridClassId：false（服务器不支持）
   /// - apiIncremental：isBusinessAdmin
-  /// - 其他模式：xmppRole.isOwner
   final bool canDisbandGroup;
 
   /// 是否支持下拉刷新
@@ -160,8 +160,8 @@ class GroupDetailPermissionService {
     return switch (ctx.mode) {
       // apiIncremental 模式：业务管理员可管理（API 使用业务身份）
       DataSourceMode.apiIncremental => ctx.isBusinessAdmin,
-      // 其他模式（XMPP）：业务管理员 + XMPP 群权限
-      _ => ctx.isBusinessAdmin && ctx.xmppRole.canInviteMember,
+      // hybridClassId 模式：服务器不支持群成员管理
+      DataSourceMode.hybridClassId => false,
     };
   }
 
@@ -175,8 +175,8 @@ class GroupDetailPermissionService {
     return switch (ctx.mode) {
       // apiIncremental 模式：普通群始终显示操作按钮（所有人可退出）
       DataSourceMode.apiIncremental => true,
-      // 其他模式：业务管理员
-      _ => ctx.isBusinessAdmin,
+      // hybridClassId 模式：服务器不支持群操作
+      DataSourceMode.hybridClassId => false,
     };
   }
 
@@ -189,8 +189,8 @@ class GroupDetailPermissionService {
     return switch (ctx.mode) {
       // apiIncremental 模式：业务管理员可解散
       DataSourceMode.apiIncremental => ctx.isBusinessAdmin,
-      // 其他模式：群主
-      _ => ctx.xmppRole.isOwner,
+      // hybridClassId 模式：服务器不支持解散群
+      DataSourceMode.hybridClassId => false,
     };
   }
 

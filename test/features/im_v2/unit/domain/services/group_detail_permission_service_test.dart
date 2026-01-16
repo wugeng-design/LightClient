@@ -72,72 +72,31 @@ void main() {
       });
     });
 
-    group('XMPP 模式', () {
-      test('业务管理员 + XMPP 管理员可以管理成员', () {
-        final context = GroupDetailPermissionContext(
-          mode: DataSourceMode.xmpp,
-          classId: null,
-          isAnnouncementGroup: false,
-          isBusinessAdmin: true,
-          xmppRole: GroupRole.admin,
-        );
-
-        final permission = service.evaluate(context);
-        expect(permission.canManageMembers, isTrue);
-      });
-
-      test('业务管理员 + XMPP 群主可以管理成员', () {
-        final context = GroupDetailPermissionContext(
-          mode: DataSourceMode.xmpp,
-          classId: null,
-          isAnnouncementGroup: false,
-          isBusinessAdmin: true,
-          xmppRole: GroupRole.owner,
-        );
-
-        final permission = service.evaluate(context);
-        expect(permission.canManageMembers, isTrue);
-      });
-
-      test('业务管理员但 XMPP 普通成员不能管理成员', () {
-        final context = GroupDetailPermissionContext(
-          mode: DataSourceMode.xmpp,
-          classId: null,
-          isAnnouncementGroup: false,
-          isBusinessAdmin: true,
-          xmppRole: GroupRole.member, // 没有 XMPP 权限
-        );
-
-        final permission = service.evaluate(context);
-        expect(permission.canManageMembers, isFalse);
-      });
-
-      test('非业务管理员即使是 XMPP 群主也不能管理成员', () {
-        final context = GroupDetailPermissionContext(
-          mode: DataSourceMode.xmpp,
-          classId: null,
-          isAnnouncementGroup: false,
-          isBusinessAdmin: false,
-          xmppRole: GroupRole.owner,
-        );
-
-        final permission = service.evaluate(context);
-        expect(permission.canManageMembers, isFalse);
-      });
-    });
-
     group('hybridClassId 模式', () {
-      test('与 XMPP 模式相同：需要业务管理员 + XMPP 权限', () {
+      test('服务器不支持，始终返回 false', () {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.hybridClassId,
           classId: null,
           isAnnouncementGroup: false,
           isBusinessAdmin: true,
-          xmppRole: GroupRole.admin,
+          xmppRole: GroupRole.owner,
         );
 
         final permission = service.evaluate(context);
-        expect(permission.canManageMembers, isTrue);
+        expect(permission.canManageMembers, isFalse);
+      });
+
+      test('即使是业务管理员 + XMPP 群主也返回 false', () {
+        final context = GroupDetailPermissionContext(
+          mode: DataSourceMode.hybridClassId,
+          classId: null,
+          isAnnouncementGroup: false,
+          isBusinessAdmin: true,
+          xmppRole: GroupRole.owner,
+        );
+
+        final permission = service.evaluate(context);
+        expect(permission.canManageMembers, isFalse);
       });
     });
   });
@@ -188,27 +147,14 @@ void main() {
       });
     });
 
-    group('XMPP 模式', () {
-      test('业务管理员显示群操作按钮', () {
+    group('hybridClassId 模式', () {
+      test('服务器不支持，始终返回 false', () {
         final context = GroupDetailPermissionContext(
-          mode: DataSourceMode.xmpp,
+          mode: DataSourceMode.hybridClassId,
           classId: null,
           isAnnouncementGroup: false,
           isBusinessAdmin: true,
-          xmppRole: GroupRole.member,
-        );
-
-        final permission = service.evaluate(context);
-        expect(permission.canShowGroupActions, isTrue);
-      });
-
-      test('非业务管理员不显示群操作按钮', () {
-        final context = GroupDetailPermissionContext(
-          mode: DataSourceMode.xmpp,
-          classId: null,
-          isAnnouncementGroup: false,
-          isBusinessAdmin: false,
-          xmppRole: GroupRole.member,
+          xmppRole: GroupRole.owner,
         );
 
         final permission = service.evaluate(context);
@@ -276,40 +222,27 @@ void main() {
       });
     });
 
-    group('XMPP 模式', () {
-      test('群主可以解散群', () {
+    group('hybridClassId 模式', () {
+      test('服务器不支持，始终返回 false', () {
         final context = GroupDetailPermissionContext(
-          mode: DataSourceMode.xmpp,
+          mode: DataSourceMode.hybridClassId,
           classId: null,
           isAnnouncementGroup: false,
-          isBusinessAdmin: false,
+          isBusinessAdmin: true,
           xmppRole: GroupRole.owner,
-        );
-
-        final permission = service.evaluate(context);
-        expect(permission.canDisbandGroup, isTrue);
-      });
-
-      test('管理员不能解散群', () {
-        final context = GroupDetailPermissionContext(
-          mode: DataSourceMode.xmpp,
-          classId: null,
-          isAnnouncementGroup: false,
-          isBusinessAdmin: true, // 业务管理员也不行
-          xmppRole: GroupRole.admin,
         );
 
         final permission = service.evaluate(context);
         expect(permission.canDisbandGroup, isFalse);
       });
 
-      test('普通成员不能解散群', () {
+      test('即使是群主也返回 false', () {
         final context = GroupDetailPermissionContext(
-          mode: DataSourceMode.xmpp,
+          mode: DataSourceMode.hybridClassId,
           classId: null,
           isAnnouncementGroup: false,
           isBusinessAdmin: false,
-          xmppRole: GroupRole.member,
+          xmppRole: GroupRole.owner,
         );
 
         final permission = service.evaluate(context);
@@ -347,19 +280,6 @@ void main() {
 
       final permission = service.evaluate(context);
       expect(permission.canRefresh, isTrue);
-    });
-
-    test('XMPP 模式普通群不支持刷新', () {
-      final context = GroupDetailPermissionContext(
-        mode: DataSourceMode.xmpp,
-        classId: null, // 非班级群
-        isAnnouncementGroup: false,
-        isBusinessAdmin: true,
-        xmppRole: GroupRole.owner,
-      );
-
-      final permission = service.evaluate(context);
-      expect(permission.canRefresh, isFalse);
     });
 
     test('hybridClassId 模式非班级群不支持刷新', () {
@@ -486,10 +406,10 @@ void main() {
       );
 
       final context2 = GroupDetailPermissionContext(
-        mode: DataSourceMode.xmpp,
+        mode: DataSourceMode.hybridClassId,
         classId: null,
         isAnnouncementGroup: false,
-        isBusinessAdmin: false,
+        isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
       );
 
@@ -497,11 +417,13 @@ void main() {
       final permission2 = service.evaluate(context2);
 
       // 两个结果独立
+      // apiIncremental: 业务管理员可管理
       expect(permission1.canManageMembers, isTrue);
-      expect(permission2.canManageMembers, isFalse);
-
       expect(permission1.canDisbandGroup, isTrue);
-      expect(permission2.canDisbandGroup, isTrue); // XMPP 群主可解散
+
+      // hybridClassId: 服务器不支持，全部禁用
+      expect(permission2.canManageMembers, isFalse);
+      expect(permission2.canDisbandGroup, isFalse);
     });
   });
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
+import '../../../data/features/groups/datasources/group_info_data_source_provider.dart'
+    show groupInfoStreamProvider;
 import '../../../domain/entities/conversation.dart';
 import '../../providers/group/group_members_provider.dart' show groupMembersProvider, cachedUserCacheProvider;
 import '../../theme/im_design_tokens.dart';
@@ -178,9 +180,17 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   /// 获取显示名称
   ///
   /// 单聊：优先从 ImUserCache 获取最新昵称，fallback 到 conversation.name
-  /// 群聊：直接使用 conversation.name（群名称）
+  /// 群聊：优先从 groupInfoStreamProvider 获取最新群名，fallback 到 conversation.name
   String _getDisplayName(WidgetRef ref) {
     if (conversation.isGroup) {
+      // 群聊：响应式获取最新群名（自动适配 apiIncremental/hybrid/xmpp 模式）
+      final groupInfoAsync = ref.watch(groupInfoStreamProvider(conversation.id));
+      final groupName = groupInfoAsync.whenOrNull(
+        data: (groupInfo) => groupInfo?.name,
+      );
+      if (groupName != null && groupName.isNotEmpty) {
+        return groupName;
+      }
       return conversation.name;
     }
 
@@ -211,14 +221,22 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   /// Phase 13: 构建头像 (单聊/群聊)
   ///
   /// 统一使用 ImAvatar：
-  /// - 群聊：启用群名头像模式（isGroupNameAvatar）
+  /// - 群聊：启用群名头像模式（isGroupNameAvatar），响应式获取最新群名
   /// - 单聊：优先从 ImUserCache 获取最新头像
   Widget _buildAvatar(WidgetRef ref) {
     if (conversation.isGroup) {
-      // 群聊：统一使用 ImAvatar + 群名头像模式
+      // 群聊：响应式获取最新群名用于群名头像
+      final groupInfoAsync = ref.watch(groupInfoStreamProvider(conversation.id));
+      final groupName = groupInfoAsync.whenOrNull(
+        data: (groupInfo) => groupInfo?.name,
+      );
+      final displayName = (groupName != null && groupName.isNotEmpty)
+          ? groupName
+          : conversation.name;
+
       return ImAvatar.small(
         bareJid: conversation.id,
-        name: conversation.name,
+        name: displayName,
         avatarUrl: conversation.avatarUrl,
         isGroupNameAvatar: true,
       );

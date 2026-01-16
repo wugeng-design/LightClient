@@ -313,12 +313,6 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
       children: [
         _buildDataSourceModeOption(
           theme: theme,
-          mode: DataSourceMode.xmpp,
-          isSelected: current == DataSourceMode.xmpp,
-        ),
-        const Divider(height: 1),
-        _buildDataSourceModeOption(
-          theme: theme,
           mode: DataSourceMode.hybridClassId,
           isSelected: current == DataSourceMode.hybridClassId,
         ),

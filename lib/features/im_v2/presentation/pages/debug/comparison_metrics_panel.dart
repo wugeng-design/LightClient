@@ -1,6 +1,6 @@
 /// 对比指标面板
 ///
-/// 显示三个数据源的对比指标和一致性问题列表。
+/// 显示两个数据源的对比指标和一致性问题列表。
 library;
 
 import 'package:flutter/material.dart';
@@ -12,7 +12,7 @@ import 'comparison_models.dart';
 /// 对比指标面板
 ///
 /// 显示：
-/// - 三列对比表格（XMPP / Hybrid / API）
+/// - 两列对比表格（Hybrid / API）
 /// - 一致性问题列表（高亮差异）
 /// - 刷新按钮
 class ComparisonMetricsPanel extends ConsumerWidget {
@@ -31,7 +31,7 @@ class ComparisonMetricsPanel extends ConsumerWidget {
           _buildOverviewCard(context, metrics),
           const SizedBox(height: 16),
 
-          // 三列对比表格
+          // 两列对比表格
           _buildComparisonTable(context, metrics),
           const SizedBox(height: 16),
 
@@ -123,7 +123,6 @@ class ComparisonMetricsPanel extends ConsumerWidget {
                 0: FlexColumnWidth(1.5),
                 1: FlexColumnWidth(1),
                 2: FlexColumnWidth(1),
-                3: FlexColumnWidth(1),
               },
               children: [
                 // 表头
@@ -131,7 +130,6 @@ class ComparisonMetricsPanel extends ConsumerWidget {
                 // 会话数
                 _buildTableRow(
                   '会话数',
-                  metrics.xmpp,
                   metrics.hybrid,
                   metrics.api,
                   (state) => state.count.toString(),
@@ -139,7 +137,6 @@ class ComparisonMetricsPanel extends ConsumerWidget {
                 // 状态
                 _buildTableRow(
                   '状态',
-                  metrics.xmpp,
                   metrics.hybrid,
                   metrics.api,
                   (state) => state.isLoading
@@ -162,7 +159,6 @@ class ComparisonMetricsPanel extends ConsumerWidget {
       decoration: BoxDecoration(color: Colors.grey[100]),
       children: [
         _buildTableCell('指标', isHeader: true),
-        _buildTableCell('XMPP', isHeader: true, color: Colors.blue),
         _buildTableCell('Hybrid', isHeader: true, color: Colors.orange),
         _buildTableCell('API', isHeader: true, color: Colors.green),
       ],
@@ -172,7 +168,6 @@ class ComparisonMetricsPanel extends ConsumerWidget {
   /// 构建表格行
   TableRow _buildTableRow(
     String label,
-    DataSourceState xmpp,
     DataSourceState hybrid,
     DataSourceState api,
     String Function(DataSourceState) getValue,
@@ -180,10 +175,6 @@ class ComparisonMetricsPanel extends ConsumerWidget {
     return TableRow(
       children: [
         _buildTableCell(label),
-        _buildTableCell(
-          getValue(xmpp),
-          color: xmpp.hasError ? Colors.red : null,
-        ),
         _buildTableCell(
           getValue(hybrid),
           color: hybrid.hasError ? Colors.red : null,
@@ -274,7 +265,7 @@ class ComparisonMetricsPanel extends ConsumerWidget {
           Icon(Icons.check_circle, size: 48, color: Colors.green[400]),
           const SizedBox(height: 8),
           Text(
-            '三个数据源完全一致',
+            '两个数据源完全一致',
             style: TextStyle(fontSize: 14, color: Colors.grey[600]),
           ),
         ],
@@ -360,16 +351,12 @@ class ComparisonMetricsPanel extends ConsumerWidget {
               style: TextStyle(fontSize: 12, color: Colors.grey[600]),
             ),
             // 各数据源值
-            if (issue.xmppValue != null ||
-                issue.hybridValue != null ||
-                issue.apiValue != null) ...[
+            if (issue.hybridValue != null || issue.apiValue != null) ...[
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  if (issue.xmppValue != null)
-                    _buildValueChip('XMPP', issue.xmppValue!, Colors.blue),
                   if (issue.hybridValue != null)
                     _buildValueChip('Hybrid', issue.hybridValue!, Colors.orange),
                   if (issue.apiValue != null)

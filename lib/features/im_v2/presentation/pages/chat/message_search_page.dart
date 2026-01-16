@@ -11,6 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../core/utils/jid_helper.dart';
+import '../../../data/features/groups/datasources/group_info_data_source_provider.dart'
+    show groupInfoDataSourceProvider, groupInfoStreamProvider;
 import '../../../domain/entities/conversation.dart';
 import '../../../domain/usecases/message/search_messages_usecase.dart';
 import '../../providers/message/message_search_provider.dart';
@@ -189,19 +191,29 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
     ImColorScheme colors,
   ) {
     final message = result.message;
-    // 从 Provider 获取会话的真实名称
-    final conversation = ref.watch(conversationByIdProvider(result.conversationBareJid));
-    // 优先使用会话名称，其次从用户缓存获取昵称（单聊），最后 fallback 到 JID localpart
-    // TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
+    final isGroupChat = JidHelper.isGroupJid(result.conversationBareJid);
+
+    // 获取显示名称
     String displayName;
-    if (conversation?.name != null && conversation!.name.isNotEmpty) {
-      displayName = conversation.name;
-    } else if (!JidHelper.isGroupJid(result.conversationBareJid)) {
-      // 单聊：尝试从用户缓存获取昵称
-      final userCache = ref.watch(cachedUserCacheProvider(result.conversationBareJid));
-      displayName = userCache?.nickname ?? JidHelper.getJidLocalpart(result.conversationBareJid) ?? result.conversationBareJid;
+    if (isGroupChat) {
+      // 群聊：使用 groupInfoStreamProvider（自动适配 apiIncremental/hybrid/xmpp 模式）
+      final groupInfoAsync = ref.watch(groupInfoStreamProvider(result.conversationBareJid));
+      displayName = groupInfoAsync.whenOrNull(
+            data: (groupInfo) => groupInfo?.name,
+          ) ??
+          JidHelper.getJidLocalpart(result.conversationBareJid) ??
+          result.conversationBareJid;
     } else {
-      displayName = JidHelper.getJidLocalpart(result.conversationBareJid) ?? result.conversationBareJid;
+      // 单聊：优先会话名称，其次用户缓存昵称
+      final conversation = ref.watch(conversationByIdProvider(result.conversationBareJid));
+      if (conversation?.name != null && conversation!.name.isNotEmpty) {
+        displayName = conversation.name;
+      } else {
+        final userCache = ref.watch(cachedUserCacheProvider(result.conversationBareJid));
+        displayName = userCache?.nickname ??
+            JidHelper.getJidLocalpart(result.conversationBareJid) ??
+            result.conversationBareJid;
+      }
     }
 
     return ListTile(
@@ -319,19 +331,29 @@ class _MessageSearchPageState extends ConsumerState<MessageSearchPage> {
 
     // 如果会话不存在，创建临时会话对象
     if (conversation == null) {
-      // 尝试从 provider 获取名称
-      final cachedConversation = ref.read(conversationByIdProvider(result.conversationBareJid));
-      // TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
+      final isGroupChat = JidHelper.isGroupJid(result.conversationBareJid);
+
       String name;
-      if (cachedConversation?.name != null && cachedConversation!.name.isNotEmpty) {
-        name = cachedConversation.name;
-      } else if (!JidHelper.isGroupJid(result.conversationBareJid)) {
-        // 单聊：尝试从用户缓存获取昵称
-        final userCache = ref.read(cachedUserCacheProvider(result.conversationBareJid));
-        name = userCache?.nickname ?? JidHelper.getJidLocalpart(result.conversationBareJid) ?? result.conversationBareJid;
+      if (isGroupChat) {
+        // 群聊：使用 groupInfoDataSourceProvider（自动适配 apiIncremental/hybrid/xmpp 模式）
+        final groupInfoSource = ref.read(groupInfoDataSourceProvider);
+        final groupInfo = await groupInfoSource.getGroupInfo(result.conversationBareJid);
+        name = groupInfo?.name ??
+            JidHelper.getJidLocalpart(result.conversationBareJid) ??
+            result.conversationBareJid;
       } else {
-        name = JidHelper.getJidLocalpart(result.conversationBareJid) ?? result.conversationBareJid;
+        // 单聊：优先会话名称，其次用户缓存昵称
+        final cachedConversation = ref.read(conversationByIdProvider(result.conversationBareJid));
+        if (cachedConversation?.name != null && cachedConversation!.name.isNotEmpty) {
+          name = cachedConversation.name;
+        } else {
+          final userCache = ref.read(cachedUserCacheProvider(result.conversationBareJid));
+          name = userCache?.nickname ??
+              JidHelper.getJidLocalpart(result.conversationBareJid) ??
+              result.conversationBareJid;
+        }
       }
+
       conversation = Conversation(
         id: result.conversationBareJid,
         name: name,

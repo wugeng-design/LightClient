@@ -12,9 +12,9 @@ import 'group_operation_service.dart';
 ///
 /// 业务 API 模式：使用业务 API 执行群管理操作
 ///
-/// 适用场景：
-/// - hybridClassId 数据源模式
-/// - apiIncremental 数据源模式
+/// 模式支持：
+/// - apiIncremental: 支持完整群管理功能
+/// - hybridClassId: 服务器不支持，所有操作返回 MODE_NOT_SUPPORTED 错误
 ///
 /// API 端点：
 /// - POST /api/v2/im/conversations - 创建群
@@ -59,6 +59,15 @@ class ApiGroupOperationService implements GroupOperationService {
     List<int> memberUserIds = const [],
     String? description,
   }) async {
+    // hybridClassId 模式下服务器不支持创建群
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('createGroup: hybridClassId 模式不支持创建群', tag: _tag);
+      return CreateGroupResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持创建群组',
+      );
+    }
+
     try {
       imLog('创建群组: $name, 成员UserIds: ${memberUserIds.length}, 成员Jids: ${memberJids.length}', tag: _tag);
 
@@ -187,6 +196,15 @@ class ApiGroupOperationService implements GroupOperationService {
 
   @override
   Future<DisbandGroupResult> disbandGroup(String roomBareJid, {String? reason}) async {
+    // hybridClassId 模式下服务器不支持解散群
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('disbandGroup: hybridClassId 模式不支持解散群', tag: _tag);
+      return DisbandGroupResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持解散群组',
+      );
+    }
+
     try {
       imLog('解散群组: $roomBareJid', tag: _tag);
 
@@ -244,6 +262,15 @@ class ApiGroupOperationService implements GroupOperationService {
     List<int> memberUserIds = const [],
     String? reason,
   }) async {
+    // hybridClassId 模式下服务器不支持邀请成员
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('inviteMembers: hybridClassId 模式不支持邀请成员', tag: _tag);
+      return InviteMembersResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持邀请成员',
+      );
+    }
+
     try {
       imLog('邀请成员: $roomBareJid, userIds: ${memberUserIds.length}, jids: ${memberJids.length}', tag: _tag);
 
@@ -311,6 +338,15 @@ class ApiGroupOperationService implements GroupOperationService {
     int? memberUserId,
     String? reason,
   }) async {
+    // hybridClassId 模式下服务器不支持移除成员
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('removeMember: hybridClassId 模式不支持移除成员', tag: _tag);
+      return RemoveMemberResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持移除成员',
+      );
+    }
+
     try {
       imLog('移除成员: $roomBareJid, 成员: $memberJid, uid: $memberUserId', tag: _tag);
 
@@ -370,11 +406,9 @@ class ApiGroupOperationService implements GroupOperationService {
 
   /// 设置成员角色
   ///
-  /// **注意**: apiIncremental 模式下暂不使用此功能。
-  /// 业务系统中成员角色由业务角色（班级身份等）决定，
-  /// 而非 IM 层面的群角色，因此此 API 调用不会产生实际业务效果。
-  ///
-  /// 保留此实现以保持接口完整性，未来如需使用可直接启用。
+  /// **注意**:
+  /// - hybridClassId 模式：服务器不支持
+  /// - apiIncremental 模式：角色由业务系统管理，此 API 暂不使用
   @override
   Future<SetMemberRoleResult> setMemberRole({
     required String roomBareJid,
@@ -382,6 +416,15 @@ class ApiGroupOperationService implements GroupOperationService {
     int? memberUserId,
     required GroupMemberRole role,
   }) async {
+    // hybridClassId 模式下服务器不支持
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('setMemberRole: hybridClassId 模式不支持设置成员角色', tag: _tag);
+      return SetMemberRoleResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持设置成员角色',
+      );
+    }
+
     // apiIncremental 模式下，角色由业务系统管理，此 API 暂不使用
     imLogWarn('setMemberRole: apiIncremental 模式下暂不使用，角色由业务系统管理', tag: _tag);
 
@@ -448,6 +491,15 @@ class ApiGroupOperationService implements GroupOperationService {
     required String newOwnerJid,
     int? newOwnerUserId,
   }) async {
+    // hybridClassId 模式下服务器不支持转让群主
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('transferOwner: hybridClassId 模式不支持转让群主', tag: _tag);
+      return TransferOwnerResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持转让群主',
+      );
+    }
+
     try {
       imLog('转让群主: $roomBareJid -> $newOwnerJid, uid: $newOwnerUserId', tag: _tag);
 
@@ -513,6 +565,15 @@ class ApiGroupOperationService implements GroupOperationService {
     required String roomBareJid,
     required String newName,
   }) async {
+    // hybridClassId 模式下服务器不支持修改群设置
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('updateGroupName: hybridClassId 模式不支持修改群名称', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持修改群名称',
+      );
+    }
+
     try {
       imLog('修改群名称: $roomBareJid -> $newName', tag: _tag);
 
@@ -572,6 +633,15 @@ class ApiGroupOperationService implements GroupOperationService {
     required String roomBareJid,
     required String announcement,
   }) async {
+    // hybridClassId 模式下服务器不支持修改群设置
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('setAnnouncement: hybridClassId 模式不支持设置群公告', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持设置群公告',
+      );
+    }
+
     try {
       imLog('设置群公告: $roomBareJid', tag: _tag);
 
@@ -624,6 +694,15 @@ class ApiGroupOperationService implements GroupOperationService {
     required String roomBareJid,
     required bool muteAll,
   }) async {
+    // hybridClassId 模式下服务器不支持修改群设置
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('setMuteAll: hybridClassId 模式不支持设置全员禁言', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持设置全员禁言',
+      );
+    }
+
     try {
       imLog('设置全员禁言: $roomBareJid, muteAll: $muteAll', tag: _tag);
 
@@ -679,6 +758,15 @@ class ApiGroupOperationService implements GroupOperationService {
     required bool muted,
     int? duration,
   }) async {
+    // hybridClassId 模式下服务器不支持修改群设置
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('muteMember: hybridClassId 模式不支持禁言成员', tag: _tag);
+      return UpdateGroupResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持禁言成员',
+      );
+    }
+
     try {
       imLog('禁言成员: $roomBareJid, 成员: $memberJid, uid: $memberUserId, muted: $muted', tag: _tag);
 

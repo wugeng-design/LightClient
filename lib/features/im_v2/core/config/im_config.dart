@@ -340,10 +340,9 @@ class ImConfig {
 
   /// 会话列表数据源模式
   ///
-  /// 支持三种模式：
-  /// - [DataSourceMode.xmpp]: 纯 XMPP 模式
-  /// - [DataSourceMode.hybridClassId]: ClassId + XMPP 混合模式（当前默认）
-  /// - [DataSourceMode.apiIncremental]: 全 API 增量混合模式（目标模式）
+  /// 支持两种模式：
+  /// - [DataSourceMode.hybridClassId]: ClassId + XMPP 混合模式（当前默认，staging/prod）
+  /// - [DataSourceMode.apiIncremental]: 全 API 增量混合模式（目标模式，dev）
   ///
   /// 用于社群改造时渐进式迁移数据源
   final DataSourceMode conversationListMode;

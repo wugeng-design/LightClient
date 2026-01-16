@@ -2,11 +2,11 @@ import '../../conversations/datasources/data_source_mode.dart';
 
 /// 群管理操作服务抽象接口
 ///
-/// 提供统一的群管理操作接口，支持三种数据源模式：
-/// - xmpp: 使用 XMPP 协议 (XEP-0045)
-/// - hybridClassId/apiIncremental: 使用业务 API
+/// 提供统一的群管理操作接口，支持两种数据源模式：
+/// - hybridClassId: 生产/预发环境，服务器不支持群管理操作
+/// - apiIncremental: 开发环境，支持完整群管理功能
 ///
-/// 使用场景：
+/// 使用场景（仅 apiIncremental 模式支持）：
 /// - 创建群组
 /// - 邀请/移除成员
 /// - 修改群信息
@@ -546,4 +546,8 @@ class GroupOperationErrorCodes {
   // API 错误
   static const String apiError = 'API_ERROR';
   static const String invalidResponse = 'INVALID_RESPONSE';
+
+  // 模式限制
+  /// hybridClassId 模式下服务器不支持此操作
+  static const String modeNotSupported = 'MODE_NOT_SUPPORTED';
 }

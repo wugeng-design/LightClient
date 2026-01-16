@@ -21,7 +21,6 @@ import 'conversation_list_data_source.dart';
 import 'conversation_list_data_source_provider.dart';
 import 'data_source_mode.dart';
 import 'hybrid_conversation_list_source.dart';
-import 'xmpp_conversation_list_source.dart';
 
 /// 一致性验证服务
 ///
@@ -183,15 +182,12 @@ class ConsistencyValidationService {
   ///
   /// 策略：
   /// - apiIncremental → hybridClassId（参考当前稳定实现）
-  /// - hybridClassId → xmpp（参考纯 XMPP 数据）
-  /// - xmpp → null（无参考）
+  /// - hybridClassId → null（无参考，已是基准模式）
   DataSourceMode? _getReferenceMode() {
     switch (primaryMode) {
       case DataSourceMode.apiIncremental:
         return DataSourceMode.hybridClassId;
       case DataSourceMode.hybridClassId:
-        return DataSourceMode.xmpp;
-      case DataSourceMode.xmpp:
         return null;
     }
   }
@@ -323,17 +319,6 @@ final consistencyValidationServiceProvider =
 /// 用于一致性验证时临时创建不同模式的数据源
 ConversationListDataSource _createDataSourceForMode(Ref ref, DataSourceMode mode) {
   switch (mode) {
-    case DataSourceMode.xmpp:
-      final conversationRepository = ref.read(conversationRepositoryProvider);
-      final vCardsDao = ref.read(vCardsDaoProvider);
-      final groupsDao = ref.read(groupsDaoProvider);
-
-      return XmppConversationListSource(
-        conversationRepository: conversationRepository,
-        vCardsDao: vCardsDao,
-        groupsDao: groupsDao,
-      );
-
     case DataSourceMode.hybridClassId:
       final conversationRepository = ref.read(conversationRepositoryProvider);
       final contactRepository = ref.read(contactRepositoryProvider);

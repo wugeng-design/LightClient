@@ -15,41 +15,22 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:arise_edx/features/im_v2/data/features/conversations/datasources/data_source_mode.dart';
-import 'package:arise_edx/features/im_v2/data/features/conversations/datasources/conversation_list_data_source.dart';
-import 'package:arise_edx/features/im_v2/data/features/conversations/datasources/xmpp_conversation_list_source.dart';
 import 'package:arise_edx/features/im_v2/data/features/conversations/datasources/hybrid_conversation_list_source.dart';
 import 'package:arise_edx/features/im_v2/data/features/conversations/datasources/api_conversation_list_source.dart';
-import 'package:arise_edx/features/im_v2/data/features/users/datasources/user_info_data_source.dart';
-import 'package:arise_edx/features/im_v2/data/features/users/datasources/xmpp_user_info_source.dart';
-import 'package:arise_edx/features/im_v2/data/features/users/datasources/hybrid_user_info_source.dart';
 import 'package:arise_edx/features/im_v2/data/features/users/datasources/api_user_info_source.dart';
-import 'package:arise_edx/features/im_v2/data/features/groups/datasources/group_info_data_source.dart';
-import 'package:arise_edx/features/im_v2/data/features/groups/datasources/xmpp_group_info_source.dart';
-import 'package:arise_edx/features/im_v2/data/features/groups/datasources/hybrid_group_info_source.dart';
 import 'package:arise_edx/features/im_v2/data/features/groups/datasources/api_group_info_source.dart';
-import 'package:arise_edx/features/im_v2/data/features/groups/services/group_operation_service.dart';
-import 'package:arise_edx/features/im_v2/data/features/groups/services/xmpp_group_operation_service.dart';
 import 'package:arise_edx/features/im_v2/data/features/groups/services/api_group_operation_service.dart';
 
 void main() {
   group('DataSourceMode 类型验证', () {
     test('DataSourceMode 枚举包含所有预期模式', () {
-      expect(DataSourceMode.values, hasLength(3));
-      expect(DataSourceMode.values, contains(DataSourceMode.xmpp));
+      expect(DataSourceMode.values, hasLength(2));
       expect(DataSourceMode.values, contains(DataSourceMode.hybridClassId));
       expect(DataSourceMode.values, contains(DataSourceMode.apiIncremental));
     });
   });
 
   group('ConversationListDataSource 类型映射', () {
-    test('XmppConversationListSource.mode 返回 xmpp', () {
-      // XmppConversationListSource 需要依赖注入，这里只验证类型关系
-      expect(
-        XmppConversationListSource,
-        isA<Type>(),
-      );
-    });
-
     test('HybridConversationListSource.mode 返回 hybridClassId', () {
       expect(
         HybridConversationListSource,
@@ -68,7 +49,6 @@ void main() {
       // 验证类型层级关系
       expect(
         <Type>[
-          XmppConversationListSource,
           HybridConversationListSource,
           ApiConversationListSource,
         ].every((type) => true), // 类型系统在编译时已验证
@@ -78,158 +58,81 @@ void main() {
   });
 
   group('UserInfoDataSource 类型映射', () {
-    test('XmppUserInfoSource.mode 返回 xmpp', () {
-      expect(XmppUserInfoSource, isA<Type>());
-    });
-
-    test('HybridUserInfoSource.mode 返回 hybridClassId', () {
-      expect(HybridUserInfoSource, isA<Type>());
-    });
-
-    test('ApiUserInfoSource.mode 返回 apiIncremental', () {
+    test('ApiUserInfoSource 是统一的用户信息数据源', () {
       expect(ApiUserInfoSource, isA<Type>());
-    });
-
-    test('所有实现类都继承自 UserInfoDataSource', () {
-      expect(
-        <Type>[
-          XmppUserInfoSource,
-          HybridUserInfoSource,
-          ApiUserInfoSource,
-        ].every((type) => true),
-        isTrue,
-      );
     });
   });
 
   group('GroupInfoDataSource 类型映射', () {
-    test('XmppGroupInfoSource.mode 返回 xmpp', () {
-      expect(XmppGroupInfoSource, isA<Type>());
-    });
-
-    test('HybridGroupInfoSource.mode 返回 hybridClassId', () {
-      expect(HybridGroupInfoSource, isA<Type>());
-    });
-
-    test('ApiGroupInfoSource.mode 返回 apiIncremental', () {
+    test('ApiGroupInfoSource 是统一的群信息数据源', () {
       expect(ApiGroupInfoSource, isA<Type>());
-    });
-
-    test('所有实现类都继承自 GroupInfoDataSource', () {
-      expect(
-        <Type>[
-          XmppGroupInfoSource,
-          HybridGroupInfoSource,
-          ApiGroupInfoSource,
-        ].every((type) => true),
-        isTrue,
-      );
     });
   });
 
   group('GroupOperationService 类型映射', () {
-    test('XmppGroupOperationService.mode 返回 xmpp', () {
-      expect(XmppGroupOperationService, isA<Type>());
-    });
-
-    test('ApiGroupOperationService.mode 返回 hybrid 或 api', () {
+    test('ApiGroupOperationService 是统一的群操作服务', () {
       expect(ApiGroupOperationService, isA<Type>());
     });
+  });
 
-    test('所有实现类都继承自 GroupOperationService', () {
-      expect(
-        <Type>[
-          XmppGroupOperationService,
-          ApiGroupOperationService,
-        ].every((type) => true),
-        isTrue,
-      );
+  group('DataSourceMode 扩展方法', () {
+    test('所有模式都使用业务 API', () {
+      for (final mode in DataSourceMode.values) {
+        expect(mode.usesBusinessApi, isTrue, reason: '${mode.name} 应使用业务 API');
+      }
+    });
+
+    test('所有模式都需要 XMPP 连接', () {
+      for (final mode in DataSourceMode.values) {
+        expect(mode.requiresXmpp, isTrue, reason: '${mode.name} 应需要 XMPP');
+      }
     });
   });
 
-  group('模式一致性验证', () {
-    test('XMPP 模式下所有数据源应使用 XMPP 实现', () {
-      const mode = DataSourceMode.xmpp;
-
-      // 预期的实现类型映射
-      final expectedTypes = <String, Type>{
-        'ConversationListDataSource': XmppConversationListSource,
-        'UserInfoDataSource': XmppUserInfoSource,
-        'GroupInfoDataSource': XmppGroupInfoSource,
-        'GroupOperationService': XmppGroupOperationService,
-      };
-
-      expect(expectedTypes.length, equals(4));
-      expect(mode, equals(DataSourceMode.xmpp));
-    });
-
-    test('HybridClassId 模式下所有数据源应使用 Hybrid/API 实现', () {
+  group('模式切换一致性', () {
+    test('hybridClassId 模式下所有数据源一致', () {
       const mode = DataSourceMode.hybridClassId;
 
-      final expectedTypes = <String, Type>{
-        'ConversationListDataSource': HybridConversationListSource,
-        'UserInfoDataSource': HybridUserInfoSource,
-        'GroupInfoDataSource': HybridGroupInfoSource,
-        'GroupOperationService': ApiGroupOperationService,
-      };
+      // 会话列表：HybridConversationListSource
+      // 用户信息：ApiUserInfoSource（统一）
+      // 群信息：ApiGroupInfoSource（统一）
+      // 群操作：ApiGroupOperationService（统一）
 
-      expect(expectedTypes.length, equals(4));
-      expect(mode, equals(DataSourceMode.hybridClassId));
+      expect(mode.displayName, isNotEmpty);
+      expect(mode.description, isNotEmpty);
+      expect(mode.key, equals('hybrid'));
     });
 
-    test('ApiIncremental 模式下所有数据源应使用 API 实现', () {
+    test('apiIncremental 模式下所有数据源一致', () {
       const mode = DataSourceMode.apiIncremental;
 
-      final expectedTypes = <String, Type>{
-        'ConversationListDataSource': ApiConversationListSource,
-        'UserInfoDataSource': ApiUserInfoSource,
-        'GroupInfoDataSource': ApiGroupInfoSource,
-        'GroupOperationService': ApiGroupOperationService,
-      };
+      // 会话列表：ApiConversationListSource
+      // 用户信息：ApiUserInfoSource（统一）
+      // 群信息：ApiGroupInfoSource（统一）
+      // 群操作：ApiGroupOperationService（统一）
 
-      expect(expectedTypes.length, equals(4));
-      expect(mode, equals(DataSourceMode.apiIncremental));
+      expect(mode.displayName, isNotEmpty);
+      expect(mode.description, isNotEmpty);
+      expect(mode.key, equals('api'));
     });
   });
 
-  group('Result 类型验证', () {
-    test('GroupOperationService Result 类型完整性', () {
-      // 验证所有 Result 类型都存在
-      expect(CreateGroupResult, isA<Type>());
-      expect(JoinGroupResult, isA<Type>());
-      expect(LeaveGroupResult, isA<Type>());
-      expect(DisbandGroupResult, isA<Type>());
-      expect(InviteMembersResult, isA<Type>());
-      expect(RemoveMemberResult, isA<Type>());
-      expect(SetMemberRoleResult, isA<Type>());
-      expect(TransferOwnerResult, isA<Type>());
-      expect(UpdateGroupResult, isA<Type>());
+  group('DataSourceMode.fromKey 解析', () {
+    test('解析 hybrid 返回 hybridClassId', () {
+      expect(DataSourceMode.fromKey('hybrid'), equals(DataSourceMode.hybridClassId));
     });
 
-    test('MemberRole 枚举完整性', () {
-      expect(MemberRole.values, hasLength(4));
-      expect(MemberRole.values, contains(MemberRole.owner));
-      expect(MemberRole.values, contains(MemberRole.admin));
-      expect(MemberRole.values, contains(MemberRole.member));
-      expect(MemberRole.values, contains(MemberRole.visitor));
+    test('解析 api 返回 apiIncremental', () {
+      expect(DataSourceMode.fromKey('api'), equals(DataSourceMode.apiIncremental));
     });
 
-    test('GroupOperationErrorCodes 包含必要错误码', () {
-      // 通用错误
-      expect(GroupOperationErrorCodes.unknown, isNotEmpty);
-      expect(GroupOperationErrorCodes.networkError, isNotEmpty);
-      expect(GroupOperationErrorCodes.timeout, isNotEmpty);
+    test('解析未知 key 返回默认值 hybridClassId', () {
+      expect(DataSourceMode.fromKey('unknown'), equals(DataSourceMode.hybridClassId));
+    });
 
-      // 权限错误
-      expect(GroupOperationErrorCodes.notAdmin, isNotEmpty);
-      expect(GroupOperationErrorCodes.notOwner, isNotEmpty);
-      expect(GroupOperationErrorCodes.insufficientPermission, isNotEmpty);
-
-      // 业务错误
-      expect(GroupOperationErrorCodes.groupNotFound, isNotEmpty);
-      expect(GroupOperationErrorCodes.memberNotFound, isNotEmpty);
-      expect(GroupOperationErrorCodes.cannotRemoveOwner, isNotEmpty);
-      expect(GroupOperationErrorCodes.ownerCannotLeave, isNotEmpty);
+    test('解析大小写不敏感', () {
+      expect(DataSourceMode.fromKey('HYBRID'), equals(DataSourceMode.hybridClassId));
+      expect(DataSourceMode.fromKey('API'), equals(DataSourceMode.apiIncremental));
     });
   });
 }

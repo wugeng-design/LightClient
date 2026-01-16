@@ -1,6 +1,6 @@
 /// 数据源对比调试页面
 ///
-/// 同时展示三种数据源（XMPP / Hybrid / API）的会话列表，
+/// 同时展示两种数据源（Hybrid / API）的会话列表，
 /// 便于对比数据差异。点击群聊后，子页面保持对应的数据源模式。
 library;
 
@@ -15,14 +15,13 @@ import 'comparison_navigation.dart';
 
 /// 数据源对比调试页面
 ///
-/// 包含四个 Tab：
-/// - XMPP：纯 XMPP 数据源的会话列表
+/// 包含三个 Tab：
 /// - 混合：ClassId + XMPP 混合数据源的会话列表
 /// - API：全 API 增量数据源的会话列表
-/// - 对比指标：三者的差异分析
+/// - 对比指标：两者的差异分析
 ///
 /// 功能特点：
-/// - 并行获取三个数据源的数据
+/// - 并行获取两个数据源的数据
 /// - 点击会话时保持对应的数据源模式
 /// - 一致性问题分析和展示
 class DataSourceComparisonPage extends ConsumerStatefulWidget {
@@ -41,7 +40,7 @@ class _DataSourceComparisonPageState
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -58,7 +57,6 @@ class _DataSourceComparisonPageState
         bottom: TabBar(
           controller: _tabController,
           tabs: [
-            _buildTab(DataSourceMode.xmpp),
             _buildTab(DataSourceMode.hybridClassId),
             _buildTab(DataSourceMode.apiIncremental),
             const Tab(
@@ -79,7 +77,6 @@ class _DataSourceComparisonPageState
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildXmppPanel(),
           _buildHybridPanel(),
           _buildApiPanel(),
           const ComparisonMetricsPanel(),
@@ -108,17 +105,6 @@ class _DataSourceComparisonPageState
           ),
         ],
       ),
-    );
-  }
-
-  /// 构建 XMPP 面板
-  Widget _buildXmppPanel() {
-    final conversationsAsync = ref.watch(xmppComparisonConversationsProvider);
-
-    return ComparisonConversationListPanel(
-      mode: DataSourceMode.xmpp,
-      conversationsAsync: conversationsAsync,
-      onRefresh: () => ref.invalidate(xmppComparisonConversationsProvider),
     );
   }
 
@@ -160,15 +146,6 @@ class _DataSourceComparisonPageState
         top: false,
         child: Row(
           children: [
-            // XMPP 状态
-            _buildStatusChip(
-              'XMPP',
-              metrics.xmpp.count,
-              metrics.xmpp.isLoading,
-              metrics.xmpp.hasError,
-              Colors.blue,
-            ),
-            const SizedBox(width: 8),
             // Hybrid 状态
             _buildStatusChip(
               '混合',
@@ -277,7 +254,6 @@ class _DataSourceComparisonPageState
 
   /// 刷新所有数据源
   void _onRefresh() {
-    ref.invalidate(xmppComparisonConversationsProvider);
     ref.invalidate(hybridComparisonConversationsProvider);
     ref.invalidate(apiComparisonConversationsProvider);
 

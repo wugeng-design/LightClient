@@ -354,10 +354,6 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
         case DataSourceMode.hybridClassId:
           // 混合模式：班级群用班级 API，非班级群用 XMPP
           await _refreshMembersHybrid();
-
-        case DataSourceMode.xmpp:
-          // 纯 XMPP 模式：通过 XMPP 查询成员
-          await _refreshMembersFromXmpp();
       }
 
       // 刷新 UI
@@ -573,6 +569,10 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
 
   /// 判断是否可以管理该成员
   bool _canManageMember(GroupRole myRole, ImGroupMember member, bool isClassGroup) {
+    // ⭐ hybridClassId 模式下服务器不支持群成员管理
+    final mode = ref.read(conversationListDataSourceModeProvider);
+    if (mode == DataSourceMode.hybridClassId) return false;
+
     // ⭐ 班级群禁用成员管理（通过数据库 classId 判断）
     if (isClassGroup) return false;
     if (_isCurrentUser(member.memberXmppJid)) return false;

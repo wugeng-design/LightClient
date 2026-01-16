@@ -1,22 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../presentation/providers/conversation/conversation_provider.dart'
-    show apiUsersDaoProvider, vCardsDaoProvider;
-import '../../conversations/datasources/conversation_list_data_source_provider.dart'
-    show conversationListDataSourceModeProvider;
-import '../../conversations/datasources/data_source_mode.dart';
+    show apiUsersDaoProvider;
 import 'api_user_info_source.dart';
-import 'hybrid_user_info_source.dart';
 import 'user_info_data_source.dart';
 import 'user_info_dto.dart';
-import 'xmpp_user_info_source.dart';
 
 /// 用户信息数据源 Provider
 ///
-/// 根据 DataSourceMode 配置创建对应的数据源实现：
-/// - xmpp: XmppUserInfoSource（仅 VCards）
-/// - hybridClassId: HybridUserInfoSource（ApiUsers + VCards）
-/// - apiIncremental: ApiUserInfoSource（仅 ApiUsers）
+/// 统一从 ApiUsers 表获取用户信息
 ///
 /// 使用方式：
 /// ```dart
@@ -29,28 +21,8 @@ import 'xmpp_user_info_source.dart';
 /// final userInfoStream = ref.watch(userInfoDataSourceProvider).watchUserInfo(bareJid);
 /// ```
 final userInfoDataSourceProvider = Provider<UserInfoDataSource>((ref) {
-  final mode = ref.watch(conversationListDataSourceModeProvider);
-
-  switch (mode) {
-    case DataSourceMode.xmpp:
-      // 纯 XMPP 模式：仅使用 VCards
-      final vCardsDao = ref.watch(vCardsDaoProvider);
-      return XmppUserInfoSource(vCardsDao: vCardsDao);
-
-    case DataSourceMode.hybridClassId:
-      // 混合模式：ApiUsers 优先，VCards 兜底
-      final apiUsersDao = ref.watch(apiUsersDaoProvider);
-      final vCardsDao = ref.watch(vCardsDaoProvider);
-      return HybridUserInfoSource(
-        apiUsersDao: apiUsersDao,
-        vCardsDao: vCardsDao,
-      );
-
-    case DataSourceMode.apiIncremental:
-      // API 增量模式：仅使用 ApiUsers
-      final apiUsersDao = ref.watch(apiUsersDaoProvider);
-      return ApiUserInfoSource(apiUsersDao: apiUsersDao);
-  }
+  final apiUsersDao = ref.watch(apiUsersDaoProvider);
+  return ApiUserInfoSource(apiUsersDao: apiUsersDao);
 });
 
 /// 用户信息 Stream Provider

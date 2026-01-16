@@ -30,7 +30,7 @@ import '../group/detail/group_detail_page.dart';
 ///   context,
 ///   groupBareJid: conversation.roomBareJid,
 ///   groupName: conversation.name,
-///   mode: DataSourceMode.xmpp,  // 使用 XMPP 数据源
+///   mode: DataSourceMode.hybridClassId,
 /// );
 /// ```
 class ComparisonNavigator {
@@ -185,8 +185,6 @@ class _DataSourceModeIndicator extends StatelessWidget {
 
   Color _getModeColor(DataSourceMode mode) {
     switch (mode) {
-      case DataSourceMode.xmpp:
-        return Colors.blue;
       case DataSourceMode.hybridClassId:
         return Colors.orange;
       case DataSourceMode.apiIncremental:
@@ -200,8 +198,6 @@ class _DataSourceModeIndicator extends StatelessWidget {
 /// 用于 UI 组件根据数据源模式显示不同颜色
 Color getDataSourceModeColor(DataSourceMode mode) {
   switch (mode) {
-    case DataSourceMode.xmpp:
-      return Colors.blue;
     case DataSourceMode.hybridClassId:
       return Colors.orange;
     case DataSourceMode.apiIncremental:
@@ -212,8 +208,6 @@ Color getDataSourceModeColor(DataSourceMode mode) {
 /// 获取当前数据源模式的图标
 IconData getDataSourceModeIcon(DataSourceMode mode) {
   switch (mode) {
-    case DataSourceMode.xmpp:
-      return Icons.cloud_queue; // XMPP 云图标
     case DataSourceMode.hybridClassId:
       return Icons.sync_alt; // 混合同步图标
     case DataSourceMode.apiIncremental:
