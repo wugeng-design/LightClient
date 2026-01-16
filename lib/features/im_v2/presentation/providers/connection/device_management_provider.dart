@@ -11,7 +11,7 @@
 /// 当前状态：功能暂不可用，等待后端 API 支持
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/entities/device_info.dart';
+import '../../../domain/entities/device_info.dart';
 
 /// 设备列表 Provider
 ///

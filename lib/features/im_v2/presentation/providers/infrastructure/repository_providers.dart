@@ -7,9 +7,13 @@ import '../../../data/protocol/serializers/message_serializer.dart';
 import '../../../data/repositories/connection_repository_impl.dart';
 import '../../../data/repositories/group_repository_impl.dart';
 import '../../../data/repositories/message_repository_impl.dart';
+import '../../../data/repositories/presence_repository_impl.dart';
+import '../../../data/repositories/sync_repository_impl.dart';
 import '../../../domain/repositories/connection_repository.dart';
 import '../../../domain/repositories/group_repository.dart';
 import '../../../domain/repositories/message_repository.dart';
+import '../../../domain/repositories/presence_repository.dart';
+import '../../../domain/repositories/sync_repository.dart';
 import 'api_data_providers.dart' show apiGroupsDaoProvider;
 import '../connection/connection_provider.dart';
 import '../conversation/conversation_provider.dart';
@@ -84,4 +88,46 @@ final groupRepositoryProvider = Provider<GroupRepository>((ref) {
     currentUserNickname: currentUserNickname,
     currentUserBareJid: currentUserBareJid,
   );
+});
+
+/// SyncRepository Provider - 同步管理 Domain 层接口
+///
+/// 同步管理 Repository，封装 DataSyncOrchestrator 和 DAOs
+///
+/// v3.0: 已迁移到 DataSyncOrchestrator（新架构）
+final syncRepositoryProvider = Provider<SyncRepository>((ref) {
+  final dataSyncOrchestrator = ref.watch(dataSyncOrchestratorProvider);
+  final tasksDao = ref.watch(mamSyncTasksDaoProvider);
+  final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
+  final rosterDao = ref.watch(rosterDaoProvider);
+
+  final repository = SyncRepositoryImpl(
+    dataSyncOrchestrator: dataSyncOrchestrator,
+    tasksDao: tasksDao,
+    syncMetaDao: syncMetaDao,
+    rosterDao: rosterDao,
+  );
+
+  ref.onDispose(() {
+    repository.dispose();
+  });
+
+  return repository;
+});
+
+/// PresenceRepository Provider - 在线状态管理 Domain 层接口
+final presenceRepositoryProvider = Provider<PresenceRepository>((ref) {
+  final sendCoordinator = ref.watch(sendCoordinatorProvider);
+  final eventBus = ref.watch(imEventBusRequiredProvider);
+
+  final repository = PresenceRepositoryImpl(
+    sendCoordinator: sendCoordinator,
+    eventBus: eventBus,
+  );
+
+  ref.onDispose(() {
+    repository.dispose();
+  });
+
+  return repository;
 });

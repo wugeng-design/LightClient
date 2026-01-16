@@ -20,7 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/usecases/notification/notification_usecases.dart';
 import '../conversation/conversation_provider.dart' show conversationRepositoryProvider;
-import '../push_providers.dart';
+import '../push/push_providers.dart';
 
 // ===========================================================================
 // UpdateBadgeCountUseCase

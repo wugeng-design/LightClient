@@ -18,36 +18,10 @@
 /// - WatchUserPresenceUseCase: 监听用户在线状态
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/repositories/presence_repository_impl.dart';
 import '../../../domain/entities/im_presence.dart';
-import '../../../domain/repositories/presence_repository.dart';
 import '../../../domain/usecases/user/user_info_usecases.dart';
 import '../conversation/conversation_provider.dart' show contactRepositoryProvider;
-import '../connection/im_module_provider.dart' show imEventBusRequiredProvider;
-import '../infrastructure/coordinator_providers.dart' show sendCoordinatorProvider;
-
-// ===========================================================================
-// PresenceRepository Provider
-// ===========================================================================
-
-/// PresenceRepository Provider
-///
-/// 在线状态管理 Repository
-final presenceRepositoryProvider = Provider<PresenceRepository>((ref) {
-  final sendCoordinator = ref.watch(sendCoordinatorProvider);
-  final eventBus = ref.watch(imEventBusRequiredProvider);
-
-  final repository = PresenceRepositoryImpl(
-    sendCoordinator: sendCoordinator,
-    eventBus: eventBus,
-  );
-
-  ref.onDispose(() {
-    repository.dispose();
-  });
-
-  return repository;
-});
+import '../infrastructure/repository_providers.dart' show presenceRepositoryProvider;
 
 // ===========================================================================
 // GetUserProfileUseCase

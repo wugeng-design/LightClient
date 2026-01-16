@@ -31,7 +31,7 @@ import '../../data/models/notification_device_model.dart';
 import '../../data/services/push/apns_push_service.dart';
 import '../../data/services/push/notification_permission_service.dart';
 import '../../data/services/push/push_notification_service.dart';
-import '../providers/push_providers.dart';
+import '../providers/push/push_providers.dart';
 import 'push_navigation_handler.dart';
 
 /// 推送服务初始化器

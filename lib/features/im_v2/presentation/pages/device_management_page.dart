@@ -8,7 +8,7 @@ import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/common/async_value_builder.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../../domain/entities/device_info.dart';
-import '../providers/device_management_provider.dart';
+import '../providers/connection/device_management_provider.dart';
 import '../theme/im_design_tokens.dart';
 import '../utils/time_formatter.dart';
 

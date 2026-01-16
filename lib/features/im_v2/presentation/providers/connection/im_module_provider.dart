@@ -61,7 +61,7 @@ import 'package:arise_edx/core/storage/secure_storage_service.dart'
     show secureStorageServiceProvider;
 
 import '../user/im_session_provider.dart' show imSessionProvider;
-import '../push_providers.dart' show pushNotificationServiceProvider;
+import '../push/push_providers.dart' show pushNotificationServiceProvider;
 
 // ===========================================================================
 // ImModuleManager Provider

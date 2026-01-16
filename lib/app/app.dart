@@ -8,7 +8,7 @@ import '../core/services/app_lifecycle_service.dart';
 import '../features/auth/presentation/pages/login_page.dart';
 import '../features/auth/presentation/pages/reset_password_page.dart';
 import '../features/auth/presentation/providers/auth_provider.dart';
-import '../features/im_v2/presentation/providers/push_providers.dart';
+import '../features/im_v2/presentation/providers/push/push_providers.dart';
 import '../features/im_v2/presentation/services/push_initializer.dart';
 import '../features/im_v2/presentation/services/push_navigation_handler.dart';
 import '../shared/providers/agreement_provider.dart';

@@ -20,45 +20,10 @@
 /// - StopBackgroundGapDetectionUseCase: 停止后台 Gap 检测
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/repositories/sync_repository_impl.dart';
-import '../../../domain/repositories/sync_repository.dart';
+import '../../../domain/repositories/sync_repository.dart' show SyncStatusInfo, MamSyncTaskInfo;
 import '../../../domain/usecases/sync/sync_usecases.dart';
-import '../infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider;
-import '../conversation/conversation_provider.dart'
-    show
-        mamSyncTasksDaoProvider,
-        conversationSyncMetaDaoProvider,
-        rosterDaoProvider;
-
-// ===========================================================================
-// SyncRepository Provider
-// ===========================================================================
-
-/// SyncRepository Provider
-///
-/// 同步管理 Repository，封装 DataSyncOrchestrator 和 DAOs
-///
-/// v3.0: 已迁移到 DataSyncOrchestrator（新架构）
-final syncRepositoryProvider = Provider<SyncRepository>((ref) {
-  // v3.0: 使用新的 DataSyncOrchestrator
-  final dataSyncOrchestrator = ref.watch(dataSyncOrchestratorProvider);
-  final tasksDao = ref.watch(mamSyncTasksDaoProvider);
-  final syncMetaDao = ref.watch(conversationSyncMetaDaoProvider);
-  final rosterDao = ref.watch(rosterDaoProvider);
-
-  final repository = SyncRepositoryImpl(
-    dataSyncOrchestrator: dataSyncOrchestrator,
-    tasksDao: tasksDao,
-    syncMetaDao: syncMetaDao,
-    rosterDao: rosterDao,
-  );
-
-  ref.onDispose(() {
-    repository.dispose();
-  });
-
-  return repository;
-});
+import '../conversation/conversation_provider.dart' show conversationSyncMetaDaoProvider;
+import '../infrastructure/repository_providers.dart' show syncRepositoryProvider;
 
 // ===========================================================================
 // TriggerManualSyncUseCase

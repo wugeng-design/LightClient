@@ -2,18 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/im_config.dart';
 import '../../../core/logging/im_logger.dart';
 import 'conversation_usecase_providers.dart';
-import '../connection/im_module_provider.dart' show imModuleManagerProvider;
 import '../../../domain/usecases/conversation/conversation_usecases.dart'
     show PinConversationParams;
-import '../../../data/infrastructure/database/app_database.dart' hide Conversation;
-import '../../../data/infrastructure/database/daos/conversations_dao.dart';
-import '../../../data/infrastructure/database/daos/groups_dao.dart';
-import '../../../data/infrastructure/database/daos/vcards_dao.dart';
-import '../../../data/infrastructure/database/daos/roster_dao.dart';
-import '../../../data/infrastructure/database/daos/api_users_dao.dart';
-import '../../../data/infrastructure/database/daos/retracted_originals_dao.dart';
-import '../../../data/infrastructure/database/daos/mam_sync_tasks_dao.dart';
-import '../../../data/infrastructure/database/daos/conversation_sync_meta_dao.dart';
 import '../../../data/repositories/contact_repository_impl.dart';
 import '../../../data/repositories/conversation_repository_impl.dart';
 import '../../../domain/entities/conversation.dart';
@@ -21,6 +11,12 @@ import '../../../domain/repositories/contact_repository.dart';
 import '../../../domain/repositories/conversation_repository.dart';
 import '../../../domain/usecases/contact/get_contact_info_usecase.dart';
 import '../infrastructure/api_data_providers.dart' show imApiClientProvider;
+
+// P3/P4 重构：Database 和 DAO Providers 已迁移到 data 层
+// import 用于本文件内部使用，export 保持向后兼容
+import '../../../data/providers/dao_providers.dart';
+export '../../../data/providers/database_providers.dart';
+export '../../../data/providers/dao_providers.dart';
 
 // ===========================================================================
 // Auth → IM 账号映射
@@ -69,156 +65,8 @@ final imConfigProvider = Provider<ImConfig>((ref) {
 // 6. 数据库版本升级：迁移逻辑在 AppDatabase，此处不涉及
 // ===========================================================================
 
-/// 数据库 Provider（响应式版本）
-///
-/// Phase R27.1: 修复状态同步问题
-/// 监听 ImModuleManager.databaseStream，当数据库状态变化时实时同步
-///
-/// 架构改进：
-/// - ImModuleManager 拥有数据库的完整生命周期
-/// - 通过 databaseStream 监听数据库状态变化
-/// - UI 层通过此 Provider 访问数据库，实时响应 initialize/shutdown
-/// - 数据库由 ImModuleManager.shutdown() 关闭
-///
-/// 路径: Documents/users/{userId}/im/db/im.db
-final appDatabaseProvider = StreamProvider<AppDatabase?>((ref) async* {
-  final manager = ref.watch(imModuleManagerProvider);
-
-  // 首先返回当前数据库状态
-  yield manager.database as AppDatabase?;
-
-  // 然后监听状态变化，每次数据库变化都重新获取
-  await for (final db in manager.databaseStream) {
-    yield db as AppDatabase?;
-  }
-});
-
-/// 数据库 Provider（非空版本）
-///
-/// Phase R27.1: 适配 StreamProvider，处理 AsyncValue
-/// 用于已连接 IM 状态下的数据库访问
-/// 如果未连接 IM 会抛出异常，调用前应确保 IM 已连接
-final appDatabaseRequiredProvider = Provider<AppDatabase>((ref) {
-  final dbAsync = ref.watch(appDatabaseProvider);
-
-  // StreamProvider 返回 AsyncValue，需要处理三种状态
-  return dbAsync.when(
-    data: (db) {
-      if (db == null) {
-        throw StateError('数据库未初始化：IM 未连接');
-      }
-      return db;
-    },
-    // Phase R27.1.1: Hot reload 修复 - loading 状态时尝试获取当前值
-    loading: () {
-      // Hot reload 时，可能还在 loading 状态，但 manager.database 可能已经有值
-      // 尝试直接从 manager 获取当前数据库
-      final manager = ref.read(imModuleManagerProvider);
-      final db = manager.database as AppDatabase?;
-      if (db == null) {
-        throw StateError('数据库正在初始化');
-      }
-      return db;
-    },
-    error: (err, stack) => throw err,
-  );
-});
-
-/// ConversationsDao Provider
-///
-/// Phase 15.1: 使用 appDatabaseRequiredProvider 确保数据库已初始化
-final conversationsDaoProvider = Provider<ConversationsDao>((ref) {
-  final database = ref.watch(appDatabaseRequiredProvider);
-  imLog('📋 conversationsDaoProvider 创建新 DAO，database=$database', tag: 'ConvProvider');
-  return ConversationsDao(database);
-});
-
-/// VCardsDao Provider
-///
-/// v18 重构：纯 XMPP vCard 数据存储
-///
-/// 数据来源：
-/// - XMPP vCard：用户名片信息
-/// - 通讯录 API：作为 fallback
-///
-/// 使用场景：
-/// - 消息显示发送者头像和昵称
-/// - 联系人列表展示
-/// - 群成员列表展示
-/// - @提及选择
-final vCardsDaoProvider = Provider<VCardsDao>((ref) {
-  final database = ref.watch(appDatabaseRequiredProvider);
-  return VCardsDao(database);
-});
-
-/// RosterDao Provider
-///
-/// v18 重构：纯 XMPP Roster 数据存储
-///
-/// 数据来源：
-/// - XMPP Roster Push：服务端推送好友关系变化
-/// - XMPP Roster Get：主动获取好友列表
-///
-/// 使用场景：
-/// - 通讯录列表展示
-/// - 好友请求处理
-/// - XMPP 订阅状态管理
-final rosterDaoProvider = Provider<RosterDao>((ref) {
-  final database = ref.watch(appDatabaseRequiredProvider);
-  return RosterDao(database);
-});
-
-/// ApiUsersDao Provider
-///
-/// v18 新增：业务 API 用户数据存储
-///
-/// 数据来源：
-/// - 业务 API：用户信息接口（uid, name, avatar, role, gender）
-///
-/// 使用场景：
-/// - 用户详情展示（优先于 VCards）
-/// - 权限判断（role 字段）
-/// - 业务数据查询
-final apiUsersDaoProvider = Provider<ApiUsersDao>((ref) {
-  final database = ref.watch(appDatabaseRequiredProvider);
-  return ApiUsersDao(database);
-});
-
-/// GroupsDao Provider
-///
-/// Phase 17: 群组数据访问
-/// 提供群组信息（群名、成员等）
-final groupsDaoProvider = Provider<GroupsDao>((ref) {
-  final database = ref.watch(appDatabaseRequiredProvider);
-  return GroupsDao(database);
-});
-
-/// RetractedOriginalsDao Provider
-///
-/// Phase 24: 撤回消息原文临时存储
-/// 用于"重新编辑"功能
-final retractedOriginalsDaoProvider = Provider<RetractedOriginalsDao>((ref) {
-  final database = ref.watch(appDatabaseRequiredProvider);
-  return RetractedOriginalsDao(database);
-});
-
-/// MamSyncTasksDao Provider
-///
-/// MAM 完整性同步系统 - 同步任务管理
-/// 管理时间片同步任务的创建、更新、查询
-final mamSyncTasksDaoProvider = Provider<MamSyncTasksDao>((ref) {
-  final database = ref.watch(appDatabaseRequiredProvider);
-  return MamSyncTasksDao(database);
-});
-
-/// ConversationSyncMetaDao Provider
-///
-/// MAM 完整性同步系统 - 同步元数据管理
-/// 记录每个会话的同步进度和状态
-final conversationSyncMetaDaoProvider = Provider<ConversationSyncMetaDao>((ref) {
-  final database = ref.watch(appDatabaseRequiredProvider);
-  return ConversationSyncMetaDao(database);
-});
+// Database 和 DAO Providers 已迁移到 data/providers/
+// 通过 import/export 语句保持向后兼容
 
 /// GetContactInfoUseCase Provider
 ///
