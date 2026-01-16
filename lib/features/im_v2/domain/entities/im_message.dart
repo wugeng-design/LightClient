@@ -121,17 +121,18 @@ class ImMessage with Debuggable {
   String? get groupBareJid {
     if (!isGroupMessage) return null;
 
-    final fromBareJid = JidHelper.toBareJid(fromJid);
-    final toBareJid = JidHelper.toBareJid(toJid);
+    // 处理空 JID 的情况（收到的群消息 toJid 可能为空）
+    final fromBareJid = fromJid.isNotEmpty ? JidHelper.toBareJid(fromJid) : '';
+    final toBareJid = toJid.isNotEmpty ? JidHelper.toBareJid(toJid) : '';
 
     // 找到包含 conference 的 JID
-    if (JidHelper.isGroupJid(toBareJid)) {
+    if (toBareJid.isNotEmpty && JidHelper.isGroupJid(toBareJid)) {
       return toBareJid;
-    } else if (JidHelper.isGroupJid(fromBareJid)) {
+    } else if (fromBareJid.isNotEmpty && JidHelper.isGroupJid(fromBareJid)) {
       return fromBareJid;
     }
-    // 兜底：使用 toJid
-    return toBareJid;
+    // 兜底：返回非空的那个
+    return fromBareJid.isNotEmpty ? fromBareJid : toBareJid;
   }
 
   /// 获取消息所属的会话 bare JID
@@ -145,21 +146,21 @@ class ImMessage with Debuggable {
   String get conversationBareJid {
     if (isGroupMessage) {
       // 群聊消息：找到包含 conference 的 JID
-      final fromBareJid = JidHelper.toBareJid(fromJid);
-      final toBareJid = JidHelper.toBareJid(toJid);
+      // 处理空 JID 的情况（收到的群消息 toJid 可能为空）
+      final fromBareJid = fromJid.isNotEmpty ? JidHelper.toBareJid(fromJid) : '';
+      final toBareJid = toJid.isNotEmpty ? JidHelper.toBareJid(toJid) : '';
 
-      if (JidHelper.isGroupJid(toBareJid)) {
+      if (toBareJid.isNotEmpty && JidHelper.isGroupJid(toBareJid)) {
         return toBareJid;
-      } else if (JidHelper.isGroupJid(fromBareJid)) {
+      } else if (fromBareJid.isNotEmpty && JidHelper.isGroupJid(fromBareJid)) {
         return fromBareJid;
       }
-      // 兜底：使用 toJid
-      return toBareJid;
+      // 兜底：返回非空的那个
+      return fromBareJid.isNotEmpty ? fromBareJid : toBareJid;
     }
     // 单聊消息：自己发的用 toJid，对方发的用 fromJid
-    return isSentByMe
-        ? JidHelper.toBareJid(toJid)
-        : JidHelper.toBareJid(fromJid);
+    final targetJid = isSentByMe ? toJid : fromJid;
+    return targetJid.isNotEmpty ? JidHelper.toBareJid(targetJid) : '';
   }
 
   /// 获取发送者显示名称

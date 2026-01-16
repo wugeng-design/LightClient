@@ -554,9 +554,14 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
   }
 
   /// 搜索消息（全局搜索）
+  ///
+  /// 只搜索文本消息，排除媒体消息（图片、文件、音频、视频的 body 是 URL）
   Future<List<Message>> searchMessages(String keyword, {int limit = 100}) async {
     final query = select(messages)
-      ..where((m) => m.body.like('%$keyword%') & m.isDeleted.equals(false))
+      ..where((m) =>
+          m.body.like('%$keyword%') &
+          m.contentType.equals('text') & // 只搜索文本消息
+          m.isDeleted.equals(false))
       ..orderBy([(m) => OrderingTerm.desc(m.timestamp)])
       ..limit(limit);
 
@@ -566,6 +571,7 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
   /// 在指定会话内搜索消息（SQL 层筛选）
   ///
   /// Phase 1 优化：将会话筛选从内存移至 SQL 层，减少数据传输和内存操作。
+  /// 只搜索文本消息，排除媒体消息（图片、文件、音频、视频的 body 是 URL）
   ///
   /// [keyword] 搜索关键词
   /// [conversationBareJid] 会话 JID（会自动规范化为 bareJid）
@@ -583,12 +589,14 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
     if (isGroupChat) {
       whereCondition = (m) =>
           m.body.like('%$keyword%') &
+          m.contentType.equals('text') & // 只搜索文本消息
           m.type.equals('groupchat') &
           _matchGroupConversation(m, bareJid) &
           m.isDeleted.equals(false);
     } else {
       whereCondition = (m) =>
           m.body.like('%$keyword%') &
+          m.contentType.equals('text') & // 只搜索文本消息
           m.type.equals('groupchat').not() &
           _matchDirectConversation(m, bareJid) &
           m.isDeleted.equals(false);
@@ -606,6 +614,7 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
   /// 分页搜索消息（游标分页）
   ///
   /// Phase 1 优化：使用时间戳游标代替 offset，避免深分页性能问题。
+  /// 只搜索文本消息，排除媒体消息（图片、文件、音频、视频的 body 是 URL）
   ///
   /// [keyword] 搜索关键词
   /// [beforeTimestamp] 可选，获取此时间之前的消息（用于加载更多）
@@ -617,9 +626,11 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
     String? conversationBareJid,
     int limit = 50,
   }) async {
-    // 基础条件：关键词匹配 + 未删除
+    // 基础条件：关键词匹配 + 只搜索文本消息 + 未删除
     Expression<bool> baseCondition(Messages m) =>
-        m.body.like('%$keyword%') & m.isDeleted.equals(false);
+        m.body.like('%$keyword%') &
+        m.contentType.equals('text') & // 只搜索文本消息
+        m.isDeleted.equals(false);
 
     // 时间条件：如果有游标
     Expression<bool> timeCondition(Messages m) => beforeTimestamp != null
