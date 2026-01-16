@@ -145,9 +145,13 @@ repository.getDocuments(
 
 ### 视频播放逻辑
 - 视频文件（mp4/mov/avi/mkv/webm/m4v/flv）不走下载逻辑
-- 直接使用 `VideoPlayerWidget` 进行应用内播放
+- **优先策略**：如果文件有 MD5，使用 `/api/v2/video/play-by-md5/:md5` 获取转码流
+  - 支持多清晰度自动切换（流畅/标清/高清/超清）
+  - 优先选择 HLS 格式，启动速度更快（~3秒）
+  - 检查转码状态（completed/processing/pending/failed）
+- **降级策略**：如果没有 MD5，使用直接下载链接播放原始文件
 - 复用录播课的视频播放器组件，保持播放体验一致
-- 支持自动播放、全屏、进度条等完整功能
+- 支持自动播放、全屏、进度控制等完整功能
 
 ### 文件处理流程
 ```
@@ -155,7 +159,9 @@ repository.getDocuments(
     ↓
 判断文件类型
     ↓
-├─ 视频文件 → 直接播放（VideoPlayerWidget）
+├─ 视频文件 →
+│   ├─ 有 MD5 → 调用 v2/video 接口获取转码流（HLS/多清晰度）
+│   └─ 无 MD5 → 使用下载链接播放原始文件
 ├─ 图片文件 → 下载后预览（PhotoView）
 ├─ PDF 文件 → 下载后查看（pdfrx）
 └─ 其他文件 → 下载后用系统应用打开
