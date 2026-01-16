@@ -17,7 +17,9 @@ class ApiGroupInfo {
   final String title;
 
   /// 社群 ID（用于分组显示）
-  final String? communityId;
+  ///
+  /// API 返回 int 类型，0 或 null 表示非社区群
+  final int? communityId;
 
   /// 社群名称
   final String? communityName;
@@ -50,7 +52,7 @@ class ApiGroupInfo {
     return ApiGroupInfo(
       bareJid: json['bare_jid'] as String? ?? json['jid'] as String,
       title: json['title'] as String? ?? json['name'] as String? ?? '',
-      communityId: json['community_id'] as String?,
+      communityId: json['community_id'] as int?,
       communityName: json['community_name'] as String?,
       memberVersion: json['member_version'] as int? ?? 0,
       myRole: BusinessRole.fromString(json['my_role'] as String?),
@@ -75,7 +77,7 @@ class ApiGroupInfo {
   ApiGroupInfo copyWith({
     String? bareJid,
     String? title,
-    String? communityId,
+    int? communityId,
     String? communityName,
     int? memberVersion,
     BusinessRole? myRole,

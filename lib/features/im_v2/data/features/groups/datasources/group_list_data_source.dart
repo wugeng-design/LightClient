@@ -68,7 +68,7 @@ abstract class GroupListLocalDataSource {
   Future<List<ApiGroupInfo>> getVisibleGroups();
 
   /// 按社群分组获取群组
-  Future<Map<String?, List<ApiGroupInfo>>> getGroupsByCommunity();
+  Future<Map<int?, List<ApiGroupInfo>>> getGroupsByCommunity();
 
   /// 获取单个群组
   Future<ApiGroupInfo?> getGroup(String bareJid);
@@ -77,5 +77,5 @@ abstract class GroupListLocalDataSource {
   Stream<List<ApiGroupInfo>> watchVisibleGroups();
 
   /// 监听指定社群的群组
-  Stream<List<ApiGroupInfo>> watchGroupsByCommunity(String communityId);
+  Stream<List<ApiGroupInfo>> watchGroupsByCommunity(int communityId);
 }

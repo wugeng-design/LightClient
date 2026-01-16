@@ -997,9 +997,7 @@ class ApiConversationListSource implements ConversationListDataSource {
 
       return ConversationDto(
         id: group.conversationId ?? 0,
-        communityId: group.communityId != null
-            ? int.tryParse(group.communityId!)
-            : null,
+        communityId: group.communityId,
         name: group.title,
         type: type,
         sourceId: group.classId,

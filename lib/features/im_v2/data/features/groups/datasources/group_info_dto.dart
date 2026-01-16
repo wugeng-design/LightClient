@@ -62,7 +62,9 @@ class GroupInfoDto {
   final int? classId;
 
   /// 社区 ID（仅业务数据）
-  final String? communityId;
+  ///
+  /// API 返回 int 类型，0 或 null 表示非社区群
+  final int? communityId;
 
   /// 社区名称（仅业务数据）
   final String? communityName;
@@ -96,7 +98,7 @@ class GroupInfoDto {
     String? avatarUrl,
     int? memberCount,
     int? classId,
-    String? communityId,
+    int? communityId,
     String? communityName,
     int? memberVersion,
     String? myRole,

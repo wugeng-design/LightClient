@@ -142,10 +142,10 @@ class LocalGroupListDataSourceImpl implements GroupListLocalDataSource {
   }
 
   @override
-  Future<Map<String?, List<ApiGroupInfo>>> getGroupsByCommunity() async {
+  Future<Map<int?, List<ApiGroupInfo>>> getGroupsByCommunity() async {
     final allGroups = await getVisibleGroups();
 
-    final result = <String?, List<ApiGroupInfo>>{};
+    final result = <int?, List<ApiGroupInfo>>{};
     for (final group in allGroups) {
       final key = group.communityId;
       result.putIfAbsent(key, () => []).add(group);
@@ -168,7 +168,7 @@ class LocalGroupListDataSourceImpl implements GroupListLocalDataSource {
   }
 
   @override
-  Stream<List<ApiGroupInfo>> watchGroupsByCommunity(String communityId) {
+  Stream<List<ApiGroupInfo>> watchGroupsByCommunity(int communityId) {
     return _apiGroupsDao.watchGroupsByCommunity(communityId).map(
           (groups) => groups.map(_mapToApiGroupInfo).toList(),
         );

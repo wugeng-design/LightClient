@@ -137,7 +137,7 @@ class ApiGroupSyncService implements SyncService {
       conversationId: Value(dto.id), // v21: 保存业务会话 ID
       title: Value(dto.name),
       communityId: dto.communityId != null
-          ? Value(dto.communityId.toString())
+          ? Value(dto.communityId)
           : const Value.absent(),
       memberVersion: dto.memberVersion != null
           ? Value(dto.memberVersion!)

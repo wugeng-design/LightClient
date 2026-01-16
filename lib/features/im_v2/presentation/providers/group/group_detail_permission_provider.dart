@@ -170,6 +170,7 @@ final groupDetailPermissionContextProvider = Provider.family<
   return GroupDetailPermissionContext(
     mode: mode,
     classId: effectiveClassId,
+    isCommunityGroup: unifiedGroup?.isCommunityGroup ?? false,
     isAnnouncementGroup: isAnnouncementAsync.valueOrNull ?? false,
     isBusinessAdmin: isBusinessAdmin,
     xmppRole: xmppRole,

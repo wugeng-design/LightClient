@@ -734,7 +734,8 @@ class ApiGroups extends Table {
   /// 社群 ID（分组用）
   ///
   /// 用于会话列表按社群分组显示
-  TextColumn get communityId => text().nullable()();
+  /// API 返回 int 类型，0 或 null 表示非社区群
+  IntColumn get communityId => integer().nullable()();
 
   /// 社群名称
   TextColumn get communityName => text().nullable()();

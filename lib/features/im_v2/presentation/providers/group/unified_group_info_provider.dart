@@ -131,7 +131,7 @@ UnifiedGroupInfo? _mergeGroupInfo(
     // 班级 ID：仅 ApiGroups 有
     classId: apiGroup?.classId as int?,
     // 社区 ID：仅 ApiGroups 有
-    communityId: apiGroup?.communityId as String?,
+    communityId: apiGroup?.communityId as int?,
     // 社区名称：仅 ApiGroups 有
     communityName: apiGroup?.communityName as String?,
     // 成员版本号：仅 ApiGroups 有

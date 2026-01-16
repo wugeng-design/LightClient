@@ -81,7 +81,9 @@ class UnifiedGroupInfo extends Equatable {
   final int? classId;
 
   /// 社区 ID（仅业务数据）
-  final String? communityId;
+  ///
+  /// API 返回 int 类型，0 或 null 表示非社区群
+  final int? communityId;
 
   /// 社区名称（仅业务数据）
   final String? communityName;
@@ -133,7 +135,9 @@ class UnifiedGroupInfo extends Equatable {
   bool get isClassGroup => classId != null;
 
   /// 是否为社区群
-  bool get isCommunityGroup => communityId != null;
+  ///
+  /// communityId 为 null 或 0 表示非社区群
+  bool get isCommunityGroup => communityId != null && communityId != 0;
 
   /// 是否为群主
   bool get isOwner => myRole.isOwner;
@@ -156,7 +160,7 @@ class UnifiedGroupInfo extends Equatable {
     String? myNickname,
     bool? isJoined,
     int? classId,
-    String? communityId,
+    int? communityId,
     String? communityName,
     int? memberVersion,
     int? conversationId,

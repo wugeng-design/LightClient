@@ -211,7 +211,7 @@ class ApiGroupsDao extends DatabaseAccessor<AppDatabase> with _$ApiGroupsDaoMixi
   /// 按社群分组获取群组
   ///
   /// [communityId] 社群 ID
-  Future<List<ApiGroup>> getGroupsByCommunity(String communityId) async {
+  Future<List<ApiGroup>> getGroupsByCommunity(int communityId) async {
     final query = select(apiGroups)
       ..where((g) => g.communityId.equals(communityId) & g.status.equals('active'))
       ..orderBy([(g) => OrderingTerm.desc(g.syncedAt)]);
@@ -219,7 +219,7 @@ class ApiGroupsDao extends DatabaseAccessor<AppDatabase> with _$ApiGroupsDaoMixi
   }
 
   /// 监听社群下的群组
-  Stream<List<ApiGroup>> watchGroupsByCommunity(String communityId) {
+  Stream<List<ApiGroup>> watchGroupsByCommunity(int communityId) {
     final query = select(apiGroups)
       ..where((g) => g.communityId.equals(communityId) & g.status.equals('active'))
       ..orderBy([(g) => OrderingTerm.desc(g.syncedAt)]);
@@ -229,13 +229,13 @@ class ApiGroupsDao extends DatabaseAccessor<AppDatabase> with _$ApiGroupsDaoMixi
   /// 获取所有社群及其群数量
   ///
   /// 返回 (communityId, communityName, count) 列表
-  Future<List<({String? communityId, String? communityName, int count})>> getCommunityStats() async {
+  Future<List<({int? communityId, String? communityName, int count})>> getCommunityStats() async {
     // 手动分组统计
     final allGroups = await (select(apiGroups)
           ..where((g) => g.status.equals('active')))
         .get();
 
-    final stats = <String?, ({String? communityId, String? communityName, int count})>{};
+    final stats = <int?, ({int? communityId, String? communityName, int count})>{};
 
     for (final group in allGroups) {
       final key = group.communityId;

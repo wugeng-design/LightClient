@@ -22,6 +22,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: 123, // 班级群
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
@@ -35,7 +36,22 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: null,
+        isCommunityGroup: false,
         isAnnouncementGroup: true, // 公告群
+        isBusinessAdmin: true,
+        xmppRole: GroupRole.owner,
+      );
+
+      final permission = service.evaluate(context);
+      expect(permission.canManageMembers, isFalse);
+    });
+
+    test('社区群始终返回 false，即使是业务管理员', () {
+      final context = GroupDetailPermissionContext(
+        mode: DataSourceMode.apiIncremental,
+        classId: null,
+        isCommunityGroup: true, // 社区群
+        isAnnouncementGroup: false,
         isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
       );
@@ -49,6 +65,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.apiIncremental,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: true,
           xmppRole: GroupRole.member, // XMPP 角色不影响 API 模式
@@ -62,6 +79,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.apiIncremental,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: false,
           xmppRole: GroupRole.owner, // 即使是群主
@@ -77,6 +95,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.hybridClassId,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: true,
           xmppRole: GroupRole.owner,
@@ -90,6 +109,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.hybridClassId,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: true,
           xmppRole: GroupRole.owner,
@@ -110,6 +130,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: 123,
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
@@ -123,7 +144,22 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: null,
+        isCommunityGroup: false,
         isAnnouncementGroup: true,
+        isBusinessAdmin: true,
+        xmppRole: GroupRole.owner,
+      );
+
+      final permission = service.evaluate(context);
+      expect(permission.canShowGroupActions, isFalse);
+    });
+
+    test('社区群不显示群操作按钮', () {
+      final context = GroupDetailPermissionContext(
+        mode: DataSourceMode.apiIncremental,
+        classId: null,
+        isCommunityGroup: true, // 社区群
+        isAnnouncementGroup: false,
         isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
       );
@@ -137,6 +173,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.apiIncremental,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: false, // 非管理员
           xmppRole: GroupRole.member,
@@ -152,6 +189,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.hybridClassId,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: true,
           xmppRole: GroupRole.owner,
@@ -172,6 +210,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: 123,
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
@@ -185,7 +224,22 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: null,
+        isCommunityGroup: false,
         isAnnouncementGroup: true,
+        isBusinessAdmin: true,
+        xmppRole: GroupRole.owner,
+      );
+
+      final permission = service.evaluate(context);
+      expect(permission.canDisbandGroup, isFalse);
+    });
+
+    test('社区群不允许解散', () {
+      final context = GroupDetailPermissionContext(
+        mode: DataSourceMode.apiIncremental,
+        classId: null,
+        isCommunityGroup: true, // 社区群
+        isAnnouncementGroup: false,
         isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
       );
@@ -199,6 +253,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.apiIncremental,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: true,
           xmppRole: GroupRole.member,
@@ -212,6 +267,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.apiIncremental,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: false,
           xmppRole: GroupRole.owner, // XMPP 角色在 API 模式不影响
@@ -227,6 +283,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.hybridClassId,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: true,
           xmppRole: GroupRole.owner,
@@ -240,6 +297,7 @@ void main() {
         final context = GroupDetailPermissionContext(
           mode: DataSourceMode.hybridClassId,
           classId: null,
+          isCommunityGroup: false,
           isAnnouncementGroup: false,
           isBusinessAdmin: false,
           xmppRole: GroupRole.owner,
@@ -260,6 +318,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: null,
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: false,
         xmppRole: GroupRole.member,
@@ -273,6 +332,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.hybridClassId,
         classId: 123, // 班级群
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: false,
         xmppRole: GroupRole.member,
@@ -286,6 +346,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.hybridClassId,
         classId: null, // 非班级群
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: false,
         xmppRole: GroupRole.member,
@@ -305,6 +366,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: 123,
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: false,
         xmppRole: GroupRole.member,
@@ -317,6 +379,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: null,
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: false,
         xmppRole: GroupRole.member,
@@ -329,6 +392,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: 123,
+        isCommunityGroup: true,
         isAnnouncementGroup: true,
         isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
@@ -337,6 +401,7 @@ void main() {
       final str = context.toString();
       expect(str, contains('apiIncremental'));
       expect(str, contains('123'));
+      expect(str, contains('isCommunityGroup: true'));
       expect(str, contains('isAnnouncementGroup: true'));
       expect(str, contains('isBusinessAdmin: true'));
       expect(str, contains('owner'));
@@ -382,6 +447,7 @@ void main() {
       final context = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: 123, // 班级群
+        isCommunityGroup: false,
         isAnnouncementGroup: true, // 同时是公告群
         isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
@@ -396,10 +462,30 @@ void main() {
       expect(permission.canRefresh, isTrue);
     });
 
+    test('社区群即使是业务管理员也全部禁用', () {
+      final context = GroupDetailPermissionContext(
+        mode: DataSourceMode.apiIncremental,
+        classId: null,
+        isCommunityGroup: true, // 社区群
+        isAnnouncementGroup: false,
+        isBusinessAdmin: true,
+        xmppRole: GroupRole.owner,
+      );
+
+      final permission = service.evaluate(context);
+
+      expect(permission.canManageMembers, isFalse);
+      expect(permission.canShowGroupActions, isFalse);
+      expect(permission.canDisbandGroup, isFalse);
+      // 社区群支持刷新（apiIncremental 模式）
+      expect(permission.canRefresh, isTrue);
+    });
+
     test('服务是无状态的，可以重复使用', () {
       final context1 = GroupDetailPermissionContext(
         mode: DataSourceMode.apiIncremental,
         classId: null,
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: true,
         xmppRole: GroupRole.member,
@@ -408,6 +494,7 @@ void main() {
       final context2 = GroupDetailPermissionContext(
         mode: DataSourceMode.hybridClassId,
         classId: null,
+        isCommunityGroup: false,
         isAnnouncementGroup: false,
         isBusinessAdmin: true,
         xmppRole: GroupRole.owner,
