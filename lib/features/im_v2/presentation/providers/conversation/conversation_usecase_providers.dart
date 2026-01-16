@@ -1,6 +1,7 @@
 /// 会话管理 UseCase Providers
 ///
 /// Phase 4.4: Provider 瘦身 - 将业务逻辑下沉到 UseCase 层
+/// P6 优化: 移除未使用的便捷 UseCase
 ///
 /// 架构位置：
 /// ```
@@ -8,8 +9,8 @@
 /// ```
 ///
 /// 提供的 UseCase:
-/// - Pin/Unpin/TogglePin: 会话置顶
-/// - Mute/Unmute/ToggleMute: 免打扰
+/// - TogglePin: 会话置顶切换
+/// - Mute/Unmute: 免打扰开关
 /// - Delete: 删除会话
 /// - MarkAsRead: 标记已读
 /// - HandleNewMessage: 处理新消息
@@ -21,24 +22,8 @@ import 'conversation_provider.dart' show conversationRepositoryProvider;
 import '../infrastructure/repository_providers.dart' show messageRepositoryProvider;
 
 // ===========================================================================
-// Pin/Unpin 会话置顶
+// Pin 会话置顶
 // ===========================================================================
-
-/// PinConversationUseCase Provider
-///
-/// 置顶会话（幂等操作）
-final pinConversationUseCaseProvider = Provider<PinConversationUseCase>((ref) {
-  final repository = ref.watch(conversationRepositoryProvider);
-  return PinConversationUseCase(repository);
-});
-
-/// UnpinConversationUseCase Provider
-///
-/// 取消置顶（幂等操作）
-final unpinConversationUseCaseProvider = Provider<UnpinConversationUseCase>((ref) {
-  final repository = ref.watch(conversationRepositoryProvider);
-  return UnpinConversationUseCase(repository);
-});
 
 /// TogglePinConversationUseCase Provider
 ///
@@ -66,14 +51,6 @@ final muteConversationUseCaseProvider = Provider<MuteConversationUseCase>((ref) 
 final unmuteConversationUseCaseProvider = Provider<UnmuteConversationUseCase>((ref) {
   final repository = ref.watch(conversationRepositoryProvider);
   return UnmuteConversationUseCase(repository);
-});
-
-/// ToggleMuteConversationUseCase Provider
-///
-/// 切换免打扰状态
-final toggleMuteConversationUseCaseProvider = Provider<ToggleMuteConversationUseCase>((ref) {
-  final repository = ref.watch(conversationRepositoryProvider);
-  return ToggleMuteConversationUseCase(repository);
 });
 
 // ===========================================================================

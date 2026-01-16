@@ -7,9 +7,18 @@
 /// - 提供同步/异步访问接口
 /// - 支持 occupant JID 映射
 ///
-/// 重构说明 (P0):
+/// 重构说明 (P0/P5):
 /// - 从 group_members_provider.dart 提取，解决职责混杂问题
 /// - 用户缓存与群成员管理是独立的职责
+///
+/// Provider 选择指南：
+/// ┌─────────────────────────────────────────────────────────────────┐
+/// │ 场景                           │ 推荐 Provider                  │
+/// ├─────────────────────────────────────────────────────────────────┤
+/// │ 获取用户信息（通用）           │ cachedApiUserProvider ⭐       │
+/// │ 获取群成员信息（支持占位 JID） │ cachedSmartUserCacheProvider   │
+/// │ 需要 XMPP vCard 原始数据      │ userCacheByJidProvider @deprecated│
+/// └─────────────────────────────────────────────────────────────────┘
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/utils/jid_helper.dart';
