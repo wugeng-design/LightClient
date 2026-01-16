@@ -650,6 +650,10 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
   }
 
   /// 获取最后一条消息
+  ///
+  /// 🔧 v2.7.2 修复：与 _buildConversationMessagesQuery 使用相同的过滤条件
+  /// 确保 getLastMessage() 和 getConversationMessages(limit: 1) 返回相同的消息
+  /// 否则 ConversationSyncHandler._isLastMessage() 判断可能不一致
   Future<Message?> getLastMessage(String conversationBareJid) async {
     // ⭐ 入口规范化：确保 JID 小写化
     final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
@@ -661,11 +665,13 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
       whereCondition = (m) =>
           m.type.equals('groupchat') &
           _matchGroupConversation(m, bareJid) &
+          (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false);
     } else {
       whereCondition = (m) =>
           m.type.equals('groupchat').not() &
           _matchDirectConversation(m, bareJid) &
+          (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false);
     }
 
@@ -683,6 +689,8 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
   /// 🔧 P0 修复：删除消息后需要查询新的最后一条消息。
   /// 该方法返回排除 [excludeMessageId] 后的最后一条消息。
   ///
+  /// 🔧 v2.7.2 修复：与 _buildConversationMessagesQuery 使用相同的过滤条件
+  ///
   /// [conversationBareJid] 会话 JID
   /// [excludeMessageId] 要排除的消息 ID（即将被删除的消息）
   Future<Message?> getSecondLastMessage(
@@ -698,12 +706,14 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
       whereCondition = (m) =>
           m.type.equals('groupchat') &
           _matchGroupConversation(m, bareJid) &
+          (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false) &
           m.id.equals(excludeMessageId).not();
     } else {
       whereCondition = (m) =>
           m.type.equals('groupchat').not() &
           _matchDirectConversation(m, bareJid) &
+          (m.body.equals('').not() | m.fileUrl.isNotNull()) &
           m.isDeleted.equals(false) &
           m.id.equals(excludeMessageId).not();
     }
