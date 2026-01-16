@@ -412,23 +412,38 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
   /// 播放视频文件
   Future<void> _playVideo(BuildContext context, Document document) async {
     try {
-      // 获取视频下载链接
-      final repository = ref.read(documentRepositoryProvider);
-      final url = await repository.getDownloadUrl(document.id);
       final filename = document.file?.filename ?? document.name;
+      final md5 = document.file?.md5;
 
       if (!context.mounted) return;
 
-      // 打开视频播放页面
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => _VideoPlayerPage(
-            videoUrl: url,
-            title: filename,
-            md5: document.file?.md5,
+      // 优先使用 MD5 获取转码流，否则使用直接下载链接
+      if (md5 != null && md5.isNotEmpty) {
+        // 使用 v2/video 接口获取转码流（支持多清晰度、HLS）
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => _VideoPlayerPage(
+              title: filename,
+              md5: md5,
+            ),
           ),
-        ),
-      );
+        );
+      } else {
+        // 降级方案：使用直接下载链接（原始视频文件）
+        final repository = ref.read(documentRepositoryProvider);
+        final url = await repository.getDownloadUrl(document.id);
+
+        if (!context.mounted) return;
+
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => _VideoPlayerPage(
+              title: filename,
+              videoUrl: url,
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -619,19 +634,97 @@ class _ImageViewerPage extends StatelessWidget {
 }
 
 /// 视频播放器页面
-class _VideoPlayerPage extends ConsumerWidget {
+class _VideoPlayerPage extends ConsumerStatefulWidget {
   const _VideoPlayerPage({
-    required this.videoUrl,
     required this.title,
     this.md5,
-  });
+    this.videoUrl,
+  }) : assert(md5 != null || videoUrl != null, '必须提供 md5 或 videoUrl');
 
-  final String videoUrl;
   final String title;
   final String? md5;
+  final String? videoUrl;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_VideoPlayerPage> createState() => _VideoPlayerPageState();
+}
+
+class _VideoPlayerPageState extends ConsumerState<_VideoPlayerPage> {
+  bool _isLoading = false;
+  String? _error;
+  String? _playUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.md5 != null) {
+      _loadVideoByMd5();
+    }
+  }
+
+  /// 通过 MD5 获取转码后的视频流
+  Future<void> _loadVideoByMd5() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final datasource = ref.read(lessonRemoteDatasourceProvider);
+      final videoInfo = await datasource.getVideoUrlByMd5(md5: widget.md5!);
+
+      if (!mounted) return;
+
+      // 检查转码状态
+      final status = videoInfo.status ?? '';
+      if (status != 'completed') {
+        setState(() {
+          _error = _getStatusMessage(status);
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // 检查是否有可用的输出流
+      if (videoInfo.outputs == null || videoInfo.outputs!.isEmpty) {
+        setState(() {
+          _error = '视频转码中，暂无可播放流';
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // 选择播放 URL（优先 HLS）
+      final output = videoInfo.outputs!.firstWhere(
+        (o) => o.format?.toLowerCase() == 'hls',
+        orElse: () => videoInfo.outputs!.first,
+      );
+
+      setState(() {
+        _playUrl = output.url;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = '加载视频失败: $e';
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  String _getStatusMessage(String status) {
+    return switch (status) {
+      'processing' => '视频正在转码中，请稍后再试',
+      'failed' => '视频转码失败',
+      'pending' => '视频等待转码中，请稍后再试',
+      _ => '视频状态异常: $status',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = AppTheme.of(ref);
 
     return Scaffold(
@@ -640,7 +733,7 @@ class _VideoPlayerPage extends ConsumerWidget {
         backgroundColor: theme.surface,
         foregroundColor: theme.textPrimary,
         title: Text(
-          title,
+          widget.title,
           style: const TextStyle(fontSize: 16),
         ),
         centerTitle: true,
@@ -649,13 +742,37 @@ class _VideoPlayerPage extends ConsumerWidget {
       body: Column(
         children: [
           // 视频播放器
-          VideoPlayerWidget(
-            source: VideoSource.url(videoUrl),
-            engine: VideoPlayerEngine.auto,
-            overlay: const FullVideoPlayerOverlay(),
-            autoPlay: true,
-            title: title,
-          ),
+          if (_isLoading)
+            // 加载中
+            Container(
+              height: 250,
+              color: Colors.black,
+              child: const Center(
+                child: CircularProgressIndicator(color: Colors.white),
+              ),
+            )
+          else if (_error != null)
+            // 错误提示
+            Container(
+              height: 250,
+              color: Colors.black,
+              child: Center(
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.white),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          else if (_playUrl != null || widget.videoUrl != null)
+            // 播放视频
+            VideoPlayerWidget(
+              source: VideoSource.url(_playUrl ?? widget.videoUrl!),
+              engine: VideoPlayerEngine.auto,
+              overlay: const FullVideoPlayerOverlay(),
+              autoPlay: true,
+              title: widget.title,
+            ),
           // 视频信息区域
           Expanded(
             child: Container(
@@ -665,16 +782,16 @@ class _VideoPlayerPage extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title,
+                    widget.title,
                     style: AppTypography.bodyLarge.copyWith(
                       color: theme.textPrimary,
                       height: 1.2,
                     ),
                   ),
-                  if (md5 != null) ...[
+                  if (widget.md5 != null) ...[
                     const SizedBox(height: 12),
                     Text(
-                      'MD5: $md5',
+                      'MD5: ${widget.md5}',
                       style: AppTypography.bodySmall.copyWith(
                         color: theme.textSecondary,
                       ),
