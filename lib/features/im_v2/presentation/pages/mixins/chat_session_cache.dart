@@ -96,14 +96,27 @@ class ChatSessionCache {
 
   /// 构建消息列表缓存 key
   ///
-  /// 格式：数量_首ID_末ID_首时间戳_末时间戳
+  /// 格式：数量_首ID_末ID_首时间戳_末时间戳_状态Hash
+  ///
+  /// 🔧 修复：包含消息状态变化（撤回、编辑），避免撤回后 UI 不刷新
   static String buildCacheKey(List<ImMessage> messages) {
     if (messages.isEmpty) return 'empty';
     final first = messages.first;
     final last = messages.last;
+
+    // 计算状态 hash：撤回/编辑/状态 都会影响 UI 显示
+    // 使用简单的计数器而非完整遍历，保持性能
+    var stateHash = 0;
+    for (final m in messages) {
+      if (m.isRetracted) stateHash += m.id.hashCode;
+      if (m.isEdited) stateHash += m.id.hashCode * 2;
+      stateHash += m.status.index;
+    }
+
     return '${messages.length}_${first.id}_${last.id}'
         '_${first.timestamp.millisecondsSinceEpoch}'
-        '_${last.timestamp.millisecondsSinceEpoch}';
+        '_${last.timestamp.millisecondsSinceEpoch}'
+        '_$stateHash';
   }
 
   // ===========================================================================
