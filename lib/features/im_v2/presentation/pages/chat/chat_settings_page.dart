@@ -110,7 +110,18 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
   }
 
   /// 联系人信息卡片
+  ///
+  /// 优先从 ApiUsers 获取业务用户信息，fallback 到 conversation 数据
   Widget _buildContactCard(ImColorScheme colors, AppLocalizations l10n) {
+    // 从 ApiUsers 获取业务用户信息
+    final apiUser = ref.watch(cachedApiUserProvider(widget.conversation.id));
+
+    // 优先使用 ApiUsers 数据，fallback 到 conversation 数据
+    final displayName = (apiUser?.name?.isNotEmpty ?? false)
+        ? apiUser!.name!
+        : widget.conversation.name;
+    final displayAvatar = apiUser?.avatar ?? widget.conversation.avatarUrl;
+
     return InkWell(
       onTap: _onContactTap,
       child: Container(
@@ -121,8 +132,8 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
             // 头像
             ImAvatar(
               bareJid: widget.conversation.id,
-              name: widget.conversation.name,
-              avatarUrl: widget.conversation.avatarUrl,
+              name: displayName,
+              avatarUrl: displayAvatar,
               size: 64,
             ),
             const SizedBox(width: 16),
@@ -132,7 +143,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.conversation.name,
+                    displayName,
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,

@@ -5,7 +5,7 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../data/features/groups/datasources/group_info_data_source_provider.dart'
     show groupInfoStreamProvider;
 import '../../../domain/entities/conversation.dart';
-import '../../providers/group/group_members_provider.dart' show groupMembersProvider, cachedUserCacheProvider;
+import '../../providers/group/group_members_provider.dart' show groupMembersProvider, cachedApiUserProvider;
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 
@@ -179,7 +179,7 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
 
   /// 获取显示名称
   ///
-  /// 单聊：优先从 ImUserCache 获取最新昵称，fallback 到 conversation.name
+  /// 单聊：优先从 ApiUsers 获取业务昵称，fallback 到 conversation.name
   /// 群聊：优先从 groupInfoStreamProvider 获取最新群名，fallback 到 conversation.name
   String _getDisplayName(WidgetRef ref) {
     if (conversation.isGroup) {
@@ -194,11 +194,11 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
       return conversation.name;
     }
 
-    // 单聊：从 ImUserCache 获取对方昵称
-    final userCache = ref.watch(cachedUserCacheProvider(conversation.id));
-    final cachedNickname = userCache?.nickname;
-    if (cachedNickname != null && cachedNickname.isNotEmpty) {
-      return cachedNickname;
+    // 单聊：从 ApiUsers 获取业务用户昵称（优先级：业务数据 > conversation.name）
+    final apiUser = ref.watch(cachedApiUserProvider(conversation.id));
+    final cachedName = apiUser?.name;
+    if (cachedName != null && cachedName.isNotEmpty) {
+      return cachedName;
     }
 
     return conversation.name;
@@ -222,7 +222,7 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   ///
   /// 统一使用 ImAvatar：
   /// - 群聊：启用群名头像模式（isGroupNameAvatar），响应式获取最新群名
-  /// - 单聊：优先从 ImUserCache 获取最新头像
+  /// - 单聊：优先从 ApiUsers 获取业务用户头像
   Widget _buildAvatar(WidgetRef ref) {
     if (conversation.isGroup) {
       // 群聊：响应式获取最新群名用于群名头像
@@ -242,11 +242,11 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
       );
     }
 
-    // 单聊：从 ImUserCache 获取对方最新头像
-    final userCache = ref.watch(cachedUserCacheProvider(conversation.id));
-    final displayAvatar = userCache?.avatar ?? conversation.avatarUrl;
-    final displayName = (userCache?.nickname?.isNotEmpty ?? false)
-        ? userCache!.nickname!
+    // 单聊：从 ApiUsers 获取业务用户头像（优先级：业务数据 > conversation 数据）
+    final apiUser = ref.watch(cachedApiUserProvider(conversation.id));
+    final displayAvatar = apiUser?.avatar ?? conversation.avatarUrl;
+    final displayName = (apiUser?.name?.isNotEmpty ?? false)
+        ? apiUser!.name!
         : conversation.name;
 
     return ImAvatar.small(

@@ -22,11 +22,11 @@ import '../../../core/utils/jid_helper.dart';
 import '../../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
     show conversationListDataSourceModeProvider;
-import '../../../data/infrastructure/database/app_database.dart' show VCard;
+import '../../../data/infrastructure/database/app_database.dart' show VCard, ApiUser;
 import '../../../data/models/business_role.dart';
 import '../../../domain/entities/group.dart';
 import '../../../domain/entities/group_member.dart';
-import '../conversation/conversation_provider.dart' show vCardsDaoProvider;
+import '../conversation/conversation_provider.dart' show vCardsDaoProvider, apiUsersDaoProvider;
 import '../infrastructure/api_data_providers.dart' show localGroupMemberDataSourceProvider;
 import '../infrastructure/coordinator_providers.dart';
 import '../user/im_session_provider.dart' show imXmppDomainRequiredProvider;
@@ -181,13 +181,15 @@ final queryGroupAffiliationsProvider =
 });
 
 // ===========================================================================
-// 用户信息 Provider（从 ImUserCache 获取）
+// 用户信息 Provider（从 VCards/XMPP 获取）- 即将废弃
 // ===========================================================================
 
 /// 用户缓存 Provider (family, 按 bareJid 查询)
 ///
 /// 从 ImUserCache 表获取用户信息（仅详情，不含关系）
 /// 用于 resolveUser 获取发送者昵称和头像
+///
+/// @deprecated 优先使用 apiUserByJidProvider（业务数据）
 ///
 /// 用法:
 /// ```dart
@@ -209,6 +211,8 @@ final userCacheByJidProvider =
 /// 避免在 resolveUser 中每次都异步查询
 /// 缓存在内存中，首次未命中时返回 null
 ///
+/// @deprecated 优先使用 cachedApiUserProvider（业务数据）
+///
 /// 用法:
 /// ```dart
 /// final userCache = ref.read(cachedUserCacheProvider(bareJid));
@@ -216,6 +220,50 @@ final userCacheByJidProvider =
 final cachedUserCacheProvider =
     Provider.family<VCard?, String>((ref, bareJid) {
   final asyncValue = ref.watch(userCacheByJidProvider(bareJid));
+  return asyncValue.valueOrNull;
+});
+
+// ===========================================================================
+// 用户信息 Provider（从 ApiUsers/业务 API 获取）- 推荐使用
+// ===========================================================================
+
+/// API 用户信息 Provider (family, 按 bareJid 查询)
+///
+/// 从 ApiUsers 表获取业务用户信息（nickname, avatar, role 等）
+/// 优先级：业务数据（ApiUsers）> XMPP 数据（VCards）
+///
+/// 用法:
+/// ```dart
+/// final apiUser = await ref.read(apiUserByJidProvider(bareJid).future);
+/// if (apiUser != null) {
+///   print('name: ${apiUser.name}');
+///   print('avatar: ${apiUser.avatar}');
+/// }
+/// ```
+final apiUserByJidProvider =
+    FutureProvider.family<ApiUser?, String>((ref, bareJid) async {
+  final dao = ref.watch(apiUsersDaoProvider);
+  final normalizedJid = JidHelper.normalizeBareJid(bareJid);
+  return dao.getByBareJid(normalizedJid);
+});
+
+/// API 用户信息（同步版本）
+///
+/// 用于 Widget 构建，避免 await
+/// 首次未命中时返回 null，数据加载后自动刷新
+///
+/// 注意：内部会先 normalize bareJid，确保不同格式的 JID 访问同一个 provider 实例
+///
+/// 用法:
+/// ```dart
+/// final apiUser = ref.watch(cachedApiUserProvider(bareJid));
+/// final name = apiUser?.name ?? conversation.name;
+/// ```
+final cachedApiUserProvider =
+    Provider.family<ApiUser?, String>((ref, bareJid) {
+  // 先 normalize，确保大小写不同的 JID 访问同一个 provider 实例
+  final normalizedJid = JidHelper.normalizeBareJid(bareJid);
+  final asyncValue = ref.watch(apiUserByJidProvider(normalizedJid));
   return asyncValue.valueOrNull;
 });
 

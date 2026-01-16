@@ -13,9 +13,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/logging/im_logger.dart';
 
 import '../../../core/config/im_config.dart';
+import '../../../data/mappers/contact_mapper.dart';
 import '../../../domain/entities/contact_info.dart';
 import '../../../domain/entities/conversation.dart';
-import '../conversation/conversation_provider.dart' hide imConfigProvider;
+import '../conversation/conversation_provider.dart' show conversationRepositoryProvider, contactRepositoryProvider, apiUsersDaoProvider;
 import '../infrastructure/coordinator_providers.dart' show sendCoordinatorProvider;
 import '../user/im_permission_provider.dart';
 
@@ -139,10 +140,24 @@ String _getFirstLetter(String name) {
 ///
 /// 当创建新会话且 [ImConfig.autoAddToRosterOnChat] 为 true 时，
 /// 会自动发送 Roster 订阅请求，确保对方能看到你的在线状态
+///
+/// 注意：此方法会将联系人信息保存到 ApiUsers 表，确保 ChatAppBar 能正确显示
 final getOrCreateConversationProvider =
     FutureProvider.family<Conversation, ContactInfo>((ref, contact) async {
   final repository = ref.watch(conversationRepositoryProvider);
   final config = ref.watch(imConfigProvider);
+  final apiUsersDao = ref.watch(apiUsersDaoProvider);
+
+  // 确保联系人信息保存到 ApiUsers 表
+  // 这样 ChatAppBar 等组件能从 ApiUsers 获取用户昵称和头像
+  try {
+    final companion = ContactMapper.toApiUserCompanion(contact);
+    await apiUsersDao.upsert(companion);
+    imLog('保存联系人到 ApiUsers: ${contact.nickname}', tag: 'Contact');
+  } catch (e) {
+    // 保存失败不影响会话创建
+    imLogWarn('保存联系人到 ApiUsers 失败: $e', tag: 'Contact');
+  }
 
   // 尝试获取现有会话
   final existing = await repository.getConversationByJid(contact.userBareJid);
