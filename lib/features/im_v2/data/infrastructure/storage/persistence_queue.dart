@@ -867,11 +867,23 @@ class PersistenceQueue {
       }
 
       // 2. 计算 conversationBareJid
-      // - 群聊: 使用 fromJid 的 bareJid (room@conference.server)
+      // - 群聊: 找到 conference JID（fromJid 或 toJid 中包含 conference 的那个）
       // - 单聊: 使用对方的 JID（发送=toJid，接收=fromJid）
       final String rawBareJid;
       if (message.type == 'groupchat') {
-        rawBareJid = JidHelper.toBareJid(message.fromJid);
+        // 群聊消息：找到包含 conference 的 JID
+        // - 自己发送：toJid 是群聊房间，fromJid 是自己
+        // - 收到消息：fromJid 是群聊房间/昵称，toJid 可能是房间或自己
+        final fromBareJid = JidHelper.toBareJid(message.fromJid);
+        final toBareJid = JidHelper.toBareJid(message.toJid);
+        if (JidHelper.isGroupJid(toBareJid)) {
+          rawBareJid = toBareJid;
+        } else if (JidHelper.isGroupJid(fromBareJid)) {
+          rawBareJid = fromBareJid;
+        } else {
+          // 兜底：使用 toJid
+          rawBareJid = toBareJid;
+        }
       } else {
         rawBareJid = message.isSentByMe
             ? JidHelper.toBareJid(message.toJid)
@@ -934,9 +946,20 @@ class PersistenceQueue {
       }
 
       // 2. 计算 conversationBareJid
+      // - 群聊: 找到 conference JID（fromJid 或 toJid 中包含 conference 的那个）
+      // - 单聊: 使用对方的 JID（发送=toJid，接收=fromJid）
       final String rawBareJid;
       if (message.type == 'groupchat') {
-        rawBareJid = JidHelper.toBareJid(message.fromJid);
+        // 群聊消息：找到包含 conference 的 JID
+        final fromBareJid = JidHelper.toBareJid(message.fromJid);
+        final toBareJid = JidHelper.toBareJid(message.toJid);
+        if (JidHelper.isGroupJid(toBareJid)) {
+          rawBareJid = toBareJid;
+        } else if (JidHelper.isGroupJid(fromBareJid)) {
+          rawBareJid = fromBareJid;
+        } else {
+          rawBareJid = toBareJid;
+        }
       } else {
         rawBareJid = message.isSentByMe
             ? JidHelper.toBareJid(message.toJid)
