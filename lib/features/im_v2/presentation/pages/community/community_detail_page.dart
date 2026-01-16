@@ -269,6 +269,8 @@ class CommunityDetailPage extends ConsumerWidget {
         color: colors.surface,
         child: Slidable(
           key: ValueKey(conversation.id),
+          // groupTag 确保同一组只有一个 Slidable 打开，滑动另一个时自动关闭前一个
+          groupTag: 'community_conversations',
           endActionPane: ActionPane(
             motion: const DrawerMotion(),
             children: [
