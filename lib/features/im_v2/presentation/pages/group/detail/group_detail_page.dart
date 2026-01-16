@@ -30,6 +30,8 @@ import '../../../providers/infrastructure/api_data_providers.dart' show apiGroup
 import '../../../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
     show conversationListDataSourceModeProvider, conversationApiDatasourceProvider, apiGroupSyncServiceProvider;
+import '../../../../data/features/groups/datasources/group_info_data_source_provider.dart'
+    show groupInfoStreamProvider;
 import '../../../../core/monitoring/im_metrics.dart' show apiCallMetricsProvider, ApiEndpoint;
 import '../../../providers/group/bookmark_provider.dart';
 import '../../../providers/connection/connection_provider.dart' show connectedImJidProvider, connectionProvider;
@@ -151,6 +153,13 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     final isBookmarked = ref.watch(isGroupBookmarkedProvider(widget.groupBareJid));
     final connectionState = ref.watch(connectionProvider);
 
+    // ⭐ 响应式获取最新群名（自动适配 apiIncremental/hybrid/xmpp 模式）
+    final apiGroupInfoAsync = ref.watch(groupInfoStreamProvider(widget.groupBareJid));
+    final displayGroupName = apiGroupInfoAsync.whenOrNull(
+          data: (groupInfo) => groupInfo?.name,
+        ) ??
+        widget.groupName;
+
     final isMuted = _localMuted ?? conversation?.isMuted ?? false;
     final isPinned = _localPinned ?? conversation?.isPinned ?? false;
 
@@ -182,6 +191,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           groupAsync.valueOrNull?.subject,
           colors,
           l10n,
+          displayGroupName: displayGroupName,
           isMuted: isMuted,
           isPinned: isPinned,
           isBookmarked: isBookmarked,
@@ -226,6 +236,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     String? announcement,
     ImColorScheme colors,
     AppLocalizations l10n, {
+    required String displayGroupName,
     required bool isMuted,
     required bool isPinned,
     required bool isBookmarked,
@@ -238,7 +249,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
       children: [
         GroupInfoCard(
           groupBareJid: widget.groupBareJid,
-          groupName: widget.groupName,
+          groupName: displayGroupName,
           colors: colors,
           memberCountText: l10n.groupMembersCount(members.length),
           onTap: () => _printGroupDebugInfo(members, myRole),
