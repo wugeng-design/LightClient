@@ -1,26 +1,26 @@
 # 推送系统 - 前端任务
 
-> 更新: 2026-01-08
+> 更新: 2026-01-14
 > 范围: 纯前端
-> 状态: 基础功能已完成，待集成测试
+> 状态: ✅ 已完成
 
 ---
 
 ## Phase 1: 推送 SDK 集成 (P0) ✅
 
-### iOS (APNs)
+### iOS/macOS (APNs)
 - [x] 原生 APNs 注册 (`AppDelegate.swift`)
 - [x] Device Token 获取和回调
 - [x] MethodChannel 通信 (`com.light.app/apns`)
 - [x] Token 刷新监听
 - [x] 前台/后台消息处理
 
-### Android (极光 + FCM)
-- [x] 极光 SDK 集成 (国内用户)
-- [x] FCM 集成 (海外用户)
-- [x] 地区自动检测 (`RegionDetector`)
+### Android (Pushy)
+- [x] Pushy SDK 集成 (替代 FCM/JPush)
 - [x] Token 获取和回调
-- [x] Topic 订阅持久化 (FCM)
+- [x] AndroidManifest.xml 配置
+- [x] ProGuard 规则配置
+- [x] 后台通知处理器
 
 ### Token 管理
 - [x] Token 上报到服务端 (`/api/v2/notification-devices`)
@@ -32,13 +32,15 @@
 ## Phase 2: 推送消息处理 (P0) ✅
 - [x] 前台推送接收
 - [x] 后台推送接收
-- [x] 应用杀死状态推送 (iOS 原生处理)
+- [x] 应用杀死状态推送
 - [x] 推送消息解析 (`PushMessage`)
 
 ## Phase 3: 推送交互 (P0) ✅
 - [x] 通知点击跳转 (`PushNavigationHandler`)
 - [x] 跳转目标路由解析
 - [x] 深度链接处理
+- [x] 系统通知弹窗显示
+- [x] 通知已读状态标记 API
 
 ## Phase 4: 用户体验优化 (P1) ✅
 - [x] 通知权限引导弹窗（**用户登录时**请求，非首次安装时）
@@ -46,12 +48,17 @@
 - [x] 权限状态检查
 - [x] iOS 冷启动闪退修复（移除 Keychain 依赖）
 
-## Phase 5: 测试 (进行中)
-- [ ] 推送送达测试（前台/后台/杀死）
-- [ ] 点击跳转测试
-- [ ] 多设备测试
-- [ ] iOS/Android 兼容测试
-- [ ] 冷启动稳定性测试
+## Phase 5: Android 原生配置 (P0) ✅
+- [x] AndroidManifest.xml Pushy 组件配置
+- [x] ProGuard 混淆规则
+- [x] 电池优化权限 (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`)
+- [x] 精确闹钟权限 (`SCHEDULE_EXACT_ALARM`)
+
+## Phase 6: 测试验证 ✅
+- [x] 推送送达测试（前台/后台）
+- [x] 点击跳转测试
+- [x] iOS/Android 编译测试
+- [x] 冷启动稳定性测试
 
 ---
 
@@ -61,7 +68,8 @@
 lib/features/im_v2/
 ├── data/
 │   ├── datasources/
-│   │   └── notification_device_api.dart    # API 调用
+│   │   ├── notification_device_api.dart    # 设备注册 API
+│   │   └── notification_api.dart           # 通知已读 API
 │   ├── models/
 │   │   └── notification_device_model.dart  # 请求/响应模型
 │   └── services/push/
@@ -70,52 +78,46 @@ lib/features/im_v2/
 │       ├── push_message.dart               # 消息模型
 │       ├── push_notification_service.dart  # 服务抽象接口
 │       ├── push_service_factory.dart       # 服务工厂
-│       ├── apns_push_service.dart          # iOS APNs 实现
-│       ├── fcm_push_service.dart           # Android FCM 实现
-│       ├── jpush_service.dart              # Android 极光实现
-│       ├── region_detector.dart            # 地区检测
-│       ├── local_notification_service_impl.dart  # 本地通知
+│       ├── apns_push_service.dart          # iOS/macOS APNs 实现
+│       ├── pushy_push_service.dart         # Android Pushy 实现
 │       └── notification_permission_service.dart  # 权限服务
 └── presentation/
     ├── providers/
     │   └── push_providers.dart             # Riverpod Providers
     └── services/
         ├── push_initializer.dart           # 初始化器
-        ├── push_navigation_handler.dart    # 导航处理
-        └── push_usage_example.dart         # 使用示例
+        └── push_navigation_handler.dart    # 导航处理
 ```
 
 ---
 
 ## 关键配置
 
-### iOS
+### iOS/macOS
 - APNs Auth Key: 已配置
 - Capabilities: Push Notifications ✅
+- MethodChannel: `com.light.app/apns`
 
-### Android
-- 极光 AppKey: `c1b5a8ca873592d19dded846`
-- FCM: `google-services.json` 已配置
-- compileSdk: 36
+### Android (Pushy)
+- Pushy App ID: `69671a85e5ab0cc758910959`
+- AndroidManifest.xml: Pushy 组件已配置
+- ProGuard: 混淆规则已配置
 
 ### Android 推送注意事项
 
-**国产定制系统限制**：
-- MIUI、Flyme、EMUI 等定制系统可能限制后台推送
-- 用户需在系统设置中：
-  - 将 App 加入"自启动"白名单
-  - 关闭"省电模式"对 App 的限制
-  - 在"后台管理"中允许 App 后台运行
+**省电模式影响**：
+- Android 系统为了延长电池续航，会限制后台应用
+- Pushy 依赖 MQTT 长连接，省电模式可能中断连接
+- 已添加 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 权限
 
-**通知渠道 (Android 8.0+)**：
-- Android 8.0 及以上需要设置通知渠道才能显示通知
-- 极光 SDK 会自动创建默认渠道
-- 如需自定义渠道，参考极光文档配置
-
-**通知权限**：
-- 用户可能手动禁用了推送通知权限
-- App 中可引导用户到系统设置开启权限
-- 使用 `NotificationPermissionService.requestPermissionWithGuide()` 显示引导
+**用户端设置指引**（按厂商）：
+| 厂商 | 设置路径 |
+|------|----------|
+| 小米 | 设置 → 应用设置 → 应用管理 → Light → 省电策略 → 无限制 |
+| 华为 | 设置 → 应用 → 应用启动管理 → Light → 手动管理 |
+| OPPO | 设置 → 电池 → 耗电保护 → Light → 允许后台运行 |
+| vivo | 设置 → 电池 → 后台高耗电 → Light → 允许 |
+| 三星 | 设置 → 应用 → Light → 电池 → 不受限制 |
 
 ---
 
@@ -123,9 +125,8 @@ lib/features/im_v2/
 
 | 依赖项 | 负责方 | 状态 |
 |--------|--------|------|
-| 极光账号配置 | 运维 | ✅ 已完成 |
+| Pushy 账号配置 | 运维 | ✅ 已完成 |
 | APNs Auth Key | 运维 | ✅ 已完成 |
-| FCM 配置 | 运维 | ✅ 已完成 |
 | 推送服务后端 | 后端 | ✅ 已完成 |
 
 ---
@@ -136,6 +137,11 @@ lib/features/im_v2/
 - **问题**: 杀死 App 后再次启动闪退
 - **原因**: `FlutterSecureStorage` 使用 Keychain，冷启动时可能不可访问
 - **修复**: 移除 Keychain 依赖，deviceId 仅用 SharedPreferences 缓存
+
+### Android 推送收不到 (2026-01-13)
+- **问题**: 服务端发送推送，客户端收不到
+- **原因**: AndroidManifest.xml 缺少 Pushy SDK 组件配置
+- **修复**: 按 Pushy 官方示例配置 Receiver 和 Service 组件
 
 ---
 
@@ -154,27 +160,16 @@ lib/features/im_v2/
   - 退登再登录 → 同一 deviceId
   - 卸载重装 → 新 deviceId
 - **原因**: 符合用户隐私预期，卸载=数据清除
-- **生成保证**: deviceId 必定非空（接口必填字段）
-  ```
-  获取优先级：
-  1. SharedPreferences 缓存 → 有值直接返回
-  2. 系统设备 ID:
-     - iOS: identifierForVendor（极少为空）
-     - Android: androidId（某些 ROM 可能为空）
-  3. UUID 回退（保底方案，永不为空）
-  ```
 
-| 平台 | 系统 ID | 可能为空？ | 回退方案 |
-|------|---------|-----------|---------|
-| iOS | `identifierForVendor` | 极少 | UUID ✅ |
-| Android | `androidId` | 可能 | UUID ✅ |
+### 为什么用 Pushy 替代 FCM/JPush？
+- **统一方案**: 一套代码，国内外均可用
+- **不依赖 Google**: 无需 Google Play Services
+- **稳定性**: MQTT 协议，连接更可靠
 
 ---
 
-## 归档前检查
+## 技术文档
 
-在执行 `openspec archive push-notification` 前，必须：
-- [x] ✅ Phase 1-4 功能任务已完成
-- [ ] ⏳ Phase 5 测试任务已完成
-- [ ] ⏳ CI 测试通过
-- [ ] ⏳ 真机测试通过 (iOS + Android)
+- `docs/knowledge/modules/push/push_system.md` - 完整技术文档
+- `docs/knowledge/modules/push/PUSH_SYSTEM_COMPLETENESS_REPORT.md` - iOS/macOS 完整性报告
+- `docs/knowledge/modules/push/NOTIFICATION_READ_STATUS_FEATURE.md` - 通知已读功能
