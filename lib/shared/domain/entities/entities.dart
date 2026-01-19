@@ -8,5 +8,6 @@ export 'class_info.dart';
 export 'class_members.dart';
 export 'course.dart';
 export 'lesson.dart';
+export 'lesson_progress.dart';
 export 'member_info.dart';
 export 'user.dart';
