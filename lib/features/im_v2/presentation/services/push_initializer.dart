@@ -484,8 +484,19 @@ class PushInitializer {
           return true;
 
         case NotificationPermissionStatus.notDetermined:
+        case NotificationPermissionStatus.denied:
+          // 检查是否已经显示过弹窗（只在首次安装时显示）
+          // 注意：Android 上首次未请求权限可能返回 denied 而非 notDetermined
+          final hasShownDialog = await AppConfigStorage.getBool('notification_permission_dialog_shown') ?? false;
+          if (hasShownDialog) {
+            Logger.info('🔔 已显示过权限弹窗，静默跳过');
+            return false;
+          }
+
           // 首次请求：显示引导弹窗后请求权限
           Logger.info('🔔 首次请求通知权限，显示引导弹窗...');
+          // 标记已显示过弹窗
+          await AppConfigStorage.saveBool('notification_permission_dialog_shown', true);
           // ignore: use_build_context_synchronously
           final shouldRequest = await NotificationPermissionService.showPermissionRequestDialog(context);
           if (!shouldRequest) {
@@ -502,13 +513,10 @@ class PushInitializer {
           }
           return granted;
 
-        case NotificationPermissionStatus.denied:
         case NotificationPermissionStatus.permanentlyDenied:
         case NotificationPermissionStatus.restricted:
-          // 已拒绝：显示引导弹窗，引导用户去设置
-          Logger.info('🔔 通知权限已拒绝，显示设置引导弹窗...');
-          // ignore: use_build_context_synchronously
-          await NotificationPermissionService.showPermissionGuideDialog(context);
+          // 永久拒绝/受限：静默跳过
+          Logger.info('🔔 通知权限永久拒绝或受限，静默跳过');
           return false;
       }
     } catch (e) {
