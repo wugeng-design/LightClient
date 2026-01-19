@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/app_review_config.dart';
 import '../../../../core/core.dart';
 import '../../../../core/utils/error_utils.dart';
+import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../shared/utils/lesson_action_utils.dart';
 import '../../../im_v2/presentation/services/im_navigation_service.dart';
 import '../providers/lesson_detail_provider.dart';
@@ -19,7 +22,7 @@ import '../widgets/lesson/lesson_live_button.dart';
 /// 支持两种入口方式：
 /// 1. 从有完整 Lesson 数据的地方进入（如首页、课程详情、作业列表）- 使用 [lesson] 参数
 /// 2. 从只有 lessonId 的地方进入 - 使用 [lessonId] + [initialName]
-class LessonDetailPage extends ConsumerWidget {
+class LessonDetailPage extends ConsumerStatefulWidget {
   /// 从完整 Lesson 数据进入
   const LessonDetailPage.fromLesson({
     super.key,
@@ -52,10 +55,119 @@ class LessonDetailPage extends ConsumerWidget {
   int get _lessonId => lesson?.id ?? lessonId!;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LessonDetailPage> createState() => _LessonDetailPageState();
+}
+
+class _LessonDetailPageState extends ConsumerState<LessonDetailPage> {
+  // 滚动控制器（用于图文课进度追踪）
+  ScrollController? _scrollController;
+
+  // 图文课进度上报相关
+  Timer? _scrollReportTimer;
+  int _lastReportedScrollProgress = 0;
+  int _maxScrollProgress = 0;
+
+  /// 自动上报间隔（秒）
+  static const int _scrollReportIntervalSeconds = 5;
+
+  @override
+  void initState() {
+    super.initState();
+    _initScrollTracking();
+  }
+
+  @override
+  void dispose() {
+    _stopScrollTracking();
+    _scrollController?.dispose();
+    super.dispose();
+  }
+
+  /// 初始化滚动追踪（仅图文课）
+  void _initScrollTracking() {
+    // 延迟初始化，等待 widget 构建完成后判断课程类型
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _setupScrollControllerIfNeeded();
+    });
+  }
+
+  /// 根据课程类型设置滚动控制器
+  void _setupScrollControllerIfNeeded() {
+    final state = ref.read(lessonDetailProvider(widget._lessonId));
+    final lessonType = state.lesson?.lessonType ?? widget.lesson?.lessonType;
+
+    if (lessonType == LessonType.text && _scrollController == null) {
+      _scrollController = ScrollController();
+      _scrollController!.addListener(_onScroll);
+      // 启动定时上报
+      _scrollReportTimer = Timer.periodic(
+        Duration(seconds: _scrollReportIntervalSeconds),
+        (_) => _doScrollReport(),
+      );
+      setState(() {});
+    }
+  }
+
+  /// 停止滚动追踪
+  void _stopScrollTracking() {
+    _scrollReportTimer?.cancel();
+    _scrollReportTimer = null;
+    // 退出前上报最后的进度
+    _flushScrollProgress();
+  }
+
+  /// 处理滚动事件
+  void _onScroll() {
+    if (_scrollController == null || !_scrollController!.hasClients) return;
+
+    final maxExtent = _scrollController!.position.maxScrollExtent;
+    if (maxExtent <= 0) return;
+
+    final currentPosition = _scrollController!.position.pixels;
+    final progress = ((currentPosition / maxExtent) * 100).round().clamp(0, 100);
+
+    // 只记录最大进度（用户可能会回滚）
+    if (progress > _maxScrollProgress) {
+      _maxScrollProgress = progress;
+    }
+  }
+
+  /// 执行滚动进度上报
+  Future<void> _doScrollReport() async {
+    // 只有进度有变化时才上报
+    if (_maxScrollProgress <= _lastReportedScrollProgress) return;
+
+    try {
+      final progressService = ref.read(progressReportServiceProvider);
+      await progressService.reportTextProgress(
+        lessonId: widget._lessonId,
+        scrollProgress: _maxScrollProgress,
+      );
+      _lastReportedScrollProgress = _maxScrollProgress;
+    } catch (e) {
+      debugPrint('📜 图文课进度上报失败: $e');
+    }
+  }
+
+  /// 退出前立即上报
+  void _flushScrollProgress() {
+    if (_maxScrollProgress > _lastReportedScrollProgress) {
+      final progressService = ref.read(progressReportServiceProvider);
+      progressService.flushPendingReport(lessonId: widget._lessonId);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = AppTheme.of(ref);
     final l10n = AppLocalizations.of(context);
-    final state = ref.watch(lessonDetailProvider(_lessonId));
+    final state = ref.watch(lessonDetailProvider(widget._lessonId));
+
+    // 监听课程类型变化，动态设置滚动追踪
+    final lessonType = state.lesson?.lessonType ?? widget.lesson?.lessonType;
+    if (lessonType == LessonType.text && _scrollController == null) {
+      _setupScrollControllerIfNeeded();
+    }
 
     return Scaffold(
       backgroundColor: theme.background,
@@ -67,8 +179,8 @@ class LessonDetailPage extends ConsumerWidget {
   /// 获取显示用的名称：优先 API 数据 > 传入的 Lesson > initialName > fallback
   String _getDisplayName(LessonDetailState state, AppLocalizations l10n) {
     return state.lesson?.name ??
-        lesson?.name ??
-        initialName ??
+        widget.lesson?.name ??
+        widget.initialName ??
         l10n.lessonDetail;
   }
 
@@ -79,8 +191,8 @@ class LessonDetailPage extends ConsumerWidget {
     AppLocalizations l10n,
   ) {
     // 优先用 API 数据，否则用传入的 Lesson 数据
-    // final courseId = state.lesson?.courseId ?? lesson?.courseId; // 暂时隐藏全部课程按钮
-    final lessonType = state.lesson?.lessonType ?? lesson?.lessonType;
+    // final courseId = state.lesson?.courseId ?? widget.lesson?.courseId; // 暂时隐藏全部课程按钮
+    final lessonType = state.lesson?.lessonType ?? widget.lesson?.lessonType;
     final isVideoLesson = lessonType == LessonType.video;
 
     return AppBar(
@@ -133,7 +245,7 @@ class LessonDetailPage extends ConsumerWidget {
   ) {
     // 优先使用 API 返回的详情，否则用传入的 Lesson 加速显示
     final detail = state.lesson;
-    final displayDetail = detail ?? lesson;
+    final displayDetail = detail ?? widget.lesson;
 
     if (state.isError) {
       return _buildError(ref, state, theme, l10n);
@@ -349,7 +461,7 @@ class LessonDetailPage extends ConsumerWidget {
             const SizedBox(height: 24),
             ElevatedButton.icon(
               onPressed: () =>
-                  ref.read(lessonDetailProvider(_lessonId).notifier).refresh(),
+                  ref.read(lessonDetailProvider(widget._lessonId).notifier).refresh(),
               icon: const Icon(Icons.refresh),
               label: Text(l10n.retry),
               style: ElevatedButton.styleFrom(
@@ -379,9 +491,10 @@ class LessonDetailPage extends ConsumerWidget {
     return RefreshIndicator(
       color: theme.primary,
       onRefresh: () async {
-        await ref.read(lessonDetailProvider(_lessonId).notifier).refresh();
+        await ref.read(lessonDetailProvider(widget._lessonId).notifier).refresh();
       },
       child: SingleChildScrollView(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
