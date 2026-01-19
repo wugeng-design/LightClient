@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -71,6 +73,15 @@ class _LessonVideoPlayerWidgetState
   bool _isLoading = true;
   String? _error;
 
+  // 进度上报相关
+  Timer? _autoReportTimer;
+  int _lastReportedPosition = 0;
+  int _watchDurationSinceLastReport = 0;
+  DateTime? _lastProgressTime;
+
+  /// 自动上报间隔（秒）
+  static const int _autoReportIntervalSeconds = 30;
+
   @override
   void initState() {
     super.initState();
@@ -84,7 +95,77 @@ class _LessonVideoPlayerWidgetState
     final oldMd5 = oldWidget.lesson.videoFile?.md5;
     final newMd5 = widget.lesson.videoFile?.md5;
     if (oldMd5 != newMd5 && newMd5 != null && newMd5.isNotEmpty) {
+      _stopAutoReport();
       _loadVideoInfo();
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopAutoReport();
+    // 退出前上报最后的进度
+    _flushProgress();
+    super.dispose();
+  }
+
+  /// 停止自动上报
+  void _stopAutoReport() {
+    _autoReportTimer?.cancel();
+    _autoReportTimer = null;
+  }
+
+  /// 处理播放进度更新
+  void _onVideoProgress(Duration position) {
+    // 启动自动上报（如果还没启动）
+    _autoReportTimer ??= Timer.periodic(
+      Duration(seconds: _autoReportIntervalSeconds),
+      (_) => _doReport(),
+    );
+
+    // 计算观看时长增量
+    final now = DateTime.now();
+    if (_lastProgressTime != null) {
+      final delta = now.difference(_lastProgressTime!).inSeconds;
+      // 只计算合理的增量（避免暂停后恢复时的大跳跃）
+      if (delta > 0 && delta <= 2) {
+        _watchDurationSinceLastReport += delta;
+      }
+    }
+    _lastProgressTime = now;
+    _lastReportedPosition = position.inSeconds;
+
+    // 调用外部回调
+    widget.onProgress?.call(position);
+  }
+
+  /// 执行进度上报
+  Future<void> _doReport() async {
+    if (_watchDurationSinceLastReport <= 0) return;
+
+    final totalDuration = (_videoInfo?.duration ?? widget.lesson.duration).toInt();
+    if (totalDuration <= 0) return;
+
+    try {
+      final progressService = ref.read(progressReportServiceProvider);
+      await progressService.reportVideoProgress(
+        lessonId: widget.lesson.id,
+        watchDuration: _watchDurationSinceLastReport,
+        currentPosition: _lastReportedPosition,
+        totalDuration: totalDuration,
+      );
+
+      // 重置累计时长
+      _watchDurationSinceLastReport = 0;
+    } catch (e) {
+      debugPrint('🎬 LessonVideoPlayer: 进度上报失败: $e');
+    }
+  }
+
+  /// 退出前立即上报
+  void _flushProgress() {
+    if (_watchDurationSinceLastReport > 0) {
+      final progressService = ref.read(progressReportServiceProvider);
+      progressService.flushPendingReport(lessonId: widget.lesson.id);
     }
   }
 
@@ -218,7 +299,7 @@ class _LessonVideoPlayerWidgetState
       initialPosition: widget.initialPosition,
       coverUrl: _videoInfo?.coverUrl,
       title: widget.lesson.name,
-      onProgress: widget.onProgress,
+      onProgress: _onVideoProgress, // 使用内部方法处理进度上报
     );
   }
 
