@@ -272,17 +272,17 @@ class ConversationsDao extends DatabaseAccessor<AppDatabase> with _$Conversation
   /// 使用 UPSERT：会话不存在时也会创建记录（标记为隐藏）
   Future<void> hideConversation(String conversationBareJid) async {
     final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
-    final now = DateTime.now().millisecondsSinceEpoch;
     imLog('hideConversation: jid=$bareJid', tag: 'ConversationsDao');
 
-    await customStatement(
-      '''
-      INSERT INTO conversations (bare_jid, hidden_at) VALUES (?, ?)
-      ON CONFLICT (bare_jid) DO UPDATE SET hidden_at = excluded.hidden_at
-      ''',
-      [bareJid, now],
+    // 使用 Drift 的类型安全方式，避免手动处理时间戳
+    // 之前的 bug：使用 millisecondsSinceEpoch 导致存储了毫秒时间戳，
+    // 但 Drift DateTimeColumn 期望秒级时间戳，读取时会得到异常年份（如 58013 年）
+    await into(conversations).insertOnConflictUpdate(
+      ConversationsCompanion(
+        bareJid: Value(bareJid),
+        hiddenAt: Value(DateTime.now()),
+      ),
     );
-    db.notifyUpdates({TableUpdate.onTable(conversations)});
     imLogSuccess('会话已隐藏: $bareJid', tag: 'ConversationsDao');
   }
 
@@ -307,22 +307,69 @@ class ConversationsDao extends DatabaseAccessor<AppDatabase> with _$Conversation
     final results = await query.get();
 
     final hiddenMap = <String, DateTime>{};
+    final invalidJids = <String>[];
+
+    // 合理的时间范围：2020-01-01 到 2100-01-01
+    final minValidDate = DateTime(2020, 1, 1);
+    final maxValidDate = DateTime(2100, 1, 1);
+
     for (final conv in results) {
       if (conv.hiddenAt != null) {
-        hiddenMap[conv.bareJid] = conv.hiddenAt!;
+        final hiddenAt = conv.hiddenAt!;
+        // 校验 hiddenAt 是否在合理范围内
+        // 之前的 bug 导致存储了毫秒时间戳，读取后会变成 58013 年这样的异常值
+        if (hiddenAt.isAfter(minValidDate) && hiddenAt.isBefore(maxValidDate)) {
+          hiddenMap[conv.bareJid] = hiddenAt;
+        } else {
+          // 异常数据，记录并稍后清理
+          invalidJids.add(conv.bareJid);
+          imLogWarn(
+            '发现异常 hiddenAt: ${conv.bareJid} -> $hiddenAt，将自动清理',
+            tag: 'ConversationsDao',
+          );
+        }
       }
     }
+
+    // 自动清理异常数据
+    if (invalidJids.isNotEmpty) {
+      imLog('清理 ${invalidJids.length} 个异常 hiddenAt 记录...', tag: 'ConversationsDao');
+      for (final jid in invalidJids) {
+        await unhideConversation(jid);
+      }
+      imLogSuccess('异常 hiddenAt 记录已清理', tag: 'ConversationsDao');
+    }
+
     imLog('getHiddenConversations: 找到 ${hiddenMap.length} 个隐藏会话', tag: 'ConversationsDao');
     return hiddenMap;
   }
 
   /// 检查会话是否被隐藏
   ///
-  /// 如果 hiddenAt != null，返回隐藏时间；否则返回 null
+  /// 如果 hiddenAt != null 且在合理范围内，返回隐藏时间；否则返回 null
   Future<DateTime?> getHiddenAt(String conversationBareJid) async {
     final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
     final conv = await getConversationByJid(bareJid);
-    return conv?.hiddenAt;
+
+    final hiddenAt = conv?.hiddenAt;
+    if (hiddenAt == null) return null;
+
+    // 校验时间范围，过滤异常数据
+    // 之前的 bug 导致存储了毫秒时间戳，读取后会变成 58013 年这样的异常值
+    final minValidDate = DateTime(2020, 1, 1);
+    final maxValidDate = DateTime(2100, 1, 1);
+
+    if (hiddenAt.isAfter(minValidDate) && hiddenAt.isBefore(maxValidDate)) {
+      return hiddenAt;
+    }
+
+    // 异常数据，清理并返回 null
+    imLogWarn(
+      'getHiddenAt 发现异常值: $bareJid -> $hiddenAt，自动清理',
+      tag: 'ConversationsDao',
+    );
+    await unhideConversation(bareJid);
+    return null;
   }
 
 }
