@@ -184,8 +184,7 @@ class ChatBuildersFactory {
   /// 构建消息外层包装
   ///
   /// 群聊中显示发送人头像和昵称：
-  /// - 头像：分组最后一条消息显示，其他用占位符对齐
-  /// - 昵称：分组第一条消息显示
+  /// - 每条消息都显示头像和昵称（头像和昵称在同一行）
   /// - 系统消息：不显示头像和昵称
   /// - 撤回消息：不显示头像和昵称（居中显示）
   Widget _buildChatMessage(
@@ -212,21 +211,18 @@ class ChatBuildersFactory {
         animation: animation,
         isRemoved: isRemoved,
         groupStatus: groupStatus,
+        verticalPadding: 12, // 消息间隔 12px
         child: child,
       );
     }
 
-    // 群聊中所有消息（包括自己发送的）：显示头像
-    // 这样可以长按头像查看调试信息
-    final showAvatar = groupStatus?.isLast ?? true;
-    final showUsername = (groupStatus?.isFirst ?? true) && !isSentByMe;
+    // 群聊中每条消息都显示头像和昵称
+    final showUsername = !isSentByMe; // 他人消息显示昵称
 
-    // 构建头像 Widget
-    final avatarWidget = showAvatar
+    // 自己发送的消息：头像在右侧
+    final selfAvatarWidget = isSentByMe
         ? Padding(
-            padding: isSentByMe
-                ? MessageStyles.avatarPaddingLeft
-                : MessageStyles.avatarPaddingRight,
+            padding: MessageStyles.avatarPaddingLeft,
             child: Avatar(
               userId: message.authorId,
               size: MessageStyles.avatarSize,
@@ -238,27 +234,65 @@ class ChatBuildersFactory {
                   : null,
             ),
           )
-        : SizedBox(width: MessageStyles.avatarPlaceholderWidth);
+        : null;
 
+    // 他人消息：微信风格布局
+    // [头像] [昵称]
+    //        [气泡]
+    // 头像和昵称顶部对齐，昵称和气泡左对齐，昵称底部与气泡顶部间隔2px
+    if (!isSentByMe) {
+      return ChatMessage(
+        message: message,
+        index: index,
+        animation: animation,
+        isRemoved: isRemoved,
+        groupStatus: groupStatus,
+        verticalPadding: 12, // 消息间隔 12px
+        receivedMessageRowAlignment: CrossAxisAlignment.start, // 头像和昵称顶部对齐
+        // 头像
+        leadingWidget: Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: Avatar(
+            userId: message.authorId,
+            size: MessageStyles.avatarSize,
+            onTap: onAvatarTap != null
+                ? () => onAvatarTap!(message.authorId)
+                : null,
+            onLongPress: onAvatarLongPress != null
+                ? () => onAvatarLongPress!(message.authorId)
+                : null,
+          ),
+        ),
+        // 昵称 + 气泡的组合
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // 昵称
+            if (showUsername)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Username(
+                  userId: message.authorId,
+                  style: MessageStyles.senderName(Colors.grey),
+                ),
+              ),
+            // 气泡
+            child,
+          ],
+        ),
+      );
+    }
+
+    // 自己发送的消息
     return ChatMessage(
       message: message,
       index: index,
       animation: animation,
       isRemoved: isRemoved,
       groupStatus: groupStatus,
-      // 昵称显示在消息上方（仅他人消息）
-      topWidget: showUsername
-          ? Padding(
-              padding: MessageStyles.avatarNamePadding,
-              child: Username(
-                userId: message.authorId,
-                style: MessageStyles.senderName(Colors.grey[600]!),
-              ),
-            )
-          : null,
-      // 他人消息：头像在左侧；自己消息：头像在右侧
-      leadingWidget: isSentByMe ? null : avatarWidget,
-      trailingWidget: isSentByMe ? avatarWidget : null,
+      verticalPadding: 12, // 消息间隔 12px
+      trailingWidget: selfAvatarWidget,
       child: child,
     );
   }

@@ -14,7 +14,6 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
 import '../../../utils/message_text_renderer.dart';
-import '../../../utils/time_formatter.dart';
 import '../message_failed_indicator.dart';
 
 /// 富文本消息气泡
@@ -96,15 +95,17 @@ class RichTextMessageBubble extends StatelessWidget {
     );
   }
 
+  /// 构建状态行（微信风格：不显示时间，只显示状态图标）
   Widget _buildTimeAndStatus(BuildContext context, ImColorScheme colors) {
-    final timeText = message.createdAt != null
-        ? TimeFormatter.formatTime(message.createdAt!.toLocal())
-        : '';
-
-    // 时间和已编辑标记使用相同颜色
+    // 微信风格：不在气泡中显示时间，时间通过分隔线集中显示
     final secondaryColor = isSentByMe
         ? colors.onPrimary.withValues(alpha: 0.7)
         : colors.textSecondary;
+
+    // 如果没有需要显示的内容（接收方消息且未编辑），返回空
+    if (!isSentByMe && !_isEdited) {
+      return const SizedBox.shrink();
+    }
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -116,18 +117,10 @@ class RichTextMessageBubble extends StatelessWidget {
             '已编辑',
             style: MessageStyles.editedText(secondaryColor),
           ),
-          const SizedBox(width: 4),
+          if (isSentByMe) const SizedBox(width: 4),
         ],
-        // 时间
-        Text(
-          timeText,
-          style: MessageStyles.timeText(secondaryColor),
-        ),
-        // 状态图标
-        if (isSentByMe) ...[
-          const SizedBox(width: 4),
-          _buildStatusIcon(colors),
-        ],
+        // 状态图标（仅发送方显示）
+        if (isSentByMe) _buildStatusIcon(colors),
       ],
     );
   }

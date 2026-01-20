@@ -7,7 +7,6 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import '../../../../../../core/i18n/app_localizations.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
-import '../../../utils/time_formatter.dart';
 import '../message_failed_indicator.dart';
 
 /// 已编辑消息气泡
@@ -64,11 +63,8 @@ class EditedMessageBubble extends StatelessWidget {
     );
   }
 
+  /// 构建状态行（微信风格：不显示时间，只显示已编辑标记和状态图标）
   Widget _buildTimeAndStatus(BuildContext context, ImColorScheme colors) {
-    final timeText = message.createdAt != null
-        ? TimeFormatter.formatTime(message.createdAt!.toLocal())
-        : '';
-
     final secondaryColor = isSentByMe
         ? colors.onPrimary.withValues(alpha: 0.7)
         : colors.textSecondary;
@@ -82,13 +78,7 @@ class EditedMessageBubble extends StatelessWidget {
           AppLocalizations.of(context).edited,
           style: MessageStyles.editedText(secondaryColor),
         ),
-        const SizedBox(width: 4),
-        // 时间
-        Text(
-          timeText,
-          style: MessageStyles.timeText(secondaryColor),
-        ),
-        // 状态图标
+        // 状态图标（仅发送方显示）
         if (isSentByMe) ...[
           const SizedBox(width: 4),
           _buildStatusIcon(colors),

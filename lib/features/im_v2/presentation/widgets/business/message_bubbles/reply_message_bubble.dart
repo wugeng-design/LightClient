@@ -14,7 +14,6 @@ import '../../../../domain/entities/im_message.dart';
 import '../../../../domain/utils/message_format_parser.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
-import '../../../utils/time_formatter.dart';
 import '../message_failed_indicator.dart';
 
 /// 回复消息气泡
@@ -274,29 +273,20 @@ class ReplyMessageBubble extends StatelessWidget {
     );
   }
 
+  /// 构建状态行（微信风格：不显示时间，只显示状态图标）
   Widget _buildTimeAndStatus(ImColorScheme colors) {
-    final timeText = message.createdAt != null
-        ? TimeFormatter.formatTime(message.createdAt!.toLocal())
-        : '';
-
-    final secondaryColor = isSentByMe
-        ? colors.onPrimary.withValues(alpha: 0.7)
-        : colors.textSecondary;
+    // 微信风格：不在气泡中显示时间
+    // 接收方消息不显示任何内容
+    if (!isSentByMe) {
+      return const SizedBox.shrink();
+    }
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        // 时间
-        Text(
-          timeText,
-          style: MessageStyles.timeText(secondaryColor),
-        ),
-        // 状态图标
-        if (isSentByMe) ...[
-          const SizedBox(width: 4),
-          _buildStatusIcon(colors),
-        ],
+        // 状态图标（仅发送方显示）
+        _buildStatusIcon(colors),
       ],
     );
   }
