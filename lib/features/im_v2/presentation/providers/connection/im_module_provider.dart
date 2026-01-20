@@ -59,6 +59,7 @@ import 'package:arise_edx/features/auth/data/repositories/auth_repository_impl.d
     show AuthRepositoryImpl;
 import 'package:arise_edx/core/storage/secure_storage_service.dart'
     show secureStorageServiceProvider;
+import 'package:arise_edx/core/config/app_settings.dart' show AppSettings;
 
 import '../user/im_session_provider.dart' show imSessionProvider;
 import '../push/push_providers.dart' show pushNotificationServiceProvider;
@@ -217,24 +218,43 @@ final imModuleManagerProvider = Provider<ImModuleManager>((ref) {
 
         imLog('ImModuleManager: 初始化成功', tag: 'ImModule');
 
-        // 3. 获取密码并连接（MVP 方案：使用登录密码）
-        final secureStorage = ref.read(secureStorageServiceProvider);
-        final password = await secureStorage.read(
-          AuthRepositoryImpl.imAuthPasswordKey,
-        );
-
-        if (password == null || password.isEmpty) {
-          imLogWarn(
-            'ImModuleManager: 无存储密码，无法连接 IM',
-            tag: 'ImModule',
+        // 3. 获取认证凭证（根据配置选择密码或 IM Token）
+        String? credential;
+        if (AppSettings.usePasswordAuth) {
+          // MVP 方案：使用登录密码
+          final secureStorage = ref.read(secureStorageServiceProvider);
+          credential = await secureStorage.read(
+            AuthRepositoryImpl.imAuthPasswordKey,
           );
-          return;
+          if (credential == null || credential.isEmpty) {
+            imLogWarn(
+              'ImModuleManager: 无存储密码，无法连接 IM',
+              tag: 'ImModule',
+            );
+            return;
+          }
+          imLog('ImModuleManager: 使用密码认证', tag: 'ImModule');
+        } else {
+          // 正式方案：从服务器获取 IM Token
+          try {
+            final authDatasource = ref.read(authRemoteDatasourceProvider);
+            final tokenResult = await authDatasource.getImToken();
+            credential = tokenResult.token;
+            imLog('ImModuleManager: 使用 IM Token 认证', tag: 'ImModule');
+          } catch (e) {
+            imLogError(
+              'ImModuleManager: 获取 IM Token 失败',
+              tag: 'ImModule',
+              error: e,
+            );
+            return;
+          }
         }
 
         // 4. 连接 IM
         final connectSuccess = await manager.connect(ImConnectParams(
           fullJid: '${user.bareJid}/mobile',
-          password: password,
+          password: credential,
           websocketUrl: _buildWebsocketUrl(user.bareJid!, useTLS: true),
         ));
 
@@ -306,24 +326,43 @@ final imModuleManagerProvider = Provider<ImModuleManager>((ref) {
             return;
           }
 
-          // 3. 获取密码并连接（MVP 方案：使用登录密码）
-          final secureStorage = ref.read(secureStorageServiceProvider);
-          final password = await secureStorage.read(
-            AuthRepositoryImpl.imAuthPasswordKey,
-          );
-
-          if (password == null || password.isEmpty) {
-            imLogWarn(
-              'ImModuleManager: Hot reload 无存储密码，无法连接 IM',
-              tag: 'ImModule',
+          // 3. 获取认证凭证（根据配置选择密码或 IM Token）
+          String? credential;
+          if (AppSettings.usePasswordAuth) {
+            // MVP 方案：使用登录密码
+            final secureStorage = ref.read(secureStorageServiceProvider);
+            credential = await secureStorage.read(
+              AuthRepositoryImpl.imAuthPasswordKey,
             );
-            return;
+            if (credential == null || credential.isEmpty) {
+              imLogWarn(
+                'ImModuleManager: Hot reload 无存储密码，无法连接 IM',
+                tag: 'ImModule',
+              );
+              return;
+            }
+            imLog('ImModuleManager: Hot reload 使用密码认证', tag: 'ImModule');
+          } else {
+            // 正式方案：从服务器获取 IM Token
+            try {
+              final authDatasource = ref.read(authRemoteDatasourceProvider);
+              final tokenResult = await authDatasource.getImToken();
+              credential = tokenResult.token;
+              imLog('ImModuleManager: Hot reload 使用 IM Token 认证', tag: 'ImModule');
+            } catch (e) {
+              imLogError(
+                'ImModuleManager: Hot reload 获取 IM Token 失败',
+                tag: 'ImModule',
+                error: e,
+              );
+              return;
+            }
           }
 
           // 4. 连接 IM
           final connectSuccess = await manager.connect(ImConnectParams(
             fullJid: '${user.bareJid}/mobile',
-            password: password,
+            password: credential,
             websocketUrl: _buildWebsocketUrl(user.bareJid!, useTLS: true),
           ));
 
