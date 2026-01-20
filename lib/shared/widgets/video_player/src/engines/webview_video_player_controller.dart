@@ -293,16 +293,25 @@ class WebViewVideoPlayerController extends BaseVideoPlayerController {
       object-fit: contain;
       background: #000;
     }
+    /* 隐藏字幕按钮 */
+    video::-webkit-media-text-track-container,
+    video::-webkit-media-text-track-display {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
   <video
     id="player"
     controls
+    controlslist="noplaybackrate"
+    disablepictureinpicture
     playsinline
     ${autoPlay ? 'autoplay' : ''}
     ${coverUrl != null ? 'poster="$coverUrl"' : ''}
-  ></video>
+  >
+    <!-- 禁用字幕轨道 -->
+  </video>
   <script>
     const video = document.getElementById('player');
     const videoUrl = '$videoUrl';
@@ -319,6 +328,10 @@ class WebViewVideoPlayerController extends BaseVideoPlayerController {
       window.flutter_inappwebview.callHandler('onDuration', Math.floor(video.duration * 1000));
       if (initialSeconds > 0) {
         video.currentTime = initialSeconds;
+      }
+      // 禁用所有字幕轨道
+      for (var i = 0; i < video.textTracks.length; i++) {
+        video.textTracks[i].mode = 'disabled';
       }
     });
 
