@@ -410,50 +410,20 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
   }
 
   /// 播放视频文件
-  Future<void> _playVideo(BuildContext context, Document document) async {
-    try {
-      final filename = document.file?.filename ?? document.name;
-      final md5 = document.file?.md5;
+  void _playVideo(BuildContext context, Document document) {
+    final filename = document.file?.filename ?? document.name;
+    final md5 = document.file?.md5;
 
-      if (!context.mounted) return;
-
-      // 优先使用 MD5 获取转码流，否则使用直接下载链接
-      if (md5 != null && md5.isNotEmpty) {
-        // 使用 v2/video 接口获取转码流（支持多清晰度、HLS）
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => _VideoPlayerPage(
-              title: filename,
-              md5: md5,
-            ),
-          ),
-        );
-      } else {
-        // 降级方案：使用直接下载链接（原始视频文件）
-        final repository = ref.read(documentRepositoryProvider);
-        final url = await repository.getDownloadUrl(document.id);
-
-        if (!context.mounted) return;
-
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => _VideoPlayerPage(
-              title: filename,
-              videoUrl: url,
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('加载视频失败: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
+    // 直接进入播放页面，在播放页内部处理加载逻辑
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _VideoPlayerPage(
+          title: filename,
+          md5: (md5 != null && md5.isNotEmpty) ? md5 : null,
+          documentId: (md5 == null || md5.isEmpty) ? document.id : null,
+        ),
+      ),
+    );
   }
 
   /// 下载并打开文件
@@ -638,12 +608,12 @@ class _VideoPlayerPage extends ConsumerStatefulWidget {
   const _VideoPlayerPage({
     required this.title,
     this.md5,
-    this.videoUrl,
-  }) : assert(md5 != null || videoUrl != null, '必须提供 md5 或 videoUrl');
+    this.documentId,
+  }) : assert(md5 != null || documentId != null, '必须提供 md5 或 documentId');
 
   final String title;
   final String? md5;
-  final String? videoUrl;
+  final int? documentId; // 用于降级方案：通过 documentId 获取下载链接
 
   @override
   ConsumerState<_VideoPlayerPage> createState() => _VideoPlayerPageState();
@@ -657,8 +627,42 @@ class _VideoPlayerPageState extends ConsumerState<_VideoPlayerPage> {
   @override
   void initState() {
     super.initState();
+    _loadVideo();
+  }
+
+  /// 加载视频
+  Future<void> _loadVideo() async {
     if (widget.md5 != null) {
-      _loadVideoByMd5();
+      await _loadVideoByMd5();
+    } else if (widget.documentId != null) {
+      await _loadVideoByDocumentId();
+    }
+  }
+
+  /// 通过 documentId 获取下载链接（降级方案）
+  Future<void> _loadVideoByDocumentId() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repository = ref.read(documentRepositoryProvider);
+      final url = await repository.getDownloadUrl(widget.documentId!);
+
+      if (!mounted) return;
+
+      setState(() {
+        _playUrl = url;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = '加载视频失败: $e';
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -764,10 +768,10 @@ class _VideoPlayerPageState extends ConsumerState<_VideoPlayerPage> {
                 ),
               ),
             )
-          else if (_playUrl != null || widget.videoUrl != null)
+          else if (_playUrl != null)
             // 播放视频
             VideoPlayerWidget(
-              source: VideoSource.url(_playUrl ?? widget.videoUrl!),
+              source: VideoSource.url(_playUrl!),
               engine: VideoPlayerEngine.auto,
               overlay: const FullVideoPlayerOverlay(),
               autoPlay: true,
