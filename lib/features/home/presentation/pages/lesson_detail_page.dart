@@ -66,9 +66,13 @@ class _LessonDetailPageState extends ConsumerState<LessonDetailPage> {
   Timer? _scrollReportTimer;
   int _lastReportedScrollProgress = 0;
   int _maxScrollProgress = 0;
+  bool _hasReportedComplete = false; // 避免重复上报100%
 
   /// 自动上报间隔（秒）
   static const int _scrollReportIntervalSeconds = 5;
+
+  /// 底部容差（像素），距底部小于此值视为滚动到底
+  static const double _bottomThreshold = 5.0;
 
   @override
   void initState() {
@@ -115,11 +119,13 @@ class _LessonDetailPageState extends ConsumerState<LessonDetailPage> {
   /// 检查内容是否无需滚动，若无需滚动则直接上报100%
   void _checkAndReportIfNoScroll() {
     if (_scrollController == null || !_scrollController!.hasClients) return;
+    if (_hasReportedComplete) return;
 
     final maxExtent = _scrollController!.position.maxScrollExtent;
     if (maxExtent <= 0) {
       // 内容无需滚动，直接设置为100%
       _maxScrollProgress = 100;
+      _hasReportedComplete = true;
       _doScrollReport();
     }
   }
@@ -140,11 +146,22 @@ class _LessonDetailPageState extends ConsumerState<LessonDetailPage> {
     if (maxExtent <= 0) return;
 
     final currentPosition = _scrollController!.position.pixels;
-    final progress = ((currentPosition / maxExtent) * 100).round().clamp(0, 100);
+
+    // 距底部小于阈值时视为100%
+    final isAtBottom = (maxExtent - currentPosition) <= _bottomThreshold;
+    final progress = isAtBottom
+        ? 100
+        : ((currentPosition / maxExtent) * 100).round().clamp(0, 99);
 
     // 只记录最大进度（用户可能会回滚）
     if (progress > _maxScrollProgress) {
       _maxScrollProgress = progress;
+
+      // 滚动到100%时立即上报，不等定时器
+      if (progress == 100 && !_hasReportedComplete) {
+        _hasReportedComplete = true;
+        _doScrollReport();
+      }
     }
   }
 
