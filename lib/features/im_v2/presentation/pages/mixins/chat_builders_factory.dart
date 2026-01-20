@@ -187,6 +187,7 @@ class ChatBuildersFactory {
   /// - 头像：分组最后一条消息显示，其他用占位符对齐
   /// - 昵称：分组第一条消息显示
   /// - 系统消息：不显示头像和昵称
+  /// - 撤回消息：不显示头像和昵称（居中显示）
   Widget _buildChatMessage(
     BuildContext context,
     chat_core.Message message,
@@ -200,8 +201,11 @@ class ChatBuildersFactory {
     // 系统消息不显示发送者头像和昵称
     final isSystemMessage = message is chat_core.SystemMessage;
 
-    // 单聊、系统消息：使用默认包装（不显示头像）
-    if (!isGroupChat || isSystemMessage) {
+    // 撤回消息也不显示头像和昵称（居中显示为系统消息样式）
+    final isRetracted = message.metadata?['isRetracted'] == true;
+
+    // 单聊、系统消息、撤回消息：使用默认包装（不显示头像）
+    if (!isGroupChat || isSystemMessage || isRetracted) {
       return ChatMessage(
         message: message,
         index: index,

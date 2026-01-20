@@ -66,11 +66,13 @@ class MessageBubbleBuilders {
     // 检查是否已撤回
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
+      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
       return KeyedSubtree(
         key: ValueKey(buildImageMessageKey(message, null)),
         child: RetractedMessageBubble(
           message: message,
           isSentByMe: isSentByMe,
+          senderDisplayName: senderDisplayName,
           // 图片消息不支持重新编辑
         ),
       );
@@ -103,11 +105,13 @@ class MessageBubbleBuilders {
     // 检查是否已撤回
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
+      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
       return KeyedSubtree(
         key: ValueKey(buildMessageKey(message)),
         child: RetractedMessageBubble(
           message: message,
           isSentByMe: isSentByMe,
+          senderDisplayName: senderDisplayName,
         ),
       );
     }
@@ -136,11 +140,13 @@ class MessageBubbleBuilders {
     // 检查是否已撤回
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
+      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
       return KeyedSubtree(
         key: ValueKey(buildMessageKey(message)),
         child: RetractedMessageBubble(
           message: message,
           isSentByMe: isSentByMe,
+          senderDisplayName: senderDisplayName,
         ),
       );
     }
@@ -169,11 +175,13 @@ class MessageBubbleBuilders {
     // 检查是否已撤回
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
+      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
       return KeyedSubtree(
         key: ValueKey(buildMessageKey(message)),
         child: RetractedMessageBubble(
           message: message,
           isSentByMe: isSentByMe,
+          senderDisplayName: senderDisplayName,
         ),
       );
     }
@@ -238,9 +246,11 @@ class MessageBubbleBuilders {
     // 检查是否是撤回消息
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
+      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
       return RetractedMessageBubble(
         message: message,
         isSentByMe: isSentByMe,
+        senderDisplayName: senderDisplayName,
         onReEdit: onReEdit,
       );
     }

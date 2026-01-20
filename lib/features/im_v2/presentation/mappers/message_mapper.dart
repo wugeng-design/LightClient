@@ -164,8 +164,14 @@ class MessageMapper {
   /// - localFilePath（本地文件路径，优先加载）
   /// - uploadTaskId（用于上传进度追踪，Phase 20 乐观更新）
   /// - isRetracted（撤回状态）
+  /// - senderDisplayName（群组消息发送者昵称，用于撤回消息显示）
   static Map<String, dynamic>? _buildImageMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
+
+    // 群组消息发送者昵称（用于撤回消息显示"XXX撤回了一条消息"）
+    if (imMessage.isGroupMessage && imMessage.senderNickname != null) {
+      metadata['senderDisplayName'] = imMessage.senderNickname;
+    }
 
     // 远程 URL（本地文件不存在时回退用，全屏预览用）
     if (imMessage.media?.fileUrl != null &&
@@ -195,9 +201,14 @@ class MessageMapper {
 
   /// 构建视频消息的 metadata
   ///
-  /// 包含：远程 URL（回退用）、缩略图 URL、时长、本地文件路径、撤回状态等
+  /// 包含：远程 URL（回退用）、缩略图 URL、时长、本地文件路径、撤回状态、senderDisplayName
   static Map<String, dynamic>? _buildVideoMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
+
+    // 群组消息发送者昵称（用于撤回消息显示"XXX撤回了一条消息"）
+    if (imMessage.isGroupMessage && imMessage.senderNickname != null) {
+      metadata['senderDisplayName'] = imMessage.senderNickname;
+    }
 
     // 远程 URL（本地文件不存在时回退用）
     if (imMessage.media?.fileUrl != null &&
@@ -230,9 +241,14 @@ class MessageMapper {
 
   /// 构建音频消息的 metadata
   ///
-  /// 包含：远程 URL（回退用）、本地文件路径、撤回状态
+  /// 包含：远程 URL（回退用）、本地文件路径、撤回状态、senderDisplayName
   static Map<String, dynamic>? _buildAudioMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
+
+    // 群组消息发送者昵称（用于撤回消息显示"XXX撤回了一条消息"）
+    if (imMessage.isGroupMessage && imMessage.senderNickname != null) {
+      metadata['senderDisplayName'] = imMessage.senderNickname;
+    }
 
     // 远程 URL（本地文件不存在时回退用）
     if (imMessage.media?.fileUrl != null &&
@@ -255,9 +271,14 @@ class MessageMapper {
 
   /// 构建文件消息的 metadata
   ///
-  /// 包含：远程 URL（回退用）、本地文件路径、撤回状态
+  /// 包含：远程 URL（回退用）、本地文件路径、撤回状态、senderDisplayName
   static Map<String, dynamic>? _buildFileMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
+
+    // 群组消息发送者昵称（用于撤回消息显示"XXX撤回了一条消息"）
+    if (imMessage.isGroupMessage && imMessage.senderNickname != null) {
+      metadata['senderDisplayName'] = imMessage.senderNickname;
+    }
 
     // 远程 URL（本地文件不存在时回退用）
     if (imMessage.media?.fileUrl != null &&
