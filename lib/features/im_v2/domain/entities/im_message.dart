@@ -167,7 +167,7 @@ class ImMessage with Debuggable {
   /// - 群组消息：使用 senderNickname
   /// - 单聊消息：使用 fromJid 的用户名部分
   ///
-  /// TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
+  /// 兜底：业务名称通过 ImUserInfoService 获取，此处为缓存未命中时的 fallback
   String get senderDisplayName {
     if (isGroupMessage && senderNickname != null) {
       return senderNickname!;

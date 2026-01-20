@@ -248,8 +248,8 @@ String _extractFallbackNickname(String jidOrOccupantJid) {
     }
   }
 
-  // TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
-  // 从 bareJid 提取 localpart 作为临时 fallback
+  // 兜底：业务 API 已实现（ImUserInfoService），此处仅作为缓存未命中时的 fallback
+  // 从 bareJid 提取 localpart 作为临时显示名
   return JidHelper.getJidLocalpart(jidOrOccupantJid) ?? jidOrOccupantJid;
 }
 

@@ -67,8 +67,8 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   ///
   /// v18: 移除 classId 参数，该字段已迁移到 ApiGroups 表
   ///
-  /// TODO(business-name): fallbackName 使用 JID localpart 仅作为临时占位，
-  /// 群名应从业务 API 获取并更新
+  /// 注意: fallbackName 使用 JID localpart 作为兜底占位，
+  /// 群名通过 ImUserInfoService/ApiGroups 从业务 API 获取并更新
   Future<void> upsertGroupWithNameFallback(
     String roomBareJid, {
     String? name,

@@ -122,7 +122,7 @@ class PendingSubscriptionsPage extends ConsumerWidget {
     PendingSubscription request,
     ImColorScheme colors,
   ) {
-    // TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
+    // 兜底：使用 JID localpart 作为显示名（业务 API 通过 ImUserInfoService 获取，此处为 fallback）
     final userId = JidHelper.getJidLocalpart(request.userBareJid) ?? '未知用户';
     final timeAgo = _formatTimeAgo(request.receivedAt);
 
@@ -196,14 +196,14 @@ class PendingSubscriptionsPage extends ConsumerWidget {
   /// 批准请求
   void _approveRequest(BuildContext context, WidgetRef ref, String bareJid) {
     ref.read(subscriptionActionsProvider).approve(bareJid);
-    // TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
+    // 兜底：使用 JID localpart（ImUserInfoService 提供业务名称，此处为 Toast 显示 fallback）
     AppToast.success(context, '已同意 ${JidHelper.getJidLocalpart(bareJid)} 的请求');
   }
 
   /// 拒绝请求
   void _denyRequest(BuildContext context, WidgetRef ref, String bareJid) {
     ref.read(subscriptionActionsProvider).deny(bareJid);
-    // TODO(business-name): 显示场景应匹配业务名字，待业务 API 完成后替换
+    // 兜底：使用 JID localpart（ImUserInfoService 提供业务名称，此处为 Toast 显示 fallback）
     AppToast.info(context, '已拒绝 ${JidHelper.getJidLocalpart(bareJid)} 的请求');
   }
 

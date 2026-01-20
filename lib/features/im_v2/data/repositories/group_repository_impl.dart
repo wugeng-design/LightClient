@@ -182,7 +182,7 @@ class GroupRepositoryImpl implements GroupRepository {
       ));
     } else {
       // 新群组，创建基础记录
-      // TODO(business-name): JID localpart 仅作为临时占位，群名应从业务 API 获取
+      // 兜底：JID localpart 作为临时占位，displayName 通过业务 API 获取后更新
       await saveGroup(ImGroup(
         roomBareJid: groupBareJid,
         name: displayName ?? JidHelper.getJidLocalpart(groupBareJid) ?? groupBareJid,

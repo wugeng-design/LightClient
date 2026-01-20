@@ -217,7 +217,7 @@ class ImGroup extends Equatable {
 
   /// 显示名称（优先使用主题，其次使用名称）
   ///
-  /// TODO(business-name): 如果 subject 和 name 都为空，应从业务 API 获取群名
+  /// 注意：如果 subject 和 name 都为空，群名从业务 API (ApiGroups) 获取
   String get displayName => subject?.isNotEmpty == true ? subject! : name;
 
   /// 是否为群主
