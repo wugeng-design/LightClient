@@ -514,6 +514,62 @@
 
 ---
 
+## 视频 API
+
+### GET `/api/v2/video/play-by-md5/{md5}` - 通过 MD5 获取视频播放信息
+
+**请求头**: `Authorization: Bearer <access_token>`
+
+**路径参数**:
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| md5 | string | 是 | 原始视频文件 MD5 值 |
+
+**响应参数**:
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| videoId | string | 视频 ID |
+| title | string | 视频标题 |
+| coverUrl | string | 封面图 URL |
+| duration | number | 视频时长（秒） |
+| status | string | 转码状态（见下表） |
+| createdAt | string | 创建时间（ISO 8601） |
+| outputs | array[VideoOutput] | 转码输出列表 |
+
+**VideoOutput 对象**:
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| profileName | string | 清晰度名称（流畅/标清/高清/超清） |
+| url | string | 播放地址（HLS/MP4） |
+| format | string | 视频格式（hls/mp4） |
+| resolution | string | 分辨率（如：1920x1080） |
+| bitrate | int | 比特率（kbps） |
+| duration | number | 时长（秒） |
+| fileSize | int | 文件大小（字节） |
+
+**视频状态码 (status)**:
+
+| 状态码 | 说明 |
+|--------|------|
+| completed | 转码完成，可以播放 |
+| processing | 转码中，请稍后 |
+| pending | 等待转码 |
+| failed | 转码失败 |
+
+**使用场景**:
+- 录播课视频播放
+- 资料中心视频文件播放
+
+**注意事项**:
+1. 仅当 `status` 为 `completed` 时才有可用的播放地址
+2. `outputs` 数组包含多个清晰度，客户端可根据网络状况选择
+3. 推荐优先选择 HLS 格式（format: "hls"），启动速度更快
+
+---
+
 ## 反馈 API
 
 ### POST `/api/v1/feedbacks` - 提交反馈
@@ -690,8 +746,9 @@
 | Lesson | GET | `/api/v1/lessons/myworks` | 我的作业列表 |
 | File | POST | `/api/v1/files/upload` | 文件上传 |
 | File | POST | `/api/v1/files/upload-image` | 图片上传 |
+| Video | GET | `/api/v2/video/play-by-md5/{md5}` | 获取视频播放信息 |
 | Feedback | POST | `/api/v1/feedbacks` | 提交反馈 |
 
 ---
 
-**最后更新**: 2025-12-10
+**最后更新**: 2026-01-15

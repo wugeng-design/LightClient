@@ -10,6 +10,7 @@ import 'package:photo_view/photo_view.dart';
 
 import '../../../../core/core.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../shared/widgets/video_player/video_player.dart';
 import '../../domain/entities/document.dart';
 import '../widgets/file_type_icon.dart';
 
@@ -377,8 +378,14 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
         ),
       );
     } else {
-      // 下载文件
-      _downloadFile(context, document);
+      final ext = _getFileExtension(document);
+      // 视频文件直接播放，不走下载逻辑
+      if (_isVideo(ext)) {
+        _playVideo(context, document);
+      } else {
+        // 其他文件下载
+        _downloadFile(context, document);
+      }
     }
   }
 
@@ -396,6 +403,28 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
 
   /// 判断是否为 PDF
   bool _isPdf(String ext) => ext == 'pdf';
+
+  /// 判断是否为视频文件
+  bool _isVideo(String ext) {
+    return ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', 'flv'].contains(ext);
+  }
+
+  /// 播放视频文件
+  void _playVideo(BuildContext context, Document document) {
+    final filename = document.file?.filename ?? document.name;
+    final md5 = document.file?.md5;
+
+    // 直接进入播放页面，在播放页内部处理加载逻辑
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _VideoPlayerPage(
+          title: filename,
+          md5: (md5 != null && md5.isNotEmpty) ? md5 : null,
+          documentId: (md5 == null || md5.isEmpty) ? document.id : null,
+        ),
+      ),
+    );
+  }
 
   /// 下载并打开文件
   Future<void> _downloadFile(BuildContext context, Document document) async {
@@ -569,6 +598,214 @@ class _ImageViewerPage extends StatelessWidget {
         minScale: PhotoViewComputedScale.contained,
         maxScale: PhotoViewComputedScale.covered * 3,
         backgroundDecoration: const BoxDecoration(color: Colors.black),
+      ),
+    );
+  }
+}
+
+/// 视频播放器页面
+class _VideoPlayerPage extends ConsumerStatefulWidget {
+  const _VideoPlayerPage({
+    required this.title,
+    this.md5,
+    this.documentId,
+  }) : assert(md5 != null || documentId != null, '必须提供 md5 或 documentId');
+
+  final String title;
+  final String? md5;
+  final int? documentId; // 用于降级方案：通过 documentId 获取下载链接
+
+  @override
+  ConsumerState<_VideoPlayerPage> createState() => _VideoPlayerPageState();
+}
+
+class _VideoPlayerPageState extends ConsumerState<_VideoPlayerPage> {
+  bool _isLoading = false;
+  String? _error;
+  String? _playUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVideo();
+  }
+
+  /// 加载视频
+  Future<void> _loadVideo() async {
+    if (widget.md5 != null) {
+      await _loadVideoByMd5();
+    } else if (widget.documentId != null) {
+      await _loadVideoByDocumentId();
+    }
+  }
+
+  /// 通过 documentId 获取下载链接（降级方案）
+  Future<void> _loadVideoByDocumentId() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repository = ref.read(documentRepositoryProvider);
+      final url = await repository.getDownloadUrl(widget.documentId!);
+
+      if (!mounted) return;
+
+      setState(() {
+        _playUrl = url;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = '加载视频失败: $e';
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  /// 通过 MD5 获取转码后的视频流
+  Future<void> _loadVideoByMd5() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final datasource = ref.read(lessonRemoteDatasourceProvider);
+      final videoInfo = await datasource.getVideoUrlByMd5(md5: widget.md5!);
+
+      if (!mounted) return;
+
+      // 检查转码状态
+      final status = videoInfo.status ?? '';
+      if (status != 'completed') {
+        setState(() {
+          _error = _getStatusMessage(status);
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // 检查是否有可用的输出流
+      if (videoInfo.outputs == null || videoInfo.outputs!.isEmpty) {
+        setState(() {
+          _error = '视频转码中，暂无可播放流';
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // 选择播放 URL（优先 HLS）
+      final output = videoInfo.outputs!.firstWhere(
+        (o) => o.format?.toLowerCase() == 'hls',
+        orElse: () => videoInfo.outputs!.first,
+      );
+
+      setState(() {
+        _playUrl = output.url;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = '加载视频失败: $e';
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  String _getStatusMessage(String status) {
+    return switch (status) {
+      'processing' => '视频正在转码中，请稍后再试',
+      'failed' => '视频转码失败',
+      'pending' => '视频等待转码中，请稍后再试',
+      _ => '视频状态异常: $status',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(ref);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: theme.surface,
+        foregroundColor: theme.textPrimary,
+        title: Text(
+          widget.title,
+          style: const TextStyle(fontSize: 16),
+        ),
+        centerTitle: true,
+        elevation: 0,
+      ),
+      body: Column(
+        children: [
+          // 视频播放器
+          if (_isLoading)
+            // 加载中
+            Container(
+              height: 250,
+              color: Colors.black,
+              child: const Center(
+                child: CircularProgressIndicator(color: Colors.white),
+              ),
+            )
+          else if (_error != null)
+            // 错误提示
+            Container(
+              height: 250,
+              color: Colors.black,
+              child: Center(
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.white),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          else if (_playUrl != null)
+            // 播放视频
+            VideoPlayerWidget(
+              source: VideoSource.url(_playUrl!),
+              engine: VideoPlayerEngine.auto,
+              overlay: const FullVideoPlayerOverlay(),
+              autoPlay: true,
+              title: widget.title,
+            ),
+          // 视频信息区域
+          Expanded(
+            child: Container(
+              color: theme.surface,
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.title,
+                    style: AppTypography.bodyLarge.copyWith(
+                      color: theme.textPrimary,
+                      height: 1.2,
+                    ),
+                  ),
+                  if (widget.md5 != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'MD5: ${widget.md5}',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/core.dart';
+import '../../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../../shared/utils/lesson_time_utils.dart';
 import '../../../../im_v2/presentation/services/im_navigation_service.dart';
 
@@ -79,6 +82,15 @@ class LessonDiscussionButton extends ConsumerWidget {
 
   /// 进入讨论群聊
   Future<void> _joinDiscussion(BuildContext context, WidgetRef ref) async {
+    // 上报进入讨论课（不等待结果，避免阻塞用户操作）
+    final progressService = ref.read(progressReportServiceProvider);
+    unawaited(
+      progressService.reportEnter(lessonId: detail.id).catchError((e) {
+        debugPrint('讨论课进度上报失败: $e');
+        return null;
+      }),
+    );
+
     await ImNavigationService.openGroupChat(
       context: context,
       ref: ref,

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../../core/config/app_constants.dart';
 import '../../../../../core/core.dart';
+import '../../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 
 /// 进入直播按钮组件
@@ -11,7 +15,7 @@ import '../../../../../shared/widgets/overlay/overlay.dart';
 /// - 未到上课时间: 按钮置灰
 /// - 上课时间内: 按钮可点击
 /// - 已过下课时间: 显示"直播已结束"
-class LessonLiveButton extends StatelessWidget {
+class LessonLiveButton extends ConsumerWidget {
   const LessonLiveButton({
     super.key,
     required this.detail,
@@ -41,7 +45,7 @@ class LessonLiveButton extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final canEnter = canEnterLive(detail);
     final isEnded = isLiveEnded(detail);
 
@@ -65,7 +69,7 @@ class LessonLiveButton extends StatelessWidget {
             // 根据 Figma 设计：不可进入时透明度为 40%
             opacity: canEnter ? 1.0 : 0.4,
             child: ElevatedButton(
-              onPressed: canEnter ? () => _enterLiveRoom(context) : null,
+              onPressed: canEnter ? () => _enterLiveRoom(context, ref) : null,
               style: ElevatedButton.styleFrom(
                 backgroundColor: theme.primary,
                 foregroundColor: Colors.white,
@@ -92,11 +96,20 @@ class LessonLiveButton extends StatelessWidget {
   }
 
   /// 进入直播间
-  Future<void> _enterLiveRoom(BuildContext context) async {
+  Future<void> _enterLiveRoom(BuildContext context, WidgetRef ref) async {
     if (detail.liveLink == null || detail.liveLink!.isEmpty) {
       AppToast.error(context, l10n.liveLinkUnavailable);
       return;
     }
+
+    // 上报进入直播课（不等待结果，避免阻塞用户操作）
+    final progressService = ref.read(progressReportServiceProvider);
+    unawaited(
+      progressService.reportEnter(lessonId: detail.id).catchError((e) {
+        debugPrint('直播课进度上报失败: $e');
+        return null;
+      }),
+    );
 
     try {
       final uri = Uri.parse(detail.liveLink!);

@@ -16,6 +16,9 @@ class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
   Future<List<LessonDto>> getHomepageLessons() async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/api/v1/lessons/homepage',
+      queryParameters: {
+        '_t': DateTime.now().millisecondsSinceEpoch, // 防止缓存
+      },
     );
 
     if (response.data == null) {
@@ -131,7 +134,7 @@ class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
   @override
   Future<VideoDto> getVideoUrlByMd5({required String md5}) async {
     final response = await _dio.get<Map<String, dynamic>>(
-      '/api/v1/video/play-by-md5/$md5',
+      '/api/v2/video/play-by-md5/$md5',
     );
 
     if (response.data == null) {

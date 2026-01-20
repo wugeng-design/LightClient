@@ -3,15 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Services
 import '../services/homework_draft_service.dart';
 import '../services/file_access_service.dart';
+import '../services/progress_report_service.dart';
 
 // 数据源
 import '../data/datasources/class_remote_datasource.dart';
 import '../data/datasources/course_remote_datasource.dart';
 import '../data/datasources/lesson_remote_datasource.dart';
+import '../data/datasources/progress_remote_datasource.dart';
 import '../data/datasources/user_remote_datasource.dart';
 import '../data/datasources/impl/class_remote_datasource_impl.dart';
 import '../data/datasources/impl/course_remote_datasource_impl.dart';
 import '../data/datasources/impl/lesson_remote_datasource_impl.dart';
+import '../data/datasources/impl/progress_remote_datasource_impl.dart';
 import '../data/datasources/impl/user_remote_datasource_impl.dart';
 
 // Repository
@@ -19,11 +22,13 @@ import '../domain/repositories/class_repository.dart';
 import '../domain/repositories/course_repository.dart';
 import '../domain/repositories/feedback_repository.dart';
 import '../domain/repositories/lesson_repository.dart';
+import '../domain/repositories/progress_repository.dart';
 import '../domain/repositories/user_repository.dart';
 import '../data/repositories/class_repository_impl.dart';
 import '../data/repositories/course_repository_impl.dart';
 import '../data/repositories/feedback_repository_impl.dart';
 import '../data/repositories/lesson_repository_impl.dart';
+import '../data/repositories/progress_repository_impl.dart';
 import '../data/repositories/user_repository_impl.dart';
 import '../providers/shared_providers.dart';
 
@@ -62,6 +67,12 @@ final userRemoteDatasourceProvider = Provider<UserRemoteDatasource>((ref) {
   return UserRemoteDatasourceImpl(dio);
 });
 
+/// 学习进度远程数据源 Provider
+final progressRemoteDatasourceProvider = Provider<ProgressRemoteDatasource>((ref) {
+  final dio = ref.watch(dioProvider);
+  return ProgressRemoteDatasourceImpl(dio);
+});
+
 /// 班级Repository Provider (v2.7.1: ProviderScope Override 模式)
 ///
 /// 依赖：ClassRemoteDatasource + SharedPreferences
@@ -96,6 +107,34 @@ final lessonRepositoryProvider = Provider<LessonRepository>((ref) {
 final userRepositoryProvider = Provider<UserRepository>((ref) {
   final datasource = ref.watch(userRemoteDatasourceProvider);
   return UserRepositoryImpl(datasource);
+});
+
+/// 学习进度Repository Provider
+///
+/// 用于上报和查询学习进度
+/// API v2:
+/// - POST /api/v2/app/lessons/:lessonId/progress (上报进度)
+/// - GET /api/v2/app/lessons/:lessonId/progress (获取课节进度)
+/// - GET /api/v2/app/courses/:id/progress (获取课程进度)
+final progressRepositoryProvider = Provider<ProgressRepository>((ref) {
+  final datasource = ref.watch(progressRemoteDatasourceProvider);
+  return ProgressRepositoryImpl(datasource);
+});
+
+/// 学习进度上报服务 Provider
+///
+/// 提供防抖上报、离线缓存、自动上报等功能
+/// 使用场景：
+/// - 录播课：每 30 秒自动上报观看进度
+/// - 图文课：滚动时防抖上报
+/// - 直播课/讨论课：进入时立即上报
+final progressReportServiceProvider = Provider<ProgressReportService>((ref) {
+  final repository = ref.watch(progressRepositoryProvider);
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return ProgressReportService(
+    progressRepository: repository,
+    sharedPreferences: prefs,
+  );
 });
 
 /// 反馈Repository Provider
