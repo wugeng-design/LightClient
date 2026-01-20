@@ -485,25 +485,19 @@ class PushInitializer {
 
         case NotificationPermissionStatus.notDetermined:
         case NotificationPermissionStatus.denied:
-          // 检查是否已经显示过弹窗（只在首次安装时显示）
+          // 检查是否已经请求过权限（只在首次安装时请求）
           // 注意：Android 上首次未请求权限可能返回 denied 而非 notDetermined
-          final hasShownDialog = await AppConfigStorage.getBool('notification_permission_dialog_shown') ?? false;
-          if (hasShownDialog) {
-            Logger.info('🔔 已显示过权限弹窗，静默跳过');
+          final hasRequestedPermission = await AppConfigStorage.getBool('notification_permission_dialog_shown') ?? false;
+          if (hasRequestedPermission) {
+            Logger.info('🔔 已请求过权限，静默跳过');
             return false;
           }
 
-          // 首次请求：显示引导弹窗后请求权限
-          Logger.info('🔔 首次请求通知权限，显示引导弹窗...');
-          // 标记已显示过弹窗
+          // 首次请求：直接弹出系统权限请求
+          Logger.info('🔔 首次请求通知权限...');
+          // 标记已请求过权限
           await AppConfigStorage.saveBool('notification_permission_dialog_shown', true);
-          // ignore: use_build_context_synchronously
-          final shouldRequest = await NotificationPermissionService.showPermissionRequestDialog(context);
-          if (!shouldRequest) {
-            Logger.info('🔔 用户选择稍后再说');
-            return false;
-          }
-          // 请求系统权限
+          // 直接请求系统权限
           final newStatus = await NotificationPermissionService.requestPermission();
           final granted = newStatus == NotificationPermissionStatus.granted;
           Logger.info('🔔 权限请求结果: $granted');
