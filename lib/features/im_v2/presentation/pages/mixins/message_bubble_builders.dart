@@ -66,7 +66,10 @@ class MessageBubbleBuilders {
     // 检查是否已撤回
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
-      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
+      // 优先使用 senderNameResolver 解析真实显示名称
+      // 回退到 metadata 中的 senderDisplayName（可能是 XMPP 内部昵称）
+      final senderDisplayName = senderNameResolver?.call(message.authorId)
+          ?? message.metadata?['senderDisplayName'] as String?;
       return KeyedSubtree(
         key: ValueKey(buildImageMessageKey(message, null)),
         child: RetractedMessageBubble(
@@ -105,7 +108,9 @@ class MessageBubbleBuilders {
     // 检查是否已撤回
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
-      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
+      // 优先使用 senderNameResolver 解析真实显示名称
+      final senderDisplayName = senderNameResolver?.call(message.authorId)
+          ?? message.metadata?['senderDisplayName'] as String?;
       return KeyedSubtree(
         key: ValueKey(buildMessageKey(message)),
         child: RetractedMessageBubble(
@@ -140,7 +145,9 @@ class MessageBubbleBuilders {
     // 检查是否已撤回
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
-      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
+      // 优先使用 senderNameResolver 解析真实显示名称
+      final senderDisplayName = senderNameResolver?.call(message.authorId)
+          ?? message.metadata?['senderDisplayName'] as String?;
       return KeyedSubtree(
         key: ValueKey(buildMessageKey(message)),
         child: RetractedMessageBubble(
@@ -175,7 +182,9 @@ class MessageBubbleBuilders {
     // 检查是否已撤回
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
-      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
+      // 优先使用 senderNameResolver 解析真实显示名称
+      final senderDisplayName = senderNameResolver?.call(message.authorId)
+          ?? message.metadata?['senderDisplayName'] as String?;
       return KeyedSubtree(
         key: ValueKey(buildMessageKey(message)),
         child: RetractedMessageBubble(
@@ -246,7 +255,9 @@ class MessageBubbleBuilders {
     // 检查是否是撤回消息
     final isRetracted = message.metadata?['isRetracted'] == true;
     if (isRetracted) {
-      final senderDisplayName = message.metadata?['senderDisplayName'] as String?;
+      // 优先使用 senderNameResolver 解析真实显示名称
+      final senderDisplayName = senderNameResolver?.call(message.authorId)
+          ?? message.metadata?['senderDisplayName'] as String?;
       return RetractedMessageBubble(
         message: message,
         isSentByMe: isSentByMe,
