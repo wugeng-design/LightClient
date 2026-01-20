@@ -104,7 +104,23 @@ class _LessonDetailPageState extends ConsumerState<LessonDetailPage> {
         Duration(seconds: _scrollReportIntervalSeconds),
         (_) => _doScrollReport(),
       );
+      // 延迟检查内容是否需要滚动，若不需要则直接上报100%
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkAndReportIfNoScroll();
+      });
       setState(() {});
+    }
+  }
+
+  /// 检查内容是否无需滚动，若无需滚动则直接上报100%
+  void _checkAndReportIfNoScroll() {
+    if (_scrollController == null || !_scrollController!.hasClients) return;
+
+    final maxExtent = _scrollController!.position.maxScrollExtent;
+    if (maxExtent <= 0) {
+      // 内容无需滚动，直接设置为100%
+      _maxScrollProgress = 100;
+      _doScrollReport();
     }
   }
 
