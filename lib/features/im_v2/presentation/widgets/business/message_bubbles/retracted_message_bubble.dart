@@ -1,24 +1,24 @@
 /// 撤回消息气泡组件
 ///
-/// Phase 14: 撤回消息显示为居中系统消息样式
+/// Phase 14: 撤回消息显示
 /// Phase 24: 支持"重新编辑"功能（5分钟内可重新编辑）
 ///
 /// 设计说明：
-/// - 撤回消息显示为居中的系统消息样式
-/// - 自己撤回的消息显示"重新编辑"链接
-/// - 点击"重新编辑"时异步查询 RetractedOriginals 表
+/// - 撤回消息保留头像和昵称，只替换气泡内容
+/// - 气泡内显示"消息已撤回"
+/// - 自己撤回的消息可点击"重新编辑"
 /// - 超过5分钟后原内容自动清理，"重新编辑"不再可用
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
 import '../../../theme/im_design_tokens.dart';
-import '../../../theme/message_styles.dart';
 
 /// 撤回消息气泡
 ///
-/// 显示为居中的系统消息样式：
-/// - 自己撤回：显示"你撤回了一条消息"+"重新编辑"
-/// - 对方撤回：显示"对方撤回了一条消息"
+/// 显示为普通消息气泡样式（保留头像和昵称）：
+/// - 气泡内容：显示"消息已撤回"
+/// - 自己撤回：可点击"重新编辑"
+/// - 对方撤回：仅显示撤回提示
 ///
 /// 支持所有消息类型（TextMessage、ImageMessage 等）
 class RetractedMessageBubble extends StatelessWidget {
@@ -46,49 +46,57 @@ class RetractedMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
-    final displayText = isSentByMe ? '你撤回了一条消息' : '对方撤回了一条消息';
 
     return Container(
-      width: double.infinity,
-      padding: MessageStyles.systemMessagePadding,
-      child: Center(
-        child: isSentByMe && onReEdit != null
-            ? _buildWithReEdit(colors, displayText)
-            : _buildTextOnly(colors, displayText),
+      constraints: const BoxConstraints(minWidth: 60),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: isSentByMe ? colors.messageBubbleSent : colors.messageBubbleReceived,
+        borderRadius: BorderRadius.circular(16),
       ),
+      child: isSentByMe && onReEdit != null
+          ? _buildWithReEdit(colors)
+          : _buildTextOnly(colors),
     );
   }
 
   /// 构建纯文本样式（不可重新编辑）
-  Widget _buildTextOnly(ImColorScheme colors, String displayText) {
+  Widget _buildTextOnly(ImColorScheme colors) {
     return Text(
-      displayText,
-      style: MessageStyles.systemText(colors.textTertiary),
+      '消息已撤回',
+      style: TextStyle(
+        fontSize: 14,
+        color: colors.textTertiary,
+        fontStyle: FontStyle.italic,
+      ),
     );
   }
 
   /// 构建带"重新编辑"的样式
-  Widget _buildWithReEdit(ImColorScheme colors, String displayText) {
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: displayText,
-            style: MessageStyles.systemText(colors.textTertiary),
+  Widget _buildWithReEdit(ImColorScheme colors) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '消息已撤回',
+          style: TextStyle(
+            fontSize: 14,
+            color: colors.textTertiary,
+            fontStyle: FontStyle.italic,
           ),
-          const TextSpan(text: ' '),
-          WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: GestureDetector(
-              onTap: () => onReEdit?.call(message.id),
-              child: Text(
-                '重新编辑',
-                style: MessageStyles.systemText(colors.primary),
-              ),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
+          onTap: () => onReEdit?.call(message.id),
+          child: Text(
+            '重新编辑',
+            style: TextStyle(
+              fontSize: 14,
+              color: colors.primary,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
