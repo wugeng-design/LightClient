@@ -101,12 +101,32 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
 
   /// 获取临时访问 URL
   ///
-  /// 优化：先检查本地缓存是否存在
-  /// - 图片/视频/PDF 已缓存时，跳过 API 调用（节省网络请求）
-  /// - 其他文件已下载时，跳过 API 调用并设置 _downloadedPath（显示"打开文件"）
-  /// - 未缓存时，正常获取 presigned URL
+  /// 优化：先检查本地文件是否存在
+  /// 1. 优先检查 localFilePath 参数（IM 发送的本地文件）
+  /// 2. 再检查缓存文件
+  /// 3. 最后调用 API 获取 presigned URL
   Future<void> _loadAccessUrl() async {
     try {
+      // 🔧 优先检查 localFilePath（IM 发送的本地文件）
+      if (widget.localFilePath != null && widget.localFilePath!.isNotEmpty) {
+        final localFile = File(widget.localFilePath!);
+        if (await localFile.exists()) {
+          debugPrint('[AttachmentViewer] 使用本地文件: ${widget.localFilePath}');
+          if (mounted) {
+            setState(() {
+              _accessUrl = widget.url;
+              _isLoadingAccessUrl = false;
+              _downloadedPath = widget.localFilePath;
+            });
+          }
+          return;
+        } else {
+          debugPrint('[AttachmentViewer] 本地文件不存在: ${widget.localFilePath}');
+          // 本地文件不存在，清理数据库并触发回调
+          _handleLocalFileNotFound();
+        }
+      }
+
       // 优化：检查本地是否已有缓存文件
       final hasCached = await _checkLocalCache();
       if (hasCached) {

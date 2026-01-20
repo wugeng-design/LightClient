@@ -147,14 +147,30 @@ class ImFileMessageWidget extends StatelessWidget {
   }
 
   void _onTap(BuildContext context) {
-    // 跳转到附件预览/下载页面
-    // 注：IM 消息暂不使用 MD5 转换，待验证后再启用
+    // 获取 metadata 中的本地文件路径和远程 URL
+    final localFilePath = message.metadata?['localFilePath'] as String?;
+    final fileUrl = message.metadata?['fileUrl'] as String?;
+
+    // URL 优先级：
+    // 1. 如果 source 是远程 URL，直接使用
+    // 2. 如果 source 是本地路径，用 fileUrl 作为远程备选
+    final isSourceRemote = message.source.startsWith('http://') ||
+        message.source.startsWith('https://');
+    final effectiveUrl = isSourceRemote ? message.source : (fileUrl ?? message.source);
+
+    // 本地文件路径：
+    // 1. 如果 source 是本地路径，使用 source
+    // 2. 否则使用 metadata 中的 localFilePath
+    final effectiveLocalPath = !isSourceRemote ? message.source : localFilePath;
+
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => AttachmentViewerPage(
-          url: message.source,
+          url: effectiveUrl,
           filename: message.name,
           fileSize: message.size,
+          localFilePath: effectiveLocalPath,
+          messageId: message.id,
         ),
       ),
     );
