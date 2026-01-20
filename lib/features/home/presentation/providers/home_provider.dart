@@ -153,10 +153,13 @@ class HomeNotifier extends StateNotifier<HomeState> {
   /// - String: 刷新失败的错误信息
   Future<String?> refresh() async {
     try {
+      Logger.info('HomeNotifier: Refreshing homepage lessons...');
       final lessonRepository = _ref.read(lessonRepositoryProvider);
       final lessons = await lessonRepository.getHomepageLessons();
 
       if (!mounted) return null;
+
+      Logger.info('HomeNotifier: Refreshed ${lessons.length} lessons');
 
       // 刷新成功，更新数据
       state = HomeState(

@@ -16,6 +16,9 @@ class LessonRemoteDatasourceImpl implements LessonRemoteDatasource {
   Future<List<LessonDto>> getHomepageLessons() async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/api/v1/lessons/homepage',
+      queryParameters: {
+        '_t': DateTime.now().millisecondsSinceEpoch, // 防止缓存
+      },
     );
 
     if (response.data == null) {
