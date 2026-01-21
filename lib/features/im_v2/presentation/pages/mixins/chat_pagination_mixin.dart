@@ -435,6 +435,11 @@ mixin ChatPaginationMixin<T extends ConsumerStatefulWidget>
         return null;
       }
 
+      // 🔧 修复：检查 memberXmppJid 是否为空，避免 ArgumentError
+      if (member.memberXmppJid.isEmpty) {
+        return null;
+      }
+
       // 非匿名成员：返回真实 bare JID
       return JidHelper.normalizeBareJid(member.memberXmppJid);
     };

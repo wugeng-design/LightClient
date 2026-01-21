@@ -327,6 +327,12 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
   ///
   /// 跳转到联系人详情页
   void handleMentionTap(String mentionedBareJid, String displayName) {
+    // 🔧 修复：检查空值，避免 ArgumentError
+    if (mentionedBareJid.isEmpty) {
+      imLogWarn('handleMentionTap: mentionedBareJid 为空，跳过', tag: 'ChatEvents');
+      return;
+    }
+
     // 规范化确保格式正确
     final bareJid = JidHelper.normalizeBareJid(mentionedBareJid);
 
@@ -353,6 +359,12 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
   ///
   /// 群聊中 authorId 是 occupant JID，需要转换为 bare JID
   void handleAvatarTap(String authorId) {
+    // 🔧 修复：检查空值，避免 ArgumentError
+    if (authorId.isEmpty) {
+      imLogWarn('handleAvatarTap: authorId 为空，跳过', tag: 'ChatEvents');
+      return;
+    }
+
     String bareJid;
     String? displayName;
     ImGroupMember? member; // v2.7.1: 保存 member 引用以获取 uid
@@ -375,12 +387,12 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
         },
       );
 
-      if (member != null && !member.isAnonymous) {
-        // 找到成员且非匿名，使用其真实 bare JID
+      if (member != null && !member.isAnonymous && member.memberXmppJid.isNotEmpty) {
+        // 找到成员且非匿名且 JID 非空，使用其真实 bare JID
         bareJid = JidHelper.normalizeBareJid(member.memberXmppJid);
       } else {
-        // 未找到或匿名成员，无法打开详情页
-        imLog('无法打开联系人详情: 未找到成员或匿名成员', tag: 'ChatEvents');
+        // 未找到或匿名成员或 JID 为空，无法打开详情页
+        imLog('无法打开联系人详情: 未找到成员或匿名成员或 JID 为空', tag: 'ChatEvents');
         return;
       }
     } else {
@@ -436,13 +448,13 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
         },
       );
 
-      if (matchedMember != null) {
+      if (matchedMember != null && matchedMember.memberXmppJid.isNotEmpty) {
         resolvedBareJid = JidHelper.normalizeBareJid(matchedMember.memberXmppJid);
         matchStatus = matchedMember.isAnonymous ? '匿名成员' : '已匹配';
       } else {
-        matchStatus = '未找到成员';
+        matchStatus = matchedMember != null ? 'JID为空' : '未找到成员';
       }
-    } else {
+    } else if (authorId.isNotEmpty) {
       // 单聊或已经是 bare JID
       resolvedBareJid = JidHelper.normalizeBareJid(authorId);
       matchStatus = '直接解析';
@@ -786,6 +798,11 @@ isGroupChat: $isGroupChat
         final result = <MentionableMember>[];
 
         for (final m in members) {
+          // 🔧 修复：跳过空 JID，避免 ArgumentError
+          if (m.memberXmppJid.isEmpty) {
+            continue;
+          }
+
           // 使用 bareJid，不需要 resource 部分
           final memberBareJid = JidHelper.normalizeBareJid(m.memberXmppJid);
 
