@@ -25,6 +25,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/config/im_config.dart';
 import '../../theme/im_design_tokens.dart';
 import '../input/input.dart';
 import 'chat_mention_mixin.dart';
@@ -338,6 +339,21 @@ class MessageInputAreaState extends State<MessageInputArea>
   Future<void> _onSend() async {
     var text = _inputController.text.trim();
     if (text.isEmpty) return;
+
+    // 字数限制检查
+    final maxLength = ImConfig.forCurrentEnvironment().messageMaxLength;
+    if (text.length > maxLength) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('消息内容过长，最多支持 $maxLength 字符（当前 ${text.length} 字符）'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+      return;
+    }
 
     // Phase 13: 将 @nickname 转换为 @[nickname](userBareJid) 格式
     if (mentionedMembers.isNotEmpty) {
