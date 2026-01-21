@@ -21,6 +21,7 @@
 /// ```
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:arise_edx/features/im_v2/core/async/cancellation_token.dart';
 import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
@@ -220,12 +221,14 @@ final mucManagerProvider = Provider<MucManager>((ref) {
   final groupsDao = ref.watch(groupsDaoProvider);
   final conversationsDao = ref.watch(conversationsDaoProvider);
   final persistenceQueue = ref.watch(imPersistenceQueueRequiredProvider);
+  final roomStateTracker = ref.watch(roomJoinStateTrackerProvider);
 
   final manager = MucManagerImpl(
     sendCoordinator: sendCoordinator,
     eventBus: eventBus,
     groupsDao: groupsDao,
     conversationsDao: conversationsDao,
+    roomStateTracker: roomStateTracker,
     flushCallback: persistenceQueue.flush,
   );
 
@@ -816,3 +819,61 @@ String? _genderIntToString(int? gender) {
       return 'unknown';
   }
 }
+
+// ===========================================================================
+// 会话列表 MAM 预加载
+// ===========================================================================
+
+/// 已触发 MAM 同步的会话集合（内存级别，防止重复请求）
+///
+/// 用于会话列表可见时，为没有消息的群触发 MAM 同步
+/// 会话切换或重新进入列表时不会重复触发
+final _mamPreloadTriggeredProvider = StateProvider<Set<String>>((ref) => {});
+
+/// 触发单个会话的 MAM 同步（用于会话列表预加载）
+///
+/// 功能：
+/// - 会话列表中群聊可见且没有消息时，触发 MAM 同步拉取最新消息
+/// - 防重复：同一个会话只触发一次
+/// - 不阻塞 UI：异步执行
+///
+/// 用法（在 ConversationTile 中）：
+/// ```dart
+/// if (conversation.isGroup && conversation.lastMessage == null) {
+///   ref.read(triggerConversationMamProvider(conversation.id));
+/// }
+/// ```
+final triggerConversationMamProvider = Provider.family<void, String>((ref, conversationBareJid) {
+  // 检查是否已触发过
+  final triggered = ref.read(_mamPreloadTriggeredProvider);
+  if (triggered.contains(conversationBareJid)) {
+    return; // 已触发过，跳过
+  }
+
+  // 标记为已触发
+  ref.read(_mamPreloadTriggeredProvider.notifier).update((state) => {...state, conversationBareJid});
+
+  // 异步执行 MAM 同步
+  Future(() async {
+    try {
+      final mamManager = ref.read(mamManagerProvider);
+      final token = CancellationToken();
+
+      imLog('📥 会话列表预加载 MAM: $conversationBareJid', tag: 'MamPreload');
+
+      final result = await mamManager.fetchForConversations(
+        [conversationBareJid],
+        token,
+        priority: false,
+      );
+
+      if (result.successCount > 0) {
+        imLogSuccess('📥 预加载 MAM 成功: $conversationBareJid', tag: 'MamPreload');
+      } else if (result.failureCount > 0) {
+        imLogWarn('📥 预加载 MAM 失败: $conversationBareJid', tag: 'MamPreload');
+      }
+    } catch (e) {
+      imLogWarn('📥 预加载 MAM 异常: $conversationBareJid - $e', tag: 'MamPreload');
+    }
+  });
+});

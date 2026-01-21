@@ -5,6 +5,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/conversation.dart';
 import '../../providers/group/group_members_provider.dart' show groupMemberMapProvider;
+import '../../providers/infrastructure/coordinator_providers.dart' show triggerConversationMamProvider;
 import '../../providers/user/im_permission_provider.dart';
 import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
 import '../../providers/conversation/transient_state_provider.dart';
@@ -96,7 +97,7 @@ class ConversationTile extends ConsumerWidget {
           ),
         );
 
-        // 群聊时添加可见性检测，预加载成员数据
+        // 群聊时添加可见性检测，预加载成员数据和拉取最新消息
         if (conversation.isGroup) {
           tile = VisibilityDetector(
             key: Key('group_preload_${conversation.id}'),
@@ -105,6 +106,14 @@ class ConversationTile extends ConsumerWidget {
                 // 群会话可见时，触发成员数据预加载（不阻塞 UI）
                 // 使用 ref.read 避免重复订阅
                 ref.read(groupMemberMapProvider(conversation.id));
+
+                // 🔧 修复：如果群没有消息记录，主动拉取最新消息
+                // 场景：已加入的群在会话列表显示"暂无消息"，需要拉取 MAM 更新
+                final hasNoMessage = conversation.lastMessage == null ||
+                    conversation.lastMessage!.isEmpty;
+                if (hasNoMessage) {
+                  ref.read(triggerConversationMamProvider(conversation.id));
+                }
               }
             },
             child: tile,
