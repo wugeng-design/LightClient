@@ -58,6 +58,22 @@ final conversationMessagesProvider =
   return repository.watchMessages(conversationBareJid);
 });
 
+/// 会话消息预加载 Provider（一次性加载）
+///
+/// 用于进入聊天页面时预热缓存，避免 StreamProvider 首次订阅时的 loading 闪烁。
+/// 返回 FutureProvider，一次性获取消息列表。
+///
+/// 示例：
+/// ```dart
+/// // 在 initState 中预加载
+/// ref.read(preloadMessagesProvider(conversationId));
+/// ```
+final preloadMessagesProvider =
+    FutureProvider.family<List<ImMessage>, String>((ref, conversationBareJid) async {
+  final repository = ref.watch(messageRepositoryProvider);
+  return repository.getMessages(conversationBareJid, limit: 50);
+});
+
 /// 消息操作 Provider
 ///
 /// Phase 11.3: 重构为使用 UseCases
