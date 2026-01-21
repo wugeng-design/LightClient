@@ -2530,7 +2530,7 @@ packages:
   whixp:
     dependency: "direct main"
     description:
-      path: "../whixp"
+      path: "../Light-1-whixp"
       relative: true
     source: path
     version: "2.1.3"

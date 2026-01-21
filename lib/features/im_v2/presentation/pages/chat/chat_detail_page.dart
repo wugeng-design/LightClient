@@ -98,8 +98,11 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(currentConversationProvider.notifier).state = conversationId;
       // 进入聊天页面时，如果有未读消息，自动标记已读
-      final unreadCount = ref.read(conversationUnreadCountProvider(conversationId));
+      // 🔧 修复：使用传入的 conversation.unreadCount，而不是从 provider 读取
+      // 因为 provider 可能还没有加载完成，导致未读数判断不准确
+      final unreadCount = widget.conversation.unreadCount;
       if (unreadCount > 0) {
+        imLog('进入聊天页，检测到未读消息: $unreadCount 条，自动标记已读', tag: 'ChatDetail');
         _markConversationAsRead();
       }
       // 群聊：主动同步群成员信息，确保昵称/头像可用
@@ -140,8 +143,14 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   /// 🔧 性能优化：使用 sessionCache.runGuarded 防止并发调用
   Future<void> _markConversationAsRead() async {
     await sessionCache.runGuarded('markAsRead', () async {
+      imLog('开始标记会话已读: $conversationId', tag: 'ChatDetail');
       final actions = ref.read(messageActionsProvider);
-      await actions.markConversationAsRead(conversationId);
+      final result = await actions.markConversationAsRead(conversationId);
+      if (result.success) {
+        imLogSuccess('会话已读标记成功: $conversationId', tag: 'ChatDetail');
+      } else {
+        imLogError('会话已读标记失败: $conversationId', tag: 'ChatDetail', error: result.errorMessage);
+      }
     });
   }
 

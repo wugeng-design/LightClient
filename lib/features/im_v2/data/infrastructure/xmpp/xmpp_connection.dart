@@ -345,7 +345,19 @@ class XmppConnection {
       imLog('🗄️ 数据库路径 - $dbPath', tag: 'XMPP');
 
       // 构建连接参数（从 ImConfig 的预定义 URL 解析）
-      final params = XmppConnectionParams.fromConfig(_config);
+      // 🔧 临时修复：whixp 库暂不支持 WebSocket，如果配置为 WebSocket 则强制使用 TCP
+      XmppConnectionParams params;
+      if (_config.transportType == XmppTransport.websocket) {
+        imLogWarn(
+          '⚠️ 配置为 WebSocket 模式，但 whixp 库暂不支持 WebSocket，自动降级到 TCP 模式',
+          tag: 'XMPP',
+        );
+        // 使用 copyWith 创建临时 TCP 配置
+        final tempConfig = _config.copyWith(transportType: XmppTransport.tcp);
+        params = XmppConnectionParams.fromConfig(tempConfig);
+      } else {
+        params = XmppConnectionParams.fromConfig(_config);
+      }
 
       imLog('🔌 连接参数: $params', tag: 'XMPP');
       imLog('🔐 allowSelfSignedCert=${_config.allowSelfSignedCert}', tag: 'XMPP');
@@ -384,7 +396,7 @@ class XmppConnection {
         logger: whixpLogger,
         onBadCertificateCallback: badCertCallback,
         // WebSocket 配置（仅 WebSocket 模式有效）
-        websocketUrl: params.websocketUrl,
+        // websocketUrl: params.websocketUrl,  // whixp API 暂不支持此参数
         disableStartTLS: params.disableStartTLS,
         // Keepalive 配置
         pingKeepAlive: true,
