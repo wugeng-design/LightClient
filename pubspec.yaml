@@ -44,7 +44,7 @@ dependencies:
     path: ../flutter_chat_ui/packages/flutter_chat_core
   # flutter_chat_types 已合并到 flutter_chat_core (v2.x)
   whixp:
-    path: ../Light-1-whixp
+    path: ../whixp
   # js 包已废弃，使用 dart:js_interop 替代（如需Web支持）
 
   # 日历组件
