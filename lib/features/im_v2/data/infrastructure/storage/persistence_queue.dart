@@ -873,16 +873,23 @@ class PersistenceQueue {
       if (message.type == 'groupchat') {
         // 群聊消息：找到包含 conference 的 JID
         // - 自己发送：toJid 是群聊房间，fromJid 是自己
-        // - 收到消息：fromJid 是群聊房间/昵称，toJid 可能是房间或自己
-        final fromBareJid = JidHelper.toBareJid(message.fromJid);
-        final toBareJid = JidHelper.toBareJid(message.toJid);
-        if (JidHelper.isGroupJid(toBareJid)) {
+        // - 收到消息：fromJid 是群聊房间/昵称，toJid 可能为空或是房间
+        // 🔧 修复：先检查 JID 是否为空，避免 ArgumentError
+        final fromBareJid = message.fromJid.isNotEmpty
+            ? JidHelper.toBareJid(message.fromJid)
+            : '';
+        final toBareJid = message.toJid.isNotEmpty
+            ? JidHelper.toBareJid(message.toJid)
+            : '';
+
+        if (toBareJid.isNotEmpty && JidHelper.isGroupJid(toBareJid)) {
           rawBareJid = toBareJid;
-        } else if (JidHelper.isGroupJid(fromBareJid)) {
+        } else if (fromBareJid.isNotEmpty && JidHelper.isGroupJid(fromBareJid)) {
           rawBareJid = fromBareJid;
-        } else {
-          // 兜底：使用 toJid
+        } else if (toBareJid.isNotEmpty) {
           rawBareJid = toBareJid;
+        } else {
+          rawBareJid = fromBareJid;
         }
       } else {
         rawBareJid = message.isSentByMe
@@ -951,14 +958,22 @@ class PersistenceQueue {
       final String rawBareJid;
       if (message.type == 'groupchat') {
         // 群聊消息：找到包含 conference 的 JID
-        final fromBareJid = JidHelper.toBareJid(message.fromJid);
-        final toBareJid = JidHelper.toBareJid(message.toJid);
-        if (JidHelper.isGroupJid(toBareJid)) {
+        // 🔧 修复：先检查 JID 是否为空，避免 ArgumentError
+        final fromBareJid = message.fromJid.isNotEmpty
+            ? JidHelper.toBareJid(message.fromJid)
+            : '';
+        final toBareJid = message.toJid.isNotEmpty
+            ? JidHelper.toBareJid(message.toJid)
+            : '';
+
+        if (toBareJid.isNotEmpty && JidHelper.isGroupJid(toBareJid)) {
           rawBareJid = toBareJid;
-        } else if (JidHelper.isGroupJid(fromBareJid)) {
+        } else if (fromBareJid.isNotEmpty && JidHelper.isGroupJid(fromBareJid)) {
           rawBareJid = fromBareJid;
-        } else {
+        } else if (toBareJid.isNotEmpty) {
           rawBareJid = toBareJid;
+        } else {
+          rawBareJid = fromBareJid;
         }
       } else {
         rawBareJid = message.isSentByMe
