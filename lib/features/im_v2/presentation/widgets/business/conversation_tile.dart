@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/conversation.dart';
+import '../../providers/group/group_members_provider.dart' show groupMemberMapProvider;
 import '../../providers/user/im_permission_provider.dart';
 import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
 import '../../providers/conversation/transient_state_provider.dart';
@@ -52,7 +54,10 @@ class ConversationTile extends ConsumerWidget {
       builder: (context) {
         final colors = ImDesignTokens.colorSchemeOf(context);
 
-        return Material(
+        // 🔧 优化：使用 VisibilityDetector 预加载群成员数据
+        // 当群会话在列表中可见时，提前加载成员数据
+        // 这样进入群聊时 isSentByMe 判断可以立即正确，避免消息位置闪动
+        Widget tile = Material(
           color: conversation.isPinned
               ? colors.surfaceVariant // 置顶背景色
               : Colors.transparent,
@@ -90,6 +95,23 @@ class ConversationTile extends ConsumerWidget {
             ),
           ),
         );
+
+        // 群聊时添加可见性检测，预加载成员数据
+        if (conversation.isGroup) {
+          tile = VisibilityDetector(
+            key: Key('group_preload_${conversation.id}'),
+            onVisibilityChanged: (info) {
+              if (info.visibleFraction > 0) {
+                // 群会话可见时，触发成员数据预加载（不阻塞 UI）
+                // 使用 ref.read 避免重复订阅
+                ref.read(groupMemberMapProvider(conversation.id));
+              }
+            },
+            child: tile,
+          );
+        }
+
+        return tile;
       },
     );
   }
