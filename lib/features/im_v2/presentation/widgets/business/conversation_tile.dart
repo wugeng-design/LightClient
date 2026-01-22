@@ -6,9 +6,7 @@ import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/conversation.dart';
 import '../../providers/group/group_members_provider.dart' show groupMemberMapProvider;
 import '../../providers/infrastructure/coordinator_providers.dart' show triggerConversationMamProvider;
-import '../../providers/user/im_permission_provider.dart';
 import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
-import '../../providers/conversation/transient_state_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 import '../base/im_badge.dart';
@@ -286,8 +284,8 @@ class ConversationTile extends ConsumerWidget {
 
   /// 构建头像 (单聊/群聊)
   ///
-  /// Phase 23: 单聊显示在线状态指示器（仅管理员可见）
   /// 群聊使用群名头像模式（显示群名前4个字符，避免闪烁）
+  /// 单聊不显示在线状态
   Widget _buildAvatar(WidgetRef ref) {
     // 群聊头像逻辑
     // conversation.id 对于群聊是 roomBareJid（如 "room@conference.server.com"）
@@ -302,26 +300,7 @@ class ConversationTile extends ConsumerWidget {
       );
     }
 
-    // 检查当前用户是否有权限查看在线状态
-    final permissions = ref.watch(imPermissionsProvider);
-    final canViewPresence = permissions.canSubscribeToPresence;
-
-    // 只有有权限时才获取和显示在线状态
-    // conversation.id 对于单聊是对方的 userBareJid（如 "123@xmpp.server.com"）
-    if (canViewPresence) {
-      final presenceAsync = ref.watch(userPresenceProvider(conversation.id));
-      final isOnline = presenceAsync.valueOrNull?.isOnline ?? false;
-
-      return ImAvatar.medium(
-        bareJid: conversation.id,
-        name: conversation.name,
-        avatarUrl: conversation.avatarUrl,
-        showOnlineStatus: true,
-        isOnline: isOnline,
-      );
-    }
-
-    // 无权限：不显示在线状态指示器
+    // 单聊：不显示在线状态
     return ImAvatar.medium(
       bareJid: conversation.id,
       name: conversation.name,
