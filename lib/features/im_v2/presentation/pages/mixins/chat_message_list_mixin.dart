@@ -20,7 +20,7 @@ import '../../../domain/entities/im_message.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/chat_state_widgets.dart';
 import '../../providers/message/messages_provider.dart'
-    show conversationMessagesProvider, JumpToMessageParams, jumpToMessagesProvider;
+    show conversationMessagesProvider, JumpToMessageParams, jumpToMessagesProvider, preloadMessagesProvider;
 import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
 import '../../providers/group/group_members_provider.dart'
@@ -76,7 +76,8 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
 
   /// 正常模式：使用 Stream 实时更新
   ///
-  /// 🔧 优化：loading 时使用缓存消息，避免从 jumpMode 切换时的白屏闪烁
+  /// 🔧 优化：loading 时使用缓存消息，避免白屏闪烁
+  /// 优先级：sessionCache > preloadMessagesProvider > loading 指示器
   Widget _buildNormalModeList(ImColorScheme colors, String currentUserBareJid) {
     final messagesAsync = ref.watch(conversationMessagesProvider(conversationId));
 
@@ -85,12 +86,24 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
         return _buildMessageListContent(messages, colors, currentUserBareJid);
       },
       loading: () {
-        // 优先使用缓存的消息（从 jumpMode 切换时避免闪烁）
+        // 优先使用 sessionCache 中的缓存消息（从 jumpMode 切换时）
         final cachedMessages = sessionCache.cachedMessages;
         if (cachedMessages != null && cachedMessages.isNotEmpty) {
           return _buildMessageListContent(cachedMessages, colors, currentUserBareJid);
         }
-        return const Center(child: CircularProgressIndicator());
+
+        // 其次使用 preloadMessagesProvider 的缓存（首次进入页面时）
+        final preloadAsync = ref.watch(preloadMessagesProvider(conversationId));
+        return preloadAsync.when(
+          data: (messages) {
+            if (messages.isNotEmpty) {
+              return _buildMessageListContent(messages, colors, currentUserBareJid);
+            }
+            return const Center(child: CircularProgressIndicator());
+          },
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, __) => const Center(child: CircularProgressIndicator()),
+        );
       },
       error: (error, stack) => ChatErrorState(error: error, colors: colors),
     );
@@ -132,7 +145,13 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     }
 
     // 🔧 性能优化：计算缓存 key，判断消息是否真正变化
-    final cacheKey = ChatSessionCache.buildCacheKey(messages);
+    // 🔧 修复：群聊时加入成员数量，确保成员加载后刷新 isSentByMe
+    var cacheKey = ChatSessionCache.buildCacheKey(messages);
+    if (isGroupChat) {
+      final membersAsync = ref.read(groupMemberMapProvider(conversationId));
+      final memberCount = membersAsync.whenOrNull(data: (m) => m.length) ?? 0;
+      cacheKey = '${cacheKey}_members$memberCount';
+    }
 
     if (sessionCache.needsRecompute(cacheKey)) {
       // 按时间升序排序（最老的在前，最新的在后）
@@ -452,6 +471,11 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
 
       // 匿名成员：memberXmppJid 是 occupant JID，无法获取真实 bare JID
       if (member.isAnonymous) {
+        return null;
+      }
+
+      // 🔧 修复：检查 memberXmppJid 是否为空，避免 ArgumentError
+      if (member.memberXmppJid.isEmpty) {
         return null;
       }
 

@@ -43,6 +43,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:whixp/whixp.dart' show ConferenceBookmark;
 
 import '../../models/sync_types.dart';
+import 'room_join_state_tracker.dart';
 
 // ============================================================================
 // 抽象接口
@@ -195,6 +196,12 @@ class MucManagerImpl implements MucManager {
   final GroupsDao _groupsDao;
   final ConversationsDao _conversationsDao;
 
+  /// 房间加入状态追踪器
+  ///
+  /// 🔧 修复：群加入成功后立即标记状态，确保后续 MAM 同步能正确执行
+  /// 解决时序问题：joinSingleRoom 返回时，MucRejoinHandler 的 onRoomJoined 可能还未执行
+  final RoomJoinStateTracker? _roomStateTracker;
+
   /// 数据库刷新回调
   final Future<void> Function()? _flushCallback;
 
@@ -215,11 +222,13 @@ class MucManagerImpl implements MucManager {
     required EventBus eventBus,
     required GroupsDao groupsDao,
     required ConversationsDao conversationsDao,
+    RoomJoinStateTracker? roomStateTracker,
     Future<void> Function()? flushCallback,
   })  : _sendCoordinator = sendCoordinator,
         _eventBus = eventBus,
         _groupsDao = groupsDao,
         _conversationsDao = conversationsDao,
+        _roomStateTracker = roomStateTracker,
         _flushCallback = flushCallback;
 
   @override
@@ -400,6 +409,9 @@ class MucManagerImpl implements MucManager {
       );
 
       if (success) {
+        // 🔧 修复：立即标记房间已加入，确保后续 MAM 同步能正确执行
+        // 解决时序问题：此时 MucRejoinHandler 的 onRoomJoined 可能还在事件队列中等待执行
+        _roomStateTracker?.markRoomJoined(normalizedRoomJid);
         imLogSuccess('✅ 已确认加入群聊: $name ($roomBareJid)', tag: _tag);
       }
       return success;

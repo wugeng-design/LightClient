@@ -34,12 +34,16 @@ class MessageTextRenderer {
   /// [isSentByMe] 是否是自己发送的消息（影响颜色）
   /// [baseTextStyle] 基础文字样式
   /// [onMentionTap] @提及点击回调
+  /// [maxLines] 最大行数（用于折叠显示）
+  /// [overflow] 溢出处理方式
   static Widget build({
     required String text,
     required BuildContext context,
     bool isSentByMe = false,
     TextStyle? baseTextStyle,
     void Function(String mentionedBareJid, String displayName)? onMentionTap,
+    int? maxLines,
+    TextOverflow? overflow,
   }) {
     if (text.isEmpty) {
       return const Text('');
@@ -49,7 +53,12 @@ class MessageTextRenderer {
 
     // 如果没有格式节点，直接返回普通文本
     if (parsed.nodes.isEmpty) {
-      return Text(text, style: baseTextStyle);
+      return Text(
+        text,
+        style: baseTextStyle,
+        maxLines: maxLines,
+        overflow: overflow,
+      );
     }
 
     final colors = ImDesignTokens.colorSchemeOf(context);
@@ -122,6 +131,8 @@ class MessageTextRenderer {
         children: textSpans,
         style: baseTextStyle ?? DefaultTextStyle.of(context).style,
       ),
+      maxLines: maxLines,
+      overflow: overflow ?? TextOverflow.clip,
     );
   }
 

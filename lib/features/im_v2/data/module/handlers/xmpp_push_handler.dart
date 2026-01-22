@@ -216,17 +216,16 @@ class XmppPushHandler {
         tag: 'XmppPushHandler',
       );
 
-      final response = await Push.enableNotifications(
+      final (registeredNode, iqResponse) = await Push.enableNotifications(
         JabberID(pushServiceJid),
         node: node,
         payload: form,
       );
 
-      // 检查服务端响应（response 是 String 类型）
-      // 如果返回 'error' 或包含 'error'，表示注册失败
-      if (response == 'error' || (response is String && response.toLowerCase().contains('error'))) {
+      // 检查服务端响应（iqResponse.type 为 'error' 表示失败）
+      if (iqResponse.type == 'error') {
         imLogWarn(
-          '⚠️ 推送注册失败（服务端返回错误）(user=$_boundUserBareJid)',
+          '⚠️ 推送注册失败（服务端返回错误）(user=$_boundUserBareJid, node=$registeredNode)',
           tag: 'XmppPushHandler',
         );
         // 不设置 _pushEnabled，允许后续重试

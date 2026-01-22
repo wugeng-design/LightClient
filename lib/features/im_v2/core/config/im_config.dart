@@ -120,6 +120,12 @@ class ImConfig {
   /// 消息预览最大长度
   final int messagePreviewMaxLength;
 
+  /// 消息最大字符数
+  ///
+  /// 超过此长度的消息将无法发送，提示用户精简内容
+  /// 参考主流 IM：微信 4096、Telegram 4096、WhatsApp 65536
+  final int messageMaxLength;
+
   /// 消息撤回时限（分钟）
   final int messageRetractLimitMin;
 
@@ -388,6 +394,7 @@ class ImConfig {
     this.flushPollIntervalMs = 10,
     // 消息
     this.messagePreviewMaxLength = 50,
+    this.messageMaxLength = 5000,
     this.messageRetractLimitMin = 2,
     this.messageSendTimeoutSec = 30,
     this.maxMessageRetryCount = 3,
@@ -541,6 +548,7 @@ class ImConfig {
     int? enqueueTimeoutSec,
     int? flushPollIntervalMs,
     int? messagePreviewMaxLength,
+    int? messageMaxLength,
     int? messageRetractLimitMin,
     int? messageSendTimeoutSec,
     int? maxMessageRetryCount,
@@ -601,6 +609,7 @@ class ImConfig {
       flushPollIntervalMs: flushPollIntervalMs ?? this.flushPollIntervalMs,
       messagePreviewMaxLength:
           messagePreviewMaxLength ?? this.messagePreviewMaxLength,
+      messageMaxLength: messageMaxLength ?? this.messageMaxLength,
       messageRetractLimitMin:
           messageRetractLimitMin ?? this.messageRetractLimitMin,
       messageSendTimeoutSec:
@@ -673,6 +682,7 @@ class ImConfig {
     },
     'message': {
       'previewMaxLength': messagePreviewMaxLength,
+      'maxLength': messageMaxLength,
       'retractLimitMin': messageRetractLimitMin,
       'sendTimeoutSec': messageSendTimeoutSec,
       'maxRetryCount': maxMessageRetryCount,

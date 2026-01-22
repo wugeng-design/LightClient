@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../domain/entities/conversation.dart';
+import '../../providers/group/group_members_provider.dart' show groupMemberMapProvider;
+import '../../providers/infrastructure/coordinator_providers.dart' show triggerConversationMamProvider;
+import '../../providers/user/im_permission_provider.dart';
 import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
+import '../../providers/conversation/transient_state_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
 import '../base/im_badge.dart';
@@ -50,7 +55,10 @@ class ConversationTile extends ConsumerWidget {
       builder: (context) {
         final colors = ImDesignTokens.colorSchemeOf(context);
 
-        return Material(
+        // 🔧 优化：使用 VisibilityDetector 预加载群成员数据
+        // 当群会话在列表中可见时，提前加载成员数据
+        // 这样进入群聊时 isSentByMe 判断可以立即正确，避免消息位置闪动
+        Widget tile = Material(
           color: conversation.isPinned
               ? colors.surfaceVariant // 置顶背景色
               : Colors.transparent,
@@ -88,6 +96,31 @@ class ConversationTile extends ConsumerWidget {
             ),
           ),
         );
+
+        // 群聊时添加可见性检测，预加载成员数据和拉取最新消息
+        if (conversation.isGroup) {
+          tile = VisibilityDetector(
+            key: Key('group_preload_${conversation.id}'),
+            onVisibilityChanged: (info) {
+              if (info.visibleFraction > 0) {
+                // 群会话可见时，触发成员数据预加载（不阻塞 UI）
+                // 使用 ref.read 避免重复订阅
+                ref.read(groupMemberMapProvider(conversation.id));
+
+                // 🔧 修复：如果群没有消息记录，主动拉取最新消息
+                // 场景：已加入的群在会话列表显示"暂无消息"，需要拉取 MAM 更新
+                final hasNoMessage = conversation.lastMessage == null ||
+                    conversation.lastMessage!.isEmpty;
+                if (hasNoMessage) {
+                  ref.read(triggerConversationMamProvider(conversation.id));
+                }
+              }
+            },
+            child: tile,
+          );
+        }
+
+        return tile;
       },
     );
   }
@@ -253,8 +286,8 @@ class ConversationTile extends ConsumerWidget {
 
   /// 构建头像 (单聊/群聊)
   ///
+  /// Phase 23: 单聊显示在线状态指示器（仅管理员可见）
   /// 群聊使用群名头像模式（显示群名前4个字符，避免闪烁）
-  /// 单聊不显示在线状态
   Widget _buildAvatar(WidgetRef ref) {
     // 群聊头像逻辑
     // conversation.id 对于群聊是 roomBareJid（如 "room@conference.server.com"）
@@ -269,7 +302,26 @@ class ConversationTile extends ConsumerWidget {
       );
     }
 
-    // 单聊：不显示在线状态
+    // 检查当前用户是否有权限查看在线状态
+    final permissions = ref.watch(imPermissionsProvider);
+    final canViewPresence = permissions.canSubscribeToPresence;
+
+    // 只有有权限时才获取和显示在线状态
+    // conversation.id 对于单聊是对方的 userBareJid（如 "123@xmpp.server.com"）
+    if (canViewPresence) {
+      final presenceAsync = ref.watch(userPresenceProvider(conversation.id));
+      final isOnline = presenceAsync.valueOrNull?.isOnline ?? false;
+
+      return ImAvatar.medium(
+        bareJid: conversation.id,
+        name: conversation.name,
+        avatarUrl: conversation.avatarUrl,
+        showOnlineStatus: true,
+        isOnline: isOnline,
+      );
+    }
+
+    // 无权限：不显示在线状态指示器
     return ImAvatar.medium(
       bareJid: conversation.id,
       name: conversation.name,
