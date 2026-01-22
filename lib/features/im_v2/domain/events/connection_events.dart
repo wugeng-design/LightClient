@@ -30,12 +30,20 @@ class ConnectionStateChanged extends IMEvent {
   /// Phase 15.4: 用于 IM 账号切换时的数据隔离
   final String? connectedJid;
 
+  /// 断开原因（仅在 disconnected/error 状态时有效）
+  ///
+  /// 用于 UI 显示不同的提示信息：
+  /// - conflict: "您的账号在其他设备登录"
+  /// - networkError: "网络连接异常，点击重试"
+  final DisconnectReason? disconnectReason;
+
   ConnectionStateChanged(
     this.state, {
     this.errorMessage,
     this.reconnectAttempt,
     this.maxAttempts,
     this.connectedJid,
+    this.disconnectReason,
   }) : _timestamp = DateTime.now();
 
   @override

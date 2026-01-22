@@ -17,6 +17,12 @@ class ConversationsDao extends DatabaseAccessor<AppDatabase> with _$Conversation
 
   /// 更新会话元数据
   Future<void> updateConversation(ConversationsCompanion conversation) async {
+    // 防护：空 JID 不写入数据库
+    if (!conversation.bareJid.present || conversation.bareJid.value.isEmpty) {
+      imLogWarn('ConversationsDao: updateConversation 跳过空 JID', tag: 'ConversationsDao');
+      return;
+    }
+
     await into(conversations).insert(conversation, mode: InsertMode.replace);
   }
 
@@ -203,6 +209,12 @@ class ConversationsDao extends DatabaseAccessor<AppDatabase> with _$Conversation
   ///
   /// 用于 Bookmarks 同步等场景，确保群组出现在会话列表中。
   Future<void> ensureExists(String conversationBareJid) async {
+    // 防护：空 JID 不写入数据库
+    if (conversationBareJid.isEmpty) {
+      imLogWarn('ConversationsDao: ensureExists 跳过空 JID', tag: 'ConversationsDao');
+      return;
+    }
+
     // ⭐ 入口规范化：确保 JID 小写化
     final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
     await into(conversations).insert(
@@ -222,8 +234,19 @@ class ConversationsDao extends DatabaseAccessor<AppDatabase> with _$Conversation
   Future<void> ensureExistsBatch(List<String> conversationBareJids) async {
     if (conversationBareJids.isEmpty) return;
 
+    // 防护：过滤空 JID
+    final filteredJids = conversationBareJids.where((jid) {
+      if (jid.isEmpty) {
+        imLogWarn('ConversationsDao: ensureExistsBatch 跳过空 JID', tag: 'ConversationsDao');
+        return false;
+      }
+      return true;
+    }).toList();
+
+    if (filteredJids.isEmpty) return;
+
     await batch((b) {
-      for (final jid in conversationBareJids) {
+      for (final jid in filteredJids) {
         final bareJid = JidHelper.normalizeBareJid(jid);
         b.insert(
           conversations,
@@ -271,6 +294,12 @@ class ConversationsDao extends DatabaseAccessor<AppDatabase> with _$Conversation
   ///
   /// 使用 UPSERT：会话不存在时也会创建记录（标记为隐藏）
   Future<void> hideConversation(String conversationBareJid) async {
+    // 防护：空 JID 不写入数据库
+    if (conversationBareJid.isEmpty) {
+      imLogWarn('ConversationsDao: hideConversation 跳过空 JID', tag: 'ConversationsDao');
+      return;
+    }
+
     final bareJid = JidHelper.normalizeBareJid(conversationBareJid);
     imLog('hideConversation: jid=$bareJid', tag: 'ConversationsDao');
 

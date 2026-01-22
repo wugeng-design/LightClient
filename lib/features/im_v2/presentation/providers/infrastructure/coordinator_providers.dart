@@ -49,7 +49,7 @@ import '../connection/connection_provider.dart';
 import '../user/im_session_provider.dart';
 import '../message/messages_provider.dart';
 import 'api_data_providers.dart' show apiGroupsDaoProvider, apiGroupMembersDaoProvider;
-import '../connection/im_module_provider.dart' show imPersistenceQueueRequiredProvider, imEventBusRequiredProvider, imEventDispatcherProvider, imSendCoordinatorRequiredProvider, imModuleStateProvider;
+import '../connection/im_module_provider.dart' show imPersistenceQueueRequiredProvider, imEventBusRequiredProvider, imEventDispatcherProvider, imSendCoordinatorRequiredProvider, imModuleStateProvider, imXmppConnectionProvider;
 import 'package:arise_edx/features/im_v2/data/module/im_module_manager.dart' show ImModuleState;
 
 // ===========================================================================
@@ -265,6 +265,10 @@ final mamManagerProvider = Provider<MamManager>((ref) {
   final networkInfo = ref.watch(networkInfoProvider);
   final persistenceQueue = ref.watch(imPersistenceQueueRequiredProvider);
 
+  // 🔧 修复：提供 XMPP 连接检查回调，避免在断开/重连时发送 MAM 请求
+  // 使用 ref.read 获取当前连接状态（而非 watch），因为这是一个回调函数
+  final xmppConnection = ref.watch(imXmppConnectionProvider);
+
   final manager = MamManagerImpl(
     sendCoordinator: sendCoordinator,
     syncMetaDao: syncMetaDao,
@@ -278,6 +282,8 @@ final mamManagerProvider = Provider<MamManager>((ref) {
     rosterDao: rosterDao,
     networkInfo: networkInfo,
     flushCallback: persistenceQueue.flush,
+    // 连接检查回调：检查 XMPP 连接是否可用
+    isConnectionAvailable: () => xmppConnection?.isConnected ?? false,
   );
 
   ref.onDispose(() {

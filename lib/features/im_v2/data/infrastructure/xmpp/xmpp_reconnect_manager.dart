@@ -44,6 +44,12 @@ enum DisconnectReason {
 
   /// 未知原因（根据 hasConnectedSuccessfully 决定）
   unknown,
+
+  /// 账号冲突：在其他设备登录（不重连）
+  ///
+  /// 服务器发送 <stream:error><conflict/> 时触发
+  /// 用户需要手动重新登录
+  conflict,
 }
 
 /// 根据错误信息推断断开原因
@@ -196,6 +202,18 @@ class XmppReconnectManager {
         tag: 'Reconnect',
       );
       _hasConnectedSuccessfully = false; // 重置，防止后续误重连
+      imLog('└─────────────────────────────────────────────────────────────', tag: 'Reconnect');
+      return;
+    }
+
+    // 账号冲突：在其他设备登录，不重连（避免互踢循环）
+    if (reason == DisconnectReason.conflict) {
+      imLogWarn(
+        '│ ⛔ 决策: 不重连 | 原因: 账号冲突 (在其他设备登录)',
+        tag: 'Reconnect',
+      );
+      _isManuallyDisconnected = true; // 阻止后续自动重连
+      _hasConnectedSuccessfully = false;
       imLog('└─────────────────────────────────────────────────────────────', tag: 'Reconnect');
       return;
     }

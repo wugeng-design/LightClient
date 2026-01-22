@@ -81,6 +81,11 @@ class MamSyncTasksDao extends DatabaseAccessor<AppDatabase>
     bool isForward = false,
     int? maxCount,
   }) async {
+    // 防护：空 JID 不创建任务
+    if (conversationBareJid.isEmpty) {
+      return -1;
+    }
+
     final now = DateTime.now().toUtc();
     return await into(mamSyncTasks).insert(
       MamSyncTasksCompanion(

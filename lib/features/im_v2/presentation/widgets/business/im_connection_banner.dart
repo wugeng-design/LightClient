@@ -414,8 +414,29 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
     }
 
     // 断开/错误（防抖后）：显示可点击的错误横幅
+    // 根据断开原因显示不同提示
+    final isConflict = connectionState.isConflict;
+    // 账号冲突时：优先显示服务器返回的消息（可能包含新设备信息）
+    // 标准 XMPP 返回 "Replaced by new connection"，显示为 "您的账号在其他设备登录"
+    final String errorText;
+    if (isConflict) {
+      final serverMessage = connectionState.errorMessage ?? '';
+      // 如果服务器消息是标准的英文消息或为空，使用中文提示
+      if (serverMessage.isEmpty ||
+          serverMessage.toLowerCase().contains('replaced by new connection')) {
+        errorText = '您的账号在其他设备登录';
+      } else {
+        // 服务器返回了自定义消息（可能包含设备信息），直接显示
+        errorText = serverMessage;
+      }
+    } else {
+      errorText = '网络连接异常，点击重试';
+    }
+    final errorIcon = isConflict ? Icons.devices_other : Icons.wifi_off;
+
     return GestureDetector(
-      onTap: _triggerReconnect,
+      // 账号冲突时不允许点击重试（避免互踢循环）
+      onTap: isConflict ? null : _triggerReconnect,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -427,15 +448,17 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
         ),
         child: Row(
           children: [
-            Icon(Icons.wifi_off, size: 16, color: colors.error),
+            Icon(errorIcon, size: 16, color: colors.error),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                '网络连接异常，点击重试',
+                errorText,
                 style: TextStyle(fontSize: 13, color: colors.error),
               ),
             ),
-            Icon(Icons.refresh, size: 16, color: colors.error),
+            // 账号冲突时不显示重试图标
+            if (!isConflict)
+              Icon(Icons.refresh, size: 16, color: colors.error),
           ],
         ),
       ),

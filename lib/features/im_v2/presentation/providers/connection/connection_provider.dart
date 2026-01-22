@@ -33,6 +33,7 @@ import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
 import 'package:arise_edx/features/im_v2/core/monitoring/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/xmpp/xmpp_reconnect_manager.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/connection/connect_usecase.dart' show ConnectResult;
 import 'package:arise_edx/features/im_v2/data/module/im_module_manager.dart';
@@ -54,12 +55,20 @@ class ImConnectionState {
   /// - 断开连接时清空
   final String? connectedJid;
 
+  /// 断开原因（仅在 disconnected/error 状态时有效）
+  ///
+  /// 用于 UI 显示不同的提示信息：
+  /// - conflict: "您的账号在其他设备登录"
+  /// - networkError: "网络连接异常，点击重试"
+  final DisconnectReason? disconnectReason;
+
   const ImConnectionState({
     this.status = ConnectionState.disconnected,
     this.errorMessage,
     this.lastConnectedAt,
     this.reconnectAttempts = 0,
     this.connectedJid,
+    this.disconnectReason,
   });
 
   ImConnectionState copyWith({
@@ -69,6 +78,8 @@ class ImConnectionState {
     int? reconnectAttempts,
     String? connectedJid,
     bool clearConnectedJid = false,
+    DisconnectReason? disconnectReason,
+    bool clearDisconnectReason = false,
   }) {
     return ImConnectionState(
       status: status ?? this.status,
@@ -76,6 +87,7 @@ class ImConnectionState {
       lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
       reconnectAttempts: reconnectAttempts ?? this.reconnectAttempts,
       connectedJid: clearConnectedJid ? null : (connectedJid ?? this.connectedJid),
+      disconnectReason: clearDisconnectReason ? null : (disconnectReason ?? this.disconnectReason),
     );
   }
 
@@ -83,6 +95,9 @@ class ImConnectionState {
   bool get isConnecting => status == ConnectionState.connecting;
   bool get isReconnecting => status == ConnectionState.reconnecting;
   bool get hasError => status == ConnectionState.error;
+
+  /// 是否为账号冲突（在其他设备登录）
+  bool get isConflict => disconnectReason == DisconnectReason.conflict;
 }
 
 /// 连接状态 Provider
@@ -164,6 +179,7 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
           lastConnectedAt: DateTime.now(),
           reconnectAttempts: 0,
           connectedJid: event.connectedJid,
+          clearDisconnectReason: true,
         );
 
         // v2.7.1 TODO: 保存当前用户信息到 ImUserCache
@@ -175,6 +191,7 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
         state = state.copyWith(
           status: ConnectionState.connecting,
           errorMessage: null,
+          clearDisconnectReason: true,
         );
 
       case ConnectionState.reconnecting:
@@ -189,12 +206,14 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
           status: ConnectionState.disconnected,
           errorMessage: event.errorMessage,
           clearConnectedJid: true,
+          disconnectReason: event.disconnectReason,
         );
 
       case ConnectionState.error:
         state = state.copyWith(
           status: ConnectionState.error,
           errorMessage: event.errorMessage,
+          disconnectReason: event.disconnectReason,
         );
     }
   }

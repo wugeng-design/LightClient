@@ -804,14 +804,36 @@ class XmppConnection {
     // XMPP 流错误事件处理
     // 服务器返回 <stream:error> 时触发，表示严重错误
     whixp.addEventHandler<StreamError>('streamError', (error) {
-      final errorText = error?.text ?? error?.error?.name ?? '未知流错误';
-      imLogError('XMPP 流错误: $errorText', tag: 'XMPP');
+      final errorText = error?.text ?? '';
+      final errorCondition = error?.error?.name ?? '';
 
-      _connectionState = ConnectionState.error;
-      _eventBus.emit(ConnectionStateChanged(
-        _connectionState,
-        errorMessage: 'XMPP 流错误: $errorText',
-      ));
+      // 识别 conflict 错误：账号在其他设备登录
+      final isConflict = errorCondition == 'conflict' ||
+          errorText.toLowerCase().contains('replaced by new connection');
+
+      if (isConflict) {
+        imLogWarn(
+          '⚠️ 账号冲突: 您的账号在其他设备登录 | text=$errorText',
+          tag: 'XMPP',
+        );
+        _connectionState = ConnectionState.error;
+        // 传递原始 errorText，以便 UI 显示服务器提供的设备信息（如果有）
+        // 标准 XMPP 只返回 "Replaced by new connection"，不含设备信息
+        // 如需显示新设备信息，需要服务器在 <text> 中扩展
+        _eventBus.emit(ConnectionStateChanged(
+          _connectionState,
+          errorMessage: errorText.isNotEmpty ? errorText : '您的账号在其他设备登录',
+          disconnectReason: DisconnectReason.conflict,
+        ));
+      } else {
+        final displayError = errorText.isNotEmpty ? errorText : errorCondition.isNotEmpty ? errorCondition : '未知流错误';
+        imLogError('XMPP 流错误: $displayError', tag: 'XMPP');
+        _connectionState = ConnectionState.error;
+        _eventBus.emit(ConnectionStateChanged(
+          _connectionState,
+          errorMessage: 'XMPP 流错误: $displayError',
+        ));
+      }
 
       // 完成连接 Future 并报错
       if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
