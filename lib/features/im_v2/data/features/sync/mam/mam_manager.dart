@@ -337,6 +337,11 @@ class MamManagerImpl implements MamManager {
   /// 数据库刷新回调
   final Future<void> Function()? _flushCallback;
 
+  /// XMPP 连接状态检查回调
+  ///
+  /// 用于在 MAM 请求前检查连接是否可用，避免在断开/重连时发送请求导致错误
+  final bool Function()? _isConnectionAvailable;
+
   // ============ 内部组件 ============
   late final MamTaskExecutor _taskExecutor;
   late final MamGapDetector _gapDetector;
@@ -387,6 +392,7 @@ class MamManagerImpl implements MamManager {
     required RosterDao rosterDao,
     NetworkInfo? networkInfo,
     Future<void> Function()? flushCallback,
+    bool Function()? isConnectionAvailable,
   })  : _sendCoordinator = sendCoordinator,
         _syncMetaDao = syncMetaDao,
         _config = config,
@@ -398,7 +404,8 @@ class MamManagerImpl implements MamManager {
         _groupsDao = groupsDao,
         _rosterDao = rosterDao,
         _networkInfo = networkInfo,
-        _flushCallback = flushCallback {
+        _flushCallback = flushCallback,
+        _isConnectionAvailable = isConnectionAvailable {
     _initializeComponents();
     _subscribeToNetworkStatus();
   }
@@ -413,6 +420,7 @@ class MamManagerImpl implements MamManager {
       conversationsDao: _conversationsDao,
       config: _config,
       checkNetworkAvailable: _checkNetworkAvailable,
+      checkConnectionAvailable: _checkConnectionAvailable,
       onNetworkPaused: (paused) => _isPausedForNetwork = paused,
       flushCallback: _flushCallback,
     );
@@ -469,6 +477,14 @@ class MamManagerImpl implements MamManager {
     return await _networkInfo.isConnected;
   }
 
+  /// 检查 XMPP 连接是否可用
+  ///
+  /// 用于在发送 MAM 请求前检查，避免在断开/重连时发送请求导致 StateError
+  bool _checkConnectionAvailable() {
+    if (_isConnectionAvailable == null) return true;
+    return _isConnectionAvailable();
+  }
+
   /// 执行待处理的任务
   Future<void> _executePendingTasks() async {
     final pendingTasks = await _tasksDao.getAllPendingTasks();
@@ -492,6 +508,19 @@ class MamManagerImpl implements MamManager {
   }) async {
     final normalizedJid = JidHelper.normalizeBareJid(bareJid);
     final isIncremental = afterId != null && afterId.isNotEmpty;
+
+    // 🔧 修复：在发送请求前检查 XMPP 连接状态
+    // 避免在断开/重连时发送请求导致 StateError("未连接到 XMPP 服务器")
+    if (!_checkConnectionAvailable()) {
+      imLogWarn(
+        '⏸️ 单聊MAM请求跳过: XMPP 未连接 (jid=$normalizedJid)',
+        tag: _tag,
+      );
+      return MamRequestResult.failure(
+        jid: normalizedJid,
+        error: 'XMPP 连接不可用',
+      );
+    }
 
     try {
       imLog(
@@ -529,6 +558,18 @@ class MamManagerImpl implements MamManager {
   }) async {
     final normalizedJid = JidHelper.normalizeBareJid(mucBareJid);
 
+    // 🔧 修复：在发送请求前检查 XMPP 连接状态
+    if (!_checkConnectionAvailable()) {
+      imLogWarn(
+        '⏸️ 群聊MAM请求跳过: XMPP 未连接 (jid=$normalizedJid)',
+        tag: _tag,
+      );
+      return MamRequestResult.failure(
+        jid: normalizedJid,
+        error: 'XMPP 连接不可用',
+      );
+    }
+
     // 检查房间是否已加入
     if (!_roomStateTracker.isRoomJoined(normalizedJid)) {
       // 未加入，加入待处理队列
@@ -561,6 +602,18 @@ class MamManagerImpl implements MamManager {
     String? beforeId,
   }) async {
     final isIncremental = afterId != null && afterId.isNotEmpty;
+
+    // 🔧 修复：在发送请求前检查 XMPP 连接状态（可能从待处理队列恢复调用）
+    if (!_checkConnectionAvailable()) {
+      imLogWarn(
+        '⏸️ 群聊MAM请求跳过: XMPP 未连接 (jid=$normalizedJid)',
+        tag: _tag,
+      );
+      return MamRequestResult.failure(
+        jid: normalizedJid,
+        error: 'XMPP 连接不可用',
+      );
+    }
 
     for (var attempt = 0; attempt <= _mucRetryCount; attempt++) {
       try {
@@ -964,6 +1017,9 @@ class MamManagerImpl implements MamManager {
 
     final conversations = await _conversationsDao.getAllConversations();
     allJids.addAll(conversations.map((c) => c.bareJid));
+
+    // 过滤空 JID（数据异常时可能出现空字符串）
+    allJids.removeWhere((jid) => jid.isEmpty);
 
     imLog('🔄 需要同步 ${allJids.length} 个会话', tag: _tag);
 

@@ -34,6 +34,12 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   /// v18: 移除业务字段（classId, memberSyncTime, businessName），
   /// 这些字段现在在 ApiGroups 表中，由 ApiGroupsDao 管理
   Future<void> upsertGroup(GroupsCompanion group) async {
+    // 防护：空 JID 不写入数据库
+    if (!group.roomBareJid.present || group.roomBareJid.value.isEmpty) {
+      Logger.warning('📁 GroupsDao: upsertGroup 跳过空 JID');
+      return;
+    }
+
     await into(groups).insert(
       group,
       onConflict: DoUpdate(
@@ -75,6 +81,12 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
     String? subject,
     String? description,
   }) async {
+    // 防护：空 JID 不写入数据库
+    if (roomBareJid.isEmpty) {
+      Logger.warning('📁 GroupsDao: upsertGroupWithNameFallback 跳过空 JID');
+      return;
+    }
+
     final bareJid = JidHelper.normalizeBareJid(roomBareJid);
     final fallbackName = name ?? JidHelper.getJidLocalpart(bareJid) ?? bareJid;
 
@@ -123,10 +135,21 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   /// ⭐ Phase 27 修复：使用 insertOrIgnore 避免覆盖已有数据
   /// Bookmarks 同步时只需要确保群组存在，不应覆盖 Presence 设置的 myRole
   Future<void> insertGroups(List<GroupsCompanion> groupList) async {
+    // 防护：过滤空 JID
+    final filteredList = groupList.where((g) {
+      if (!g.roomBareJid.present || g.roomBareJid.value.isEmpty) {
+        Logger.warning('📁 GroupsDao: insertGroups 跳过空 JID');
+        return false;
+      }
+      return true;
+    }).toList();
+
+    if (filteredList.isEmpty) return;
+
     await batch((batch) {
       // 使用 insertOrIgnore：已存在则跳过，不覆盖
       // 群组详细信息由 upsertGroup 单独更新
-      batch.insertAll(groups, groupList, mode: InsertMode.insertOrIgnore);
+      batch.insertAll(groups, filteredList, mode: InsertMode.insertOrIgnore);
     });
     Logger.info('📁 GroupsDao: 批量保存 ${groupList.length} 个群组');
   }
@@ -179,6 +202,12 @@ class GroupsDao extends DatabaseAccessor<AppDatabase> with _$GroupsDaoMixin {
   /// ⭐ 使用 upsert 逻辑：如果群记录不存在则创建，存在则更新
   /// 修复时序问题：Presence 可能在 Bookmarks 同步之前到达
   Future<void> markGroupJoined(String roomBareJid, String myNickname, String myRole) async {
+    // 防护：空 JID 不写入数据库
+    if (roomBareJid.isEmpty) {
+      Logger.warning('📁 GroupsDao: markGroupJoined 跳过空 JID');
+      return;
+    }
+
     // ⭐ 入口规范化：确保 JID 小写化
     final bareJid = JidHelper.normalizeBareJid(roomBareJid);
 

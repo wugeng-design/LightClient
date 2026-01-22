@@ -136,6 +136,9 @@ class MamTaskExecutor {
   /// 网络检查回调
   final Future<bool> Function() _checkNetworkAvailable;
 
+  /// XMPP 连接检查回调
+  final bool Function() _checkConnectionAvailable;
+
   /// 网络暂停回调
   final void Function(bool) _onNetworkPaused;
 
@@ -176,6 +179,7 @@ class MamTaskExecutor {
     required ConversationsDao conversationsDao,
     required ImConfig config,
     required Future<bool> Function() checkNetworkAvailable,
+    required bool Function() checkConnectionAvailable,
     required void Function(bool) onNetworkPaused,
     Future<void> Function()? flushCallback,
   })  : _sendCoordinator = sendCoordinator,
@@ -185,6 +189,7 @@ class MamTaskExecutor {
         _conversationsDao = conversationsDao,
         _config = config,
         _checkNetworkAvailable = checkNetworkAvailable,
+        _checkConnectionAvailable = checkConnectionAvailable,
         _onNetworkPaused = onNetworkPaused,
         _flushCallback = flushCallback {
     _subscribeToMamEvents();
@@ -234,6 +239,23 @@ class MamTaskExecutor {
   /// 执行单个任务
   Future<void> executeTask(MamSyncTask task) async {
     imLog('🔄 执行任务: id=${task.id}, jid=${task.conversationBareJid}');
+
+    // 🔧 防护：空 JID 直接标记为失败
+    if (task.conversationBareJid.isEmpty) {
+      imLogWarn('⚠️ 任务 ${task.id} 的 conversationBareJid 为空，标记为失败', tag: _tag);
+      await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.failed);
+      return;
+    }
+
+    // 🔧 修复：在执行前检查 XMPP 连接状态
+    // 如果未连接，跳过执行（不计入重试，保持 pending 状态）
+    if (!_checkConnectionAvailable()) {
+      imLogWarn(
+        '⏸️ XMPP 未连接，跳过任务 ${task.id} (保持 pending 状态)',
+        tag: _tag,
+      );
+      return;
+    }
 
     // P1-3: 追踪当前任务
     _currentTask = task;
@@ -300,6 +322,18 @@ class MamTaskExecutor {
       if (!await _checkNetworkAvailable()) {
         imLogWarn('⏸ 网络断开，暂停任务 ${task.id}');
         _onNetworkPaused(true);
+        await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.pending);
+        await _syncMetaDao.updateSyncProgress(
+          task.conversationBareJid,
+          cursor: currentAfterId,
+          syncedCount: totalSynced,
+        );
+        return;
+      }
+
+      // 🔧 修复：XMPP 连接检查（与网络检查类似处理）
+      if (!_checkConnectionAvailable()) {
+        imLogWarn('⏸️ XMPP 未连接，暂停任务 ${task.id}', tag: _tag);
         await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.pending);
         await _syncMetaDao.updateSyncProgress(
           task.conversationBareJid,
@@ -419,6 +453,18 @@ class MamTaskExecutor {
       if (!await _checkNetworkAvailable()) {
         imLogWarn('⏸ 网络断开，暂停任务 ${task.id}');
         _onNetworkPaused(true);
+        await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.pending);
+        await _syncMetaDao.updateSyncProgress(
+          task.conversationBareJid,
+          cursor: beforeId,
+          syncedCount: totalSynced,
+        );
+        return;
+      }
+
+      // 🔧 修复：XMPP 连接检查（与网络检查类似处理）
+      if (!_checkConnectionAvailable()) {
+        imLogWarn('⏸️ XMPP 未连接，暂停任务 ${task.id}', tag: _tag);
         await _tasksDao.updateStatus(task.id, MamSyncTaskStatus.pending);
         await _syncMetaDao.updateSyncProgress(
           task.conversationBareJid,
@@ -551,6 +597,8 @@ class MamTaskExecutor {
   /// 会自动考虑会话隐藏状态：
   /// - 如果会话被隐藏，只拉取 hiddenAt 之后的消息
   /// - 防止用户删除会话后，MAM 同步把旧消息拉回来
+  ///
+  /// 注意：调用前应先通过 _checkConnectionAvailable() 检查连接状态
   Future<MamPageResult> _queryMamPage({
     required String conversationBareJid,
     String? afterId,
@@ -558,6 +606,15 @@ class MamTaskExecutor {
     DateTime? rangeStart,
     DateTime? rangeEnd,
   }) async {
+    // 防护：空 JID 直接跳过，避免崩溃
+    if (conversationBareJid.isEmpty) {
+      imLogWarn('⚠️ MAM 查询跳过：空的 conversationBareJid', tag: _tag);
+      return const MamPageResult(
+        messageCount: 0,
+        complete: true,
+      );
+    }
+
     final queryId = 'mam_${DateTime.now().millisecondsSinceEpoch}';
     final completer = Completer<MamPageResult>();
     _mamResponseCompleters[queryId] = completer;
