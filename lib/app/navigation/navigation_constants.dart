@@ -29,8 +29,10 @@ class NavigationConstants {
 
   /// 获取移动端Tab项配置 - 支持国际化和角色判断
   ///
-  /// [isTeacher] - true 显示"工作台", false 显示"学习"
-  static List<TabItemData> getTabItems(BuildContext context, {required bool isTeacher}) {
+  /// [showWorkspace] - true 显示"工作台", false 显示"学习"
+  /// 显示"学习"的角色：学员（student）、班长（classMonitor）
+  /// 其他所有角色显示"工作台"
+  static List<TabItemData> getTabItems(BuildContext context, {required bool showWorkspace}) {
     final l10n = AppLocalizations.of(context);
     return [
       TabItemData(
@@ -46,7 +48,7 @@ class NavigationConstants {
       TabItemData(
         icon: Icons.dashboard_outlined,
         selectedIcon: Icons.dashboard,
-        label: isTeacher ? l10n.tabWorkspace : l10n.tabStudy,
+        label: showWorkspace ? l10n.tabWorkspace : l10n.tabStudy,
       ),
       TabItemData(
         icon: Icons.person_outline,
@@ -58,10 +60,12 @@ class NavigationConstants {
 
   /// 获取桌面端导航项配置 - 支持国际化和角色判断
   ///
-  /// [isTeacher] - true 显示"工作台", false 显示"学习"
-  static List<NavItemData> getNavItems(BuildContext context, {required bool isTeacher}) {
+  /// [showWorkspace] - true 显示"工作台", false 显示"学习"
+  /// 显示"学习"的角色：学员（student）、班长（classMonitor）
+  /// 其他所有角色显示"工作台"
+  static List<NavItemData> getNavItems(BuildContext context, {required bool showWorkspace}) {
     final l10n = AppLocalizations.of(context);
-    final workspaceLabel = isTeacher ? l10n.tabWorkspace : l10n.tabStudy;
+    final workspaceLabel = showWorkspace ? l10n.tabWorkspace : l10n.tabStudy;
     return [
       NavItemData(
         icon: Icons.home_outlined,
