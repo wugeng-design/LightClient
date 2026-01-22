@@ -31,8 +31,16 @@ class SidebarNavigation extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = AppTheme.of(ref);
-    final isTeacher = ref.watch(isTeacherProvider);
+    final user = ref.watch(currentUserProvider);
     final unreadCount = ref.watch(unreadMessageCountProvider);
+
+    // 判断是否显示"工作台"
+    // 显示"学习"的角色：学员（student）、班长（classMonitor）
+    // 其他所有角色显示"工作台"
+    final showWorkspace = user != null &&
+        !user.isStudent &&
+        // ignore: deprecated_member_use
+        !user.hasRole(UserRole.classMonitor);
 
     // 获取用户信息
     final authState = ref.watch(authProvider);
@@ -44,7 +52,7 @@ class SidebarNavigation extends ConsumerWidget {
     final version = versionAsync.valueOrNull ?? 'v1.0.0';
 
     // 获取导航项并为消息项添加 Badge
-    var navItems = NavigationConstants.getNavItems(context, isTeacher: isTeacher);
+    var navItems = NavigationConstants.getNavItems(context, showWorkspace: showWorkspace);
     if (unreadCount > 0) {
       // 消息项是第二个 (index 1)
       navItems = [

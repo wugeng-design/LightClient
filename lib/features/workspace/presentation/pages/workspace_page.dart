@@ -24,18 +24,28 @@ class WorkspacePage extends ConsumerWidget {
     debugPrint('📱 [WorkspacePage] BUILD');
     final theme = AppTheme.of(ref);
     final l10n = AppLocalizations.of(context);
+    final user = ref.watch(currentUserProvider);
     final isTeacher = ref.watch(isTeacherProvider);
     final isAdmin = ref.watch(isAdminProvider);
     final isSeniorTeacher = ref.watch(isSeniorTeacherProvider);
+    final isFinance = ref.watch(isFinanceProvider);
+    final isOrgStaff = ref.watch(isOrgStaffProvider);
 
     // 管理员和高级教师（大使）显示查看反馈视图
     final showViewFeedback = isAdmin || isSeniorTeacher;
+
+    // 判断是否显示"工作台"标题
+    // 显示"学习"的角色：学员（student）、班长（classMonitor）
+    // 其他所有角色显示"工作台"
+    final showWorkspaceTitle = !user!.isStudent &&
+        // ignore: deprecated_member_use
+        !user.hasRole(UserRole.classMonitor);
 
     return Scaffold(
       backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(
-          isTeacher ? l10n.tabWorkspace : l10n.tabStudy,
+          showWorkspaceTitle ? l10n.tabWorkspace : l10n.tabStudy,
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w500,
@@ -54,9 +64,48 @@ class WorkspacePage extends ConsumerWidget {
           ),
         ),
       ),
-      body: isTeacher
-          ? _buildTeacherView(context, ref, theme, l10n, showViewFeedback)
-          : _buildStudentView(context, ref, theme, l10n),
+      body: isFinance || isOrgStaff
+          ? _buildLimitedView(context, ref, theme, l10n)
+          : isTeacher
+              ? _buildTeacherView(context, ref, theme, l10n, showViewFeedback)
+              : _buildStudentView(context, ref, theme, l10n),
+    );
+  }
+
+  /// 受限视图 - 只显示资料中心（财务和机构员工）
+  Widget _buildLimitedView(
+    BuildContext context,
+    WidgetRef ref,
+    AppThemeExtension theme,
+    AppLocalizations l10n,
+  ) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: theme.surface,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 只显示资料中心按钮
+            _buildIconButton(
+              context: context,
+              theme: theme,
+              imageAsset: 'assets/workspace_icons/class_overview.png',
+              label: l10n.workspaceResourceCenter,
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ResourceCenterPage()),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -102,7 +151,7 @@ class WorkspacePage extends ConsumerWidget {
                   _buildIconButton(
                     context: context,
                     theme: theme,
-                    imageAsset: 'assets/workspace_icons/courses_list.png',
+                    imageAsset: 'assets/workspace_icons/students_detail.png',
                     label: showViewFeedback ? l10n.workspaceViewFeedback : l10n.workspaceTeachingFeedback,
                     onTap: () {
                       Navigator.of(context).push(
@@ -118,7 +167,7 @@ class WorkspacePage extends ConsumerWidget {
                   _buildIconButton(
                     context: context,
                     theme: theme,
-                    imageAsset: 'assets/workspace_icons/courses_list.png',
+                    imageAsset: 'assets/workspace_icons/class_overview.png',
                     label: l10n.workspaceResourceCenter,
                     onTap: () {
                       Navigator.of(context).push(
@@ -213,7 +262,7 @@ class WorkspacePage extends ConsumerWidget {
                 _buildIconButton(
                   context: context,
                   theme: theme,
-                  imageAsset: 'assets/workspace_icons/courses_list.png',
+                  imageAsset: 'assets/workspace_icons/students_detail.png',
                   label: l10n.workspaceTeachingFeedback,
                   onTap: () {
                     Navigator.of(context).push(
@@ -225,7 +274,7 @@ class WorkspacePage extends ConsumerWidget {
                 _buildIconButton(
                   context: context,
                   theme: theme,
-                  imageAsset: 'assets/workspace_icons/courses_list.png',
+                  imageAsset: 'assets/workspace_icons/class_overview.png',
                   label: l10n.workspaceResourceCenter,
                   onTap: () {
                     Navigator.of(context).push(

@@ -30,14 +30,22 @@ class TabNavigation extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = AppTheme.of(ref);
-    final isTeacher = ref.watch(isTeacherProvider);
+    final user = ref.watch(currentUserProvider);
     final unreadCount = ref.watch(unreadMessageCountProvider);
+
+    // 判断是否显示"工作台"
+    // 显示"学习"的角色：学员（student）、班长（classMonitor）
+    // 其他所有角色显示"工作台"
+    final showWorkspace = user != null &&
+        !user.isStudent &&
+        // ignore: deprecated_member_use
+        !user.hasRole(UserRole.classMonitor);
 
     // 获取底部安全区高度（Android 手势导航栏、iPhone Home 指示器等）
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     // 获取 Tab 项并为消息 Tab 添加 Badge
-    var tabItems = NavigationConstants.getTabItems(context, isTeacher: isTeacher);
+    var tabItems = NavigationConstants.getTabItems(context, showWorkspace: showWorkspace);
     if (unreadCount > 0) {
       // 消息 Tab 是第二个 (index 1)
       tabItems = [

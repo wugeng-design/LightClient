@@ -41,18 +41,47 @@ class User extends Equatable {
     return roles.any((r) => r.value == roleValue);
   }
 
-  /// 检查用户是否是管理员（admin 或 superAdmin）
-  bool get isAdmin => hasRole(UserRole.admin) || hasRole(UserRole.superAdmin);
+  // ===== 基础角色判断 =====
 
-  /// 检查用户是否是教师（teacher 或 seniorTeacher）
-  bool get isTeacher =>
-      hasRole(UserRole.teacher) || hasRole(UserRole.seniorTeacher);
-
-  /// 检查用户是否是学生
+  /// 检查用户是否是学员
   bool get isStudent => hasRole(UserRole.student);
 
-  /// 检查用户是否是班长
+  /// 检查用户是否是教师
+  bool get isTeacher => hasRole(UserRole.teacher);
+
+  /// 检查用户是否是后台员工
+  bool get isBackendStaff => hasRole(UserRole.backendStaff);
+
+  /// 检查用户是否是机构员工
+  bool get isOrgStaff => hasRole(UserRole.orgStaff);
+
+  /// 检查用户是否是财务
+  bool get isFinance => hasRole(UserRole.finance);
+
+  /// 检查用户是否是管理员（admin 或 superAdmin）
+  bool get isAdmin =>
+      hasRole(UserRole.admin) || hasRole(UserRole.superAdmin);
+
+  /// 检查用户是否是超级管理员
+  bool get isSuperAdmin => hasRole(UserRole.superAdmin);
+
+  // ===== 向后兼容的废弃方法 =====
+
+  /// 检查用户是否是班长（已废弃）
+  @Deprecated('This role is deprecated')
   bool get isClassMonitor => hasRole(UserRole.classMonitor);
+
+  /// 检查用户是否是高级教师（已废弃）
+  @Deprecated('This role is deprecated')
+  bool get isSeniorTeacher => hasRole(UserRole.seniorTeacher);
+
+  // ===== 组合角色判断（常用场景） =====
+
+  /// 是否具有员工角色（后台员工、机构员工）
+  bool get isStaff => isBackendStaff || isOrgStaff;
+
+  /// 是否具有管理权限（员工、管理员、超级管理员）
+  bool get hasManagementPermission => isStaff || isAdmin;
 
   /// 复制并修改部分字段
   User copyWith({

@@ -46,9 +46,40 @@ final isAdminProvider = Provider<bool>((ref) {
 });
 
 /// 是否是高级教师（大使）Provider
+@Deprecated('This role is deprecated')
 final isSeniorTeacherProvider = Provider<bool>((ref) {
   final user = ref.watch(currentUserProvider);
-  return user?.hasRole(UserRole.seniorTeacher) ?? false;
+  return user?.isSeniorTeacher ?? false;
+});
+
+/// 是否是后台员工 Provider
+final isBackendStaffProvider = Provider<bool>((ref) {
+  final user = ref.watch(currentUserProvider);
+  return user?.isBackendStaff ?? false;
+});
+
+/// 是否是机构员工 Provider
+final isOrgStaffProvider = Provider<bool>((ref) {
+  final user = ref.watch(currentUserProvider);
+  return user?.isOrgStaff ?? false;
+});
+
+/// 是否是财务 Provider
+final isFinanceProvider = Provider<bool>((ref) {
+  final user = ref.watch(currentUserProvider);
+  return user?.isFinance ?? false;
+});
+
+/// 是否具有员工角色 Provider
+final isStaffProvider = Provider<bool>((ref) {
+  final user = ref.watch(currentUserProvider);
+  return user?.isStaff ?? false;
+});
+
+/// 是否具有管理权限 Provider
+final hasManagementPermissionProvider = Provider<bool>((ref) {
+  final user = ref.watch(currentUserProvider);
+  return user?.hasManagementPermission ?? false;
 });
 
 /// 角色工具类 - 静态方法
@@ -72,12 +103,42 @@ class RoleUtils {
     return user?.isAdmin ?? false;
   }
 
+  /// 判断用户是否是后台员工
+  static bool isBackendStaff(User? user) {
+    return user?.isBackendStaff ?? false;
+  }
+
+  /// 判断用户是否是机构员工
+  static bool isOrgStaff(User? user) {
+    return user?.isOrgStaff ?? false;
+  }
+
+  /// 判断用户是否是财务
+  static bool isFinance(User? user) {
+    return user?.isFinance ?? false;
+  }
+
+  /// 判断用户是否是员工（后台或机构）
+  static bool isStaff(User? user) {
+    return user?.isStaff ?? false;
+  }
+
   /// 获取用户角色显示名称
   static String getRoleDisplayName(User? user) {
     if (user == null) return '';
+    if (user.isSuperAdmin) return '超级管理员';
     if (user.isAdmin) return '管理员';
-    if (user.isTeacher) return '老师';
-    if (user.isStudent) return '学生';
+    if (user.isFinance) return '财务';
+    if (user.isBackendStaff) return '后台员工';
+    if (user.isOrgStaff) return '机构员工';
+    if (user.isTeacher) return '教师';
+    if (user.isStudent) return '学员';
     return '用户';
+  }
+
+  /// 获取用户所有角色的显示名称（逗号分隔）
+  static String getAllRolesDisplayName(User? user) {
+    if (user == null || user.roles.isEmpty) return '学员';
+    return user.roles.map((r) => r.displayName).join('、');
   }
 }

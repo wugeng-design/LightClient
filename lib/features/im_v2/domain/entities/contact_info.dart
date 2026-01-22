@@ -123,6 +123,12 @@ extension UserRoleDisplayName on UserRole {
         return '教师';
       case UserRole.seniorTeacher:
         return '高级教师';
+      case UserRole.backendStaff:
+        return '后台员工';
+      case UserRole.orgStaff:
+        return '机构员工';
+      case UserRole.finance:
+        return '财务';
       case UserRole.admin:
         return '管理员';
       case UserRole.superAdmin:
