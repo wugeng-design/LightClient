@@ -284,19 +284,21 @@ class ConversationTile extends ConsumerWidget {
 
   /// 构建头像 (单聊/群聊)
   ///
-  /// 群聊使用群名头像模式（显示群名前4个字符，避免闪烁）
-  /// 单聊不显示在线状态
+  /// 群聊：优先使用自定义头像，否则使用九宫格成员头像合成
+  /// 单聊：不显示在线状态
   Widget _buildAvatar(WidgetRef ref) {
     // 群聊头像逻辑
     // conversation.id 对于群聊是 roomBareJid（如 "room@conference.server.com"）
     if (conversation.isGroup) {
-      // 群聊：使用群名头像模式（显示群名前4个字符）
-      // 优点：群名不变时头像不会闪烁，无需加载成员数据
+      // 群聊：优先使用自定义头像，否则使用九宫格成员头像合成
+      final hasCustomAvatar = conversation.avatarUrl != null &&
+          conversation.avatarUrl!.isNotEmpty;
       return ImAvatar.medium(
         bareJid: conversation.id,
         name: conversation.name,
         avatarUrl: conversation.avatarUrl,
-        isGroupNameAvatar: true, // 启用群名头像模式
+        isGroupNameAvatar: true, // 占位符使用群名模式
+        useGroupGridAvatar: !hasCustomAvatar, // 无自定义头像时使用九宫格
       );
     }
 

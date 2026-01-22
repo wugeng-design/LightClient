@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/avatar/avatar_cache_provider.dart';
+import '../../providers/avatar/group_avatar_provider.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// IM 头像组件
@@ -26,6 +27,7 @@ class ImAvatar extends ConsumerWidget {
     this.showOnlineStatus = false,
     this.isOnline = false,
     this.isGroupNameAvatar = false,
+    this.useGroupGridAvatar = false,
   });
 
   /// bareJid 标识符（用于生成占位符颜色和缓存键）
@@ -54,6 +56,12 @@ class ImAvatar extends ConsumerWidget {
   /// 适用于群聊头像，群名不变时头像不会闪烁
   final bool isGroupNameAvatar;
 
+  /// 是否使用九宫格群头像
+  ///
+  /// 为 true 时，从群成员数据合成九宫格头像
+  /// 优先级：avatarUrl > groupGridAvatar > placeholder
+  final bool useGroupGridAvatar;
+
   /// 命名构造函数：小尺寸
   const ImAvatar.small({
     super.key,
@@ -63,6 +71,7 @@ class ImAvatar extends ConsumerWidget {
     this.showOnlineStatus = false,
     this.isOnline = false,
     this.isGroupNameAvatar = false,
+    this.useGroupGridAvatar = false,
   }) : size = ImDesignTokens.avatarSizeSmall;
 
   /// 命名构造函数：中尺寸
@@ -74,6 +83,7 @@ class ImAvatar extends ConsumerWidget {
     this.showOnlineStatus = false,
     this.isOnline = false,
     this.isGroupNameAvatar = false,
+    this.useGroupGridAvatar = false,
   }) : size = ImDesignTokens.avatarSizeMedium;
 
   /// 命名构造函数：大尺寸
@@ -85,6 +95,7 @@ class ImAvatar extends ConsumerWidget {
     this.showOnlineStatus = false,
     this.isOnline = false,
     this.isGroupNameAvatar = false,
+    this.useGroupGridAvatar = false,
   }) : size = ImDesignTokens.avatarSizeLarge;
 
   @override
@@ -121,9 +132,54 @@ class ImAvatar extends ConsumerWidget {
   ) {
     return ClipRRect(
       borderRadius: ImDesignTokens.borderRadiusRound,
-      child: avatarUrl != null && avatarUrl!.isNotEmpty
-          ? _buildCachedImage(ref, avatarSize, colors)
-          : _buildPlaceholder(avatarSize, colors),
+      child: _buildAvatarContent(ref, avatarSize, colors),
+    );
+  }
+
+  /// 构建头像内容
+  ///
+  /// 优先级：avatarUrl > 九宫格合成 > 占位符
+  Widget _buildAvatarContent(WidgetRef ref, double avatarSize, ImColorScheme colors) {
+    // 1. 优先使用 avatarUrl（如果有）
+    if (avatarUrl != null && avatarUrl!.isNotEmpty) {
+      return _buildCachedImage(ref, avatarSize, colors);
+    }
+
+    // 2. 群头像九宫格模式
+    if (useGroupGridAvatar) {
+      return _buildGroupGridAvatar(ref, avatarSize, colors);
+    }
+
+    // 3. 默认占位符
+    return _buildPlaceholder(avatarSize, colors);
+  }
+
+  /// 构建九宫格群头像
+  Widget _buildGroupGridAvatar(WidgetRef ref, double avatarSize, ImColorScheme colors) {
+    final cacheSize = (avatarSize * 2).toInt();
+
+    final groupAvatarAsync = ref.watch(groupAvatarProvider(GroupAvatarParams(
+      groupBareJid: bareJid,
+      size: cacheSize,
+    )));
+
+    return groupAvatarAsync.when(
+      data: (path) {
+        if (path != null && File(path).existsSync()) {
+          return Image.file(
+            File(path),
+            key: ValueKey('group_avatar_${bareJid}_$cacheSize'),
+            width: avatarSize,
+            height: avatarSize,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _buildPlaceholder(avatarSize, colors),
+          );
+        }
+        // 没有合成结果时，使用群名占位符
+        return _buildPlaceholder(avatarSize, colors);
+      },
+      loading: () => _buildPlaceholder(avatarSize, colors),
+      error: (_, __) => _buildPlaceholder(avatarSize, colors),
     );
   }
 
