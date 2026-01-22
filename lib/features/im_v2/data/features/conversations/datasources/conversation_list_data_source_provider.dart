@@ -414,3 +414,32 @@ final communityAggregateItemProvider =
   final cache = ref.watch(_aggregationCacheProvider);
   return cache?.getCommunity(communityId);
 });
+
+/// 会话列表总未读数 Provider
+///
+/// 计算所有会话的未读消息总数，用于：
+/// - 底部导航栏消息 Tab 的红点显示
+/// - App Badge 数字
+///
+/// 计算规则：
+/// - 遍历所有会话（包括社区聚合项内的子会话）
+/// - 累加 unreadCount
+///
+/// 使用方式：
+/// ```dart
+/// final totalUnread = ref.watch(totalUnreadCountProvider);
+/// ```
+final totalUnreadCountProvider = Provider<int>((ref) {
+  final conversationsAsync = ref.watch(conversationListStreamProvider);
+
+  return conversationsAsync.whenOrNull(
+        data: (conversations) {
+          int total = 0;
+          for (final conv in conversations) {
+            total += conv.unreadCount;
+          }
+          return total;
+        },
+      ) ??
+      0;
+});
