@@ -28,6 +28,7 @@ class ImAvatar extends ConsumerWidget {
     this.isOnline = false,
     this.isGroupNameAvatar = false,
     this.useGroupGridAvatar = false,
+    this.showUnreadDot = false,
   });
 
   /// bareJid 标识符（用于生成占位符颜色和缓存键）
@@ -62,6 +63,11 @@ class ImAvatar extends ConsumerWidget {
   /// 优先级：avatarUrl > groupGridAvatar > placeholder
   final bool useGroupGridAvatar;
 
+  /// 是否显示未读红点
+  ///
+  /// 为 true 时，在头像右上角显示红点
+  final bool showUnreadDot;
+
   /// 命名构造函数：小尺寸
   const ImAvatar.small({
     super.key,
@@ -72,6 +78,7 @@ class ImAvatar extends ConsumerWidget {
     this.isOnline = false,
     this.isGroupNameAvatar = false,
     this.useGroupGridAvatar = false,
+    this.showUnreadDot = false,
   }) : size = ImDesignTokens.avatarSizeSmall;
 
   /// 命名构造函数：中尺寸
@@ -84,6 +91,7 @@ class ImAvatar extends ConsumerWidget {
     this.isOnline = false,
     this.isGroupNameAvatar = false,
     this.useGroupGridAvatar = false,
+    this.showUnreadDot = false,
   }) : size = ImDesignTokens.avatarSizeMedium;
 
   /// 命名构造函数：大尺寸
@@ -96,6 +104,7 @@ class ImAvatar extends ConsumerWidget {
     this.isOnline = false,
     this.isGroupNameAvatar = false,
     this.useGroupGridAvatar = false,
+    this.showUnreadDot = false,
   }) : size = ImDesignTokens.avatarSizeLarge;
 
   @override
@@ -107,11 +116,20 @@ class ImAvatar extends ConsumerWidget {
       width: avatarSize,
       height: avatarSize,
       child: Stack(
+        clipBehavior: Clip.none, // 允许红点超出边界
         children: [
           // 头像主体
           _buildAvatar(context, ref, avatarSize, colors),
 
-          // 在线状态指示器
+          // 未读红点（右上角）
+          if (showUnreadDot)
+            Positioned(
+              right: -2,
+              top: -2,
+              child: _buildUnreadDot(colors),
+            ),
+
+          // 在线状态指示器（右下角）
           if (showOnlineStatus)
             Positioned(
               right: 0,
@@ -288,6 +306,18 @@ class ImAvatar extends ConsumerWidget {
     // 根据 bareJid 哈希选择颜色
     final hash = bareJid.hashCode.abs();
     return colors[hash % colors.length];
+  }
+
+  /// 构建未读红点（微信风格）
+  Widget _buildUnreadDot(ImColorScheme colors) {
+    return Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(
+        color: colors.unreadDot,
+        shape: BoxShape.circle,
+      ),
+    );
   }
 
   /// 构建在线状态指示器
