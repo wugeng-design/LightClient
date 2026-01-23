@@ -15,6 +15,8 @@ class Conversation with Debuggable {
     this.isPinned = false,
     this.isMuted = false,
     this.isGroup = false,
+    this.isSystemChat = false,
+    this.isAnnouncementGroup = false,
     this.draft,
     this.updatedAt,
     // 权限相关字段
@@ -52,6 +54,12 @@ class Conversation with Debuggable {
 
   /// 是否群聊
   final bool isGroup;
+
+  /// 是否系统单聊（type=4）
+  final bool isSystemChat;
+
+  /// 是否公告群（type=2）
+  final bool isAnnouncementGroup;
 
   /// 草稿内容（微信风格：显示红色"[草稿]"前缀）
   final String? draft;
@@ -98,6 +106,8 @@ class Conversation with Debuggable {
     bool? isPinned,
     bool? isMuted,
     bool? isGroup,
+    bool? isSystemChat,
+    bool? isAnnouncementGroup,
     String? draft,
     DateTime? updatedAt,
     bool? showInputBar,
@@ -114,6 +124,8 @@ class Conversation with Debuggable {
       isPinned: isPinned ?? this.isPinned,
       isMuted: isMuted ?? this.isMuted,
       isGroup: isGroup ?? this.isGroup,
+      isSystemChat: isSystemChat ?? this.isSystemChat,
+      isAnnouncementGroup: isAnnouncementGroup ?? this.isAnnouncementGroup,
       draft: draft ?? this.draft,
       updatedAt: updatedAt ?? this.updatedAt,
       showInputBar: showInputBar ?? this.showInputBar,
@@ -144,6 +156,8 @@ class Conversation with Debuggable {
         'id': id,
         'name': name,
         'isGroup': isGroup,
+        'isSystemChat': isSystemChat,
+        'isAnnouncementGroup': isAnnouncementGroup,
         'unreadCount': unreadCount,
         'isPinned': isPinned,
         'isMuted': isMuted,

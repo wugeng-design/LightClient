@@ -12,6 +12,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
 import '../../../core/utils/file_icon_utils.dart';
 import '../../theme/im_design_tokens.dart';
+import '../../theme/message_styles.dart';
 
 /// 文件消息 Widget
 ///
@@ -45,7 +46,9 @@ class ImFileMessageWidget extends StatelessWidget {
           color: isSentByMe
               ? colors.messageBubbleSent
               : colors.messageBubbleReceived,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: isSentByMe
+              ? MessageStyles.bubbleRadiusSent
+              : MessageStyles.bubbleRadiusReceived,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

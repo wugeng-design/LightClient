@@ -95,7 +95,7 @@ class WorkspacePage extends ConsumerWidget {
             _buildIconButton(
               context: context,
               theme: theme,
-              imageAsset: 'assets/workspace_icons/class_overview.png',
+              imageAsset: 'assets/workspace_icons/all_courses.png',
               label: l10n.workspaceResourceCenter,
               onTap: () {
                 Navigator.of(context).push(
@@ -139,7 +139,7 @@ class WorkspacePage extends ConsumerWidget {
                   _buildIconButton(
                     context: context,
                     theme: theme,
-                    imageAsset: 'assets/workspace_icons/courses_list.png',
+                    imageAsset: 'assets/workspace_icons/resource_center.png',
                     label: l10n.workspaceCourseList,
                     onTap: () {
                       Navigator.of(context).push(
@@ -151,7 +151,7 @@ class WorkspacePage extends ConsumerWidget {
                   _buildIconButton(
                     context: context,
                     theme: theme,
-                    imageAsset: 'assets/workspace_icons/students_detail.png',
+                    imageAsset: 'assets/workspace_icons/teaching_feedback.png',
                     label: showViewFeedback ? l10n.workspaceViewFeedback : l10n.workspaceTeachingFeedback,
                     onTap: () {
                       Navigator.of(context).push(
@@ -167,7 +167,7 @@ class WorkspacePage extends ConsumerWidget {
                   _buildIconButton(
                     context: context,
                     theme: theme,
-                    imageAsset: 'assets/workspace_icons/class_overview.png',
+                    imageAsset: 'assets/workspace_icons/all_courses.png',
                     label: l10n.workspaceResourceCenter,
                     onTap: () {
                       Navigator.of(context).push(
@@ -250,7 +250,7 @@ class WorkspacePage extends ConsumerWidget {
                 _buildIconButton(
                   context: context,
                   theme: theme,
-                  imageAsset: 'assets/workspace_icons/courses_list.png',
+                  imageAsset: 'assets/workspace_icons/resource_center.png',
                   label: l10n.workspaceCourseList,
                   onTap: () {
                     Navigator.of(context).push(
@@ -262,7 +262,7 @@ class WorkspacePage extends ConsumerWidget {
                 _buildIconButton(
                   context: context,
                   theme: theme,
-                  imageAsset: 'assets/workspace_icons/students_detail.png',
+                  imageAsset: 'assets/workspace_icons/teaching_feedback.png',
                   label: l10n.workspaceTeachingFeedback,
                   onTap: () {
                     Navigator.of(context).push(
@@ -274,7 +274,7 @@ class WorkspacePage extends ConsumerWidget {
                 _buildIconButton(
                   context: context,
                   theme: theme,
-                  imageAsset: 'assets/workspace_icons/class_overview.png',
+                  imageAsset: 'assets/workspace_icons/all_courses.png',
                   label: l10n.workspaceResourceCenter,
                   onTap: () {
                     Navigator.of(context).push(

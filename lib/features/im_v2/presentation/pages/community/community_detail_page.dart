@@ -190,51 +190,38 @@ class CommunityDetailPage extends ConsumerWidget {
     );
   }
 
-  /// 构建文本头像
+  /// 构建类型图标头像
+  ///
+  /// 圆形，使用 PNG 图片资源
   Widget _buildTextAvatar(
     CommunityAggregateItem communityItem,
     ImColorScheme colors,
   ) {
     const size = ImDesignTokens.avatarSizeLarge;
-    final backgroundColor = _getAvatarColor(communityItem);
-    final text = communityItem.avatarText;
+    final imagePath = _getTypeAvatarImagePath(communityItem);
 
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(size / 6), // 圆角矩形
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        text,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size * 0.36,
-          fontWeight: ImDesignTokens.fontWeightBold,
-        ),
+    return ClipOval(
+      child: Image.asset(
+        imagePath,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
       ),
     );
   }
 
-  /// 根据社区名称生成固定的头像背景色
-  Color _getAvatarColor(CommunityAggregateItem communityItem) {
-    const colors = [
-      Color(0xFF5B8FF9),
-      Color(0xFF5AD8A6),
-      Color(0xFF5D7092),
-      Color(0xFFF6BD16),
-      Color(0xFFE86452),
-      Color(0xFF6DC8EC),
-      Color(0xFF945FB9),
-      Color(0xFFFF9845),
-      Color(0xFF1E9493),
-      Color(0xFF6F5EF9),
-    ];
-
-    final hash = communityItem.name.hashCode.abs();
-    return colors[hash % colors.length];
+  /// 获取社区类型对应的头像图片路径
+  String _getTypeAvatarImagePath(CommunityAggregateItem communityItem) {
+    switch (communityItem.type) {
+      case 1: // 培训社区
+        return 'assets/images/community/ic_community_training.png';
+      case 2: // 合作社区
+        return 'assets/images/community/ic_community_cooperation.png';
+      case 3: // 员工社区
+        return 'assets/images/community/ic_community_employee.png';
+      default:
+        return 'assets/images/community/ic_community_training.png';
+    }
   }
 
   /// 构建分组标题

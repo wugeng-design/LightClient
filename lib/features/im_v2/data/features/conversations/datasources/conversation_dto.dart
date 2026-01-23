@@ -165,6 +165,8 @@ class ConversationDto {
       isPinned: isPinned,
       isMuted: myMuted || muteAll, // 被禁言或全员禁言都视为免打扰
       isGroup: isGroup,
+      isSystemChat: isSystemChat,
+      isAnnouncementGroup: isAnnouncementGroup,
       draft: draft,
       // 权限相关字段
       showInputBar: permission.showInputBar,

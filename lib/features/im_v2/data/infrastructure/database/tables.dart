@@ -988,6 +988,13 @@ class ApiUsers extends Table {
   /// - 全局生效，该用户在所有群都不会再触发同步
   TextColumn get status => text().withDefault(const Constant('active'))();
 
+  /// 是否是系统账号
+  ///
+  /// 系统账号（如"系统通知"）没有真实的用户 ID（uid=0）
+  /// 用于区分普通用户和系统账号
+  BoolColumn get isSystemAccount =>
+      boolean().withDefault(const Constant(false))();
+
   /// 最后更新时间
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 

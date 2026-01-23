@@ -43,6 +43,8 @@ import 'dart:async';
 import '../../core/logging/im_logger.dart';
 import '../../core/utils/jid_helper.dart';
 import '../../core/config/progressive_display_config.dart';
+import '../../core/events/event_bus.dart';
+import '../../domain/events/im_event.dart' show UserInfoUpdated;
 import '../../data/infrastructure/database/app_database.dart' show ApiUsersCompanion, ApiUser;
 import '../../data/infrastructure/database/daos/api_users_dao.dart';
 import '../../data/infrastructure/database/daos/api_groups_dao.dart';
@@ -93,11 +95,12 @@ class UserInfoResult {
 ///
 /// 与 ApiDependency.batchUsersFetcher 返回类型一致
 typedef UserBrief = ({
-  int uid,
+  int uid, // 系统账号为 0
   String bareJid,
   String nickname,
   String? avatar,
   int? gender, // 0=未知, 1=男, 2=女
+  bool isSystemAccount, // 是否是系统账号
 });
 
 /// 班级成员信息（用于班级成员 API 返回）
@@ -118,6 +121,12 @@ class ImUserInfoService {
   final ApiGroupsDao _apiGroupsDao;
   final ApiGroupMembersDao _apiGroupMembersDao;
   final String _xmppDomain;
+
+  /// 事件总线（可选）
+  ///
+  /// 用于在用户信息更新后发送 UserInfoUpdated 事件
+  /// 通知 UI 刷新（如聊天页面的昵称/头像）
+  final EventBus? _eventBus;
 
   /// 班级成员获取器
   ///
@@ -218,13 +227,16 @@ class ImUserInfoService {
     Future<List<UserBrief>> Function(List<int> uids)? batchUsersFetcher,
     // v2.7.1: 新增 batch-jid fetcher
     Future<List<UserBrief>> Function(List<String> bareJids)? batchUsersByJidsFetcher,
+    // v25.3: 事件总线（用于通知 UI 刷新）
+    EventBus? eventBus,
   })  : _userCacheDao = userCacheDao,
         _apiGroupsDao = apiGroupsDao,
         _apiGroupMembersDao = apiGroupMembersDao,
         _xmppDomain = xmppDomain,
         _classMembersFetcher = classMembersFetcher,
         _batchUsersFetcher = batchUsersFetcher,
-        _batchUsersByJidsFetcher = batchUsersByJidsFetcher;
+        _batchUsersByJidsFetcher = batchUsersByJidsFetcher,
+        _eventBus = eventBus;
 
   // ===========================================================================
   // 核心查询方法
@@ -853,23 +865,43 @@ class ImUserInfoService {
   /// - 使用防抖机制聚合短时间内的多个请求
   /// - 直接使用 bareJid 调用 /api/v1/users/batch-jid API
   ///
+  /// v25.3 优化：
+  /// - 只在第一个 JID 加入时启动定时器
+  /// - 后续 JID 只加入 Set，不重置定时器
+  /// - 确保所有缺失的 JID 在同一批次请求中发送
+  ///
   /// [bareJid] 用户的 bareJid
   void queueUserInfoFetchByJid(String bareJid) {
-    if (_batchUsersByJidsFetcher == null) return;
+    if (_batchUsersByJidsFetcher == null) {
+      imLogWarn('queueUserInfoFetchByJid: fetcher 未配置，跳过 $bareJid',
+          tag: 'ImUserInfoService');
+      return;
+    }
 
     final normalizedJid = JidHelper.normalizeBareJid(bareJid);
 
     // Set 自动去重
-    _pendingBareJids.add(normalizedJid);
+    final isNew = _pendingBareJids.add(normalizedJid);
 
-    // 重置定时器（聚合）
-    _batchTimerByJid?.cancel();
-    _batchTimerByJid = Timer(
-      Duration(milliseconds: _batchDelayMs),
-      _executeBatchFetchByJids,
+    // 🔍 Debug: 追踪 Set 状态
+    imLog(
+      'queueUserInfoFetchByJid: jid=$normalizedJid, '
+      'isNew=$isNew, pendingCount=${_pendingBareJids.length}, '
+      'pendingJids=${_pendingBareJids.toList()}',
+      tag: 'ImUserInfoService',
     );
 
-    imLog('懒加载用户信息（bareJid）: $normalizedJid', tag: 'ImUserInfoService');
+    // v25.3 优化：只在第一个 JID 加入时启动定时器
+    // 后续 JID 只加入 Set，不重置定时器
+    // 这样可以确保所有在定时器触发前加入的 JID 都在同一批次请求中
+    if (_batchTimerByJid == null || !_batchTimerByJid!.isActive) {
+      _batchTimerByJid = Timer(
+        Duration(milliseconds: _batchDelayMs),
+        _executeBatchFetchByJids,
+      );
+      imLog('queueUserInfoFetchByJid: 启动定时器，${_batchDelayMs}ms 后执行批量请求',
+          tag: 'ImUserInfoService');
+    }
   }
 
   /// 执行批量获取（by bareJids） - v2.7.1 新增
@@ -898,13 +930,27 @@ class ImUserInfoService {
       return;
     }
 
+    // 🔍 Debug: 追踪定时器触发时的 Set 状态
+    imLog(
+      '_executeBatchFetchByJids: 定时器触发, pendingCount=${_pendingBareJids.length}, '
+      'pendingJids=${_pendingBareJids.toList()}',
+      tag: 'ImUserInfoService',
+    );
+
     // 取出当前待处理的 bareJids
     final jidsToFetch = _pendingBareJids.take(_batchSize).toList();
     _pendingBareJids.removeAll(jidsToFetch);
 
     if (jidsToFetch.isEmpty) {
+      imLog('_executeBatchFetchByJids: 无待处理 JID，跳过', tag: 'ImUserInfoService');
       return;
     }
+
+    // 🔍 Debug: 追踪即将发送的 JIDs
+    imLog(
+      '_executeBatchFetchByJids: 准备调用 API, jidsToFetch=$jidsToFetch',
+      tag: 'ImUserInfoService',
+    );
 
     try {
       imLog('批量获取用户信息（by bareJid）: ${jidsToFetch.length} 个',
@@ -1006,38 +1052,63 @@ class ImUserInfoService {
   /// 保存 UserBrief 列表到 ApiUsers
   ///
   /// v18 重构：使用 ApiUsersCompanion
+  /// v25: 添加 isSystemAccount 字段
+  /// v25.1: 只有当 nickname/avatar 非空时才更新，避免覆盖已有数据
+  /// v25.3: 保存后发送 UserInfoUpdated 事件，通知 UI 刷新
   Future<void> _saveUserBriefs(List<UserBrief> users) async {
     if (users.isEmpty) return;
 
+    final normalizedJids = <String>[];
     final companions = users.map((u) {
       final normalizedJid = JidHelper.normalizeBareJid(u.bareJid);
+      normalizedJids.add(normalizedJid);
+      // v25.1: 只有当 nickname/avatar 非空时才更新
+      // 避免 API 返回 null/空时覆盖数据库中已有的数据
+      final hasValidNickname = u.nickname.isNotEmpty;
+      final hasValidAvatar = u.avatar != null && u.avatar!.isNotEmpty;
+
+      // 🔍 Debug: 追踪用户信息保存
+      imLog(
+        '保存用户: jid=$normalizedJid, nickname=${u.nickname}, '
+        'avatar=${u.avatar}, hasValidAvatar=$hasValidAvatar',
+        tag: 'ImUserInfoService',
+      );
+
       return ApiUsersCompanion(
         bareJid: Value(normalizedJid),
         uid: Value(u.uid),
-        name: Value(u.nickname),
-        avatar: Value(u.avatar),
+        name: hasValidNickname ? Value(u.nickname) : const Value.absent(),
+        avatar: hasValidAvatar ? Value(u.avatar) : const Value.absent(),
         gender: Value(u.gender?.toString()), // v18: gender 改为 String
+        isSystemAccount: Value(u.isSystemAccount), // v25: 系统账号标识
         updatedAt: Value(DateTime.now()),
       );
     }).toList();
 
     await _userCacheDao.batchUpsert(companions);
+
+    // v25.3: 发送 UserInfoUpdated 事件，通知 UI 刷新（如聊天页面）
+    _eventBus?.emit(UserInfoUpdated(normalizedJids));
   }
 
   /// 保存 ClassMemberBrief 列表到 ApiUsers
   ///
   /// 班级成员 API 返回的数据结构略有不同（使用 memberBareJid）
   /// v18 重构：使用 ApiUsersCompanion
+  /// v25.1: 只有当 nickname/avatar 非空时才更新，避免覆盖已有数据
   Future<void> _saveClassMembers(List<ClassMemberBrief> members) async {
     if (members.isEmpty) return;
 
     final companions = members.map((m) {
       final normalizedJid = JidHelper.normalizeBareJid(m.memberBareJid);
+      // v25.1: 只有当 nickname/avatar 非空时才更新
+      final hasValidNickname = m.nickname.isNotEmpty;
+      final hasValidAvatar = m.avatar != null && m.avatar!.isNotEmpty;
       return ApiUsersCompanion(
         bareJid: Value(normalizedJid),
         uid: Value(m.uid),
-        name: Value(m.nickname),
-        avatar: Value(m.avatar),
+        name: hasValidNickname ? Value(m.nickname) : const Value.absent(),
+        avatar: hasValidAvatar ? Value(m.avatar) : const Value.absent(),
         gender: Value(m.gender?.toString()), // v18: gender 改为 String
         role: Value(m.role), // v18: 保存业务角色
         updatedAt: Value(DateTime.now()),

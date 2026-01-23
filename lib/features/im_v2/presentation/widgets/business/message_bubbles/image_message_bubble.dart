@@ -97,7 +97,9 @@ class ImageMessageBubble extends StatelessWidget {
           children: [
             // 图片容器
             ClipRRect(
-              borderRadius: MessageStyles.bubbleRadius,
+              borderRadius: isSentByMe
+                  ? MessageStyles.bubbleRadiusSent
+                  : MessageStyles.bubbleRadiusReceived,
               child: _buildImage(colors, displaySize),
             ),
             // Phase 20: 上传进度遮罩（乐观更新）

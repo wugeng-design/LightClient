@@ -112,6 +112,9 @@ class CommunityAggregateItem implements ConversationListItem {
   /// 头像文字（取名字前1-2个字符）
   String get avatarText => community.avatarText;
 
+  /// 社区类型
+  int get type => community.type;
+
   /// 群数量
   int get groupCount => (announcementGroup != null ? 1 : 0) + otherGroups.length;
 
@@ -161,6 +164,14 @@ class CommunityAggregateItem implements ConversationListItem {
   String? get lastMessageGroupName {
     final latestGroup = _findLatestGroup();
     return latestGroup?.name;
+  }
+
+  /// 最新消息来源群的 roomBareJid
+  ///
+  /// 用于解析消息发送者昵称
+  String? get lastMessageGroupRoomBareJid {
+    final latestGroup = _findLatestGroup();
+    return latestGroup?.roomBareJid;
   }
 
   /// 查找最新活动的群

@@ -32,7 +32,12 @@ class RoomJoinStateTracker {
   /// 返回 true 表示本次会话已收到该群的 self-presence
   bool isRoomJoined(String roomBareJid) {
     final normalized = JidHelper.normalizeBareJid(roomBareJid);
-    return _joinedRooms.contains(normalized);
+    final isJoined = _joinedRooms.contains(normalized);
+    imLog(
+      '🔍 isRoomJoined: $normalized → $isJoined (已加入 ${_joinedRooms.length} 个房间)',
+      tag: _tag,
+    );
+    return isJoined;
   }
 
   /// 标记房间已加入

@@ -146,11 +146,18 @@ class ImModuleInitParams {
   /// 断开连接时调用，用于停止 DataSyncOrchestrator
   final Future<void> Function()? onDisconnectedCallback;
 
+  /// 检查是否是当前活跃会话（可选）
+  ///
+  /// 用于判断收到新消息时是否需要增加未读数。
+  /// 如果用户正在查看该会话，则不增加未读数。
+  final bool Function(String conversationBareJid)? isActiveConversation;
+
   const ImModuleInitParams({
     required this.userId,
     required this.userBareJid,
     this.onConnectedCallback,
     this.onDisconnectedCallback,
+    this.isActiveConversation,
   });
 }
 
@@ -473,6 +480,7 @@ class ImModuleManager {
   Future<void> Function()? _onConnectedCallback;
   Future<void> Function()? _onDisconnectedCallback;
   Future<String> Function()? _getImTokenCallback;
+  bool Function(String conversationBareJid)? _isActiveConversation;
 
   /// 最近一次连接参数（用于 Token 刷新重连）
   ImConnectParams? _lastConnectParams;
@@ -527,6 +535,7 @@ class ImModuleManager {
       _onConnectedCallback = params.onConnectedCallback;
       _onDisconnectedCallback = params.onDisconnectedCallback;
       _getImTokenCallback = _injectedGetImTokenCallback; // 使用构造时注入的回调
+      _isActiveConversation = params.isActiveConversation;
 
       // === Layer 0: 基础设施 ===
       // 🔥 Phase R25: EventBus 已在构造函数中创建，但 shutdown 后可能为 null
@@ -589,7 +598,10 @@ class ImModuleManager {
       _messageParser = MessageParser();
       _presenceParser = PresenceParser();
       _iqParser = IQParser();
-      _messageProcessor = MessageProcessor(params.userBareJid);
+      _messageProcessor = MessageProcessor(
+        params.userBareJid,
+        isActiveConversation: _isActiveConversation,
+      );
       _presenceProcessor = PresenceProcessor();
       _iqProcessor = IQProcessor();
 
@@ -1168,6 +1180,7 @@ class ImModuleManager {
     _onConnectedCallback = null;
     _onDisconnectedCallback = null;
     _getImTokenCallback = null;
+    _isActiveConversation = null;
     _lastConnectParams = null;
 
     imLogSuccess('组件清理完成', tag: 'ImModule');

@@ -9,14 +9,17 @@ class MemberInfo extends Equatable {
     required this.nickname,
     required this.avatar,
     this.gender,
+    this.isSystemAccount = false,
   });
 
-  final int id;
+  final int id; // 系统账号为 0
   final String? bareJid; // 用户的 XMPP bareJid
   final String nickname;
   final String avatar;
   final int? gender; // 0: 未知, 1: 男, 2: 女
+  final bool isSystemAccount; // 是否是系统账号
 
   @override
-  List<Object?> get props => [id, bareJid, nickname, avatar, gender];
+  List<Object?> get props =>
+      [id, bareJid, nickname, avatar, gender, isSystemAccount];
 }

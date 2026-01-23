@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/entities/conversation_list_item.dart';
+import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
 import '../../theme/im_design_tokens.dart';
-import '../base/im_badge.dart';
+// import '../base/im_badge.dart'; // 暂时隐藏未读数，改用头像红点
 import '../base/im_time_label.dart';
 
 /// 社区聚合列表项组件
@@ -23,7 +25,7 @@ import '../base/im_time_label.dart';
 ///   onTap: () => Navigator.push(context, CommunityDetailPage(...)),
 /// )
 /// ```
-class CommunityTile extends StatelessWidget {
+class CommunityTile extends ConsumerWidget {
   const CommunityTile({
     super.key,
     required this.item,
@@ -37,7 +39,7 @@ class CommunityTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = ImDesignTokens.colorSchemeOf(context);
 
     return Material(
@@ -67,7 +69,7 @@ class CommunityTile extends StatelessWidget {
                     _buildFirstRow(colors),
 
                     // 第二行：群数量 + Badge
-                    _buildSecondRow(colors),
+                    _buildSecondRow(colors, ref),
                   ],
                 ),
               ),
@@ -78,52 +80,60 @@ class CommunityTile extends StatelessWidget {
     );
   }
 
-  /// 构建文本头像
+  /// 构建类型图标头像
   ///
-  /// 圆角矩形，显示社区名称前1-2个字符
+  /// 圆形，使用 PNG 图片资源
+  /// 有未读消息时在右上角显示红点
   Widget _buildTextAvatar(ImColorScheme colors) {
     const size = ImDesignTokens.avatarSizeMedium;
-    final backgroundColor = _getAvatarColor();
-    final text = item.avatarText;
+    final imagePath = _getTypeAvatarImagePath();
+    final hasUnread = item.unreadCount > 0;
 
-    return Container(
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(size / 6), // 圆角矩形
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        text,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size * 0.36,
-          fontWeight: ImDesignTokens.fontWeightBold,
-        ),
+      child: Stack(
+        clipBehavior: Clip.none, // 允许红点超出边界
+        children: [
+          ClipOval(
+            child: Image.asset(
+              imagePath,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+            ),
+          ),
+          // 未读红点（微信风格）
+          if (hasUnread)
+            Positioned(
+              right: -2,
+              top: -2,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: colors.unreadDot,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  /// 根据社区名称生成固定的头像背景色
-  Color _getAvatarColor() {
-    // 预定义颜色列表（柔和的颜色）
-    const colors = [
-      Color(0xFF5B8FF9), // 蓝色
-      Color(0xFF5AD8A6), // 青色
-      Color(0xFF5D7092), // 灰蓝
-      Color(0xFFF6BD16), // 黄色
-      Color(0xFFE86452), // 红色
-      Color(0xFF6DC8EC), // 浅蓝
-      Color(0xFF945FB9), // 紫色
-      Color(0xFFFF9845), // 橙色
-      Color(0xFF1E9493), // 深青
-      Color(0xFF6F5EF9), // 深紫
-    ];
-
-    // 根据社区名称哈希选择颜色
-    final hash = item.name.hashCode.abs();
-    return colors[hash % colors.length];
+  /// 获取社区类型对应的头像图片路径
+  String _getTypeAvatarImagePath() {
+    switch (item.type) {
+      case 1: // 培训社区
+        return 'assets/images/community/ic_community_training.png';
+      case 2: // 合作社区
+        return 'assets/images/community/ic_community_cooperation.png';
+      case 3: // 员工社区
+        return 'assets/images/community/ic_community_employee.png';
+      default:
+        return 'assets/images/community/ic_community_training.png';
+    }
   }
 
   /// 构建第一行：Name + Time
@@ -164,13 +174,15 @@ class CommunityTile extends StatelessWidget {
   /// 显示优先级：
   /// 1. 有最新消息时显示 "[群名]: 消息内容"
   /// 2. 无消息时显示 "N 个群"
-  Widget _buildSecondRow(ImColorScheme colors) {
+  Widget _buildSecondRow(ImColorScheme colors, WidgetRef ref) {
     // 构建显示文本
     String displayText;
     if (item.lastMessage != null && item.lastMessage!.isNotEmpty) {
       // 有最新消息：显示 "[群名]: 消息内容"
       final groupName = item.lastMessageGroupName ?? '';
-      displayText = '[$groupName] ${item.lastMessage}';
+      // 解析消息发送者昵称
+      final resolvedMessage = _resolveGroupMessagePreview(item.lastMessage!, ref);
+      displayText = '[$groupName] $resolvedMessage';
     } else {
       // 无消息：显示群数量
       displayText = '${item.groupCount} 个群';
@@ -191,13 +203,47 @@ class CommunityTile extends StatelessWidget {
           ),
         ),
 
-        // 未读数角标
-        if (item.unreadCount > 0)
-          Padding(
-            padding: const EdgeInsets.only(left: ImDesignTokens.spacing8),
-            child: ImBadge(count: item.unreadCount),
-          ),
+        // 未读数角标 - 暂时隐藏，改用头像红点显示
+        // if (item.unreadCount > 0)
+        //   Padding(
+        //     padding: const EdgeInsets.only(left: ImDesignTokens.spacing8),
+        //     child: ImBadge(count: item.unreadCount),
+        //   ),
       ],
     );
+  }
+
+  /// 解析群消息预览中的发送者昵称
+  ///
+  /// 将 XMPP 昵称（如 `user52`）替换为业务昵称
+  /// 格式: "{xmppNickname}: {content}" → "{businessNickname}: {content}"
+  String _resolveGroupMessagePreview(String preview, WidgetRef ref) {
+    // 解析格式: "{nickname}: {content}"
+    final colonIndex = preview.indexOf(': ');
+    if (colonIndex <= 0) {
+      // 没有昵称前缀，直接返回
+      return preview;
+    }
+
+    final xmppNickname = preview.substring(0, colonIndex);
+    final content = preview.substring(colonIndex + 2);
+
+    // 获取最后消息来源群的 roomBareJid
+    final roomBareJid = item.lastMessageGroupRoomBareJid;
+    if (roomBareJid == null) {
+      return preview;
+    }
+
+    // 构造 occupantFullJid：{roomJid}/{xmppNickname}
+    final occupantFullJid = '$roomBareJid/$xmppNickname';
+
+    // 使用统一的昵称解析 Provider
+    final resolvedNickname = ref.watch(resolveNicknameProvider((
+      conversationBareJid: roomBareJid,
+      authorId: occupantFullJid,
+      isGroupChat: true,
+    )));
+
+    return '$resolvedNickname: $content';
   }
 }

@@ -64,6 +64,7 @@ import 'package:arise_edx/core/config/app_settings.dart'
 
 import '../user/im_session_provider.dart' show imSessionProvider;
 import '../push/push_providers.dart' show pushNotificationServiceProvider;
+import '../message/messages_provider.dart' show currentConversationProvider;
 
 // ===========================================================================
 // ImModuleManager Provider
@@ -210,6 +211,12 @@ final imModuleManagerProvider = Provider<ImModuleManager>((ref) {
         final initSuccess = await manager.initialize(ImModuleInitParams(
           userId: user.id,
           userBareJid: user.bareJid!,
+          // 检查是否是当前活跃会话（用于判断新消息是否增加未读数）
+          isActiveConversation: (conversationBareJid) {
+            final currentConversation = ref.read(currentConversationProvider);
+            return currentConversation != null &&
+                currentConversation.toLowerCase() == conversationBareJid.toLowerCase();
+          },
         ));
 
         if (!initSuccess) {
@@ -320,6 +327,12 @@ final imModuleManagerProvider = Provider<ImModuleManager>((ref) {
           final initSuccess = await manager.initialize(ImModuleInitParams(
             userId: user.id,
             userBareJid: user.bareJid!,
+            // 检查是否是当前活跃会话（用于判断新消息是否增加未读数）
+            isActiveConversation: (conversationBareJid) {
+              final currentConversation = ref.read(currentConversationProvider);
+              return currentConversation != null &&
+                  currentConversation.toLowerCase() == conversationBareJid.toLowerCase();
+            },
           ));
 
           if (!initSuccess) {

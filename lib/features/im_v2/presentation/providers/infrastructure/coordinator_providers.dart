@@ -434,9 +434,16 @@ final dataSyncOrchestratorProvider = Provider<DataSyncOrchestrator>((ref) {
   final classSyncManager = ref.watch(classSyncManagerProvider);
   final retryManager = ref.watch(retryManagerProvider);
 
+  // 🔧 修复：确保 MucRejoinHandler 在 Orchestrator 创建时启动
+  // 问题：MucRejoinHandler 监听 GroupEventReceived 事件，当群加入成功时调用 MamManager.onRoomJoined()
+  // 如果 handler 没有启动，待处理的 MAM 请求队列永远不会被处理
+  // 通过 watch 确保 handler 在同步开始前已启动
+  ref.watch(mucRejoinHandlerProvider);
+
   // 基础设施依赖
   final eventBus = ref.watch(imEventBusRequiredProvider);
   final conversationsDao = ref.watch(conversationsDaoProvider);
+  final groupsDao = ref.watch(groupsDaoProvider);
   final config = ref.watch(imConfigProvider);
   // 🔧 修复：使用回调获取 JID，避免 watch 导致断网时 Provider 重建
   // 原问题：ref.watch(connectedImJidProvider) 在断网时返回 null，触发 Provider 重建
@@ -454,12 +461,14 @@ final dataSyncOrchestratorProvider = Provider<DataSyncOrchestrator>((ref) {
     retryManager: retryManager,
     eventBus: eventBus,
     conversationsDao: conversationsDao,
+    groupsDao: groupsDao,
     config: config,
     // 🔧 修复：改用回调获取当前 JID，避免依赖变化导致重建
     getCurrentUserBareJid: () => ref.read(connectedImJidProvider),
     retractedOriginalsDao: retractedOriginalsDao,
     perfCollector: perfCollector,
     // v18: 批量用户信息保存到 ApiUsers 表（业务数据）
+    // v25.1: 只有当 nickname 非空时才更新 name，避免覆盖已有数据
     batchEnsureUsersInfo: apiDeps?.batchUsersByJidsFetcher != null
         ? (List<String> bareJids) async {
             try {
@@ -476,11 +485,13 @@ final dataSyncOrchestratorProvider = Provider<DataSyncOrchestrator>((ref) {
               if (users.isEmpty) return;
 
               // v18: 保存到 ApiUsers 表（业务用户信息）
+              // v25.1: 只有当 nickname 非空时才更新 name
               for (final user in users) {
                 await apiUsersDao.upsertFromApi(
                   bareJid: JidHelper.normalizeBareJid(user.bareJid),
                   uid: user.uid,
-                  name: user.nickname,
+                  // 只有当 nickname 非空时才传入，避免覆盖已有昵称
+                  name: user.nickname.isNotEmpty ? user.nickname : null,
                   avatar: user.avatar,
                   gender: _genderIntToString(user.gender),
                 );
@@ -664,12 +675,32 @@ class ApiDependency {
 
   /// 批量用户获取器（从 uid 列表获取用户信息）
   /// gender: 0=未知, 1=男, 2=女
-  final Future<List<({int uid, String bareJid, String nickname, String? avatar, int? gender})>>
+  /// isSystemAccount: 是否是系统账号（系统账号 uid=0）
+  final Future<
+          List<
+              ({
+                int uid,
+                String bareJid,
+                String nickname,
+                String? avatar,
+                int? gender,
+                bool isSystemAccount,
+              })>>
       Function(List<int> uids)? batchUsersFetcher;
 
   /// 批量用户获取器（从 bareJid 列表获取用户信息）v2.7 新增
   /// gender: 0=未知, 1=男, 2=女
-  final Future<List<({int uid, String bareJid, String nickname, String? avatar, int? gender})>>
+  /// isSystemAccount: 是否是系统账号（系统账号 uid=0）
+  final Future<
+          List<
+              ({
+                int uid,
+                String bareJid,
+                String nickname,
+                String? avatar,
+                int? gender,
+                bool isSystemAccount,
+              })>>
       Function(List<String> bareJids)? batchUsersByJidsFetcher;
 
   const ApiDependency({
@@ -742,6 +773,8 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
                   nickname: u.nickname,
                   avatar: u.avatar.isEmpty ? null : u.avatar,
                   gender: u.gender,
+                  // uid 路径不会返回系统账号（uid=0 会被过滤）
+                  isSystemAccount: false,
                 ))
             .toList();
       } catch (e) {
@@ -750,18 +783,28 @@ final apiDependencyProvider = Provider<ApiDependency?>((ref) {
       }
     },
     // v2.7: 批量用户获取器（通过 bareJid）
-    // API: POST /api/v1/users/batch-jid
+    // API: POST /api/v2/users/batch-jid
     batchUsersByJidsFetcher: (List<String> bareJids) async {
       try {
         final users = await userRemoteDatasource.batchGetUsersByJids(bareJids);
+
+        // 🔍 Debug: 追踪 API 返回的原始数据
+        for (final u in users) {
+          imLog(
+            'API 返回: bareJid=${u.bareJid}, nickname=${u.nickname}, avatar=${u.avatar}',
+            tag: 'batchUsersByJids',
+          );
+        }
+
         return users
             .where((u) => u.bareJid != null && u.bareJid!.isNotEmpty)
             .map((u) => (
-                  uid: u.id, // id 是必需字段
+                  uid: u.id, // id 是必需字段（系统账号为 0）
                   bareJid: u.bareJid!,
                   nickname: u.nickname ?? '',
                   avatar: (u.avatar?.isEmpty ?? true) ? null : u.avatar,
                   gender: u.gender,
+                  isSystemAccount: u.isSystemAccount ?? false,
                 ))
             .toList();
       } catch (e) {

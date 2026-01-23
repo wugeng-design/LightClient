@@ -46,6 +46,10 @@ import 'mam/mam_manager.dart';
 import 'class/class_sync_manager.dart';
 import 'retry/retry_manager.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/groups_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/app_database.dart' show GroupsCompanion;
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
+import 'package:drift/drift.dart' show Value;
 
 // ============================================================================
 // 同步状态
@@ -114,6 +118,7 @@ class DataSyncOrchestrator {
   // === 基础设施依赖 ===
   final EventBus _eventBus;
   final ConversationsDao _conversationsDao;
+  final GroupsDao _groupsDao;
   final ImConfig _config;
 
   /// 获取当前用户 JID 的回调（用于加入 MUC 房间时作为昵称）
@@ -162,6 +167,7 @@ class DataSyncOrchestrator {
     required RetryManager retryManager,
     required EventBus eventBus,
     required ConversationsDao conversationsDao,
+    required GroupsDao groupsDao,
     required ImConfig config,
     String? Function()? getCurrentUserBareJid,
     RetractedOriginalsDao? retractedOriginalsDao,
@@ -174,6 +180,7 @@ class DataSyncOrchestrator {
         _retryManager = retryManager,
         _eventBus = eventBus,
         _conversationsDao = conversationsDao,
+        _groupsDao = groupsDao,
         _config = config,
         _getCurrentUserBareJid = getCurrentUserBareJid,
         _retractedOriginalsDao = retractedOriginalsDao,
@@ -518,11 +525,21 @@ class DataSyncOrchestrator {
     token.throwIfCancelled();
 
     // 2. 班级发现
-    await _classSyncManager.discoverAndSyncClasses(token);
+    // TODO: 暂时禁用，班级 API 返回空 classBareJid 且阻塞流程
+    // await _classSyncManager.discoverAndSyncClasses(token);
 
     token.throwIfCancelled();
 
-    // 3. 加入群聊
+    // 3. 🔧 修复：从 Conversations 表补充缺失的 Groups
+    // 场景：Bookmarks 返回 0 或班级 API 返回空时，确保本地群组记录存在
+    final repairedCount = await _repairMissingGroups();
+    if (repairedCount > 0) {
+      imLog('🔧 从 Conversations 修复了 $repairedCount 个群组', tag: _tag);
+    }
+
+    token.throwIfCancelled();
+
+    // 4. 加入群聊
     final groups = await _mucManager.getAllGroups();
     imLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', tag: _tag);
     imLog('🔍 准备加入群聊', tag: _tag);
@@ -732,5 +749,62 @@ class DataSyncOrchestrator {
   void _updateProgress(SyncProgress progress) {
     _currentProgress = progress;
     _progressController.add(progress);
+  }
+
+  // ==========================================================================
+  // Groups 修复逻辑
+  // ==========================================================================
+
+  /// 从 Conversations 表修复缺失的 Groups
+  ///
+  /// 🔧 修复：当 Bookmarks 返回 0 或 班级 API 返回空时，
+  /// 从 Conversations 表中的群聊会话反向填充 Groups 表。
+  ///
+  /// 场景：
+  /// 1. 用户之前有群聊会话，但 Bookmarks 未正确保存到服务器
+  /// 2. 班级 API 返回空的 classBareJid
+  /// 3. 需要确保本地群组记录存在，以便后续加入群聊
+  ///
+  /// 调用时机：Phase 2 Bookmarks 同步后、加入群聊前
+  Future<int> _repairMissingGroups() async {
+    try {
+      final conversations = await _conversationsDao.getAllConversations();
+      int repairedCount = 0;
+
+      for (final conv in conversations) {
+        // 检查是否是群聊 JID
+        if (!JidHelper.isGroupJid(conv.bareJid)) {
+          continue;
+        }
+
+        // 检查 Groups 表中是否已存在
+        final existingGroup = await _groupsDao.getGroup(conv.bareJid);
+        if (existingGroup != null) {
+          continue;
+        }
+
+        // Groups 表中不存在，从 Conversations 反向填充
+        final groupName = JidHelper.getJidLocalpart(conv.bareJid) ?? conv.bareJid;
+        await _groupsDao.upsertGroup(GroupsCompanion(
+          roomBareJid: Value(conv.bareJid),
+          // 使用 JID localpart 作为临时名称，后续由业务 API 更新
+          name: Value(groupName),
+          // 标记为未加入，等待后续 rejoin
+          isJoined: const Value(false),
+        ));
+
+        repairedCount++;
+        imLog('🔧 修复缺失群组: ${conv.bareJid} ($groupName)', tag: _tag);
+      }
+
+      if (repairedCount > 0) {
+        imLogSuccess('✅ 修复了 $repairedCount 个缺失的群组', tag: _tag);
+      }
+
+      return repairedCount;
+    } catch (e) {
+      imLogWarn('修复缺失群组失败: $e', tag: _tag);
+      return 0;
+    }
   }
 }

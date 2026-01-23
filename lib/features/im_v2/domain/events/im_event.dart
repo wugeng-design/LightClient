@@ -35,6 +35,7 @@ part 'discovery_events.dart';
 part 'media_events.dart';
 part 'pubsub_events.dart';
 part 'advanced_events.dart';
+part 'user_events.dart';
 
 /// Base class for all IM domain events
 ///

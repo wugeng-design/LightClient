@@ -17,8 +17,9 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../shared/di/shared_dependency_injection.dart' show classRepositoryProvider;
+import '../../../../shared/utils/role_utils.dart' show unreadMessageCountProvider;
 import '../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
-    show conversationListDataSourceModeProvider, conversationListItemsProvider, conversationListDataSourceProvider;
+    show conversationListDataSourceModeProvider, conversationListItemsProvider, conversationListDataSourceProvider, totalUnreadCountProvider;
 import '../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../domain/entities/conversation_list_item.dart';
 import '../providers/conversation/conversation_provider.dart';
@@ -59,6 +60,16 @@ class ConversationListPage extends ConsumerWidget {
     // 激活自动同步触发器：监听连接状态，连接成功时自动启动数据同步
     // 这解决了 imModuleManagerProvider 的循环依赖问题
     ref.watch(autoSyncTriggerProvider);
+
+    // 监听总未读数并同步到全局 Provider（用于底部导航栏红点）
+    final totalUnread = ref.watch(totalUnreadCountProvider);
+    ref.listen<int>(totalUnreadCountProvider, (previous, next) {
+      ref.read(unreadMessageCountProvider.notifier).state = next;
+    });
+    // 初始化时也同步一次
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(unreadMessageCountProvider.notifier).state = totalUnread;
+    });
 
     final colors = ImDesignTokens.colorSchemeOf(context);
     // 使用聚合 Provider：支持社区聚合显示（apiIncremental 模式）

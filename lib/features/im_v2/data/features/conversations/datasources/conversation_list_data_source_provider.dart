@@ -136,6 +136,32 @@ final conversationListStreamProvider =
   return dataSource.watchConversations();
 });
 
+/// 总未读消息数 Provider
+///
+/// 计算所有会话的未读消息总和，用于 Tab 栏红点显示
+///
+/// 使用方式：
+/// ```dart
+/// final totalUnread = ref.watch(totalUnreadCountProvider);
+/// if (totalUnread > 0) showRedDot();
+/// ```
+final totalUnreadCountProvider = Provider<int>((ref) {
+  final conversationsAsync = ref.watch(conversationListStreamProvider);
+
+  return conversationsAsync.when(
+    data: (conversations) {
+      // 计算所有会话的未读总和
+      int total = 0;
+      for (final conv in conversations) {
+        total += conv.unreadCount;
+      }
+      return total;
+    },
+    loading: () => 0,
+    error: (_, __) => 0,
+  );
+});
+
 // ===========================================================================
 // API 数据源 Provider
 // ===========================================================================
@@ -414,3 +440,4 @@ final communityAggregateItemProvider =
   final cache = ref.watch(_aggregationCacheProvider);
   return cache?.getCommunity(communityId);
 });
+
