@@ -25,7 +25,12 @@ class MessageProcessor extends StanzaProcessor<ParsedMessage>
   @override
   final String currentUserBareJid;
 
-  MessageProcessor(this.currentUserBareJid);
+  /// 检查指定会话是否是当前活跃会话（用户正在查看）
+  ///
+  /// 如果用户正在查看该会话，则不增加未读数
+  final bool Function(String conversationBareJid)? isActiveConversation;
+
+  MessageProcessor(this.currentUserBareJid, {this.isActiveConversation});
 
   @override
   ProcessResult process(ParsedMessage stanza) {
@@ -329,9 +334,12 @@ class MessageProcessor extends StanzaProcessor<ParsedMessage>
 
     if (shouldStore) {
       // 2a. 主操作：保存消息
-      // 如果不是自己发的消息，使用 SaveMessageWithUnread 原子操作
+      // 检查是否是当前活跃会话（用户正在查看）
+      final isActive = isActiveConversation?.call(conversationBareJid) ?? false;
+
+      // 如果不是自己发的消息，且不是当前活跃会话，使用 SaveMessageWithUnread 原子操作
       // 这样可以避免 MAM 同步时对已存在消息重复增加未读数
-      if (!sentByMe) {
+      if (!sentByMe && !isActive) {
         actions.add(SaveMessageWithUnread(
           message: message,
           conversationBareJid: conversationBareJid,
@@ -343,8 +351,17 @@ class MessageProcessor extends StanzaProcessor<ParsedMessage>
           unreadDelta: 1,
         ));
       } else {
-        // 自己发的消息，不需要增加未读数
+        // 自己发的消息 或 当前活跃会话，不增加未读数
         actions.add(SaveMessage(message));
+
+        if (!sentByMe && isActive) {
+          // 当前活跃会话收到新消息，更新会话但不增加未读数
+          events.add(ConversationUpdated(
+            conversationBareJid,
+            lastMessagePreview: getMessagePreview(message),
+            unreadDelta: 0,
+          ));
+        }
       }
 
       // 3. 更新会话（最后消息预览、时间）

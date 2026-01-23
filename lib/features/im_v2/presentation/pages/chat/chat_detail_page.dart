@@ -188,6 +188,20 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   }
 
   @override
+  void deactivate() {
+    // 清除当前会话标记（用于判断是否是活跃会话，避免新消息增加未读数）
+    // 在 deactivate 中清除而不是 dispose，因为：
+    // 1. deactivate 在 dispose 之前调用，此时 ref 仍然可用
+    // 2. dispose 时 widget 可能已经从 widget tree 中移除，ref.read 可能失败
+    try {
+      ref.read(currentConversationProvider.notifier).state = null;
+    } catch (_) {
+      // 静默处理，避免崩溃
+    }
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
     // 保存草稿（fire-and-forget，但捕获错误避免崩溃）
     // 注意：saveDraft 使用缓存的文本，不依赖 inputKey.currentState

@@ -38,6 +38,7 @@ import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/domain/usecases/connection/connect_usecase.dart' show ConnectResult;
 import 'package:arise_edx/features/im_v2/data/module/im_module_manager.dart';
 import '../infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mucRejoinHandlerProvider;
+import '../message/messages_provider.dart' show currentConversationProvider;
 import '../user/im_session_provider.dart' show imUserIdProvider;
 import 'im_module_provider.dart' show imModuleManagerProvider, imEventBusRequiredProvider;
 
@@ -315,6 +316,12 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
         final initSuccess = await moduleManager.initialize(ImModuleInitParams(
           userId: userId,
           userBareJid: userBareJid,
+          isActiveConversation: (conversationBareJid) {
+            // 检查用户是否正在查看该会话
+            final currentConversation = _ref.read(currentConversationProvider);
+            return currentConversation != null &&
+                currentConversation.toLowerCase() == conversationBareJid.toLowerCase();
+          },
           onConnectedCallback: () async {
             imLog('✅ 连接成功回调，启动数据同步', tag: 'ConnectionProvider');
 
