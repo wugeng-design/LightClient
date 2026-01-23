@@ -112,6 +112,9 @@ class CommunityAggregateItem implements ConversationListItem {
   /// 头像文字（取名字前1-2个字符）
   String get avatarText => community.avatarText;
 
+  /// 社区类型
+  int get type => community.type;
+
   /// 群数量
   int get groupCount => (announcementGroup != null ? 1 : 0) + otherGroups.length;
 

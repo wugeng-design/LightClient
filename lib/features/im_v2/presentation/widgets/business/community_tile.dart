@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../domain/entities/conversation_list_item.dart';
 import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
 import '../../theme/im_design_tokens.dart';
-import '../base/im_badge.dart';
+// import '../base/im_badge.dart'; // 暂时隐藏未读数，改用头像红点
 import '../base/im_time_label.dart';
 
 /// 社区聚合列表项组件
@@ -80,52 +80,60 @@ class CommunityTile extends ConsumerWidget {
     );
   }
 
-  /// 构建文本头像
+  /// 构建类型图标头像
   ///
-  /// 圆角矩形，显示社区名称前1-2个字符
+  /// 圆形，使用 PNG 图片资源
+  /// 有未读消息时在右上角显示红点
   Widget _buildTextAvatar(ImColorScheme colors) {
     const size = ImDesignTokens.avatarSizeMedium;
-    final backgroundColor = _getAvatarColor();
-    final text = item.avatarText;
+    final imagePath = _getTypeAvatarImagePath();
+    final hasUnread = item.unreadCount > 0;
 
-    return Container(
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(size / 6), // 圆角矩形
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        text,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size * 0.36,
-          fontWeight: ImDesignTokens.fontWeightBold,
-        ),
+      child: Stack(
+        clipBehavior: Clip.none, // 允许红点超出边界
+        children: [
+          ClipOval(
+            child: Image.asset(
+              imagePath,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+            ),
+          ),
+          // 未读红点（微信风格）
+          if (hasUnread)
+            Positioned(
+              right: -2,
+              top: -2,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: colors.unreadDot,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  /// 根据社区名称生成固定的头像背景色
-  Color _getAvatarColor() {
-    // 预定义颜色列表（柔和的颜色）
-    const colors = [
-      Color(0xFF5B8FF9), // 蓝色
-      Color(0xFF5AD8A6), // 青色
-      Color(0xFF5D7092), // 灰蓝
-      Color(0xFFF6BD16), // 黄色
-      Color(0xFFE86452), // 红色
-      Color(0xFF6DC8EC), // 浅蓝
-      Color(0xFF945FB9), // 紫色
-      Color(0xFFFF9845), // 橙色
-      Color(0xFF1E9493), // 深青
-      Color(0xFF6F5EF9), // 深紫
-    ];
-
-    // 根据社区名称哈希选择颜色
-    final hash = item.name.hashCode.abs();
-    return colors[hash % colors.length];
+  /// 获取社区类型对应的头像图片路径
+  String _getTypeAvatarImagePath() {
+    switch (item.type) {
+      case 1: // 培训社区
+        return 'assets/images/community/ic_community_training.png';
+      case 2: // 合作社区
+        return 'assets/images/community/ic_community_cooperation.png';
+      case 3: // 员工社区
+        return 'assets/images/community/ic_community_employee.png';
+      default:
+        return 'assets/images/community/ic_community_training.png';
+    }
   }
 
   /// 构建第一行：Name + Time
@@ -195,12 +203,12 @@ class CommunityTile extends ConsumerWidget {
           ),
         ),
 
-        // 未读数角标
-        if (item.unreadCount > 0)
-          Padding(
-            padding: const EdgeInsets.only(left: ImDesignTokens.spacing8),
-            child: ImBadge(count: item.unreadCount),
-          ),
+        // 未读数角标 - 暂时隐藏，改用头像红点显示
+        // if (item.unreadCount > 0)
+        //   Padding(
+        //     padding: const EdgeInsets.only(left: ImDesignTokens.spacing8),
+        //     child: ImBadge(count: item.unreadCount),
+        //   ),
       ],
     );
   }

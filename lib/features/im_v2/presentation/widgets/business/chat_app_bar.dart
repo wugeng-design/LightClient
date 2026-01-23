@@ -214,12 +214,41 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
     return null;
   }
 
-  /// Phase 13: 构建头像 (单聊/群聊)
+  /// Phase 13: 构建头像 (单聊/群聊/系统通知/公告群)
   ///
-  /// 统一使用 ImAvatar：
-  /// - 群聊：启用群名头像模式（isGroupNameAvatar），响应式获取最新群名
-  /// - 单聊：优先从 ApiUsers 获取业务用户头像
+  /// 系统通知：使用固定的通知图标
+  /// 公告群：使用固定的公告图标
+  /// 群聊：启用群名头像模式（isGroupNameAvatar），响应式获取最新群名
+  /// 单聊：优先从 ApiUsers 获取业务用户头像
   Widget _buildAvatar(WidgetRef ref) {
+    const size = ImDesignTokens.avatarSizeSmall;
+
+    // 系统通知：使用固定的通知图标
+    if (conversation.isSystemChat) {
+      return ClipOval(
+        child: Image.asset(
+          'assets/images/community/ic_notication.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
+      );
+    }
+
+    // 公告群：始终使用固定的公告图标
+    if (conversation.isAnnouncementGroup) {
+      return ClipOval(
+        child: Image.asset(
+          'assets/images/community/ic_community_notified.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
+      );
+    }
+
+    // 普通群聊：优先使用自定义头像，否则使用九宫格成员头像合成
+    // 使用 medium 尺寸以复用会话列表已生成的九宫格头像缓存
     if (conversation.isGroup) {
       // 群聊：响应式获取最新群名用于群名头像（使用统一 Provider）
       final groupName = ref.watch(groupNameProvider(conversation.id));
@@ -227,11 +256,16 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
           ? groupName
           : conversation.name;
 
-      return ImAvatar.small(
+      // 群聊：优先使用自定义头像，否则使用九宫格成员头像合成
+      final hasCustomAvatar = conversation.avatarUrl != null &&
+          conversation.avatarUrl!.isNotEmpty;
+
+      return ImAvatar.medium(
         bareJid: conversation.id,
         name: displayName,
         avatarUrl: conversation.avatarUrl,
-        isGroupNameAvatar: true,
+        isGroupNameAvatar: true, // 占位符使用群名模式
+        useGroupGridAvatar: !hasCustomAvatar, // 无自定义头像时使用九宫格
       );
     }
 

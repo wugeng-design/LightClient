@@ -9,7 +9,7 @@ import '../../providers/infrastructure/coordinator_providers.dart' show triggerC
 import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
 import '../../theme/im_design_tokens.dart';
 import '../base/im_avatar.dart';
-import '../base/im_badge.dart';
+// import '../base/im_badge.dart'; // 暂时隐藏未读数，改用头像红点
 import '../base/im_time_label.dart';
 import '../input/mention_utils.dart';
 
@@ -71,7 +71,7 @@ class ConversationTile extends ConsumerWidget {
               child: Row(
                 children: [
                   // 左侧：头像 (群聊使用组合头像，单聊显示在线状态)
-                  _buildAvatar(ref),
+                  _buildAvatar(ref, colors),
 
                   const SizedBox(width: ImDesignTokens.spacing12),
 
@@ -209,15 +209,15 @@ class ConversationTile extends ConsumerWidget {
                 ),
         ),
 
-        // 未读角标（长按可查看未读消息详情）
-        if (conversation.unreadCount > 0)
-          GestureDetector(
-            onLongPress: onBadgeLongPress,
-            child: Padding(
-              padding: const EdgeInsets.only(left: ImDesignTokens.spacing8),
-              child: ImBadge.count(count: conversation.unreadCount),
-            ),
-          ),
+        // 未读角标 - 暂时隐藏，改用头像红点显示
+        // if (conversation.unreadCount > 0)
+        //   GestureDetector(
+        //     onLongPress: onBadgeLongPress,
+        //     child: Padding(
+        //       padding: const EdgeInsets.only(left: ImDesignTokens.spacing8),
+        //       child: ImBadge.count(count: conversation.unreadCount),
+        //     ),
+        //   ),
       ],
     );
   }
@@ -282,12 +282,66 @@ class ConversationTile extends ConsumerWidget {
     );
   }
 
-  /// 构建头像 (单聊/群聊)
+  /// 构建头像 (单聊/群聊/系统通知/公告群)
   ///
+  /// 系统通知：使用固定的通知图标
+  /// 公告群：使用固定的公告图标
   /// 群聊：优先使用自定义头像，否则使用九宫格成员头像合成
   /// 单聊：不显示在线状态
-  Widget _buildAvatar(WidgetRef ref) {
-    // 群聊头像逻辑
+  Widget _buildAvatar(WidgetRef ref, ImColorScheme colors) {
+    const size = ImDesignTokens.avatarSizeMedium;
+
+    // 系统通知：使用固定的通知图标
+    if (conversation.isSystemChat) {
+      return ClipOval(
+        child: Image.asset(
+          'assets/images/community/ic_notication.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
+      );
+    }
+
+    // 是否有未读消息
+    final hasUnread = conversation.unreadCount > 0;
+
+    // 公告群：始终使用固定的公告图标
+    if (conversation.isAnnouncementGroup) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            ClipOval(
+              child: Image.asset(
+                'assets/images/community/ic_community_notified.png',
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
+            ),
+            // 未读红点
+            if (hasUnread)
+              Positioned(
+                right: -2,
+                top: -2,
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: colors.unreadDot,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    // 普通群聊：优先使用自定义头像，否则使用九宫格成员头像合成
     // conversation.id 对于群聊是 roomBareJid（如 "room@conference.server.com"）
     if (conversation.isGroup) {
       // 群聊：优先使用自定义头像，否则使用九宫格成员头像合成
@@ -299,6 +353,7 @@ class ConversationTile extends ConsumerWidget {
         avatarUrl: conversation.avatarUrl,
         isGroupNameAvatar: true, // 占位符使用群名模式
         useGroupGridAvatar: !hasCustomAvatar, // 无自定义头像时使用九宫格
+        showUnreadDot: hasUnread, // 未读红点
       );
     }
 
@@ -307,6 +362,7 @@ class ConversationTile extends ConsumerWidget {
       bareJid: conversation.id,
       name: conversation.name,
       avatarUrl: conversation.avatarUrl,
+      showUnreadDot: hasUnread, // 未读红点
     );
   }
 }
