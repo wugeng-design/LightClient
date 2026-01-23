@@ -22,6 +22,7 @@ import '../../widgets/business/chat_state_widgets.dart';
 import '../../providers/message/messages_provider.dart'
     show conversationMessagesProvider, JumpToMessageParams, jumpToMessagesProvider, preloadMessagesProvider;
 import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
+import '../../providers/user/im_session_provider.dart' show imXmppDomainRequiredProvider;
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
 import '../../providers/group/group_members_provider.dart'
     show groupMemberNicknameProvider, cachedApiUserProvider, groupMemberMapProvider;
@@ -390,7 +391,29 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
         );
       }
 
-      // 未找到成员，仅使用 XMPP 昵称
+      // 未找到成员：尝试从 ApiUsers 获取用户信息
+      // v25.3: 支持非群成员的用户（如系统管理员 admin）
+      final xmppDomain = ref.read(imXmppDomainRequiredProvider);
+      final inferredBareJid = '$xmppNickname@$xmppDomain';
+      final userCache = ref.read(cachedApiUserProvider(inferredBareJid));
+
+      // 如果 ApiUsers 有数据，使用业务昵称和头像
+      if (userCache?.name?.isNotEmpty == true) {
+        // 🔍 Debug: 追踪头像数据
+        assert(() {
+          // ignore: avoid_print
+          print('[_resolveGroupMemberUser] jid=$inferredBareJid, '
+              'name=${userCache!.name}, avatar=${userCache.avatar}');
+          return true;
+        }());
+        return chat_core.User(
+          id: occupantJidOrBareJid,
+          name: userCache!.name!,
+          imageSource: userCache.avatar,
+        );
+      }
+
+      // 兜底：使用 XMPP 昵称
       return chat_core.User(
         id: occupantJidOrBareJid,
         name: xmppNickname,

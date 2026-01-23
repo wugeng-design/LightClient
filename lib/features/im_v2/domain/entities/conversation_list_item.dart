@@ -163,6 +163,14 @@ class CommunityAggregateItem implements ConversationListItem {
     return latestGroup?.name;
   }
 
+  /// 最新消息来源群的 roomBareJid
+  ///
+  /// 用于解析消息发送者昵称
+  String? get lastMessageGroupRoomBareJid {
+    final latestGroup = _findLatestGroup();
+    return latestGroup?.roomBareJid;
+  }
+
   /// 查找最新活动的群
   ConversationDto? _findLatestGroup() {
     ConversationDto? latestGroup;

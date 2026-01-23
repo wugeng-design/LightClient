@@ -78,19 +78,32 @@ final cachedUserCacheProvider =
 /// 从 ApiUsers 表获取业务用户信息（nickname, avatar, role 等）
 /// 优先级：业务数据（ApiUsers）> XMPP 数据（VCards）
 ///
+/// v25.3: 改为 StreamProvider，支持数据库更新后自动刷新 UI
+///
 /// 用法:
 /// ```dart
-/// final apiUser = await ref.read(apiUserByJidProvider(bareJid).future);
+/// final apiUser = ref.watch(apiUserByJidProvider(bareJid)).valueOrNull;
 /// if (apiUser != null) {
 ///   print('name: ${apiUser.name}');
 ///   print('avatar: ${apiUser.avatar}');
 /// }
 /// ```
 final apiUserByJidProvider =
-    FutureProvider.family<ApiUser?, String>((ref, bareJid) async {
+    StreamProvider.family<ApiUser?, String>((ref, bareJid) {
   final dao = ref.watch(apiUsersDaoProvider);
   final normalizedJid = JidHelper.normalizeBareJid(bareJid);
-  return dao.getByBareJid(normalizedJid);
+
+  // 🔍 Debug: 追踪 Stream 数据变化
+  return dao.watchByBareJid(normalizedJid).map((user) {
+    assert(() {
+      // ignore: avoid_print
+      print('[apiUserByJidProvider] Stream emit: jid=$normalizedJid, '
+          'user=${user != null ? "found" : "null"}, '
+          'name=${user?.name ?? "null"}');
+      return true;
+    }());
+    return user;
+  });
 });
 
 /// API 用户信息（同步版本）

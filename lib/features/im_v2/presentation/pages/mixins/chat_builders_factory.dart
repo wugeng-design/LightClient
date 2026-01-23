@@ -211,7 +211,7 @@ class ChatBuildersFactory {
         animation: animation,
         isRemoved: isRemoved,
         groupStatus: groupStatus,
-        verticalPadding: 12, // 消息间隔 12px
+        verticalPadding: 18, // 消息间隔 18px (Figma: gap 18px)
         child: child,
       );
     }
@@ -247,11 +247,11 @@ class ChatBuildersFactory {
         animation: animation,
         isRemoved: isRemoved,
         groupStatus: groupStatus,
-        verticalPadding: 12, // 消息间隔 12px
+        verticalPadding: 18, // 消息间隔 18px (Figma: gap 18px)
         receivedMessageRowAlignment: CrossAxisAlignment.start, // 头像和昵称顶部对齐
         // 头像
         leadingWidget: Padding(
-          padding: const EdgeInsets.only(right: 8),
+          padding: MessageStyles.avatarPaddingRight,
           child: Avatar(
             userId: message.authorId,
             size: MessageStyles.avatarSize,
@@ -274,7 +274,7 @@ class ChatBuildersFactory {
                 padding: const EdgeInsets.only(bottom: 2),
                 child: Username(
                   userId: message.authorId,
-                  style: MessageStyles.senderName(Colors.grey),
+                  style: MessageStyles.senderName(const Color(0xFF999999)),
                 ),
               ),
             // 气泡
@@ -291,7 +291,7 @@ class ChatBuildersFactory {
       animation: animation,
       isRemoved: isRemoved,
       groupStatus: groupStatus,
-      verticalPadding: 12, // 消息间隔 12px
+      verticalPadding: 18, // 消息间隔 18px (Figma: gap 18px)
       trailingWidget: selfAvatarWidget,
       child: child,
     );
