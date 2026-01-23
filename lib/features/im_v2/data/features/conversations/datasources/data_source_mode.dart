@@ -48,7 +48,7 @@ enum DataSourceMode {
   static DataSourceMode fromKey(String key) {
     return DataSourceMode.values.firstWhere(
       (m) => m.key == key.toLowerCase(),
-      orElse: () => DataSourceMode.hybridClassId, // 默认混合模式
+      orElse: () => DataSourceMode.apiIncremental, // 默认全 API 增量模式
     );
   }
 }
