@@ -108,7 +108,10 @@ class AppDatabase extends _$AppDatabase {
   ///       用于持久化会话隐藏状态（左滑删除）
   ///       - null: 会话正常显示
   ///       - 有值: 会话被隐藏，收到晚于此时间的新消息后自动取消隐藏
-  int get schemaVersion => 24;
+  /// v25: ApiUsers 添加 isSystemAccount 字段
+  ///       用于标识系统账号（如"系统通知"）
+  ///       系统账号没有真实的用户 ID（uid=0）
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

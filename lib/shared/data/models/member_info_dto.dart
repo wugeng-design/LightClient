@@ -7,18 +7,20 @@ part 'member_info_dto.g.dart';
 @JsonSerializable()
 class MemberInfoDto {
   const MemberInfoDto({
-    required this.id, // id 是必需字段
+    required this.id, // id 是必需字段（系统账号为 0）
     this.bareJid,
     this.nickname,
     this.avatar,
     this.gender,
+    this.isSystemAccount,
   });
 
-  final int id; // id 是必需字段
+  final int id; // id 是必需字段（系统账号为 0）
   final String? bareJid; // 用户的 XMPP bareJid
   final String? nickname;
   final String? avatar;
   final int? gender; // 0: 未知, 1: 男, 2: 女
+  final bool? isSystemAccount; // 是否是系统账号
 
   factory MemberInfoDto.fromJson(Map<String, dynamic> json) =>
       _$MemberInfoDtoFromJson(json);
@@ -33,6 +35,7 @@ class MemberInfoDto {
       nickname: nickname ?? '',
       avatar: avatar ?? '',
       gender: gender,
+      isSystemAccount: isSystemAccount ?? false,
     );
   }
 }

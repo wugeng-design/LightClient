@@ -56,8 +56,10 @@ class ContactApiModel {
         SafeJsonParser.getInt(json, 'id') ??
         0;
 
-    // Debug: 如果 uid 为 0，打印 JSON 帮助排查
-    if (uid == 0) {
+    // Debug: 如果 uid 为 0 且不是系统账号，打印 JSON 帮助排查
+    // 系统账号 uid=0 是预期行为，不打印警告
+    final isSystemAccount = SafeJsonParser.getBool(json, 'isSystemAccount');
+    if (uid == 0 && isSystemAccount != true) {
       assert(() {
         // ignore: avoid_print
         print('[ContactApiModel] ⚠️ uid=0, json keys: ${json.keys.toList()}');
