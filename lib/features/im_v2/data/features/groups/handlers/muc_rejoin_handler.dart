@@ -50,38 +50,63 @@ class MucRejoinHandler {
 
   /// 处理群聊事件
   void _handleGroupEvent(GroupEventReceived event) {
+    imLog(
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+      '📨 收到 GroupEventReceived\n'
+      '   roomBareJid: ${event.roomBareJid}\n'
+      '   eventType: ${event.groupEventType}\n'
+      '   data: ${event.data}\n'
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+      tag: _tag,
+    );
+
     // 检查是否是当前用户的 presence（通过 isSelfPresence 标记）
     final isSelfPresence = event.data['isSelfPresence'] as bool? ?? false;
-    if (!isSelfPresence) return;
+    imLog('   isSelfPresence: $isSelfPresence', tag: _tag);
+
+    if (!isSelfPresence) {
+      imLog('   → 不是自己的 presence，跳过', tag: _tag);
+      return;
+    }
 
     final roomBareJid = JidHelper.normalizeBareJid(event.roomBareJid);
 
     switch (event.groupEventType) {
       case GroupEventType.memberJoined:
         // 自己加入群聊
+        imLog('   → 检测到自己加入群聊，调用 _handleSelfJoined', tag: _tag);
         _handleSelfJoined(roomBareJid);
         break;
 
       case GroupEventType.memberLeft:
       case GroupEventType.memberKicked:
         // 自己离开/被踢
+        imLog('   → 检测到自己离开/被踢，调用 _handleSelfLeft', tag: _tag);
         _handleSelfLeft(roomBareJid);
         break;
 
       default:
         // 其他事件不处理
+        imLog('   → 其他事件类型，跳过', tag: _tag);
         break;
     }
   }
 
   /// 处理自己加入群聊
   Future<void> _handleSelfJoined(String roomBareJid) async {
-    imLog('✅ 检测到自己加入群聊 - $roomBareJid', tag: _tag);
+    imLog(
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+      '✅ _handleSelfJoined 开始\n'
+      '   roomBareJid: $roomBareJid\n'
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+      tag: _tag,
+    );
 
     try {
       // 通知 MamManager（内部会标记状态 + 处理待处理队列 + 重置同步元数据）
+      imLog('   → 调用 _mamManager.onRoomJoined...', tag: _tag);
       await _mamManager.onRoomJoined(roomBareJid);
-      imLogSuccess('已处理群聊加入 - $roomBareJid', tag: _tag);
+      imLogSuccess('   → 已处理群聊加入 - $roomBareJid', tag: _tag);
     } catch (e, stack) {
       imLogError('处理群聊加入失败', tag: _tag, error: e, stackTrace: stack);
     }

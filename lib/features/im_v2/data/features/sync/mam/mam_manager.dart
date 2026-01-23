@@ -558,6 +558,17 @@ class MamManagerImpl implements MamManager {
   }) async {
     final normalizedJid = JidHelper.normalizeBareJid(mucBareJid);
 
+    imLog(
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+      '📥 requestMucMam 入口\n'
+      '   jid: $normalizedJid\n'
+      '   afterId: $afterId\n'
+      '   beforeId: $beforeId\n'
+      '   max: $max\n'
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+      tag: _tag,
+    );
+
     // 🔧 修复：在发送请求前检查 XMPP 连接状态
     if (!_checkConnectionAvailable()) {
       imLogWarn(
@@ -571,21 +582,28 @@ class MamManagerImpl implements MamManager {
     }
 
     // 检查房间是否已加入
-    if (!_roomStateTracker.isRoomJoined(normalizedJid)) {
+    final isJoined = _roomStateTracker.isRoomJoined(normalizedJid);
+    imLog('📥 群 $normalizedJid 加入状态检查: isJoined=$isJoined', tag: _tag);
+
+    if (!isJoined) {
       // 未加入，加入待处理队列
-      imLog(
-        '⏳ 群 $normalizedJid 未加入，MAM 请求加入待处理队列',
-        tag: _tag,
-      );
       _pendingMucMam[normalizedJid] = _PendingMucMamRequest(
         max: max,
         afterId: afterId,
         beforeId: beforeId,
       );
+      imLog(
+        '⏳ 群 $normalizedJid 未加入，MAM 请求加入待处理队列\n'
+        '   MamManager.hashCode: $hashCode\n'
+        '   队列大小: ${_pendingMucMam.length}\n'
+        '   队列内容: ${_pendingMucMam.keys.toList()}',
+        tag: _tag,
+      );
       return MamRequestResult.pending(jid: normalizedJid);
     }
 
     // 已加入，执行实际请求
+    imLog('📥 群 $normalizedJid 已加入，开始执行 MAM 请求', tag: _tag);
     return _doRequestMucMam(
       normalizedJid,
       max: max,
@@ -602,6 +620,18 @@ class MamManagerImpl implements MamManager {
     String? beforeId,
   }) async {
     final isIncremental = afterId != null && afterId.isNotEmpty;
+
+    imLog(
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+      '📤 _doRequestMucMam 开始\n'
+      '   jid: $normalizedJid\n'
+      '   afterId: $afterId\n'
+      '   beforeId: $beforeId\n'
+      '   max: $max\n'
+      '   isIncremental: $isIncremental\n'
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+      tag: _tag,
+    );
 
     // 🔧 修复：在发送请求前检查 XMPP 连接状态（可能从待处理队列恢复调用）
     if (!_checkConnectionAvailable()) {
@@ -679,7 +709,17 @@ class MamManagerImpl implements MamManager {
     }
 
     final stopwatch = Stopwatch()..start();
-    imLog('📥 批量 MAM 开始: ${jids.length} 个会话', tag: _tag);
+    imLog(
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+      '📥 fetchForConversations 开始\n'
+      '   MamManager.hashCode: $hashCode\n'
+      '   会话数: ${jids.length}\n'
+      '   priority: $priority\n'
+      '   已加入房间数: ${_roomStateTracker.joinedRoomCount}\n'
+      '   已加入房间: ${_roomStateTracker.joinedRooms}\n'
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+      tag: _tag,
+    );
 
     // 分离单聊和群聊
     final chatJids = <String>[];
@@ -692,6 +732,13 @@ class MamManagerImpl implements MamManager {
         chatJids.add(jid);
       }
     }
+
+    imLog(
+      '   单聊: ${chatJids.length} 个\n'
+      '   群聊: ${mucJids.length} 个\n'
+      '   群聊 JIDs: $mucJids',
+      tag: _tag,
+    );
 
     // 优先会话用更高的并发数
     final batchSize = priority ? 10 : _config.mamBatchConcurrency;
@@ -1189,10 +1236,21 @@ class MamManagerImpl implements MamManager {
   @override
   Future<void> onRoomJoined(String roomJid) async {
     final roomBareJid = JidHelper.normalizeBareJid(roomJid);
-    imLog('✅ 群聊加入成功 - $roomBareJid', tag: _tag);
+    imLog(
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+      '✅ onRoomJoined 被调用\n'
+      '   MamManager.hashCode: $hashCode\n'
+      '   roomJid: $roomJid\n'
+      '   normalized: $roomBareJid\n'
+      '   待处理队列: ${_pendingMucMam.length} 个\n'
+      '   待处理 JIDs: ${_pendingMucMam.keys.toList()}\n'
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+      tag: _tag,
+    );
 
     // 1. 标记房间已加入
     _roomStateTracker.markRoomJoined(roomBareJid);
+    imLog('   → 已标记房间加入状态', tag: _tag);
 
     // 2. 清理过期的待处理请求
     _cleanupExpiredPendingMam();
@@ -1200,7 +1258,13 @@ class MamManagerImpl implements MamManager {
     // 3. 检查是否有待处理的 MAM 请求
     final pending = _pendingMucMam.remove(roomBareJid);
     if (pending != null) {
-      imLog('🔄 群 $roomBareJid 已加入，执行待处理的 MAM 请求', tag: _tag);
+      imLog(
+        '🔄 群 $roomBareJid 有待处理的 MAM 请求，开始执行\n'
+        '   afterId: ${pending.afterId}\n'
+        '   beforeId: ${pending.beforeId}\n'
+        '   max: ${pending.max}',
+        tag: _tag,
+      );
 
       // 异步执行 MAM 请求，不阻塞当前流程
       _doRequestMucMam(
@@ -1215,12 +1279,15 @@ class MamManagerImpl implements MamManager {
           imLogWarn('🔄 待处理 MAM 失败: $roomBareJid - ${result.error}', tag: _tag);
         }
       });
+    } else {
+      imLog('   → 该群无待处理的 MAM 请求', tag: _tag);
     }
 
     // 4. 重置同步元数据
     await _tasksDao.cancelAllForConversation(roomBareJid);
     await _syncMetaDao.reset(roomBareJid);
     await _syncMetaDao.updateLastSyncedUntil(roomBareJid, DateTime.now().toUtc());
+    imLog('   → 已重置同步元数据', tag: _tag);
   }
 
   @override
@@ -1266,16 +1333,31 @@ class MamManagerImpl implements MamManager {
   void clearPendingMucMam() {
     final count = _pendingMucMam.length;
     if (count > 0) {
+      final jids = _pendingMucMam.keys.toList();
       _pendingMucMam.clear();
-      imLog('🧹 清空待处理 MAM 队列（$count 个）', tag: _tag);
+      imLogWarn(
+        '🧹 clearPendingMucMam 被调用！\n'
+        '   MamManager.hashCode: $hashCode\n'
+        '   清空 $count 个待处理请求\n'
+        '   被清空的 JIDs: $jids\n'
+        '   调用栈: ${StackTrace.current}',
+        tag: _tag,
+      );
     }
   }
 
   @override
   void removePendingMucMam(String roomJid) {
     final normalizedJid = JidHelper.normalizeBareJid(roomJid);
-    if (_pendingMucMam.remove(normalizedJid) != null) {
-      imLog('🧹 移除待处理 MAM: $normalizedJid', tag: _tag);
+    final removed = _pendingMucMam.remove(normalizedJid);
+    if (removed != null) {
+      imLogWarn(
+        '🧹 removePendingMucMam 被调用！\n'
+        '   MamManager.hashCode: $hashCode\n'
+        '   移除: $normalizedJid\n'
+        '   剩余队列: ${_pendingMucMam.length} 个',
+        tag: _tag,
+      );
     }
   }
 
