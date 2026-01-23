@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/media/audio_playback_provider.dart';
 import '../../theme/im_design_tokens.dart';
+import '../../theme/message_styles.dart';
 
 /// 语音消息 Widget
 ///
@@ -56,7 +57,9 @@ class ImAudioMessageWidget extends ConsumerWidget {
           color: isSentByMe
               ? colors.messageBubbleSent
               : colors.messageBubbleReceived,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: isSentByMe
+              ? MessageStyles.bubbleRadiusSent
+              : MessageStyles.bubbleRadiusReceived,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

@@ -75,7 +75,12 @@ class ReplyMessageBubble extends StatelessWidget {
 
     return Container(
       constraints: BoxConstraints(maxWidth: maxWidth),
-      decoration: MessageStyles.bubble(bubbleColor, radius: MessageStyles.bubbleRadiusLarge),
+      decoration: MessageStyles.bubble(
+        bubbleColor,
+        radius: isSentByMe
+            ? MessageStyles.bubbleRadiusSent
+            : MessageStyles.bubbleRadiusReceived,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

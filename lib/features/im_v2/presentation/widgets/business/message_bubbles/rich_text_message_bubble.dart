@@ -79,6 +79,9 @@ class _RichTextMessageBubbleState extends State<RichTextMessageBubble> {
               widget.isSentByMe
                   ? colors.messageBubbleSent
                   : colors.messageBubbleReceived,
+              radius: widget.isSentByMe
+                  ? MessageStyles.bubbleRadiusSent
+                  : MessageStyles.bubbleRadiusReceived,
             ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

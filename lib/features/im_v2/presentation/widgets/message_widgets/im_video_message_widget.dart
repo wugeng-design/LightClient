@@ -21,6 +21,7 @@ import 'package:crypto/crypto.dart';
 import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
 import '../../../data/features/media/processing/video_processor.dart';
 import '../../theme/im_design_tokens.dart';
+import '../../theme/message_styles.dart';
 
 /// 视频消息 Widget
 ///
@@ -193,7 +194,9 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
           child: Container(
             decoration: BoxDecoration(
               color: colors.surfaceVariant,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: widget.isSentByMe
+                  ? MessageStyles.bubbleRadiusSent
+                  : MessageStyles.bubbleRadiusReceived,
             ),
             child: Stack(
               alignment: Alignment.center,

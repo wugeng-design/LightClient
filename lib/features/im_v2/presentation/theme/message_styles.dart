@@ -47,7 +47,7 @@ class MessageStyles {
   static const double bubbleMaxWidthRatio = 0.75;
 
   /// 头像尺寸
-  static const double avatarSize = 36.0;
+  static const double avatarSize = 40.0;
 
   /// 头像与消息间距
   static const double avatarSpacing = 8.0;
@@ -71,6 +71,22 @@ class MessageStyles {
   /// 消息气泡圆角 (12px)
   static const bubbleRadius = BorderRadius.all(Radius.circular(12));
 
+  /// 发送消息气泡圆角 (右上角尖锐，指向发送者头像)
+  static const bubbleRadiusSent = BorderRadius.only(
+    topLeft: Radius.circular(12),
+    topRight: Radius.zero,
+    bottomLeft: Radius.circular(12),
+    bottomRight: Radius.circular(12),
+  );
+
+  /// 接收消息气泡圆角 (左上角尖锐，指向发送者头像)
+  static const bubbleRadiusReceived = BorderRadius.only(
+    topLeft: Radius.zero,
+    topRight: Radius.circular(12),
+    bottomLeft: Radius.circular(12),
+    bottomRight: Radius.circular(12),
+  );
+
   /// 大圆角 (16px) - 用于回复消息等
   static const bubbleRadiusLarge = BorderRadius.all(Radius.circular(16));
 
@@ -84,7 +100,7 @@ class MessageStyles {
   static const systemMessageRadius = BorderRadius.all(Radius.circular(12));
 
   /// 头像圆角 (圆形)
-  static const avatarRadius = BorderRadius.all(Radius.circular(18));
+  static const avatarRadius = BorderRadius.all(Radius.circular(20));
 
   // ===========================================================================
   // 3. EdgeInsets 常量
@@ -122,11 +138,11 @@ class MessageStyles {
     vertical: 4,
   );
 
-  /// 头像右边距
-  static const avatarPaddingRight = EdgeInsets.only(right: 8);
+  /// 头像右边距（接收消息用, Figma: padding 0px 8px 8px 0px）
+  static const avatarPaddingRight = EdgeInsets.only(right: 8, bottom: 8);
 
-  /// 头像左边距（自己发送的消息用）
-  static const avatarPaddingLeft = EdgeInsets.only(left: 8);
+  /// 头像左边距（自己发送的消息用, Figma: padding 0px 0px 8px 8px）
+  static const avatarPaddingLeft = EdgeInsets.only(left: 8, bottom: 8);
 
   /// 状态指示器内边距
   static const statusIndicatorPadding = EdgeInsets.all(2);
@@ -191,9 +207,9 @@ class MessageStyles {
     return _bodyTextCache.putIfAbsent(
       color.toARGB32(),
       () => TextStyle(
-        fontSize: 15,
+        fontSize: 16,
         color: color,
-        height: 1.4,
+        height: 1.5,
       ),
     );
   }
@@ -237,7 +253,7 @@ class MessageStyles {
       () => TextStyle(
         fontSize: 12,
         color: color,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
       ),
     );
   }
@@ -382,7 +398,7 @@ class MessageStyles {
 
     // 预热发送者名称样式
     senderName(colors.primary);
-    senderName(Colors.grey[600]!);
+    senderName(const Color(0xFF999999));
 
     // 预热引用正文样式
     quoteBody(colors.textSecondary);
@@ -396,6 +412,8 @@ class MessageStyles {
     // 预热消息气泡装饰
     bubble(colors.messageBubbleSent);
     bubble(colors.messageBubbleReceived);
+    bubble(colors.messageBubbleSent, radius: bubbleRadiusSent);
+    bubble(colors.messageBubbleReceived, radius: bubbleRadiusReceived);
     bubble(colors.messageBubbleSent, radius: bubbleRadiusLarge);
     bubble(colors.messageBubbleReceived, radius: bubbleRadiusLarge);
     bubble(colors.surfaceVariant);

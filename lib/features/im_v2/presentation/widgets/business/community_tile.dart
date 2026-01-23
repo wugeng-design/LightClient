@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/entities/conversation_list_item.dart';
+import '../../providers/user/im_user_info_provider.dart' show resolveNicknameProvider;
 import '../../theme/im_design_tokens.dart';
 import '../base/im_badge.dart';
 import '../base/im_time_label.dart';
@@ -23,7 +25,7 @@ import '../base/im_time_label.dart';
 ///   onTap: () => Navigator.push(context, CommunityDetailPage(...)),
 /// )
 /// ```
-class CommunityTile extends StatelessWidget {
+class CommunityTile extends ConsumerWidget {
   const CommunityTile({
     super.key,
     required this.item,
@@ -37,7 +39,7 @@ class CommunityTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = ImDesignTokens.colorSchemeOf(context);
 
     return Material(
@@ -67,7 +69,7 @@ class CommunityTile extends StatelessWidget {
                     _buildFirstRow(colors),
 
                     // 第二行：群数量 + Badge
-                    _buildSecondRow(colors),
+                    _buildSecondRow(colors, ref),
                   ],
                 ),
               ),
@@ -164,13 +166,15 @@ class CommunityTile extends StatelessWidget {
   /// 显示优先级：
   /// 1. 有最新消息时显示 "[群名]: 消息内容"
   /// 2. 无消息时显示 "N 个群"
-  Widget _buildSecondRow(ImColorScheme colors) {
+  Widget _buildSecondRow(ImColorScheme colors, WidgetRef ref) {
     // 构建显示文本
     String displayText;
     if (item.lastMessage != null && item.lastMessage!.isNotEmpty) {
       // 有最新消息：显示 "[群名]: 消息内容"
       final groupName = item.lastMessageGroupName ?? '';
-      displayText = '[$groupName] ${item.lastMessage}';
+      // 解析消息发送者昵称
+      final resolvedMessage = _resolveGroupMessagePreview(item.lastMessage!, ref);
+      displayText = '[$groupName] $resolvedMessage';
     } else {
       // 无消息：显示群数量
       displayText = '${item.groupCount} 个群';
@@ -199,5 +203,39 @@ class CommunityTile extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  /// 解析群消息预览中的发送者昵称
+  ///
+  /// 将 XMPP 昵称（如 `user52`）替换为业务昵称
+  /// 格式: "{xmppNickname}: {content}" → "{businessNickname}: {content}"
+  String _resolveGroupMessagePreview(String preview, WidgetRef ref) {
+    // 解析格式: "{nickname}: {content}"
+    final colonIndex = preview.indexOf(': ');
+    if (colonIndex <= 0) {
+      // 没有昵称前缀，直接返回
+      return preview;
+    }
+
+    final xmppNickname = preview.substring(0, colonIndex);
+    final content = preview.substring(colonIndex + 2);
+
+    // 获取最后消息来源群的 roomBareJid
+    final roomBareJid = item.lastMessageGroupRoomBareJid;
+    if (roomBareJid == null) {
+      return preview;
+    }
+
+    // 构造 occupantFullJid：{roomJid}/{xmppNickname}
+    final occupantFullJid = '$roomBareJid/$xmppNickname';
+
+    // 使用统一的昵称解析 Provider
+    final resolvedNickname = ref.watch(resolveNicknameProvider((
+      conversationBareJid: roomBareJid,
+      authorId: occupantFullJid,
+      isGroupChat: true,
+    )));
+
+    return '$resolvedNickname: $content';
   }
 }
