@@ -165,7 +165,7 @@ enum ImAuthMethod {
   static ImAuthMethod fromKey(String key) {
     return ImAuthMethod.values.firstWhere(
       (m) => m.key == key.toLowerCase(),
-      orElse: () => ImAuthMethod.password, // 默认使用密码方案
+      orElse: () => ImAuthMethod.token, // 默认使用 Token
     );
   }
 }
@@ -201,7 +201,7 @@ enum XmppTransport {
   static XmppTransport fromKey(String key) {
     return XmppTransport.values.firstWhere(
       (t) => t.key == key.toLowerCase(),
-      orElse: () => XmppTransport.tcp,
+      orElse: () => XmppTransport.websocket,
     );
   }
 }
@@ -256,7 +256,7 @@ class AppSettings {
   /// XMPP 传输协议配置项
   static final xmppTransport = ConfigEntry<XmppTransport>(
     key: keyXmppTransport,
-    defaultValue: XmppTransport.tcp,
+    defaultValue: XmppTransport.websocket, // 默认使用 WebSocket
     parse: XmppTransport.fromKey,
     serialize: (t) => t.key,
   );
@@ -264,7 +264,7 @@ class AppSettings {
   /// IM 认证方式配置项
   static final imAuthMethod = ConfigEntry<ImAuthMethod>(
     key: keyImAuthMethod,
-    defaultValue: ImAuthMethod.password, // MVP 默认使用密码
+    defaultValue: ImAuthMethod.token, // 默认使用 IM Token
     parse: ImAuthMethod.fromKey,
     serialize: (m) => m.key,
   );
@@ -273,11 +273,11 @@ class AppSettings {
   ///
   /// 控制会话列表数据来源：
   /// - xmpp: 纯 XMPP 模式
-  /// - hybrid: ClassId + XMPP 混合模式（当前默认）
-  /// - api: 全 API 增量模式（目标模式）
+  /// - hybrid: ClassId + XMPP 混合模式
+  /// - api: 全 API 增量模式（默认）
   static final imDataSourceMode = ConfigEntry<DataSourceMode>(
     key: keyImDataSourceMode,
-    defaultValue: DataSourceMode.hybridClassId, // 当前默认混合模式
+    defaultValue: DataSourceMode.apiIncremental, // 默认全 API 增量模式
     parse: DataSourceMode.fromKey,
     serialize: (m) => m.key,
   );
