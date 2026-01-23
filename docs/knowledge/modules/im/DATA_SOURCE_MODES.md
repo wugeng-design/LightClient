@@ -21,9 +21,9 @@ IM 模块支持三种数据源模式，用于适应不同的业务场景和渐�
 
 | 模式 | Key | 描述 | 当前状态 |
 |------|-----|------|---------|
-| 纯 XMPP | `xmpp` | 完全基于 XMPP 协议 | 降级方案 |
-| ClassId + XMPP | `hybrid` | 班级群通过 API 获取成员 | **当前默认** |
-| 全 API 增量 | `api` | API 初始列表 + XMPP 实时更新 | 目标模式 |
+| 纯 XMPP | `xmpp` | 完全基于 XMPP 协议 | 降级方案（未维护） |
+| ClassId + XMPP | `hybrid` | 班级群通过 API 获取成员 | 旧默认模式 |
+| 全 API 增量 | `api` | API 初始列表 + XMPP 实时更新 | **当前默认** ✅ 已完整实现 |
 
 ### 1.1 设计目标
 
@@ -204,9 +204,9 @@ CREATE TABLE api_groups (
 
 ### 3.6 适用场景
 
-- **当前生产环境默认模式**
 - 班级群需要完整成员信息
 - 业务头像和昵称展示
+- **已不再是默认模式**（2025-01-22 起默认为 apiIncremental）
 
 ---
 
@@ -317,8 +317,27 @@ class CommunityConversationItem implements ConversationListItem {
 - XMPP 和 API 数据可能短暂不一致
 - 实现复杂度更高
 
-### 4.6 适用场景
+### 4.6 实现状态
 
+**✅ 已完整实现**（2025-01-22 起为默认模式）
+
+| 功能 | 状态 | 说明 |
+|------|------|------|
+| API 会话列表 | ✅ | GET `/api/v2/im/conversations`（分页获取） |
+| 单会话查询 | ✅ | GET `/api/v2/im/conversations/by-jid/:jid` |
+| 群成员同步 | ✅ | GET `/api/v2/im/conversations/:id/members`（支持增量 version） |
+| 社区聚合显示 | ✅ | 解析 `communityList`，支持社区 UI 聚合 |
+| 本地数据合并 | ✅ | API 业务数据 + XMPP 实时数据（lastMessage, unreadCount） |
+| XMPP 实时更新 | ✅ | 监听 `ConversationRepository` 变化自动合并 |
+| 新群发现 | ✅ | `GroupApiSyncTrigger` 监听消息，自动同步未知群 |
+| 后台成员同步 | ✅ | 首次加载后自动同步所有群成员 |
+| 隐藏会话 | ✅ | 支持隐藏和收到新消息自动恢复 |
+| API 失败回退 | ✅ | 失败时从 `ApiGroups` 本地缓存加载 |
+| 单聊支持 | ✅ | 从 VCards/ApiUsers 创建单聊 DTO |
+
+### 4.7 适用场景
+
+- **当前生产环境默认模式**
 - 社群改造后的目标模式
 - 需要社区聚合显示
 - 需要更丰富的业务字段
@@ -398,9 +417,17 @@ ref.read(conversationListDataSourceModeProvider.notifier).state =
 static DataSourceMode fromKey(String key) {
   return DataSourceMode.values.firstWhere(
     (m) => m.key == key.toLowerCase(),
-    orElse: () => DataSourceMode.hybridClassId, // 默认混合模式
+    orElse: () => DataSourceMode.apiIncremental, // 默认全 API 增量模式
   );
 }
+
+// app_settings.dart
+static final imDataSourceMode = ConfigEntry<DataSourceMode>(
+  key: keyImDataSourceMode,
+  defaultValue: DataSourceMode.apiIncremental, // 默认全 API 增量模式
+  parse: DataSourceMode.fromKey,
+  serialize: (m) => m.key,
+);
 ```
 
 ### 7.3 Provider 实现
@@ -463,13 +490,57 @@ final conversations = await conversationsDao.getAll(); // 缺少模式适配
 
 ## 附录
 
-### A. 相关文档
+### A. 环境配置状态汇总
+
+> 更新时间: 2025-01-22
+
+#### IM 配置项默认值
+
+| 配置项 | 默认值 | 状态 | 说明 |
+|--------|--------|------|------|
+| XMPP 传输协议 | WebSocket | ⚠️ 自动降级 | **whixp 库不支持 WebSocket，运行时自动降级到 TCP** |
+| IM 认证方式 | Token | ✅ 已完整实现 | 根据 `AppSettings.currentImAuthMethod` 自动选择密码或 Token |
+| 数据源模式 | apiIncremental | ✅ 已完整实现 | 全 API 增量模式已完整实现 |
+
+#### XMPP 传输协议 (XmppTransport)
+
+| 配置层 | 状态 | 说明 |
+|--------|------|------|
+| `XmppTransport` 枚举 | ✅ | TCP / WebSocket 两种选项 |
+| `AppSettings.xmppTransport` | ✅ | 默认 WebSocket |
+| 环境切换 UI | ✅ | 可选择 WebSocket |
+| `XmppConnectionParams` | ✅ | 支持 WebSocket URL 解析 |
+| **whixp 底层库** | ❌ | **不支持 WebSocket，选择 WebSocket 会自动降级到 TCP** |
+
+#### IM 认证方式 (ImAuthMethod)
+
+| 配置层 | 状态 | 说明 |
+|--------|------|------|
+| `ImAuthMethod` 枚举 | ✅ | password / token 两种选项 |
+| `AppSettings.imAuthMethod` | ✅ | 默认 Token |
+| 环境切换 UI | ✅ | 可选择 Token |
+| Token 获取接口 | ✅ | `getImToken()` API 已实现 |
+| Token 刷新处理器 | ✅ | `ImTokenRefreshHandler` 已实现 |
+| **im_module_provider.dart** | ✅ | 已根据 `AppSettings.currentImAuthMethod` 自动切换认证方式 |
+
+#### 数据源模式 (DataSourceMode)
+
+| 配置层 | 状态 | 说明 |
+|--------|------|------|
+| `DataSourceMode` 枚举 | ✅ | hybridClassId / apiIncremental |
+| `AppSettings.imDataSourceMode` | ✅ | 默认 apiIncremental |
+| 环境切换 UI | ✅ | 可选择数据源模式 |
+| `ApiConversationListSource` | ✅ | 全 API 增量模式已完整实现 |
+| `HybridConversationListSource` | ✅ | ClassId + XMPP 模式仍可用 |
+
+### B. 相关文档
 
 - [DATABASE_GUIDE.md](./DATABASE_GUIDE.md) - 数据库表结构详解
 - [DATA_SYNC_GUIDE.md](./DATA_SYNC_GUIDE.md) - 数据同步流程
 - [IM_DEBUG_TOOLS.md](./IM_DEBUG_TOOLS.md) - 数据源对比工具
+- [WEBSOCKET_IMPLEMENTATION_PLAN.md](../../vendor/whixp/WEBSOCKET_IMPLEMENTATION_PLAN.md) - WebSocket 实现计划
 
-### B. API 接口
+### C. API 接口
 
 | 接口 | 用途 | 模式 |
 |------|------|------|
@@ -482,5 +553,5 @@ final conversations = await conversationsDao.getAll(); // 缺少模式适配
 
 ---
 
-**最后更新**: 2025-01-11
-**当前默认模式**: hybridClassId (ClassId + XMPP)
+**最后更新**: 2025-01-22
+**当前默认模式**: apiIncremental (全 API 增量) ✅

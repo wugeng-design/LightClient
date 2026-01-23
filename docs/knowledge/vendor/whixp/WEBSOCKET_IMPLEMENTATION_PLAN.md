@@ -1,8 +1,58 @@
 # whixp WebSocket 实现方案
 
 > **创建时间**: 2025-01-03
-> **状态**: 📋 待实施
+> **最后更新**: 2025-01-22
+> **状态**: ❌ **whixp 库不支持 WebSocket**
 > **参考**: Strophe.js WebSocket 实现
+
+---
+
+## ⚠️ 当前实现状态
+
+### 应用层配置
+
+| 配置项 | 状态 | 说明 |
+|--------|------|------|
+| `XmppTransport` 枚举 | ✅ 已完成 | TCP / WebSocket 两种选项 |
+| `AppSettings.xmppTransport` | ✅ 已完成 | 默认值已改为 WebSocket |
+| 环境切换 UI | ✅ 已完成 | 可以选择 WebSocket |
+| `XmppConnectionParams` | ✅ 已完成 | 支持 WebSocket URL 解析 |
+| `ImConfig.transportType` | ✅ 已完成 | 从 AppSettings 读取 |
+
+### whixp 底层库
+
+| 组件 | 状态 | 说明 |
+|------|------|------|
+| `WebSocketTransport` | ❌ **未实现** | 类已创建但 whixp 核心不支持 |
+| `FrameParser` | ❌ **未实现** | WebSocket 帧解析器 |
+| `Whixp(websocketUrl:)` | ❌ **不支持** | API 参数被忽略 |
+
+### 当前行为
+
+**选择 WebSocket 后会自动降级到 TCP**
+
+```dart
+// xmpp_connection.dart:348-360
+if (_config.transportType == XmppTransport.websocket) {
+  imLogWarn(
+    '⚠️ 配置为 WebSocket 模式，但 whixp 库暂不支持 WebSocket，自动降级到 TCP 模式',
+    tag: 'XMPP',
+  );
+  final tempConfig = _config.copyWith(transportType: XmppTransport.tcp);
+  params = XmppConnectionParams.fromConfig(tempConfig);
+}
+```
+
+### 解决方案
+
+需要完成以下 whixp 库修改才能真正支持 WebSocket：
+
+1. 实现 `WebSocketFrameParser`（帧解析器）
+2. 实现 `TcpTransportAdapter`（包装现有逻辑）
+3. 重构 `Transport` 类使用 `TransportAdapter` 接口
+4. `Whixp` 构造函数添加 `transportType` 参数
+
+详见下方实现方案。
 
 ---
 
@@ -318,15 +368,17 @@ class Transport {
 
 ## 6. 验证清单
 
-- [ ] TCP 连接正常
-- [ ] TCP 认证正常
-- [ ] TCP 消息收发正常
-- [ ] WebSocket 连接正常
-- [ ] WebSocket 认证正常
-- [ ] WebSocket 消息收发正常
-- [ ] MAM 历史查询正常 (两种传输)
-- [ ] MUC 群聊正常 (两种传输)
-- [ ] 与 Strophe.js 行为一致
+- [x] TCP 连接正常 ✅
+- [x] TCP 认证正常 ✅
+- [x] TCP 消息收发正常 ✅
+- [ ] WebSocket 连接正常 ❌ **whixp 未实现**
+- [ ] WebSocket 认证正常 ❌ **whixp 未实现**
+- [ ] WebSocket 消息收发正常 ❌ **whixp 未实现**
+- [x] MAM 历史查询正常 (TCP) ✅
+- [ ] MAM 历史查询正常 (WebSocket) ❌ **whixp 未实现**
+- [x] MUC 群聊正常 (TCP) ✅
+- [ ] MUC 群聊正常 (WebSocket) ❌ **whixp 未实现**
+- [ ] 与 Strophe.js 行为一致 ❌ **待验证**
 
 ---
 
@@ -338,4 +390,5 @@ class Transport {
 
 ---
 
-**最后更新**: 2025-01-03
+**最后更新**: 2025-01-22
+**实现状态**: ❌ whixp 库不支持，选择 WebSocket 会自动降级到 TCP
