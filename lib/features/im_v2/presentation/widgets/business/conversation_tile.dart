@@ -291,20 +291,43 @@ class ConversationTile extends ConsumerWidget {
   Widget _buildAvatar(WidgetRef ref, ImColorScheme colors) {
     const size = ImDesignTokens.avatarSizeMedium;
 
+    // 是否有未读消息
+    final hasUnread = conversation.unreadCount > 0;
+
     // 系统通知：使用固定的通知图标
     if (conversation.isSystemChat) {
-      return ClipOval(
-        child: Image.asset(
-          'assets/images/community/ic_notication.png',
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            ClipOval(
+              child: Image.asset(
+                'assets/images/community/ic_notication.png',
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
+            ),
+            // 未读红点
+            if (hasUnread)
+              Positioned(
+                right: -2,
+                top: -2,
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: colors.unreadDot,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
         ),
       );
     }
-
-    // 是否有未读消息
-    final hasUnread = conversation.unreadCount > 0;
 
     // 公告群：始终使用固定的公告图标
     if (conversation.isAnnouncementGroup) {
