@@ -411,8 +411,25 @@ class MucManagerImpl implements MucManager {
       if (success) {
         // 🔧 修复：立即标记房间已加入，确保后续 MAM 同步能正确执行
         // 解决时序问题：此时 MucRejoinHandler 的 onRoomJoined 可能还在事件队列中等待执行
+        imLog(
+          '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+          '✅ joinSingleRoom 成功\n'
+          '   roomBareJid: $normalizedRoomJid\n'
+          '   name: $name\n'
+          '   → 调用 markRoomJoined...\n'
+          '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+          tag: _tag,
+        );
         _roomStateTracker?.markRoomJoined(normalizedRoomJid);
+
+        // 🔧 方案2：自动添加 Bookmark 到服务器
+        // 场景：确保下次登录时 Bookmarks 同步能返回此群组
+        // 注意：异步执行，不阻塞加入流程
+        _autoAddBookmark(normalizedRoomJid, name, nickname);
+
         imLogSuccess('✅ 已确认加入群聊: $name ($roomBareJid)', tag: _tag);
+      } else {
+        imLogWarn('⚠️ joinSingleRoom 超时或失败: $normalizedRoomJid', tag: _tag);
       }
       return success;
     } catch (e) {
@@ -527,5 +544,37 @@ class MucManagerImpl implements MucManager {
   void dispose() {
     _processedJids.clear();
     imLog('MucManager disposed', tag: _tag);
+  }
+
+  // ==========================================================================
+  // 方案2：自动 Bookmark
+  // ==========================================================================
+
+  /// 自动添加 Bookmark 到服务器
+  ///
+  /// 🔧 方案2：群加入成功后自动添加 Bookmark
+  /// 确保下次登录时 Bookmarks 同步能返回此群组
+  ///
+  /// [roomBareJid] 群 JID（已规范化）
+  /// [name] 群名称
+  /// [nickname] 用户在群内的昵称
+  void _autoAddBookmark(String roomBareJid, String name, String nickname) {
+    // 异步执行，不阻塞加入流程
+    Future(() async {
+      try {
+        final bookmark = ConferenceBookmark(
+          jid: roomBareJid,
+          name: name.isNotEmpty ? name : null,
+          nick: nickname,
+          autojoin: true, // 下次登录自动加入
+        );
+
+        await _sendCoordinator.addBookmark(bookmark);
+        imLog('📚 已自动添加 Bookmark: $roomBareJid', tag: _tag);
+      } catch (e) {
+        // Bookmark 添加失败不影响群聊功能，仅记录警告
+        imLogWarn('📚 自动添加 Bookmark 失败 ($roomBareJid): $e', tag: _tag);
+      }
+    });
   }
 }
