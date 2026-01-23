@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +8,7 @@ import 'package:photo_view/photo_view.dart';
 
 import '../../../../core/core.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../shared/widgets/media/audio_player_widget.dart';
 import '../../../../shared/widgets/video_player/video_player.dart';
 import '../../domain/entities/document.dart';
 import '../widgets/file_type_icon.dart';
@@ -382,6 +381,9 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
       // 视频文件直接播放，不走下载逻辑
       if (_isVideo(ext)) {
         _playVideo(context, document);
+      } else if (_isAudio(ext)) {
+        // 音频文件在线播放
+        _playAudio(context, document);
       } else {
         // 其他文件下载
         _downloadFile(context, document);
@@ -409,6 +411,11 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
     return ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', 'flv'].contains(ext);
   }
 
+  /// 判断是否为音频文件
+  bool _isAudio(String ext) {
+    return ['mp3', 'wav', 'aac', 'flac', 'm4a', 'ogg', 'wma'].contains(ext);
+  }
+
   /// 播放视频文件
   void _playVideo(BuildContext context, Document document) {
     final filename = document.file?.filename ?? document.name;
@@ -426,13 +433,109 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
     );
   }
 
-  /// 下载并打开文件
+  /// 播放音频文件（在线流式播放）
+  Future<void> _playAudio(BuildContext context, Document document) async {
+    final filename = document.file?.filename ?? document.name;
+
+    // 显示加载提示
+    if (!context.mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => const Center(
+        child: CircularProgressIndicator(),
+      ),
+    );
+
+    try {
+      // 获取访问链接
+      final repository = ref.read(documentRepositoryProvider);
+      final url = await repository.getDownloadUrl(document.id);
+
+      // 关闭加载提示
+      if (context.mounted) {
+        Navigator.of(context).pop();
+      }
+
+      if (!context.mounted) return;
+
+      // 进入音频播放页面
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => _AudioPlayerPage(
+            url: url,
+            title: filename,
+          ),
+        ),
+      );
+    } catch (e) {
+      // 关闭加载提示
+      if (context.mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('加载失败: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// 打开文件（PDF/图片使用流式预览，其他文件下载后打开）
   Future<void> _downloadFile(BuildContext context, Document document) async {
     final ext = _getFileExtension(document);
     final filename = document.file?.filename ?? document.name;
 
     try {
-      // 显示下载进度对话框
+      // PDF 和图片使用流式预览（不下载到本地）
+      if (_isPdf(ext) || _isPreviewableImage(ext)) {
+        // 显示加载提示
+        if (!context.mounted) return;
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => const Center(
+            child: CircularProgressIndicator(),
+          ),
+        );
+
+        // 获取访问链接
+        final repository = ref.read(documentRepositoryProvider);
+        final url = await repository.getDownloadUrl(document.id);
+
+        // 关闭加载提示
+        if (context.mounted) {
+          Navigator.of(context).pop();
+        }
+
+        if (!context.mounted) return;
+
+        if (_isPdf(ext)) {
+          // 流式预览 PDF（不下载）
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => _PdfViewerPage(
+                url: url,
+                title: filename,
+              ),
+            ),
+          );
+        } else {
+          // 流式预览图片（不下载）
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => _ImageViewerPage(
+                url: url,
+                title: filename,
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      // 其他文件类型需要下载后打开
       if (!context.mounted) return;
       showDialog(
         context: context,
@@ -464,40 +567,17 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
         Navigator.of(context).pop();
       }
 
-      // 根据文件类型打开
       if (!context.mounted) return;
 
-      if (_isPdf(ext)) {
-        // 应用内打开 PDF
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => _PdfViewerPage(
-              filePath: filePath,
-              title: filename,
-            ),
+      // 使用系统应用打开
+      final result = await OpenFile.open(filePath);
+      if (result.type != ResultType.done && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('无法打开此文件类型'),
+            backgroundColor: Colors.orange,
           ),
         );
-      } else if (_isPreviewableImage(ext)) {
-        // 应用内打开图片
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => _ImageViewerPage(
-              filePath: filePath,
-              title: filename,
-            ),
-          ),
-        );
-      } else {
-        // 其他文件类型使用系统应用打开
-        final result = await OpenFile.open(filePath);
-        if (result.type != ResultType.done && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('无法打开此文件类型'),
-              backgroundColor: Colors.orange,
-            ),
-          );
-        }
       }
     } catch (e) {
       // 关闭可能存在的对话框
@@ -505,7 +585,7 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('下载失败: $e'),
+            content: Text('加载失败: $e'),
             backgroundColor: Colors.red,
           ),
         );
@@ -545,14 +625,14 @@ class _DownloadProgressDialog extends StatelessWidget {
   }
 }
 
-/// PDF 查看器页面
+/// PDF 查看器页面（支持流式加载）
 class _PdfViewerPage extends StatelessWidget {
   const _PdfViewerPage({
-    required this.filePath,
+    required this.url,
     required this.title,
   });
 
-  final String filePath;
+  final String url;
   final String title;
 
   @override
@@ -565,19 +645,20 @@ class _PdfViewerPage extends StatelessWidget {
         ),
         centerTitle: true,
       ),
-      body: PdfViewer.file(filePath),
+      // 使用 uri 方式流式加载 PDF，不下载到本地
+      body: PdfViewer.uri(Uri.parse(url)),
     );
   }
 }
 
-/// 图片查看器页面
+/// 图片查看器页面（支持流式加载）
 class _ImageViewerPage extends StatelessWidget {
   const _ImageViewerPage({
-    required this.filePath,
+    required this.url,
     required this.title,
   });
 
-  final String filePath;
+  final String url;
   final String title;
 
   @override
@@ -594,10 +675,95 @@ class _ImageViewerPage extends StatelessWidget {
         centerTitle: true,
       ),
       body: PhotoView(
-        imageProvider: FileImage(File(filePath)),
+        // 使用 NetworkImage 流式加载图片，不下载到本地
+        imageProvider: NetworkImage(url),
         minScale: PhotoViewComputedScale.contained,
         maxScale: PhotoViewComputedScale.covered * 3,
         backgroundDecoration: const BoxDecoration(color: Colors.black),
+        loadingBuilder: (context, event) => Center(
+          child: CircularProgressIndicator(
+            value: event == null
+                ? null
+                : event.cumulativeBytesLoaded / (event.expectedTotalBytes ?? 1),
+            color: Colors.white,
+          ),
+        ),
+        errorBuilder: (context, error, stackTrace) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: Colors.white, size: 48),
+              const SizedBox(height: 16),
+              Text(
+                '图片加载失败',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 音频播放器页面（支持流式加载）
+class _AudioPlayerPage extends StatelessWidget {
+  const _AudioPlayerPage({
+    required this.url,
+    required this.title,
+  });
+
+  final String url;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 16),
+        ),
+        centerTitle: true,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            const Spacer(),
+            // 音频图标
+            Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Icon(
+                Icons.audiotrack,
+                size: 60,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: 24),
+            // 文件名
+            Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 32),
+            // 音频播放器
+            AudioPlayerWidget(
+              audioUrl: url,
+              autoPlay: true,
+              showSpeed: true,
+            ),
+            const Spacer(flex: 2),
+          ],
+        ),
       ),
     );
   }
