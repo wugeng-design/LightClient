@@ -10,6 +10,8 @@
 /// - ChatMultiSelectMixin: 多选模式 (Phase 21)
 /// - ChatMessageListMixin: 消息列表构建
 /// - ChatEventHandlersMixin: 事件处理
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart' show Chat;
@@ -19,6 +21,7 @@ import '../../../../../core/config/dist_config.dart';
 import '../../../core/logging/im_logger.dart';
 import '../../../domain/entities/conversation.dart';
 import '../../../domain/entities/im_message.dart';
+import '../../../domain/events/im_event.dart' show UserInfoUpdated;
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/chat_app_bar.dart';
 import '../../widgets/business/message_input_area.dart';
@@ -31,6 +34,7 @@ import '../../providers/message/messages_provider.dart'
 import '../../providers/conversation/conversation_provider.dart'
     show conversationUnreadCountProvider;
 import '../../providers/user/im_user_info_provider.dart' show ensureGroupMembersInfoProvider;
+import '../../providers/connection/im_module_provider.dart' show imEventBusProvider;
 import '../mixins/mixins.dart';
 
 /// 聊天详情页
@@ -69,6 +73,22 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
         ChatEventHandlersMixin<ChatDetailPage>
     implements ChatPaginationUpdater, SelectionModeProvider {
   // ===========================================================================
+  // v25.3: 用户信息更新事件订阅
+  // ===========================================================================
+
+  /// 用户信息更新事件订阅
+  ///
+  /// 当 batch-jid API 返回后，会发送 UserInfoUpdated 事件
+  /// 聊天页面监听此事件，刷新消息列表以显示最新的昵称/头像
+  StreamSubscription<UserInfoUpdated>? _userInfoUpdatedSubscription;
+
+  /// 用户信息刷新计数器
+  ///
+  /// 用于强制 Chat widget 重建，确保 resolveUser 重新执行
+  /// 每次收到 UserInfoUpdated 事件时递增
+  int _userInfoRefreshCount = 0;
+
+  // ===========================================================================
   // ChatDetailStateBase 抽象属性实现
   // ===========================================================================
 
@@ -94,6 +114,8 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     super.initState();
     // 初始化滚动模式（跳转/正常）
     initScrollMode();
+    // v25.3: 订阅用户信息更新事件
+    _subscribeUserInfoUpdatedEvent();
     // 设置当前会话（用于消息已读标记等）
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(currentConversationProvider.notifier).state = conversationId;
@@ -114,6 +136,33 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     });
     // 加载草稿
     loadDraft();
+  }
+
+  /// 订阅用户信息更新事件
+  ///
+  /// 当 batch-jid API 返回并保存用户信息后，会发送 UserInfoUpdated 事件
+  /// 聊天页面收到事件后，强制刷新消息列表以显示最新的昵称/头像
+  void _subscribeUserInfoUpdatedEvent() {
+    final eventBus = ref.read(imEventBusProvider);
+    if (eventBus == null) return;
+
+    _userInfoUpdatedSubscription = eventBus.on<UserInfoUpdated>().listen((event) {
+      if (!mounted) return;
+
+      imLog(
+        '收到 UserInfoUpdated 事件，刷新消息列表 (${event.updatedBareJids.length} 个用户)',
+        tag: 'ChatDetail',
+      );
+
+      // 强制刷新消息列表：清除 sessionCache 的 cacheKey，触发重建
+      sessionCache.invalidateCacheKey();
+
+      // 增加刷新计数器，强制 Chat widget 重建
+      _userInfoRefreshCount++;
+
+      // 触发 setState 使 widget 重建
+      setState(() {});
+    });
   }
 
   @override
@@ -203,6 +252,9 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
 
   @override
   void dispose() {
+    // v25.3: 取消用户信息更新事件订阅
+    _userInfoUpdatedSubscription?.cancel();
+    _userInfoUpdatedSubscription = null;
     // 保存草稿（fire-and-forget，但捕获错误避免崩溃）
     // 注意：saveDraft 使用缓存的文本，不依赖 inputKey.currentState
     saveDraft().catchError((e, stackTrace) {
@@ -347,7 +399,8 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     );
 
     return Chat(
-      key: ValueKey(chatController.hashCode), // Force rebuild when controller changes
+      // v25.3: 加入 _userInfoRefreshCount，用户信息更新时强制重建 Chat widget
+      key: ValueKey('${chatController.hashCode}_$_userInfoRefreshCount'),
       chatController: chatController!,
       currentUserId: currentUserBareJid,
       resolveUser: (String id) => resolveUser(

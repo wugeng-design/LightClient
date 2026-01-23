@@ -94,6 +94,14 @@ class ChatSessionCache {
     return true;
   }
 
+  /// 使缓存 key 失效，强制下次重新计算
+  ///
+  /// v25.3: 用于用户信息更新后强制刷新消息列表
+  /// 场景：batch-jid API 返回后，需要重新渲染消息气泡以显示最新的昵称/头像
+  void invalidateCacheKey() {
+    _lastMessagesCacheKey = null;
+  }
+
   /// 构建消息列表缓存 key
   ///
   /// 格式：数量_首ID_末ID_首时间戳_末时间戳_状态Hash

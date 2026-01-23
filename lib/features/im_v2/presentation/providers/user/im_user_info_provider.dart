@@ -17,7 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/im_config.dart' show ImConfig;
 import '../../../core/utils/jid_helper.dart';
-import '../../../core/logging/im_logger.dart' show imLogWarn;
+import '../../../core/logging/im_logger.dart' show imLog, imLogWarn;
 import '../../../core/config/progressive_display_config.dart' show ProgressiveDisplayConfig;
 import '../../../data/infrastructure/database/app_database.dart' show ApiUser;
 import '../../../domain/entities/group_member.dart';
@@ -28,10 +28,11 @@ import '../infrastructure/api_data_providers.dart'
 import '../conversation/conversation_provider.dart'
     show imConfigProvider, apiUsersDaoProvider;
 import '../infrastructure/coordinator_providers.dart' show apiDependencyProvider;
+import '../connection/im_module_provider.dart' show imEventBusProvider;
 import '../group/group_members_provider.dart'
     show groupMemberMapProvider, cachedApiUserProvider;
 import 'im_session_provider.dart'
-    show imUserBareJidProvider, imSessionProvider, imXmppDomainRequiredProvider;
+    show imSessionProvider, imXmppDomainRequiredProvider;
 
 // ===========================================================================
 // ImUserInfoService Provider
@@ -63,6 +64,9 @@ final imUserInfoServiceProvider = Provider<ImUserInfoService>((ref) {
   // 获取 API 依赖（可能为 null）
   final apiDeps = ref.watch(apiDependencyProvider);
 
+  // v25.3: 获取 EventBus 用于发送用户信息更新事件
+  final eventBus = ref.watch(imEventBusProvider);
+
   final service = ImUserInfoService(
     userCacheDao: userCacheDao,
     apiGroupsDao: apiGroupsDao,
@@ -71,6 +75,7 @@ final imUserInfoServiceProvider = Provider<ImUserInfoService>((ref) {
     classMembersFetcher: apiDeps?.classMembersFetcher,
     batchUsersFetcher: apiDeps?.batchUsersFetcher,
     batchUsersByJidsFetcher: apiDeps?.batchUsersByJidsFetcher, // v2.7.1: 新增
+    eventBus: eventBus, // v25.3: 用于发送 UserInfoUpdated 事件
   );
 
   // 生命周期管理：Provider 失效时清理资源
@@ -191,24 +196,34 @@ String _getMemberDisplayName(Ref ref, ImGroupMember member, ImConfig config) {
 /// - 不再显示 JID localpart（用户不需要看到技术细节）
 /// - 缓存未命中时显示空字符串，触发懒加载
 /// - API 返回后会更新缓存，UI 自动刷新
+///
+/// v25.3: 移除硬编码，所有用户（包括系统账号）都通过 API 获取昵称
 String _resolveBareJidNickname(Ref ref, String bareJid, ImConfig config) {
   final normalizedJid = JidHelper.normalizeBareJid(bareJid);
+
   // ⭐ 使用业务数据源（ApiUsers）而不是已废弃的 VCards
   final apiUser = ref.watch(cachedApiUserProvider(normalizedJid));
   final nickname = apiUser?.name;
 
+  // 🔍 Debug: 追踪缓存查询结果（始终输出）
+  imLog(
+    '_resolveBareJidNickname: jid=$normalizedJid, '
+    'hasCache=${apiUser != null}, name=${nickname ?? "null"}',
+    tag: 'ImUserInfoProvider',
+  );
+
   if (nickname != null && nickname.isNotEmpty) {
+    // 缓存命中，直接返回
     return nickname;
   }
 
-  // 缓存未命中：触发懒加载（使用 batch-jid）
+  // 缓存未命中或 name 为空：触发懒加载（使用 batch-jid）
+  imLog(
+    '_resolveBareJidNickname: 缓存未命中，触发懒加载 $normalizedJid',
+    tag: 'ImUserInfoProvider',
+  );
   _triggerLazyLoadIfNeeded(ref, normalizedJid);
 
-  // v2.7.1 变更：不再显示 JID localpart，返回空字符串
-  // 理由：暴露问题，让用户意识到信息缺失，而非用技术细节兜底
-  if (ProgressiveDisplayConfig.enableMetrics) {
-    imLogWarn('用户信息缺失（懒加载中）: $normalizedJid', tag: 'ImUserInfoProvider');
-  }
   return '';
 }
 
@@ -218,6 +233,10 @@ String _resolveBareJidNickname(Ref ref, String bareJid, ImConfig config) {
 /// - 不再假设 localpart 是 uid
 /// - 直接使用 bareJid 调用 batch-jid API
 void _triggerLazyLoadIfNeeded(Ref ref, String normalizedBareJid) {
+  // 🔍 Debug: 追踪懒加载触发
+  if (ProgressiveDisplayConfig.enableMetrics) {
+    imLogWarn('触发懒加载: $normalizedBareJid', tag: 'ImUserInfoProvider');
+  }
   final service = ref.read(imUserInfoServiceProvider);
   service.queueUserInfoFetchByJid(normalizedBareJid);
 }
