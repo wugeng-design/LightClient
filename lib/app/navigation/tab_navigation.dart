@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/core.dart';
+import '../../features/im_v2/data/features/conversations/datasources/conversation_list_data_source_provider.dart'
+    show totalUnreadCountProvider;
 import 'navigation_constants.dart';
 
 /// Tab导航组件 - 基于 Figma 设计规范
@@ -31,7 +33,8 @@ class TabNavigation extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = AppTheme.of(ref);
     final user = ref.watch(currentUserProvider);
-    final unreadCount = ref.watch(unreadMessageCountProvider);
+    // 从会话列表计算总未读数（只要有一个会话未读，Tab 就显示红点）
+    final unreadCount = ref.watch(totalUnreadCountProvider);
 
     // 判断是否显示"工作台"
     // 显示"学习"的角色：学员（student）、班长（classMonitor）
@@ -107,29 +110,18 @@ class TabNavigation extends ConsumerWidget {
                             size: _iconSize, // Figma: 20px
                             color: isSelected ? theme.primary : theme.textSecondary,
                           ),
-                          // Badge 显示
+                          // Badge 显示（微信风格红点）
+                          // 有未读消息时显示红点，所有消息已读后红点消失
                           if (tab.badgeCount > 0)
                             Positioned(
-                              right: -6,
+                              right: -4,
                               top: -4,
                               child: Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: tab.badgeCount > 9 ? 4 : 5,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFD5D60),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                constraints: const BoxConstraints(minWidth: 16, minHeight: 12),
-                                child: Text(
-                                  tab.badgeCount > 99 ? '99+' : '${tab.badgeCount}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  textAlign: TextAlign.center,
+                                width: 10,
+                                height: 10,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFFD5D60),
+                                  shape: BoxShape.circle,
                                 ),
                               ),
                             ),
