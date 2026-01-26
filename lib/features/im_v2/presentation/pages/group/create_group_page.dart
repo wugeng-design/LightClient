@@ -130,29 +130,60 @@ class _CreateGroupPageState extends ConsumerState<CreateGroupPage> {
 
   /// 群名称输入
   Widget _buildGroupNameInput(ImColorScheme colors) {
+    final l10n = AppLocalizations.of(context);
+    // 选择多人时显示必填提示，单人时显示可选提示
+    final isGroupChat = _selectedMembers.length > 1;
+    final showError = isGroupChat && _groupNameController.text.trim().isEmpty;
+
     return Container(
       color: colors.surface,
       padding: const EdgeInsets.all(16),
-      child: TextField(
-        controller: _groupNameController,
-        decoration: InputDecoration(
-          hintText: AppLocalizations.of(context).groupNameOptional,
-          hintStyle: TextStyle(color: colors.textTertiary),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide(color: colors.divider),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _groupNameController,
+            decoration: InputDecoration(
+              hintText: l10n.groupNameRequired,
+              hintStyle: TextStyle(color: colors.textTertiary),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(
+                  color: showError ? colors.error : colors.divider,
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(
+                  color: showError ? colors.error : colors.divider,
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(
+                  color: showError ? colors.error : colors.primary,
+                ),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 12,
+              ),
+            ),
+            style: TextStyle(color: colors.textPrimary),
+            onChanged: (_) => setState(() {}),
           ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide(color: colors.primary),
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-        ),
-        style: TextStyle(color: colors.textPrimary),
-        onChanged: (_) => setState(() {}),
+          // 选择多人且未输入群名称时显示提示
+          if (showError) ...[
+            const SizedBox(height: 4),
+            Text(
+              l10n.groupNameRequiredHint,
+              style: TextStyle(
+                color: colors.error,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -353,10 +384,17 @@ class _CreateGroupPageState extends ConsumerState<CreateGroupPage> {
 
   /// 是否可以创建
   ///
-  /// - 1 人: 创建单聊
-  /// - 2+ 人: 创建群聊
+  /// - 1 人: 创建单聊（不需要群名称）
+  /// - 2+ 人: 创建群聊（必须输入群名称）
   bool _canCreate() {
-    return _selectedMembers.isNotEmpty && !_isCreating;
+    if (_isCreating) return false;
+    if (_selectedMembers.isEmpty) return false;
+
+    // 单人时创建单聊，不需要群名称
+    if (_selectedMembers.length == 1) return true;
+
+    // 多人时创建群聊，必须输入群名称
+    return _groupNameController.text.trim().isNotEmpty;
   }
 
   /// 创建会话

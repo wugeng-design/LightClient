@@ -350,24 +350,28 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
   /// 置顶开关变化
   ///
   /// Phase 8: 使用 conversationOperationsProvider 替代直接 Repository 调用
+  ///
+  /// 🔧 修复：使用 togglePin 的返回值来设置 _localPinned
+  /// 原因：确保 UI 显示与数据库状态一致
   Future<void> _onPinnedChanged(bool value) async {
     // 乐观更新：立即更新 UI
     setState(() => _localPinned = value);
 
     try {
       final ops = ref.read(conversationOperationsProvider);
-      await ops.togglePin(widget.conversation.id);
+      // 🔧 修复：使用返回值（实际的新置顶状态）
+      final newPinnedState = await ops.togglePin(widget.conversation.id);
+      if (mounted) {
+        setState(() {
+          _localPinned = newPinnedState; // 使用实际结果
+        });
+      }
     } catch (e) {
       // 失败时回滚
       if (mounted) {
         setState(() => _localPinned = !value);
       }
       rethrow;
-    }
-
-    // 数据库更新后，清除本地状态，让 Provider 接管
-    if (mounted) {
-      setState(() => _localPinned = null);
     }
   }
 

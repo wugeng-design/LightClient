@@ -173,6 +173,9 @@ class ImAvatar extends ConsumerWidget {
   }
 
   /// 构建九宫格群头像
+  ///
+  /// 使用 valueOrNull 避免 loading 时闪烁：
+  /// 如果之前已有缓存路径，loading 时继续显示缓存图片
   Widget _buildGroupGridAvatar(WidgetRef ref, double avatarSize, ImColorScheme colors) {
     final cacheSize = (avatarSize * 2).toInt();
 
@@ -181,24 +184,21 @@ class ImAvatar extends ConsumerWidget {
       size: cacheSize,
     )));
 
-    return groupAvatarAsync.when(
-      data: (path) {
-        if (path != null && File(path).existsSync()) {
-          return Image.file(
-            File(path),
-            key: ValueKey('group_avatar_${bareJid}_$cacheSize'),
-            width: avatarSize,
-            height: avatarSize,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => _buildPlaceholder(avatarSize, colors),
-          );
-        }
-        // 没有合成结果时，使用群名占位符
-        return _buildPlaceholder(avatarSize, colors);
-      },
-      loading: () => _buildPlaceholder(avatarSize, colors),
-      error: (_, __) => _buildPlaceholder(avatarSize, colors),
-    );
+    // 优先使用已有的值（避免 loading 时闪烁到占位符）
+    final path = groupAvatarAsync.valueOrNull;
+    if (path != null && File(path).existsSync()) {
+      return Image.file(
+        File(path),
+        key: ValueKey('group_avatar_${bareJid}_$cacheSize'),
+        width: avatarSize,
+        height: avatarSize,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _buildPlaceholder(avatarSize, colors),
+      );
+    }
+
+    // 没有缓存数据时显示占位符
+    return _buildPlaceholder(avatarSize, colors);
   }
 
   /// 构建缓存图片头像

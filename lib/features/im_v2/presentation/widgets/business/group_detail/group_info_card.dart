@@ -38,12 +38,13 @@ class GroupInfoCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            // 群头像：统一使用 ImAvatar + 群名头像模式
+            // 群头像：优先使用自定义头像，其次九宫格，最后群名占位符
             ImAvatar.large(
               bareJid: groupBareJid,
               name: groupName,
               avatarUrl: groupAvatarUrl,
               isGroupNameAvatar: true,
+              useGroupGridAvatar: groupAvatarUrl == null || groupAvatarUrl!.isEmpty,
             ),
             const SizedBox(width: 16),
             // 群信息

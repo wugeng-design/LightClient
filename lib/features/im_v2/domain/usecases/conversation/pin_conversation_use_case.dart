@@ -117,6 +117,10 @@ class UnpinConversationUseCase
 ///
 /// **输入**: [PinConversationParams] 包含会话 JID
 /// **输出**: `Result<bool>` 新的置顶状态
+///
+/// **特殊情况**:
+/// - 如果会话不存在（API 群还没有消息），Repository 会先创建会话再置顶
+/// - 此时返回 true（新状态为置顶）
 class TogglePinConversationUseCase
     extends ValidatedUseCase<PinConversationParams, bool> {
   TogglePinConversationUseCase(this._repository);
@@ -126,17 +130,19 @@ class TogglePinConversationUseCase
   @override
   Future<Result<bool>> executeValidated(PinConversationParams params) async {
     return runCatching(() async {
+      // 获取当前状态（可能为 null，表示会话不存在）
       final conversation =
           await _repository.getConversationByJid(params.roomBareJid);
 
-      if (conversation == null) {
-        throw StateError('Conversation not found: ${params.roomBareJid}');
-      }
+      // 记录切换前的状态（不存在视为未置顶）
+      final wasPinned = conversation?.isPinned ?? false;
 
+      // 调用 Repository 切换置顶状态
+      // Repository 会处理会话不存在的情况（先创建再置顶）
       await _repository.togglePin(params.roomBareJid);
 
       // 返回新状态（取反）
-      return !conversation.isPinned;
+      return !wasPinned;
     });
   }
 }

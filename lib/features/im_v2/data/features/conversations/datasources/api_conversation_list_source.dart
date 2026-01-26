@@ -149,9 +149,48 @@ class ApiConversationListSource implements ConversationListDataSource {
       // 4. 合并 API 业务数据 + 本地实时数据
       var merged = _mergeApiAndLocalData(filteredApiConversations, localConversations);
 
+      // 4.1 🔧 修复：保留本地会话（API 可能未返回某些会话）
+      // 同时保留本地单聊和群聊，避免初始加载时群聊消失
+      final apiJids = filteredApiConversations
+          .map((c) => c.roomBareJid.toLowerCase())
+          .toSet();
+      final localChatsToPreserve = <ConversationDto>[];
+      for (final local in localConversations) {
+        final jid = local.id.toLowerCase();
+        // 本地有但 API 没有的会话（且未被用户隐藏）
+        if (!apiJids.contains(jid) && !_hiddenJidsCache.containsKey(jid)) {
+          if (!JidHelper.isGroupJid(jid)) {
+            // 单聊：从 VCards/ApiUsers 获取信息
+            final singleChatDto = await _createSingleChatDto(jid);
+            if (singleChatDto != null) {
+              localChatsToPreserve.add(singleChatDto);
+              imLog(
+                '📋 ApiSource: [初始加载] 保留本地单聊: ${singleChatDto.name}',
+                tag: 'DataSource',
+              );
+            }
+          } else {
+            // 群聊：使用本地数据创建临时 DTO
+            final groupDto = await _createLocalGroupDto(local);
+            if (groupDto != null) {
+              localChatsToPreserve.add(groupDto);
+              imLog(
+                '📋 ApiSource: [初始加载] 保留本地群聊: ${groupDto.name}',
+                tag: 'DataSource',
+              );
+            }
+          }
+        }
+      }
+      merged.addAll(localChatsToPreserve);
+
       // 5. 成功后才更新缓存
       _apiConversationsCache.clear();
       for (final conv in filteredApiConversations) {
+        _apiConversationsCache[conv.roomBareJid] = conv;
+      }
+      // 5.1 本地会话也加入缓存（避免后续更新时丢失）
+      for (final conv in localChatsToPreserve) {
         _apiConversationsCache[conv.roomBareJid] = conv;
       }
       _communitiesCache
@@ -173,6 +212,33 @@ class ApiConversationListSource implements ConversationListDataSource {
           filteredApiConversations,
           localConversations,
         );
+
+        // 🔧 修复：重新执行"保留本地会话"逻辑
+        // MAM 消息可能带来新的本地群聊，需要保留
+        localChatsToPreserve.clear();
+        for (final local in localConversations) {
+          final jid = local.id.toLowerCase();
+          if (!apiJids.contains(jid) && !_hiddenJidsCache.containsKey(jid)) {
+            if (!JidHelper.isGroupJid(jid)) {
+              final singleChatDto = await _createSingleChatDto(jid);
+              if (singleChatDto != null) {
+                localChatsToPreserve.add(singleChatDto);
+                _apiConversationsCache[singleChatDto.roomBareJid] = singleChatDto;
+              }
+            } else {
+              final groupDto = await _createLocalGroupDto(local);
+              if (groupDto != null) {
+                localChatsToPreserve.add(groupDto);
+                _apiConversationsCache[groupDto.roomBareJid] = groupDto;
+                imLog(
+                  '📋 ApiSource: [待处理更新] 保留本地群聊: ${groupDto.name}',
+                  tag: 'DataSource',
+                );
+              }
+            }
+          }
+        }
+        merged.addAll(localChatsToPreserve);
       }
 
       imLog(
@@ -319,34 +385,49 @@ class ApiConversationListSource implements ConversationListDataSource {
       // 4. 合并数据
       final merged = _mergeApiAndLocalData(filteredApiConversations, localConversations);
 
-      // 4.1 保留本地单聊（API 不下发临时单聊）
+      // 4.1 保留本地会话（API 可能未返回某些会话）
+      // 🔧 修复：同时保留本地单聊和群聊，避免下拉刷新后群聊消失
       final apiJids = filteredApiConversations
           .map((c) => c.roomBareJid.toLowerCase())
           .toSet();
-      final localSingleChats = <ConversationDto>[];
+      final localChatsToPreserve = <ConversationDto>[];
       for (final local in localConversations) {
         final jid = local.id.toLowerCase();
-        // 本地有但 API 没有的单聊（且未被用户隐藏）
-        if (!apiJids.contains(jid) && !JidHelper.isGroupJid(jid) && !_hiddenJidsCache.containsKey(jid)) {
-          final singleChatDto = await _createSingleChatDto(jid);
-          if (singleChatDto != null) {
-            localSingleChats.add(singleChatDto);
-            imLog(
-              '📋 ApiSource: Preserved local single chat: ${singleChatDto.name}',
-              tag: 'DataSource',
-            );
+        // 本地有但 API 没有的会话（且未被用户隐藏）
+        if (!apiJids.contains(jid) && !_hiddenJidsCache.containsKey(jid)) {
+          if (!JidHelper.isGroupJid(jid)) {
+            // 单聊：从 VCards/ApiUsers 获取信息
+            final singleChatDto = await _createSingleChatDto(jid);
+            if (singleChatDto != null) {
+              localChatsToPreserve.add(singleChatDto);
+              imLog(
+                '📋 ApiSource: Preserved local single chat: ${singleChatDto.name}',
+                tag: 'DataSource',
+              );
+            }
+          } else {
+            // 🔧 修复：群聊也保留，使用本地数据创建临时 DTO
+            // 防止群聊因 API 未返回而消失
+            final groupDto = await _createLocalGroupDto(local);
+            if (groupDto != null) {
+              localChatsToPreserve.add(groupDto);
+              imLog(
+                '📋 ApiSource: Preserved local group chat: ${groupDto.name}',
+                tag: 'DataSource',
+              );
+            }
           }
         }
       }
-      merged.addAll(localSingleChats);
+      merged.addAll(localChatsToPreserve);
 
       // 5. 成功后才更新缓存
       _apiConversationsCache.clear();
       for (final conv in filteredApiConversations) {
         _apiConversationsCache[conv.roomBareJid] = conv;
       }
-      // 5.1 单聊也加入缓存（避免刷新后丢失）
-      for (final conv in localSingleChats) {
+      // 5.1 本地会话也加入缓存（避免刷新后丢失）
+      for (final conv in localChatsToPreserve) {
         _apiConversationsCache[conv.roomBareJid] = conv;
       }
       _communitiesCache
@@ -948,6 +1029,115 @@ class ApiConversationListSource implements ConversationListDataSource {
     } catch (e) {
       imLogWarn(
         '📋 ApiSource: Failed to create single chat DTO for $bareJid: $e',
+        tag: 'DataSource',
+      );
+      return null;
+    }
+  }
+
+  /// 🔧 修复：从本地 Conversation 数据创建群聊 DTO
+  ///
+  /// 当 API 未返回某个群聊但本地数据库有记录时使用。
+  /// 确保用户发送消息后返回会话列表时，群聊不会消失。
+  ///
+  /// 数据来源优先级：
+  /// 1. ApiGroups 表（如果有）：业务数据（conversationId, communityId 等）
+  /// 2. 本地 Conversation 数据：实时数据（lastMessage, unreadCount 等）
+  Future<ConversationDto?> _createLocalGroupDto(dynamic localConv) async {
+    try {
+      final bareJid = localConv.id as String;
+
+      // 1. 尝试从 ApiGroups 表获取业务数据
+      final apiGroup = await _apiGroupsDao.getGroup(bareJid);
+
+      if (apiGroup != null) {
+        // 有 ApiGroups 缓存，使用业务数据
+        int type;
+        if (apiGroup.classId != null) {
+          type = ConversationType.classGroup.value;
+        } else {
+          type = ConversationType.normalGroup.value;
+        }
+
+        int myRole = 0;
+        if (apiGroup.myBusinessRole == 'admin' || apiGroup.myBusinessRole == 'teacher') {
+          myRole = 1;
+        }
+
+        // 🔧 修复：群名优先级 apiGroup.title > localConv.name > 兜底"群聊"
+        final localName = localConv.name as String?;
+        String groupName;
+        if (apiGroup.title.isNotEmpty) {
+          groupName = apiGroup.title;
+        } else if (localName?.isNotEmpty == true) {
+          groupName = localName!;
+        } else {
+          // 兜底：显示"群聊"（不显示人数，因为可能不准确）
+          groupName = '群聊';
+          imLog(
+            '📋 ApiSource: 使用兜底群名 "$groupName" for $bareJid',
+            tag: 'DataSource',
+          );
+        }
+
+        return ConversationDto(
+          id: apiGroup.conversationId ?? 0,
+          communityId: apiGroup.communityId,
+          name: groupName,
+          type: type,
+          sourceId: apiGroup.classId,
+          avatar: null,
+          memberCount: null,
+          memberVersion: apiGroup.memberVersion,
+          roomBareJid: bareJid,
+          muteAll: false,
+          myRole: myRole,
+          myMuted: localConv.isMuted ?? false,
+          lastMessage: localConv.lastMessage,
+          lastMessageTime: localConv.lastMessageTime ?? DateTime.now(),
+          unreadCount: localConv.unreadCount ?? 0,
+          isPinned: localConv.isPinned ?? false,
+          draft: localConv.draft,
+        );
+      }
+
+      // 2. 没有 ApiGroups 缓存，使用本地 Conversation 数据创建基本 DTO
+      // 群名使用 localConv.name（可能来自 XMPP presence 或之前的同步）
+      final localName = localConv.name as String?;
+      String groupName;
+      if (localName?.isNotEmpty == true) {
+        groupName = localName!;
+      } else {
+        // 兜底：显示"群聊"
+        groupName = '群聊';
+        imLog(
+          '📋 ApiSource: 使用兜底群名 "$groupName" for $bareJid (no ApiGroups)',
+          tag: 'DataSource',
+        );
+      }
+
+      return ConversationDto(
+        id: 0,
+        communityId: null,
+        name: groupName,
+        type: ConversationType.normalGroup.value,
+        sourceId: null,
+        avatar: localConv.avatarUrl,
+        memberCount: null,
+        memberVersion: null,
+        roomBareJid: bareJid,
+        muteAll: false,
+        myRole: 0,
+        myMuted: localConv.isMuted ?? false,
+        lastMessage: localConv.lastMessage,
+        lastMessageTime: localConv.lastMessageTime ?? DateTime.now(),
+        unreadCount: localConv.unreadCount ?? 0,
+        isPinned: localConv.isPinned ?? false,
+        draft: localConv.draft,
+      );
+    } catch (e) {
+      imLogWarn(
+        '📋 ApiSource: Failed to create local group DTO: $e',
         tag: 'DataSource',
       );
       return null;

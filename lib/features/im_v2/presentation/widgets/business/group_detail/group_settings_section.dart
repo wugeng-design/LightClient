@@ -34,6 +34,8 @@ class GroupSettingsSection extends StatelessWidget {
     this.isBookmarkLoading = false,
     this.onClassContactsTap,
     this.classContactsText,
+    this.onAnnouncementTap,
+    this.announcementText,
   });
 
   final ImColorScheme colors;
@@ -68,6 +70,9 @@ class GroupSettingsSection extends StatelessWidget {
   /// 查看班级成员点击回调（可选）
   final VoidCallback? onClassContactsTap;
 
+  /// 群公告点击回调（可选，仅业务管理员可见）
+  final VoidCallback? onAnnouncementTap;
+
   // i18n 文本
   final String muteText;
   final String pinText;
@@ -75,6 +80,7 @@ class GroupSettingsSection extends StatelessWidget {
   final String searchText;
   final String clearHistoryText;
   final String? classContactsText;
+  final String? announcementText;
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +122,14 @@ class GroupSettingsSection extends StatelessWidget {
             _buildNavigationTile(
               title: classContactsText!,
               onTap: onClassContactsTap!,
+            ),
+            _buildDivider(),
+          ],
+          // 群公告（仅业务管理员可见）
+          if (onAnnouncementTap != null && announcementText != null) ...[
+            _buildNavigationTile(
+              title: announcementText!,
+              onTap: onAnnouncementTap!,
             ),
             _buildDivider(),
           ],

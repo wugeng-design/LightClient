@@ -73,17 +73,21 @@ class GroupDetailPermissionContext {
 class GroupDetailPermission {
   const GroupDetailPermission({
     required this.canManageMembers,
+    required this.canViewMemberDetails,
     required this.canShowGroupActions,
     required this.canDisbandGroup,
     required this.canRefresh,
+    required this.canSendAnnouncement,
   });
 
   /// 默认权限（全部禁用）
   static const GroupDetailPermission none = GroupDetailPermission(
     canManageMembers: false,
+    canViewMemberDetails: false,
     canShowGroupActions: false,
     canDisbandGroup: false,
     canRefresh: false,
+    canSendAnnouncement: false,
   );
 
   /// 是否可以管理群成员（添加/删除）
@@ -93,8 +97,13 @@ class GroupDetailPermission {
   /// - 公告群：false（不允许成员管理）
   /// - 社区群：false（通过社区管理）
   /// - hybridClassId：false（服务器不支持）
-  /// - apiIncremental：isBusinessAdmin
+  /// - apiIncremental：XMPP 群主/管理员 或 业务管理员
   final bool canManageMembers;
+
+  /// 是否可以查看成员详情（点击头像进入详情页）
+  ///
+  /// 规则：XMPP 群主/管理员 或 业务管理员可查看成员详情
+  final bool canViewMemberDetails;
 
   /// 是否显示群操作按钮（退出/解散）
   ///
@@ -121,9 +130,15 @@ class GroupDetailPermission {
   /// 规则：apiIncremental 模式或班级群
   final bool canRefresh;
 
+  /// 是否可以发送群公告
+  ///
+  /// 规则：业务管理员（isBusinessAdmin）可发送
+  final bool canSendAnnouncement;
+
   @override
   String toString() => 'GroupDetailPermission('
       'canManageMembers: $canManageMembers, '
+      'canViewMemberDetails: $canViewMemberDetails, '
       'canShowGroupActions: $canShowGroupActions, '
       'canDisbandGroup: $canDisbandGroup, '
       'canRefresh: $canRefresh)';
@@ -153,13 +168,17 @@ class GroupDetailPermissionService {
   GroupDetailPermission evaluate(GroupDetailPermissionContext context) {
     return GroupDetailPermission(
       canManageMembers: _canManageMembers(context),
+      canViewMemberDetails: _canViewMemberDetails(context),
       canShowGroupActions: _canShowGroupActions(context),
       canDisbandGroup: _canDisbandGroup(context),
       canRefresh: _canRefresh(context),
+      canSendAnnouncement: _canSendAnnouncement(context),
     );
   }
 
-  /// 判断是否可以管理群成员
+  /// 判断是否可以管理群成员（添加/删除）
+  ///
+  /// 规则：XMPP 群主/管理员 或 业务管理员可管理，且不适用于特殊群类型
   bool _canManageMembers(GroupDetailPermissionContext ctx) {
     // 班级群：不允许在 App 中管理
     if (ctx.isClassGroup) return false;
@@ -168,12 +187,24 @@ class GroupDetailPermissionService {
     // 社区群：不允许管理成员（通过社区管理）
     if (ctx.isCommunityGroup) return false;
 
+    // XMPP 群主/管理员 或 业务管理员可管理成员
+    final isXmppOwnerOrAdmin = ctx.xmppRole.isOwner || ctx.xmppRole.isAdmin;
+    final hasPermission = isXmppOwnerOrAdmin || ctx.isBusinessAdmin;
+    if (!hasPermission) return false;
+
     return switch (ctx.mode) {
-      // apiIncremental 模式：业务管理员可管理（API 使用业务身份）
-      DataSourceMode.apiIncremental => ctx.isBusinessAdmin,
+      // apiIncremental 模式：有权限者可管理
+      DataSourceMode.apiIncremental => true,
       // hybridClassId 模式：服务器不支持群成员管理
       DataSourceMode.hybridClassId => false,
     };
+  }
+
+  /// 判断是否可以查看成员详情
+  ///
+  /// 规则：XMPP 群主/管理员 或 业务管理员可点击成员头像进入详情页
+  bool _canViewMemberDetails(GroupDetailPermissionContext ctx) {
+    return ctx.xmppRole.isOwner || ctx.xmppRole.isAdmin || ctx.isBusinessAdmin;
   }
 
   /// 判断是否显示群操作按钮
@@ -212,5 +243,13 @@ class GroupDetailPermissionService {
   bool _canRefresh(GroupDetailPermissionContext ctx) {
     // apiIncremental 模式或班级群支持下拉刷新
     return ctx.mode == DataSourceMode.apiIncremental || ctx.isClassGroup;
+  }
+
+  /// 判断是否可以发送群公告
+  ///
+  /// 规则：业务管理员（isBusinessAdmin）可发送
+  bool _canSendAnnouncement(GroupDetailPermissionContext ctx) {
+    // 仅业务管理员可发送
+    return ctx.isBusinessAdmin;
   }
 }
