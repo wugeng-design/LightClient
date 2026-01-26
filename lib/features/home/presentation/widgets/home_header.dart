@@ -46,6 +46,7 @@ class HomeHeader extends ConsumerWidget {
                   style: AppTypography.titleMedium.copyWith(
                     color: theme.textPrimary,
                     fontWeight: FontWeight.w600,
+                    fontSize: 20,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

@@ -116,6 +116,8 @@ class LessonCard extends ConsumerWidget {
                 '$courseName | $lessonName',
                 style: AppTypography.labelLarge.copyWith(
                   color: theme.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
                 ),
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
