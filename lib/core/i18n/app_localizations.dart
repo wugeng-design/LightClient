@@ -832,6 +832,20 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['clearAnnouncement'] ?? '清空公告';
   String get announcementSaved =>
       _localizedValues[locale.languageCode]?['announcementSaved'] ?? '公告已保存';
+
+  String get announcementTitleHint =>
+      _localizedValues[locale.languageCode]?['announcementTitleHint'] ??
+      '请输入公告标题';
+
+  String get announcementContentHint =>
+      _localizedValues[locale.languageCode]?['announcementContentHint'] ??
+      '请输入公告内容';
+
+  String get announcementSent =>
+      _localizedValues[locale.languageCode]?['announcementSent'] ?? '公告已发送';
+
+  String get send =>
+      _localizedValues[locale.languageCode]?['send'] ?? '发送';
   String get discardChanges =>
       _localizedValues[locale.languageCode]?['discardChanges'] ?? '放弃修改';
   String get discardChangesConfirm =>
@@ -1564,6 +1578,10 @@ class AppLocalizations {
       'announcementHint': '请输入公告内容...',
       'clearAnnouncement': '清空公告',
       'announcementSaved': '公告已保存',
+      'announcementTitleHint': '请输入公告标题',
+      'announcementContentHint': '请输入公告内容',
+      'announcementSent': '公告已发送',
+      'send': '发送',
       'discardChanges': '放弃修改',
       'discardChangesConfirm': '确定放弃当前的修改吗？',
       'discard': '放弃',
@@ -2019,6 +2037,10 @@ class AppLocalizations {
       'announcementHint': 'Enter announcement content...',
       'clearAnnouncement': 'Clear Announcement',
       'announcementSaved': 'Announcement saved',
+      'announcementTitleHint': 'Enter announcement title',
+      'announcementContentHint': 'Enter announcement content',
+      'announcementSent': 'Announcement sent',
+      'send': 'Send',
       'discardChanges': 'Discard Changes',
       'discardChangesConfirm': 'Are you sure you want to discard changes?',
       'discard': 'Discard',

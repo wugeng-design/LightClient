@@ -41,6 +41,7 @@ import '../../../providers/group/group_members_provider.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../widgets/business/group_detail/group_detail_widgets.dart';
 import '../announcement_edit_page.dart';
+import '../send_announcement_page.dart';
 import '../../contact/class_contacts_page.dart';
 import '../../contact/contact_detail_page.dart';
 import '../../contact/contact_picker_page.dart';
@@ -187,6 +188,14 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     );
     final permission = ref.watch(groupDetailPermissionProvider(permissionParams));
 
+    // 🔧 DEBUG: 检查群公告权限
+    final permissionContext = ref.watch(groupDetailPermissionContextProvider(permissionParams));
+    imLog(
+      '🔧 群公告权限检查: isBusinessAdmin=${permissionContext?.isBusinessAdmin}, '
+      'canSendAnnouncement=${permission?.canSendAnnouncement}',
+      tag: 'GroupDetailPage',
+    );
+
     // ⭐ Phase 27: Admin/Owner 自动查询 Affiliations，获取完整成员列表
     _queryAffiliationsIfNeeded(myRole, connectionState.isConnected);
 
@@ -294,6 +303,13 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           // TODO: 班级成员入口暂时隐藏，后续恢复
           // onClassContactsTap: effectiveClassId != null ? () => _navigateToClassContacts(effectiveClassId) : null,
           // classContactsText: effectiveClassId != null ? l10n.viewClassMembers : null,
+          // 群公告（仅业务管理员可见）
+          onAnnouncementTap: permission?.canSendAnnouncement == true
+              ? () => _navigateToSendAnnouncement(l10n)
+              : null,
+          announcementText: permission?.canSendAnnouncement == true
+              ? l10n.groupAnnouncement
+              : null,
         ),
         const SizedBox(height: 12),
         GroupMemberSection(
@@ -562,6 +578,16 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
         builder: (_) => ClassContactsPage(
           classId: effectiveClassId,
           className: className,
+        ),
+      ),
+    );
+  }
+
+  void _navigateToSendAnnouncement(AppLocalizations l10n) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SendAnnouncementPage(
+          groupBareJid: widget.groupBareJid,
         ),
       ),
     );

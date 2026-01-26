@@ -792,6 +792,69 @@ class ApiGroupOperationService implements GroupOperationService {
   }
 
   @override
+  Future<SendAnnouncementResult> sendAnnouncement({
+    required String roomBareJid,
+    required String title,
+    required String content,
+  }) async {
+    // hybridClassId 模式下服务器不支持发送群公告
+    if (_dataSourceMode == DataSourceMode.hybridClassId) {
+      imLogWarn('sendAnnouncement: hybridClassId 模式不支持发送群公告', tag: _tag);
+      return SendAnnouncementResult.failure(
+        errorCode: GroupOperationErrorCodes.modeNotSupported,
+        errorMessage: '当前环境不支持发送群公告',
+      );
+    }
+
+    try {
+      imLog('发送群公告: $roomBareJid, title: $title', tag: _tag);
+
+      final conversationId = await _getConversationIdByJid(roomBareJid);
+      if (conversationId == null) {
+        return SendAnnouncementResult.failure(
+          errorCode: GroupOperationErrorCodes.groupNotFound,
+          errorMessage: '群组不存在',
+        );
+      }
+
+      // API: POST /api/v2/im/conversations/:id/announcement
+      final response = await _dio.post(
+        '$_basePath/$conversationId/announcement',
+        data: {
+          'title': title,
+          'content': content,
+        },
+      );
+
+      final data = SafeJsonParser.asMap(response.data);
+      final code = SafeJsonParser.getInt(data, 'code');
+
+      if (code != 0) {
+        final message = SafeJsonParser.getString(data, 'msg') ?? 'Unknown error';
+        return SendAnnouncementResult.failure(
+          errorCode: GroupOperationErrorCodes.apiError,
+          errorMessage: message,
+        );
+      }
+
+      imLogSuccess('发送群公告成功', tag: _tag);
+      return SendAnnouncementResult.success();
+    } on DioException catch (e) {
+      imLogError('发送群公告失败: ${e.message}', tag: _tag);
+      return SendAnnouncementResult.failure(
+        errorCode: _mapDioErrorCode(e),
+        errorMessage: e.message ?? 'Network error',
+      );
+    } catch (e) {
+      imLogError('发送群公告失败: $e', tag: _tag);
+      return SendAnnouncementResult.failure(
+        errorCode: GroupOperationErrorCodes.unknown,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  @override
   Future<UpdateGroupResult> setMuteAll({
     required String roomBareJid,
     required bool muteAll,

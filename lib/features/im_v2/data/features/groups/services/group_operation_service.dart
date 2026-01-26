@@ -171,6 +171,19 @@ abstract class GroupOperationService {
     required String announcement,
   });
 
+  /// 发送群公告
+  ///
+  /// [roomBareJid] 群 JID
+  /// [title] 公告标题（最大100字符）
+  /// [content] 公告内容（最大5000字符）
+  ///
+  /// 发送后会向群内发送通知消息
+  Future<SendAnnouncementResult> sendAnnouncement({
+    required String roomBareJid,
+    required String title,
+    required String content,
+  });
+
   /// 设置全员禁言
   ///
   /// [roomBareJid] 群 JID
@@ -536,6 +549,30 @@ class UpdateGroupResult extends GroupOperationResult {
     required String errorMessage,
   }) {
     return UpdateGroupResult(
+      success: false,
+      errorCode: errorCode,
+      errorMessage: errorMessage,
+    );
+  }
+}
+
+/// 发送群公告结果
+class SendAnnouncementResult extends GroupOperationResult {
+  const SendAnnouncementResult({
+    required super.success,
+    super.errorCode,
+    super.errorMessage,
+  });
+
+  factory SendAnnouncementResult.success() {
+    return const SendAnnouncementResult(success: true);
+  }
+
+  factory SendAnnouncementResult.failure({
+    required String errorCode,
+    required String errorMessage,
+  }) {
+    return SendAnnouncementResult(
       success: false,
       errorCode: errorCode,
       errorMessage: errorMessage,

@@ -77,6 +77,7 @@ class GroupDetailPermission {
     required this.canShowGroupActions,
     required this.canDisbandGroup,
     required this.canRefresh,
+    required this.canSendAnnouncement,
   });
 
   /// 默认权限（全部禁用）
@@ -86,6 +87,7 @@ class GroupDetailPermission {
     canShowGroupActions: false,
     canDisbandGroup: false,
     canRefresh: false,
+    canSendAnnouncement: false,
   );
 
   /// 是否可以管理群成员（添加/删除）
@@ -128,6 +130,11 @@ class GroupDetailPermission {
   /// 规则：apiIncremental 模式或班级群
   final bool canRefresh;
 
+  /// 是否可以发送群公告
+  ///
+  /// 规则：业务管理员（isBusinessAdmin）可发送
+  final bool canSendAnnouncement;
+
   @override
   String toString() => 'GroupDetailPermission('
       'canManageMembers: $canManageMembers, '
@@ -165,6 +172,7 @@ class GroupDetailPermissionService {
       canShowGroupActions: _canShowGroupActions(context),
       canDisbandGroup: _canDisbandGroup(context),
       canRefresh: _canRefresh(context),
+      canSendAnnouncement: _canSendAnnouncement(context),
     );
   }
 
@@ -235,5 +243,13 @@ class GroupDetailPermissionService {
   bool _canRefresh(GroupDetailPermissionContext ctx) {
     // apiIncremental 模式或班级群支持下拉刷新
     return ctx.mode == DataSourceMode.apiIncremental || ctx.isClassGroup;
+  }
+
+  /// 判断是否可以发送群公告
+  ///
+  /// 规则：业务管理员（isBusinessAdmin）可发送
+  bool _canSendAnnouncement(GroupDetailPermissionContext ctx) {
+    // 仅业务管理员可发送
+    return ctx.isBusinessAdmin;
   }
 }

@@ -56,8 +56,11 @@ final groupAvatarComposerProvider = Provider<GroupAvatarComposer>((ref) {
 /// 群头像 Provider
 ///
 /// 自动监听群成员变化，成员变化时重新合成
+/// 优化：members loading 时先使用已缓存的图片，避免闪烁
 final groupAvatarProvider = FutureProvider.family<String?, GroupAvatarParams>(
   (ref, params) async {
+    final composer = ref.watch(groupAvatarComposerProvider);
+
     // 1. 监听群成员列表
     final membersAsync = ref.watch(groupMembersProvider(params.groupBareJid));
 
@@ -68,17 +71,19 @@ final groupAvatarProvider = FutureProvider.family<String?, GroupAvatarParams>(
       error: (_, __) => <ImGroupMember>[],
     );
 
-    if (members.isEmpty) return null;
+    // 2. members 为空时（loading 或 error），尝试使用已缓存的图片
+    if (members.isEmpty) {
+      return composer.getLatestCachedAvatar(params.groupBareJid, params.size);
+    }
 
-    // 2. 转换为 MemberAvatarInfo
+    // 3. 转换为 MemberAvatarInfo
     final memberInfos = members.take(9).map((m) => MemberAvatarInfo(
       memberJid: m.memberXmppJid,
       avatarUrl: m.avatar,
       nickname: m.nickname,
     )).toList();
 
-    // 3. 合成群头像
-    final composer = ref.watch(groupAvatarComposerProvider);
+    // 4. 合成群头像
     return composer.compose(
       groupBareJid: params.groupBareJid,
       members: memberInfos,

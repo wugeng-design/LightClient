@@ -365,6 +365,56 @@ class GroupAvatarComposer {
     return dir;
   }
 
+  /// 获取最近缓存的群头像（用于 loading 时快速显示）
+  ///
+  /// 当成员列表还在加载时，可以先显示上一次缓存的头像避免闪烁
+  /// 优先返回指定 size 的缓存，找不到时返回任意尺寸的最新缓存
+  Future<String?> getLatestCachedAvatar(String groupBareJid, int size) async {
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final safeName = _sanitizeFileName(groupBareJid);
+      final dir = Directory('${appDir.path}/$_cacheDir/$safeName');
+
+      if (!await dir.exists()) return null;
+
+      // 获取所有 png 缓存文件
+      final allFiles = await dir
+          .list()
+          .where((f) => f is File && f.path.endsWith('.png'))
+          .cast<File>()
+          .toList();
+
+      if (allFiles.isEmpty) return null;
+
+      // 1. 优先查找指定 size 的缓存
+      final exactSizeFiles = allFiles
+          .where((f) => f.path.endsWith('_$size.png'))
+          .toList();
+
+      if (exactSizeFiles.isNotEmpty) {
+        // 按修改时间排序，取最新的
+        exactSizeFiles.sort((a, b) {
+          final aStat = a.statSync();
+          final bStat = b.statSync();
+          return bStat.modified.compareTo(aStat.modified);
+        });
+        return exactSizeFiles.first.path;
+      }
+
+      // 2. 找不到指定 size，返回任意尺寸的最新缓存（会被 Image.file 缩放）
+      allFiles.sort((a, b) {
+        final aStat = a.statSync();
+        final bStat = b.statSync();
+        return bStat.modified.compareTo(aStat.modified);
+      });
+
+      return allFiles.first.path;
+    } catch (e) {
+      debugPrint('GroupAvatarComposer: getLatestCachedAvatar failed: $e');
+      return null;
+    }
+  }
+
   /// 清除群组头像缓存
   Future<void> clearGroupCache(String groupBareJid) async {
     try {
