@@ -138,8 +138,8 @@ class MessageStyles {
     vertical: 4,
   );
 
-  /// 头像右边距（接收消息用, Figma: padding 0px 8px 8px 0px）
-  static const avatarPaddingRight = EdgeInsets.only(right: 8, bottom: 8);
+  /// 头像右边距（接收消息用, Figma: padding 0px 16px 8px 0px）
+  static const avatarPaddingRight = EdgeInsets.only(right: 16, bottom: 8);
 
   /// 头像左边距（自己发送的消息用, Figma: padding 0px 0px 8px 8px）
   static const avatarPaddingLeft = EdgeInsets.only(left: 8, bottom: 8);
