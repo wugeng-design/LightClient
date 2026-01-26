@@ -100,7 +100,6 @@ class ConversationListPage extends ConsumerWidget {
           ),
         ],
       ),
-      floatingActionButton: _buildFloatingButton(context, ref, colors),
     );
   }
 
@@ -184,12 +183,9 @@ class ConversationListPage extends ConsumerWidget {
         // 好友请求入口（仅 DEBUG 模式显示）
         if (showSubscriptionUI)
           _buildSubscriptionButton(context, pendingCount, colors),
-        if (_shouldShowContacts(ref))
-          IconButton(
-            icon: Icon(Icons.contacts, color: colors.textPrimary),
-            tooltip: '通讯录',
-            onPressed: () => _navigateToContacts(context),
-          ),
+        // "+" 菜单：通讯录 + 创建群聊
+        if (_shouldShowAddMenu(ref))
+          _buildAddMenu(context, ref, colors),
         // Debug 工具入口（仅非审核非 Release 模式显示）
         if (DistConfig.shouldShowDebugFeatures)
           IconButton(
@@ -246,23 +242,105 @@ class ConversationListPage extends ConsumerWidget {
     );
   }
 
-  /// 构建悬浮按钮（仅 apiIncremental 模式 + 管理员）
-  ///
-  /// NOTE: 时间有限，未对 xmpp/hybridClassId 模式的建群加群功能进行测试，
-  /// 仅在 apiIncremental 模式下开放新建群聊功能。
-  Widget? _buildFloatingButton(BuildContext context, WidgetRef ref, ImColorScheme colors) {
-    // 只有 apiIncremental 模式才显示新建群聊入口
+  /// 是否显示 "+" 菜单（通讯录或创建群聊任一可用）
+  bool _shouldShowAddMenu(WidgetRef ref) {
+    // 管理员可以看通讯录
+    if (_shouldShowContacts(ref)) return true;
+
+    // 或者有创建群聊权限
     final mode = ref.watch(conversationListDataSourceModeProvider);
-    if (mode != DataSourceMode.apiIncremental) return null;
+    if (mode == DataSourceMode.apiIncremental) {
+      final permissions = ref.watch(imPermissionsProvider);
+      if (permissions.canCreateGroup) return true;
+    }
 
-    // 只有管理员可以创建群组
-    final permissions = ref.watch(imPermissionsProvider);
-    if (!permissions.canCreateGroup) return null;
+    return false;
+  }
 
-    return FloatingActionButton(
-      backgroundColor: colors.primary,
-      child: const Icon(Icons.add, color: Colors.white),
-      onPressed: () => _createGroup(context, ref),
+  /// 构建 "+" 菜单（通讯录 + 创建群聊）
+  Widget _buildAddMenu(BuildContext context, WidgetRef ref, ImColorScheme colors) {
+    return PopupMenuButton<String>(
+      icon: Icon(Icons.add_circle_outline, color: colors.textPrimary),
+      tooltip: '添加',
+      offset: const Offset(0, 50),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+      ),
+      onSelected: (value) {
+        switch (value) {
+          case 'contacts':
+            _navigateToContacts(context);
+            break;
+          case 'create_group':
+            _createGroup(context, ref);
+            break;
+        }
+      },
+      itemBuilder: (context) {
+        final items = <PopupMenuEntry<String>>[];
+
+        // 创建群聊（仅 apiIncremental 模式 + 有权限）
+        final mode = ref.watch(conversationListDataSourceModeProvider);
+        if (mode == DataSourceMode.apiIncremental) {
+          final permissions = ref.watch(imPermissionsProvider);
+          if (permissions.canCreateGroup) {
+            items.add(
+              PopupMenuItem<String>(
+                value: 'create_group',
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.group_add_outlined,
+                      size: 22,
+                      color: colors.textPrimary,
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '创建群聊',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+        }
+
+        // 通讯录（仅管理员）
+        if (_shouldShowContacts(ref)) {
+          items.add(
+            PopupMenuItem<String>(
+              value: 'contacts',
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.person_outline,
+                    size: 22,
+                    color: colors.textPrimary,
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    '通讯录',
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return items;
+      },
     );
   }
 

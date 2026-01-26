@@ -49,6 +49,13 @@ class MessageTextRenderer {
       return const Text('');
     }
 
+    // 打印服务器原始消息内容（用于调试）
+    if (text.startsWith('[')) {
+      print('🔍 [MessageTextRenderer] 原始消息: $text');
+      print('🔍 [MessageTextRenderer] 消息长度: ${text.length} 字符');
+      print('🔍 [MessageTextRenderer] 消息字节: ${text.codeUnits.length} bytes');
+    }
+
     final parsed = ImMessageFormatParser.parse(text);
 
     // 如果没有格式节点，直接返回普通文本
@@ -66,6 +73,15 @@ class MessageTextRenderer {
 
     for (final node in parsed.nodes) {
       switch (node.type) {
+        case MessageFormatType.title:
+          // 标题：加粗并添加换行，两边加【】符号
+          textSpans.add(TextSpan(
+            text: '【${node.text}】',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ));
+          // 添加换行
+          textSpans.add(const TextSpan(text: '\n'));
+
         case MessageFormatType.text:
           textSpans.add(TextSpan(text: node.text));
 

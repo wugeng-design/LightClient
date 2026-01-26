@@ -28,6 +28,11 @@ enum MessageFormatType {
 
   /// 代码
   code,
+
+  /// 标题（公告消息）
+  /// 格式：[标题] 正文内容
+  /// 标题需要加粗显示并换行
+  title,
 }
 
 /// 消息格式节点
@@ -97,6 +102,17 @@ class ImMessageFormatParser {
     final mentions = <MentionInfo>[];
     int i = 0;
     final buffer = StringBuffer();
+
+    // 优先检查标题格式（仅在文本开头）
+    // 格式：[标题] 正文内容
+    // 标题会加粗显示并换行
+    if (text.startsWith('[')) {
+      final titleResult = _parseTitle(text);
+      if (titleResult != null) {
+        nodes.add(titleResult.node);
+        i = titleResult.endIndex;
+      }
+    }
 
     while (i < text.length) {
       // 处理转义字符
@@ -298,6 +314,27 @@ class ImMessageFormatParser {
 
     return _ParseResult(
       node: MessageFormatNode(type: MessageFormatType.code, text: codeText),
+      endIndex: endIndex + 1,
+    );
+  }
+
+  /// 解析标题：[标题] 正文内容
+  ///
+  /// 仅在文本开头识别
+  /// 标题会加粗显示并换行
+  static _ParseResult? _parseTitle(String text) {
+    if (!text.startsWith('[')) return null;
+
+    int endIndex = text.indexOf(']');
+    if (endIndex == -1) return null;
+
+    final titleText = text.substring(1, endIndex);
+
+    // 标题不能为空
+    if (titleText.trim().isEmpty) return null;
+
+    return _ParseResult(
+      node: MessageFormatNode(type: MessageFormatType.title, text: titleText),
       endIndex: endIndex + 1,
     );
   }
