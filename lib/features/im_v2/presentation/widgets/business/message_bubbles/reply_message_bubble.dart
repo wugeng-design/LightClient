@@ -1,12 +1,11 @@
 /// 回复消息气泡组件
 ///
 /// Phase 14.3: 消息回复功能
-/// 🔧 优化：根据原消息实时状态和类型渲染引用区域
+/// Figma 设计稿：引用区域在消息下方，格式「发送者：消息内容」
 ///
 /// 显示带有引用内容的回复消息：
-/// - 引用区域：根据原消息类型显示不同样式（图片缩略图/文本/已删除/已撤回）
-/// - 回复内容：显示当前消息的内容
-import 'package:cached_network_image/cached_network_image.dart';
+/// - 消息气泡：显示当前消息的内容
+/// - 引用区域：在气泡下方，显示被回复消息的预览
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
@@ -69,51 +68,62 @@ class ReplyMessageBubble extends StatelessWidget {
     final bubbleColor = isSentByMe
         ? colors.messageBubbleSent
         : colors.messageBubbleReceived;
-    final quoteBackground = isSentByMe
-        ? colors.messageBubbleSent.withValues(alpha: 0.7)
-        : colors.surfaceVariant;
 
-    return Container(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      decoration: MessageStyles.bubble(
-        bubbleColor,
-        radius: isSentByMe
-            ? MessageStyles.bubbleRadiusSent
-            : MessageStyles.bubbleRadiusReceived,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 引用区域
-          GestureDetector(
-            onTap: onReplyTap,
-            child: Container(
-              margin: MessageStyles.quoteMargin,
-              padding: MessageStyles.quotePadding,
-              decoration: MessageStyles.quote(quoteBackground, colors.primary),
-              child: _buildQuotedContent(
-                colors,
-                fallbackSenderName: fallbackSenderName,
-                fallbackBody: fallbackBody,
+    // Figma 设计稿：消息气泡和引用区域是分离的，引用在下方
+    return Column(
+      crossAxisAlignment: isSentByMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 消息气泡
+        Container(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          padding: const EdgeInsets.all(12),
+          decoration: MessageStyles.bubble(
+            bubbleColor,
+            radius: isSentByMe
+                ? MessageStyles.bubbleRadiusSent
+                : MessageStyles.bubbleRadiusReceived,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start, // 顶对齐
+            children: [
+              // 回复内容
+              Flexible(
+                child: Text(
+                  message.text,
+                  style: MessageStyles.bodyText(
+                    isSentByMe ? colors.onPrimary : colors.textPrimary,
+                  ),
+                ),
               ),
+              // 状态图标（仅发送方）
+              if (isSentByMe) ...[
+                const SizedBox(width: 4),
+                _buildStatusIcon(colors),
+              ],
+            ],
+          ),
+        ),
+        // 引用区域（在消息下方，间距 4px）
+        const SizedBox(height: 4),
+        GestureDetector(
+          onTap: onReplyTap,
+          child: Container(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF2F2F2), // Figma: #F2F2F2
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: _buildQuotedContent(
+              colors,
+              fallbackSenderName: fallbackSenderName,
+              fallbackBody: fallbackBody,
             ),
           ),
-          // 回复内容
-          Padding(
-            padding: MessageStyles.replyContentPadding,
-            child: Text(
-              message.text,
-              style: MessageStyles.bodyText(colors.textPrimary),
-            ),
-          ),
-          // 时间和状态
-          Padding(
-            padding: MessageStyles.timePadding,
-            child: _buildTimeAndStatus(colors),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -180,6 +190,9 @@ class ReplyMessageBubble extends StatelessWidget {
   }
 
   /// 构建文本类型的引用
+  ///
+  /// Figma 设计稿格式：「发送者：消息内容」
+  /// 颜色：#666666，字号 14px
   Widget _buildTextQuote(
     ImColorScheme colors, {
     String? senderName,
@@ -188,111 +201,44 @@ class ReplyMessageBubble extends StatelessWidget {
     bool isRetracted = false,
   }) {
     final isSpecial = isDeleted || isRetracted;
-    final textColor = isSpecial ? colors.textTertiary : colors.textSecondary;
+    // Figma 设计稿：引用文字颜色 #666666
+    const textColor = Color(0xFF666666);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (senderName != null)
-          Text(
-            senderName,
-            style: MessageStyles.senderName(colors.primary),
-          ),
-        const SizedBox(height: 2),
-        Text(
-          body,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: MessageStyles.quoteBody(textColor, isSpecial: isSpecial),
-        ),
-      ],
+    // 格式：「发送者：消息内容」
+    final displayText = senderName != null ? '$senderName：$body' : body;
+
+    return Text(
+      displayText,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 14, // Figma: 14px
+        color: textColor,
+        fontStyle: isSpecial ? FontStyle.italic : FontStyle.normal,
+        height: 1.57, // Figma: lineHeight 1.57
+      ),
     );
   }
 
-  /// 构建图片类型的引用（带缩略图）
+  /// 构建图片类型的引用
+  ///
+  /// Figma 设计稿格式：「发送者：[图片]」
   Widget _buildImageQuote(ImColorScheme colors, {String? senderName}) {
-    final thumbnailUrl = originalMessage?.media?.thumbnailUrl;
-    final fileUrl = originalMessage?.media?.fileUrl;
-    final imageUrl = thumbnailUrl?.isNotEmpty == true ? thumbnailUrl : fileUrl;
+    // Figma 设计稿：引用文字颜色 #666666
+    const textColor = Color(0xFF666666);
 
-    // 缩略图尺寸常量
-    const thumbnailSize = MessageStyles.quoteThumbnailSize;
-    const cacheSize = 80; // 2x 屏幕
+    // 格式：「发送者：[图片]」
+    final displayText = senderName != null ? '$senderName：[图片]' : '[图片]';
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 缩略图
-        if (imageUrl != null && imageUrl.isNotEmpty)
-          ClipRRect(
-            borderRadius: MessageStyles.smallRadius,
-            child: CachedNetworkImage(
-              imageUrl: imageUrl,
-              width: thumbnailSize,
-              height: thumbnailSize,
-              fit: BoxFit.cover,
-              // 磁盘缓存：存储压缩后的图片（80px 满足 2x 屏幕）
-              maxWidthDiskCache: cacheSize,
-              maxHeightDiskCache: cacheSize,
-              // 内存缓存：进一步限制内存占用
-              memCacheWidth: cacheSize,
-              memCacheHeight: cacheSize,
-              placeholder: (_, __) => Container(
-                width: thumbnailSize,
-                height: thumbnailSize,
-                color: colors.surfaceVariant,
-                child: Icon(Icons.image, size: 20, color: colors.textTertiary),
-              ),
-              errorWidget: (_, __, ___) => Container(
-                width: thumbnailSize,
-                height: thumbnailSize,
-                color: colors.surfaceVariant,
-                child: Icon(Icons.broken_image, size: 20, color: colors.textTertiary),
-              ),
-            ),
-          ),
-        if (imageUrl != null && imageUrl.isNotEmpty)
-          const SizedBox(width: 8),
-        // 文本信息
-        Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (senderName != null)
-                Text(
-                  senderName,
-                  style: MessageStyles.senderName(colors.primary),
-                ),
-              const SizedBox(height: 2),
-              Text(
-                '[图片]',
-                style: MessageStyles.quoteBody(colors.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// 构建状态行（微信风格：不显示时间，只显示状态图标）
-  Widget _buildTimeAndStatus(ImColorScheme colors) {
-    // 微信风格：不在气泡中显示时间
-    // 接收方消息不显示任何内容
-    if (!isSentByMe) {
-      return const SizedBox.shrink();
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        // 状态图标（仅发送方显示）
-        _buildStatusIcon(colors),
-      ],
+    return Text(
+      displayText,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: 14,
+        color: textColor,
+        height: 1.57,
+      ),
     );
   }
 

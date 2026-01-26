@@ -292,6 +292,7 @@ class ChatBuildersFactory {
       isRemoved: isRemoved,
       groupStatus: groupStatus,
       verticalPadding: 18, // 消息间隔 18px (Figma: gap 18px)
+      sentMessageRowAlignment: CrossAxisAlignment.start, // 头像和消息顶部对齐
       trailingWidget: selfAvatarWidget,
       child: child,
     );
