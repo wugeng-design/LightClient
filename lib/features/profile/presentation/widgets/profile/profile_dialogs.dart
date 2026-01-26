@@ -131,22 +131,23 @@ class ProfileDialogs {
                   Navigator.of(context).pop();
                 },
               ),
-              ListTile(
-                title: Text(l10n.themeDark),
-                leading: Radio<ThemeMode>(value: ThemeMode.dark),
-                onTap: () {
-                  ref.read(themeProvider.notifier).setDarkTheme();
-                  Navigator.of(context).pop();
-                },
-              ),
-              ListTile(
-                title: Text(l10n.themeSystem),
-                leading: Radio<ThemeMode>(value: ThemeMode.system),
-                onTap: () {
-                  ref.read(themeProvider.notifier).setSystemTheme();
-                  Navigator.of(context).pop();
-                },
-              ),
+              // 深色模式和跟随系统已隐藏
+              // ListTile(
+              //   title: Text(l10n.themeDark),
+              //   leading: Radio<ThemeMode>(value: ThemeMode.dark),
+              //   onTap: () {
+              //     ref.read(themeProvider.notifier).setDarkTheme();
+              //     Navigator.of(context).pop();
+              //   },
+              // ),
+              // ListTile(
+              //   title: Text(l10n.themeSystem),
+              //   leading: Radio<ThemeMode>(value: ThemeMode.system),
+              //   onTap: () {
+              //     ref.read(themeProvider.notifier).setSystemTheme();
+              //     Navigator.of(context).pop();
+              //   },
+              // ),
             ],
           ),
         ),
