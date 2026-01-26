@@ -99,7 +99,7 @@ class WorkspacePage extends ConsumerWidget {
             _buildIconButton(
               context: context,
               theme: theme,
-              imageAsset: 'assets/workspace_icons/all_courses.png',
+              imageAsset: 'assets/workspace_icons/resource_center.png',
               label: l10n.workspaceResourceCenter,
               onTap: () {
                 Navigator.of(context).push(
@@ -143,7 +143,7 @@ class WorkspacePage extends ConsumerWidget {
                   _buildIconButton(
                     context: context,
                     theme: theme,
-                    imageAsset: 'assets/workspace_icons/resource_center.png',
+                    imageAsset: 'assets/workspace_icons/all_courses.png',
                     label: l10n.workspaceCourseList,
                     onTap: () {
                       Navigator.of(context).push(
@@ -171,7 +171,7 @@ class WorkspacePage extends ConsumerWidget {
                   _buildIconButton(
                     context: context,
                     theme: theme,
-                    imageAsset: 'assets/workspace_icons/all_courses.png',
+                    imageAsset: 'assets/workspace_icons/resource_center.png',
                     label: l10n.workspaceResourceCenter,
                     onTap: () {
                       Navigator.of(context).push(
@@ -254,7 +254,7 @@ class WorkspacePage extends ConsumerWidget {
                 _buildIconButton(
                   context: context,
                   theme: theme,
-                  imageAsset: 'assets/workspace_icons/resource_center.png',
+                  imageAsset: 'assets/workspace_icons/all_courses.png',
                   label: l10n.workspaceCourseList,
                   onTap: () {
                     Navigator.of(context).push(
@@ -278,7 +278,7 @@ class WorkspacePage extends ConsumerWidget {
                 _buildIconButton(
                   context: context,
                   theme: theme,
-                  imageAsset: 'assets/workspace_icons/all_courses.png',
+                  imageAsset: 'assets/workspace_icons/resource_center.png',
                   label: l10n.workspaceResourceCenter,
                   onTap: () {
                     Navigator.of(context).push(
