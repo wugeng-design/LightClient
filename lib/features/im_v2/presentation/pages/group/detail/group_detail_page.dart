@@ -34,7 +34,7 @@ import '../../../providers/group/unified_group_info_provider.dart';
 import '../../../../core/monitoring/im_metrics.dart' show apiCallMetricsProvider, ApiEndpoint;
 import '../../../providers/group/bookmark_provider.dart';
 import '../../../providers/connection/connection_provider.dart' show connectedImJidProvider, connectionProvider;
-import '../../../providers/conversation/conversation_provider.dart' show conversationByIdProvider, conversationOperationsProvider, groupsDaoProvider;
+import '../../../providers/conversation/conversation_provider.dart' show conversationByIdProvider, conversationOperationsProvider, conversationRepositoryProvider, groupsDaoProvider;
 import '../../../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mucManagerProvider;
 import '../../../../core/async/cancellation_token.dart';
 import '../../../providers/group/group_members_provider.dart';
@@ -80,6 +80,27 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     super.initState();
     // v2.7.1: 进入群详情时检查成员缓存（5分钟策略）
     Future.microtask(() => _checkAndSyncMembersIfNeeded());
+    // 🔧 修复：从数据库加载真实的置顶状态
+    Future.microtask(() => _loadInitialPinState());
+  }
+
+  /// 🔧 修复：从数据库加载初始置顶状态
+  ///
+  /// 原因：conversationByIdProvider 可能返回 null（会话不在列表中）
+  ///       导致 isPinned 显示为 false，即使数据库中是 true
+  Future<void> _loadInitialPinState() async {
+    if (!mounted) return;
+    try {
+      final repository = ref.read(conversationRepositoryProvider);
+      final conversation = await repository.getConversationByJid(widget.groupBareJid);
+      if (mounted && conversation != null && _localPinned == null) {
+        setState(() {
+          _localPinned = conversation.isPinned;
+        });
+      }
+    } catch (e) {
+      // 加载失败，使用默认值
+    }
   }
 
   /// 检查并同步群成员（5分钟缓存策略）
@@ -445,12 +466,21 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
   }
 
   /// Phase 8: 使用 conversationOperationsProvider 替代直接 Repository 调用
+  ///
+  /// 🔧 修复：使用 togglePin 的返回值来设置 _localPinned
+  /// 原因：UI 的初始状态可能与数据库不一致（conversationByIdProvider 返回 null 时）
+  ///       直接使用返回值确保 UI 显示与数据库状态一致
   Future<void> _onPinnedChanged(bool value) async {
-    setState(() => _localPinned = value);
+    setState(() => _localPinned = value); // 乐观更新
     try {
       final ops = ref.read(conversationOperationsProvider);
-      await ops.togglePin(widget.groupBareJid);
-      if (mounted) setState(() => _localPinned = null);
+      // 🔧 修复：使用返回值（实际的新置顶状态）
+      final newPinnedState = await ops.togglePin(widget.groupBareJid);
+      if (mounted) {
+        setState(() {
+          _localPinned = newPinnedState; // 使用实际结果，而不是假设值
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _localPinned = !value);
