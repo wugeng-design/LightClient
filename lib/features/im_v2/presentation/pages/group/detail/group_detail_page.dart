@@ -306,8 +306,11 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           anonymousLabel: l10n.anonymous,
           myRole: myRole,
           onViewAllTap: () => _navigateToMemberList(),
-          onMemberTap: _onMemberTap,
-          // v2.11: 使用 GroupDetailPermissionService 统一权限判断
+          // v2.12: 仅群主/管理员可点击成员头像进入详情页
+          onMemberTap: permission?.canViewMemberDetails == true
+              ? _onMemberTap
+              : null,
+          // v2.11: 仅群主/管理员可管理成员（添加/删除）
           onAddMemberTap: permission?.canManageMembers == true
               ? () => _onInviteMembers(l10n)
               : null,
