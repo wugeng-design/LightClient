@@ -13,7 +13,6 @@ import '../../../../domain/entities/im_message.dart';
 import '../../../../domain/utils/message_format_parser.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
-import '../message_failed_indicator.dart';
 
 /// 回复消息气泡
 ///
@@ -53,9 +52,6 @@ class ReplyMessageBubble extends StatelessWidget {
   /// 重试回调（消息发送失败时）
   final VoidCallback? onRetry;
 
-  bool get _isFailed =>
-      message.resolvedStatus == chat_core.MessageStatus.error;
-
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
@@ -93,15 +89,15 @@ class ReplyMessageBubble extends StatelessWidget {
                 child: Text(
                   message.text,
                   style: MessageStyles.bodyText(
-                    isSentByMe ? colors.onPrimary : colors.textPrimary,
+                    colors.textPrimary, // 统一使用黑色文字
                   ),
                 ),
               ),
-              // 状态图标（仅发送方）
-              if (isSentByMe) ...[
-                const SizedBox(width: 4),
-                _buildStatusIcon(colors),
-              ],
+              // 状态图标（仅发送方）- 已禁用
+              // if (isSentByMe) ...[
+              //   const SizedBox(width: 4),
+              //   _buildStatusIcon(colors),
+              // ],
             ],
           ),
         ),
@@ -242,36 +238,4 @@ class ReplyMessageBubble extends StatelessWidget {
     );
   }
 
-  Widget _buildStatusIcon(ImColorScheme colors) {
-    if (_isFailed) {
-      return MessageFailedIndicator(
-        onRetry: onRetry ?? () {},
-        size: 14,
-      );
-    }
-
-    final status = message.resolvedStatus;
-    IconData icon;
-    Color color;
-
-    switch (status) {
-      case chat_core.MessageStatus.sending:
-        icon = Icons.access_time;
-        color = colors.onPrimary.withValues(alpha: 0.5);
-      case chat_core.MessageStatus.sent:
-        icon = Icons.check;
-        color = colors.onPrimary.withValues(alpha: 0.7);
-      case chat_core.MessageStatus.delivered:
-        icon = Icons.done_all;
-        color = colors.onPrimary.withValues(alpha: 0.7);
-      case chat_core.MessageStatus.seen:
-        icon = Icons.done_all;
-        color = Colors.lightBlueAccent;
-      default:
-        icon = Icons.check;
-        color = colors.onPrimary.withValues(alpha: 0.7);
-    }
-
-    return Icon(icon, size: 14, color: color);
-  }
 }

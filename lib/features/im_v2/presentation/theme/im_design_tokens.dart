@@ -40,7 +40,7 @@ class ImDesignTokens {
     info: Color(0xFF1677FF), // 信息
 
     // 消息气泡
-    messageBubbleSent: Color(0xFF166FFF), // 发送消息气泡（蓝色）
+    messageBubbleSent: Color(0xFF95EC69), // 发送消息气泡（微信绿）
     messageBubbleReceived: Colors.white, // 接收消息气泡
 
     // 未读标记

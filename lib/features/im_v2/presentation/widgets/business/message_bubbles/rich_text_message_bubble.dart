@@ -15,7 +15,6 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
 import '../../../utils/message_text_renderer.dart';
-import '../message_failed_indicator.dart';
 
 /// 长消息折叠的默认行数
 const int _kDefaultMaxLines = 2;
@@ -60,8 +59,6 @@ class _RichTextMessageBubbleState extends State<RichTextMessageBubble> {
   bool _needsCollapse = false;
 
   bool get _isEdited => widget.message.metadata?['isEdited'] == true;
-  bool get _isFailed =>
-      widget.message.resolvedStatus == chat_core.MessageStatus.error;
   bool get _isOnlyEmoji => widget.message.metadata?['isOnlyEmoji'] == true;
 
   @override
@@ -107,7 +104,7 @@ class _RichTextMessageBubbleState extends State<RichTextMessageBubble> {
     }
 
     // 富文本消息
-    final textColor = widget.isSentByMe ? colors.onPrimary : colors.textPrimary;
+    final textColor = widget.isSentByMe ? colors.textPrimary : colors.textPrimary;
     final baseStyle = MessageStyles.bodyText(textColor);
 
     // 使用 LayoutBuilder 检测是否需要折叠
@@ -212,42 +209,10 @@ class _RichTextMessageBubbleState extends State<RichTextMessageBubble> {
           ),
           if (widget.isSentByMe) const SizedBox(width: 4),
         ],
-        // 状态图标（仅发送方显示）
-        if (widget.isSentByMe) _buildStatusIcon(colors),
+        // 状态图标（仅发送方显示）- 已禁用
+        // if (widget.isSentByMe) _buildStatusIcon(colors),
       ],
     );
   }
 
-  Widget _buildStatusIcon(ImColorScheme colors) {
-    if (_isFailed) {
-      return MessageFailedIndicator(
-        onRetry: widget.onRetry ?? () {},
-        size: 14,
-      );
-    }
-
-    final status = widget.message.resolvedStatus;
-    IconData icon;
-    Color color;
-
-    switch (status) {
-      case chat_core.MessageStatus.sending:
-        icon = Icons.access_time;
-        color = colors.onPrimary.withValues(alpha: 0.5);
-      case chat_core.MessageStatus.sent:
-        icon = Icons.check;
-        color = colors.onPrimary.withValues(alpha: 0.7);
-      case chat_core.MessageStatus.delivered:
-        icon = Icons.done_all;
-        color = colors.onPrimary.withValues(alpha: 0.7);
-      case chat_core.MessageStatus.seen:
-        icon = Icons.done_all;
-        color = Colors.lightBlueAccent;
-      default:
-        icon = Icons.check;
-        color = colors.onPrimary.withValues(alpha: 0.7);
-    }
-
-    return Icon(icon, size: 14, color: color);
-  }
 }

@@ -199,7 +199,7 @@ class WorkspacePage extends ConsumerWidget {
                 _buildIconButton(
                   context: context,
                   theme: theme,
-                  imageAsset: 'assets/workspace_icons/create_homework.png',
+                  imageAsset: 'assets/workspace_icons/new_homework.png',
                   label: l10n.workspaceNewHomework,
                   onTap: () {
                     Navigator.of(context).push(
@@ -211,7 +211,7 @@ class WorkspacePage extends ConsumerWidget {
                 _buildIconButton(
                   context: context,
                   theme: theme,
-                  imageAsset: 'assets/workspace_icons/my_homeworks.png',
+                  imageAsset: 'assets/workspace_icons/homework_list.png',
                   label: l10n.workspaceHomeworkList,
                   onTap: () {
                     Navigator.of(context).push(

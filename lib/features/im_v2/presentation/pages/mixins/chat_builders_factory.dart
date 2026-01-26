@@ -203,8 +203,8 @@ class ChatBuildersFactory {
     // 撤回消息也不显示头像和昵称（居中显示为系统消息样式）
     final isRetracted = message.metadata?['isRetracted'] == true;
 
-    // 单聊、系统消息、撤回消息：使用默认包装（不显示头像）
-    if (!isGroupChat || isSystemMessage || isRetracted) {
+    // 系统消息、撤回消息：使用默认包装（不显示头像）
+    if (isSystemMessage || isRetracted) {
       return ChatMessage(
         message: message,
         index: index,
@@ -216,8 +216,9 @@ class ChatBuildersFactory {
       );
     }
 
-    // 群聊中每条消息都显示头像和昵称
-    final showUsername = !isSentByMe; // 他人消息显示昵称
+    // 显示头像：群聊和单聊都显示
+    // 群聊中每条消息都显示头像和昵称，单聊只显示头像不显示昵称
+    final showUsername = isGroupChat && !isSentByMe; // 群聊中他人消息显示昵称
 
     // 自己发送的消息：头像在右侧
     final selfAvatarWidget = isSentByMe
