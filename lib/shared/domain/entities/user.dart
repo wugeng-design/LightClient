@@ -71,8 +71,7 @@ class User extends Equatable {
   @Deprecated('This role is deprecated')
   bool get isClassMonitor => hasRole(UserRole.classMonitor);
 
-  /// 检查用户是否是高级教师（已废弃）
-  @Deprecated('This role is deprecated')
+  /// 检查用户是否是高级教师
   bool get isSeniorTeacher => hasRole(UserRole.seniorTeacher);
 
   // ===== 组合角色判断（常用场景） =====

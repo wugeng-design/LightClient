@@ -46,7 +46,6 @@ final isAdminProvider = Provider<bool>((ref) {
 });
 
 /// 是否是高级教师（大使）Provider
-@Deprecated('This role is deprecated')
 final isSeniorTeacherProvider = Provider<bool>((ref) {
   final user = ref.watch(currentUserProvider);
   return user?.isSeniorTeacher ?? false;

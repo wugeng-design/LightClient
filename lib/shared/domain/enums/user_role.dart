@@ -3,7 +3,7 @@
 /// 角色定义（与服务器保持一致）：
 /// - student: 学员
 /// - teacher: 教师
-/// - senior_teacher: 高级教师（已废弃）
+/// - senior_teacher: 高级教师
 /// - class_monitor: 班长（已废弃）
 /// - backend_staff: 后台员工
 /// - org_staff: 机构员工
@@ -16,8 +16,7 @@ enum UserRole {
   /// 教师
   teacher('teacher'),
 
-  /// 高级教师（已废弃，保留用于向后兼容）
-  @Deprecated('This role is deprecated')
+  /// 高级教师
   seniorTeacher('senior_teacher'),
 
   /// 班长（已废弃，保留用于向后兼容）

@@ -19,7 +19,7 @@ const (
     RoleIdentityAdmin          = "admin"
     RoleIdentityStudent        = "student"
     RoleIdentityTeacher        = "teacher"
-    RoleIdentitySeniorTeacher  = "senior_teacher"  // 已废弃
+    RoleIdentitySeniorTeacher  = "senior_teacher"
     RoleIdentityClassMonitor   = "class_monitor"   // 已废弃
     RoleIdentityBackendStaff   = "backend_staff"
     RoleIdentityOrgStaff       = "org_staff"
@@ -34,14 +34,13 @@ const (
 enum UserRole {
   student('student'),              // 学员
   teacher('teacher'),              // 教师
+  seniorTeacher('senior_teacher'), // 高级教师
   backendStaff('backend_staff'),   // 后台员工
   orgStaff('org_staff'),           // 机构员工
   admin('admin'),                  // 管理员
   superAdmin('super_admin'),       // 超级管理员
 
   // 已废弃（保留用于向后兼容）
-  @Deprecated('This role is deprecated')
-  seniorTeacher('senior_teacher'), // 高级教师
   @Deprecated('This role is deprecated')
   classMonitor('class_monitor'),   // 班长
 }
@@ -56,10 +55,10 @@ enum UserRole {
 | student | `student` | 10 | 学员 | ✅ 活跃 |
 | classMonitor | `class_monitor` | 20 | 班长 | ⚠️ 已废弃 |
 | teacher | `teacher` | 30 | 教师 | ✅ 活跃 |
-| seniorTeacher | `senior_teacher` | 40 | 高级教师 | ⚠️ 已废弃 |
-| backendStaff | `backend_staff` | 50 | 后台员工 | ✅ 新增 |
-| orgStaff | `org_staff` | 60 | 机构员工 | ✅ 新增 |
-| finance | `finance` | 70 | 财务 | ✅ 新增 |
+| seniorTeacher | `senior_teacher` | 40 | 高级教师 | ✅ 活跃 |
+| backendStaff | `backend_staff` | 50 | 后台员工 | ✅ 活跃 |
+| orgStaff | `org_staff` | 60 | 机构员工 | ✅ 活跃 |
+| finance | `finance` | 70 | 财务 | ✅ 活跃 |
 | admin | `admin` | 90 | 管理员 | ✅ 活跃 |
 | superAdmin | `super_admin` | 100 | 超级管理员 | ✅ 活跃 |
 
@@ -83,11 +82,12 @@ bool get isStudent        // 是否是学员
 bool get isTeacher        // 是否是教师
 bool get isAdmin          // 是否是管理员（admin 或 superAdmin）
 
+// ✅ 保留
+bool get isSeniorTeacher  // 是否是高级教师
+
 // ⚠️ 已废弃
 @Deprecated('This role is deprecated')
 bool get isClassMonitor   // 是否是班长
-@Deprecated('This role is deprecated')
-bool get isSeniorTeacher  // 是否是高级教师
 ```
 
 ### 组合角色判断
@@ -147,9 +147,7 @@ final currentUserProvider          // 当前用户
 final isTeacherProvider           // 是否是教师
 final isStudentProvider           // 是否是学生
 final isAdminProvider             // 是否是管理员
-
-@Deprecated('This role is deprecated')
-final isSeniorTeacherProvider     // 是否是高级教师（已废弃）
+final isSeniorTeacherProvider     // 是否是高级教师
 ```
 
 ---
@@ -281,20 +279,7 @@ Widget _buildWorkspaceView(User? user) {
 
 ### 从旧版本迁移
 
-#### 1. 废弃的 seniorTeacher 角色
-
-**旧代码：**
-```dart
-if (user?.isSeniorTeacher ?? false) {
-  // ...
-}
-```
-
-**建议：**
-- 如果服务器仍返回 `senior_teacher`，代码仍可正常工作（有废弃警告）
-- 建议联系后端团队更新为新的角色定义
-
-#### 2. 废弃的 classMonitor 角色
+#### 1. 废弃的 classMonitor 角色
 
 **旧代码：**
 ```dart
@@ -401,7 +386,7 @@ if (user.isSuperAdmin) {
 
 ### 3. 废弃角色的兼容性
 
-- `seniorTeacher` 和 `classMonitor` 已标记为 `@Deprecated`
+- `classMonitor` 已标记为 `@Deprecated`
 - 仍可正常使用，但会有编译警告
 - 建议联系后端团队迁移到新角色体系
 
@@ -427,7 +412,8 @@ if (user.isSuperAdmin) {
 
 | 日期 | 版本 | 更新内容 |
 |------|------|---------|
-| 2025-01-21 | v2.0 | 新增 backendStaff 和 orgStaff 角色，废弃 seniorTeacher 和 classMonitor |
+| 2025-01-26 | v2.1 | 恢复 seniorTeacher 角色为正常使用状态 |
+| 2025-01-21 | v2.0 | 新增 backendStaff 和 orgStaff 角色，废弃 classMonitor |
 | 2025-01-XX | v1.0 | 初始版本，包含 6 个基础角色 |
 
 ---
