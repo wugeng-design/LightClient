@@ -330,15 +330,9 @@ class MessageBubbleBuilders {
     return Container(
       padding: MessageStyles.systemMessagePadding,
       alignment: Alignment.center,
-      child: Container(
-        padding: MessageStyles.systemMessageInnerPadding,
-        decoration: MessageStyles.systemMessage(
-          colors.surfaceVariant.withValues(alpha: 0.5),
-        ),
-        child: Text(
-          message.text,
-          style: MessageStyles.systemText(colors.textSecondary),
-        ),
+      child: Text(
+        message.text,
+        style: MessageStyles.systemText(colors.textSecondary),
       ),
     );
   }
