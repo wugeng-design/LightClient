@@ -7,7 +7,7 @@ import '../../../data/features/conversations/datasources/conversation_dto.dart';
 /// 基于 [ConversationDto] 已有字段进行同步判断，用于控制聊天页 UI 元素的显示。
 ///
 /// 适用场景：
-/// - 输入栏显示/隐藏（系统单聊、公告群非管理员）
+/// - 输入栏显示/隐藏（系统单聊、公告群所有人只读）
 /// - 禁言状态提示（被禁言、全员禁言）
 /// - 管理入口显示
 ///
@@ -49,18 +49,22 @@ class ConversationPermission {
   ///
   /// 判断规则（按优先级）：
   /// 1. 系统通知单聊（source=4）：只读，不能发言
-  /// 2. 我被禁言（myMuted=true）：不能发言
-  /// 3. 公告群（type=2）或全员禁言（muteAll=true）：仅管理员可发言
-  /// 4. 其他情况：可以发言
+  /// 2. 公告群（type=2）：只读，所有人不能发言
+  /// 3. 我被禁言（myMuted=true）：不能发言
+  /// 4. 全员禁言（muteAll=true）：仅管理员可发言
+  /// 5. 其他情况：可以发言
   bool get canSpeak {
     // 系统通知：只读
     if (conversation.isSystemChat) return false;
 
+    // 公告群：只读（所有人不能发言）
+    if (conversation.isAnnouncementGroup) return false;
+
     // 我被禁言
     if (conversation.myMuted) return false;
 
-    // 公告群或全员禁言：仅管理员可发言
-    if (conversation.isAnnouncementGroup || conversation.muteAll) {
+    // 全员禁言：仅管理员可发言
+    if (conversation.muteAll) {
       return conversation.isAdmin;
     }
 
@@ -74,13 +78,11 @@ class ConversationPermission {
     // 系统通知：不显示原因（因为不显示输入框）
     if (conversation.isSystemChat) return null;
 
+    // 公告群：不显示原因（因为不显示输入框）
+    if (conversation.isAnnouncementGroup) return null;
+
     // 我被禁言
     if (conversation.myMuted) return '你已被禁言';
-
-    // 公告群且非管理员
-    if (conversation.isAnnouncementGroup && !conversation.isAdmin) {
-      return '仅管理员可发言';
-    }
 
     // 全员禁言且非管理员
     if (conversation.muteAll && !conversation.isAdmin) {
@@ -94,14 +96,14 @@ class ConversationPermission {
   ///
   /// 判断规则：
   /// 1. 系统单聊（source=4，可能是 XMPP 群聊形式）：不显示输入栏
-  /// 2. 公告群（type=2）且非管理员：不显示输入栏
+  /// 2. 公告群（type=2）：不显示输入栏（所有人只读）
   /// 3. 其他情况：显示输入栏（即使被禁言也显示，会有禁言提示）
   bool get showInputBar {
     // 系统单聊：不显示输入栏
     if (conversation.isSystemChat) return false;
 
-    // 公告群且非管理员：不显示输入栏
-    if (conversation.isAnnouncementGroup && !conversation.isAdmin) return false;
+    // 公告群：不显示输入栏（所有人只读）
+    if (conversation.isAnnouncementGroup) return false;
 
     return true;
   }
