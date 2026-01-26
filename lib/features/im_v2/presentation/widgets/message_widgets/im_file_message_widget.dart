@@ -9,8 +9,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
+import 'package:arise_edx/shared/widgets/common/file_type_icon.dart';
 import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
-import '../../../core/utils/file_icon_utils.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../theme/message_styles.dart';
 
@@ -35,7 +35,6 @@ class ImFileMessageWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
-    final iconType = FileIconUtils.getIconType(message.name);
 
     return GestureDetector(
       onTap: () => _onTap(context),
@@ -53,8 +52,8 @@ class ImFileMessageWidget extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 文件图标
-            _buildFileIcon(colors, iconType),
+            // 文件图标（使用 SVG 图标组件）
+            FileTypeIcon.fromFileName(message.name, size: 44),
             const SizedBox(width: 12),
             // 文件信息
             Expanded(
@@ -94,45 +93,6 @@ class ImFileMessageWidget extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Widget _buildFileIcon(ImColorScheme colors, FileIconType iconType) {
-    final (icon, color) = _getIconAndColor(iconType, colors);
-
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Icon(
-        icon,
-        color: color,
-        size: 24,
-      ),
-    );
-  }
-
-  (IconData, Color) _getIconAndColor(FileIconType type, ImColorScheme colors) {
-    switch (type) {
-      case FileIconType.pdf:
-        return (Icons.picture_as_pdf, Colors.red);
-      case FileIconType.word:
-        return (Icons.description, Colors.blue);
-      case FileIconType.excel:
-        return (Icons.table_chart, Colors.green);
-      case FileIconType.powerpoint:
-        return (Icons.slideshow, Colors.orange);
-      case FileIconType.text:
-        return (Icons.article, Colors.grey);
-      case FileIconType.archive:
-        return (Icons.folder_zip, Colors.amber);
-      case FileIconType.code:
-        return (Icons.code, Colors.purple);
-      case FileIconType.generic:
-        return (Icons.insert_drive_file, colors.textSecondary);
-    }
   }
 
   String _formatFileSize(int? bytes) {
