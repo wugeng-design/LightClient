@@ -19,7 +19,7 @@ class ImDesignTokens {
     onPrimary: Colors.white,
 
     // 背景色
-    background: Color(0xFFEDEDED), // 会话列表背景
+    background: Color(0xFFF6F7FB), // 会话列表背景
     surface: Color(0xFFF6F7FB), // 卡片/聊天页背景
     surfaceVariant: Color(0xFFF7F7F7), // 次级背景
 
@@ -106,7 +106,7 @@ class ImDesignTokens {
 
   /// Avatar 尺寸
   static const double avatarSizeSmall = 32.0; // 群成员列表
-  static const double avatarSizeMedium = 40.0; // 会话列表
+  static const double avatarSizeMedium = 54.0; // 会话列表
   static const double avatarSizeLarge = 60.0; // 用户详情
 
   /// Badge 尺寸
@@ -162,7 +162,7 @@ class ImDesignTokens {
   static const double fontSizeCaption = 12.0; // 辅助文本（时间）
   static const double fontSizeBody = 14.0; // 正文（消息内容）
   static const double fontSizeSubtitle = 15.0; // 副标题（会话摘要）
-  static const double fontSizeTitle = 16.0; // 标题（会话名称）
+  static const double fontSizeTitle = 17.0; // 标题（会话名称）
   static const double fontSizeHeadline = 18.0; // 大标题（页面标题）
 
   /// 字体粗细

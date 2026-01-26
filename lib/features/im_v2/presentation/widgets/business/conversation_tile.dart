@@ -63,7 +63,7 @@ class ConversationTile extends ConsumerWidget {
           child: InkWell(
             onTap: onTap,
             child: Container(
-              height: 72, // 固定高度（微信风格）
+              height: 78, // 固定高度（微信风格）- 适配 54px 头像
               padding: const EdgeInsets.symmetric(
                 horizontal: ImDesignTokens.pagePadding,
                 vertical: ImDesignTokens.spacing12,
