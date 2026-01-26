@@ -31,6 +31,10 @@ class WorkspacePage extends ConsumerWidget {
     final isFinance = ref.watch(isFinanceProvider);
     final isOrgStaff = ref.watch(isOrgStaffProvider);
 
+    // 调试日志：打印用户角色信息
+    debugPrint('📱 [WorkspacePage] 用户角色: isTeacher=$isTeacher, isSeniorTeacher=$isSeniorTeacher, isAdmin=$isAdmin, isFinance=$isFinance, isOrgStaff=$isOrgStaff');
+    debugPrint('📱 [WorkspacePage] 用户所有角色: ${user?.roles.map((r) => r.value).join(", ")}');
+
     // 管理员和高级教师（大使）显示查看反馈视图
     final showViewFeedback = isAdmin || isSeniorTeacher;
 
@@ -66,7 +70,7 @@ class WorkspacePage extends ConsumerWidget {
       ),
       body: isFinance || isOrgStaff
           ? _buildLimitedView(context, ref, theme, l10n)
-          : isTeacher
+          : (isTeacher || isSeniorTeacher || isAdmin)
               ? _buildTeacherView(context, ref, theme, l10n, showViewFeedback)
               : _buildStudentView(context, ref, theme, l10n),
     );

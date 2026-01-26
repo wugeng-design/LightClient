@@ -84,12 +84,12 @@ class CourseMenuPage extends ConsumerWidget {
                 spacing: 12,
                 runSpacing: 16,
                 children: [
-                  // A. 我的课程表
+                  // A. 我的课表
                   _buildIconButton(
                     context: context,
                     theme: theme,
                     imageAsset: 'assets/workspace_icons/my_homeworks.png',
-                    label: '我的课程表',
+                    label: '我的课表',
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
@@ -97,13 +97,13 @@ class CourseMenuPage extends ConsumerWidget {
                       );
                     },
                   ),
-                  // B. 教师课程表（仅大使和管理员可见）
+                  // B. 教师课表（仅大使和管理员可见）
                   if (showTeacherSchedule)
                     _buildIconButton(
                       context: context,
                       theme: theme,
                       imageAsset: 'assets/workspace_icons/students_detail.png',
-                      label: '教师课程表',
+                      label: '教师课表',
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
@@ -111,13 +111,13 @@ class CourseMenuPage extends ConsumerWidget {
                         );
                       },
                     ),
-                  // C. 班级课程列表（仅大使和管理员可见）
+                  // C. 班级课表（仅大使和管理员可见）
                   if (showClassCourseList)
                     _buildIconButton(
                       context: context,
                       theme: theme,
                       imageAsset: 'assets/workspace_icons/class_list.png',
-                      label: '班级课程列表',
+                      label: '班级课表',
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(

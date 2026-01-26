@@ -1254,7 +1254,7 @@ class AppLocalizations {
       'workspaceEmpty': '暂无功能',
       'workspaceLearningStats': '学习统计',
       'workspaceHomeworkGroup': '作业',
-      'workspaceCourseList': '课程列表',
+      'workspaceCourseList': '课程表',
       'workspaceNewHomework': '新建作业',
       'workspaceHomeworkList': '作业列表',
       'workspaceTeachingFeedback': '教学反馈',
