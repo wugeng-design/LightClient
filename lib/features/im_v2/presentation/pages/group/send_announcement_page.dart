@@ -3,7 +3,6 @@
 /// 功能：
 /// - 输入公告内容（最大5000字符）
 /// - 发送群公告（调用 API）
-/// - 标题自动取内容第一行或前30字符
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -50,18 +49,6 @@ class _SendAnnouncementPageState extends ConsumerState<SendAnnouncementPage> {
   }
 
   bool get _canSend => _contentController.text.trim().isNotEmpty;
-
-  /// 从内容自动生成标题（取第一行或前30字符）
-  String _generateTitle(String content) {
-    final trimmed = content.trim();
-    // 取第一行
-    final firstLine = trimmed.split('\n').first.trim();
-    // 限制长度为30字符
-    if (firstLine.length <= 30) {
-      return firstLine;
-    }
-    return '${firstLine.substring(0, 30)}...';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -174,12 +161,11 @@ class _SendAnnouncementPageState extends ConsumerState<SendAnnouncementPage> {
     setState(() => _isLoading = true);
 
     final content = _contentController.text.trim();
-    final title = _generateTitle(content);
 
     final service = ref.read(groupOperationServiceProvider);
     final result = await service.sendAnnouncement(
       roomBareJid: widget.groupBareJid,
-      title: title,
+      title: '',
       content: content,
     );
 
