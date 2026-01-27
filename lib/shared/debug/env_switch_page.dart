@@ -883,45 +883,26 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
       await ref.read(authProvider.notifier).logout();
       Logger.info('🔧 用户已登出');
 
-      // 5. macOS 直接退出，其他平台显示提示
-      if (Platform.isMacOS) {
-        Logger.info('🔧 macOS: 自动退出应用');
-        exit(0);
-      } else if (mounted) {
-        await showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (context) => AlertDialog(
-            title: const Text('服务器已切换'),
-            content: Text(
-              '已切换到 ${_getServerDisplayName(env)}\n\n'
-              'API: ${AppSettings.apiBaseUrl}\n'
-              'XMPP (${AppSettings.currentTransport.displayName}): '
-              '${AppSettings.currentTransport == XmppTransport.websocket ? AppSettings.xmppWebsocketUrl : AppSettings.xmppTcpUrl}',
+      // 5. 自动退出应用
+      Logger.info('🔧 环境已切换，准备退出应用');
+      if (Platform.isIOS) {
+        // iOS 禁止应用自己退出，显示提示后返回
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('已切换到 ${_getServerDisplayName(env)}，请手动重启应用'),
+              duration: const Duration(seconds: 3),
             ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).pop(); // 返回上一页
-                },
-                child: const Text('继续使用'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  if (Platform.isIOS) {
-                    // iOS 禁止应用自己退出，只能返回
-                    Navigator.of(context).pop();
-                    Navigator.of(context).pop();
-                  } else {
-                    SystemNavigator.pop();
-                  }
-                },
-                child: Text(Platform.isIOS ? '请手动重启应用' : '退出应用'),
-              ),
-            ],
-          ),
-        );
+          );
+          Navigator.of(context).pop();
+        }
+      } else {
+        // 其他平台自动退出
+        if (Platform.isMacOS) {
+          exit(0);
+        } else {
+          SystemNavigator.pop();
+        }
       }
     } catch (e) {
       Logger.error('🔧 服务器切换失败', error: e);
