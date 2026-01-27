@@ -105,6 +105,13 @@ abstract class MamManager {
   /// 返回恢复的任务数量
   Future<int> resumePendingTasks();
 
+  /// 🔧 恢复等待群加入的 MAM 任务
+  ///
+  /// 应用启动时调用，检查持久化的 pending_muc_join 任务
+  /// 如果群已加入，激活执行；否则继续等待
+  /// 返回恢复的任务数量
+  Future<int> restorePendingMucJoinTasks();
+
   /// 是否正在进行完整性同步
   bool get isFullSyncRunning;
 
@@ -586,14 +593,38 @@ class MamManagerImpl implements MamManager {
     imLog('📥 群 $normalizedJid 加入状态检查: isJoined=$isJoined', tag: _tag);
 
     if (!isJoined) {
-      // 未加入，加入待处理队列
+      // 🔧 修复：检查是否已存在待处理任务，避免重复创建
+      final existingTask = await _tasksDao.getPendingMucJoinTask(normalizedJid);
+      if (existingTask != null) {
+        imLog(
+          '⏳ 群 $normalizedJid 已有待处理任务 (id=${existingTask.id})，跳过重复创建',
+          tag: _tag,
+        );
+        // 更新内存队列（以防内存队列被清空）
+        _pendingMucMam[normalizedJid] = _PendingMucMamRequest(
+          max: max,
+          afterId: afterId,
+          beforeId: beforeId,
+        );
+        return MamRequestResult.pending(jid: normalizedJid);
+      }
+
+      // 持久化到数据库，避免应用重启后丢失
+      await _tasksDao.createPendingMucJoinTask(
+        roomBareJid: normalizedJid,
+        max: max,
+        afterId: afterId,
+        beforeId: beforeId,
+      );
+
+      // 同时保留内存队列用于快速查找（群加入时优先检查）
       _pendingMucMam[normalizedJid] = _PendingMucMamRequest(
         max: max,
         afterId: afterId,
         beforeId: beforeId,
       );
       imLog(
-        '⏳ 群 $normalizedJid 未加入，MAM 请求加入待处理队列\n'
+        '⏳ 群 $normalizedJid 未加入，MAM 请求已持久化到数据库\n'
         '   MamManager.hashCode: $hashCode\n'
         '   队列大小: ${_pendingMucMam.length}\n'
         '   队列内容: ${_pendingMucMam.keys.toList()}',
@@ -1032,7 +1063,66 @@ class MamManagerImpl implements MamManager {
     }
   }
 
+  @override
+  Future<int> restorePendingMucJoinTasks() async {
+    try {
+      // 1. 清理过期任务（默认 10 分钟超时）
+      final cleanedCount = await _tasksDao.cleanupExpiredPendingMucJoinTasks();
+      if (cleanedCount > 0) {
+        imLog('🧹 清理了 $cleanedCount 个过期的待群加入任务', tag: _tag);
+      }
+
+      // 2. 获取剩余的待处理任务
+      final pendingTasks = await _tasksDao.getPendingMucJoinTasks();
+      if (pendingTasks.isEmpty) {
+        imLog('📋 无待群加入的 MAM 任务需要恢复', tag: _tag);
+        return 0;
+      }
+
+      imLog('📋 发现 ${pendingTasks.length} 个待群加入的 MAM 任务', tag: _tag);
+
+      // 3. 检查这些群是否已加入
+      int activatedCount = 0;
+      for (final task in pendingTasks) {
+        final isJoined = _roomStateTracker.isRoomJoined(task.conversationBareJid);
+        if (isJoined) {
+          // 群已加入，激活任务
+          await _tasksDao.activatePendingMucJoinTask(task.id);
+          activatedCount++;
+          imLog('   ✅ ${task.conversationBareJid} 已加入，激活任务 ${task.id}', tag: _tag);
+        } else {
+          // 🔧 修复：添加超时诊断日志
+          final taskAge = DateTime.now().toUtc().difference(task.createdAt);
+          const timeoutDuration = Duration(minutes: 10);
+          final remaining = timeoutDuration - taskAge;
+          imLog(
+            '   ⏳ ${task.conversationBareJid} 未加入，继续等待\n'
+            '      任务创建时间: ${task.createdAt}\n'
+            '      已等待: ${taskAge.inMinutes}分${taskAge.inSeconds % 60}秒\n'
+            '      剩余超时: ${remaining.isNegative ? "已超时" : "${remaining.inMinutes}分${remaining.inSeconds % 60}秒"}',
+            tag: _tag,
+          );
+        }
+      }
+
+      // 4. 执行已激活的任务
+      if (activatedCount > 0) {
+        imLog('▶️ 开始执行 $activatedCount 个已激活的任务...', tag: _tag);
+        await _executePendingTasks();
+      }
+
+      return pendingTasks.length;
+    } catch (e, stack) {
+      imLogError('恢复待群加入任务失败', tag: _tag, error: e, stackTrace: stack);
+      return 0;
+    }
+  }
+
   /// 初始化同步元数据
+  ///
+  /// 🔧 修复：使用消息时间戳而非会话 updatedAt
+  /// 覆盖安装场景下，updatedAt 可能是会话创建时间或置顶操作时间，
+  /// 而非最后消息的实际时间戳，导致无法正确拉取历史消息。
   Future<void> _initializeSyncMeta() async {
     final existingMeta = await _syncMetaDao.getAllEnabled();
     if (existingMeta.isNotEmpty) {
@@ -1042,9 +1132,39 @@ class MamManagerImpl implements MamManager {
 
     imLog('📊 初始化同步元数据...', tag: _tag);
     final conversations = await _conversationsDao.getAllConversations();
-    final conversationData = conversations
-        .map((c) => (conversationBareJid: c.bareJid, updatedAt: c.updatedAt))
-        .toList();
+
+    // 🔧 修复：使用消息时间戳而非会话 updatedAt
+    final conversationData = <({String conversationBareJid, DateTime updatedAt})>[];
+
+    for (final c in conversations) {
+      DateTime syncStartTime;
+
+      // 优先使用最后一条消息的时间戳
+      final lastMessage = await _messagesDao.getLastMessage(c.bareJid);
+      if (lastMessage != null) {
+        syncStartTime = DateTime.fromMillisecondsSinceEpoch(
+          lastMessage.timestamp,
+          isUtc: true,
+        );
+        imLog('📊 会话 ${c.bareJid}: 使用消息时间戳 $syncStartTime', tag: _tag);
+      } else if (c.lastMessageTimestamp > 0) {
+        // 回退：使用会话中记录的最后消息时间戳
+        syncStartTime = DateTime.fromMillisecondsSinceEpoch(
+          c.lastMessageTimestamp,
+          isUtc: true,
+        );
+        imLog('📊 会话 ${c.bareJid}: 使用会话记录时间戳 $syncStartTime', tag: _tag);
+      } else {
+        // 最终回退：使用当前时间减去 1 天（新会话）
+        syncStartTime = DateTime.now().toUtc().subtract(const Duration(days: 1));
+        imLog('📊 会话 ${c.bareJid}: 新会话，从1天前开始', tag: _tag);
+      }
+
+      conversationData.add((
+        conversationBareJid: c.bareJid,
+        updatedAt: syncStartTime,
+      ));
+    }
 
     await _syncMetaDao.initFromConversations(conversationData);
     imLog('📊 初始化了 ${conversationData.length} 个同步元数据', tag: _tag);
@@ -1255,35 +1375,56 @@ class MamManagerImpl implements MamManager {
     // 2. 清理过期的待处理请求
     _cleanupExpiredPendingMam();
 
-    // 3. 检查是否有待处理的 MAM 请求
-    final pending = _pendingMucMam.remove(roomBareJid);
-    if (pending != null) {
+    // 3. 🔧 修复：优先检查持久化的待处理任务（数据库）
+    final pendingTask = await _tasksDao.getPendingMucJoinTask(roomBareJid);
+    if (pendingTask != null) {
       imLog(
-        '🔄 群 $roomBareJid 有待处理的 MAM 请求，开始执行\n'
-        '   afterId: ${pending.afterId}\n'
-        '   beforeId: ${pending.beforeId}\n'
-        '   max: ${pending.max}',
+        '🔄 群 $roomBareJid 有持久化的待处理 MAM 任务 (id=${pendingTask.id})，激活执行\n'
+        '   startStanzaId: ${pendingTask.startStanzaId}\n'
+        '   endStanzaId: ${pendingTask.endStanzaId}\n'
+        '   maxCount: ${pendingTask.maxCount}',
         tag: _tag,
       );
 
-      // 异步执行 MAM 请求，不阻塞当前流程
-      _doRequestMucMam(
-        roomBareJid,
-        max: pending.max,
-        afterId: pending.afterId,
-        beforeId: pending.beforeId,
-      ).then((result) {
-        if (result.success) {
-          imLogSuccess('🔄 待处理 MAM 完成: $roomBareJid', tag: _tag);
-        } else {
-          imLogWarn('🔄 待处理 MAM 失败: $roomBareJid - ${result.error}', tag: _tag);
-        }
-      });
+      // 激活任务（改为 pending 状态）
+      await _tasksDao.activatePendingMucJoinTask(pendingTask.id);
+
+      // 同时清理内存队列
+      _pendingMucMam.remove(roomBareJid);
+
+      // 触发任务执行
+      _executePendingTasks();
     } else {
-      imLog('   → 该群无待处理的 MAM 请求', tag: _tag);
+      // 4. 检查内存队列（兼容旧逻辑 / 未持久化的请求）
+      final memoryPending = _pendingMucMam.remove(roomBareJid);
+      if (memoryPending != null) {
+        imLog(
+          '🔄 群 $roomBareJid 内存队列有待处理 MAM 请求，开始执行\n'
+          '   afterId: ${memoryPending.afterId}\n'
+          '   beforeId: ${memoryPending.beforeId}\n'
+          '   max: ${memoryPending.max}',
+          tag: _tag,
+        );
+
+        // 异步执行 MAM 请求，不阻塞当前流程
+        _doRequestMucMam(
+          roomBareJid,
+          max: memoryPending.max,
+          afterId: memoryPending.afterId,
+          beforeId: memoryPending.beforeId,
+        ).then((result) {
+          if (result.success) {
+            imLogSuccess('🔄 待处理 MAM 完成: $roomBareJid', tag: _tag);
+          } else {
+            imLogWarn('🔄 待处理 MAM 失败: $roomBareJid - ${result.error}', tag: _tag);
+          }
+        });
+      } else {
+        imLog('   → 该群无待处理的 MAM 请求', tag: _tag);
+      }
     }
 
-    // 4. 重置同步元数据
+    // 5. 重置同步元数据
     await _tasksDao.cancelAllForConversation(roomBareJid);
     await _syncMetaDao.reset(roomBareJid);
     await _syncMetaDao.updateLastSyncedUntil(roomBareJid, DateTime.now().toUtc());
@@ -1303,7 +1444,7 @@ class MamManagerImpl implements MamManager {
     imLog('🗑️ 清理会话同步数据 $conversationBareJid', tag: _tag);
 
     try {
-      // 清理待处理队列
+      // 清理待处理队列（内存）
       _pendingMucMam.remove(conversationBareJid);
 
       final cancelledCount =
@@ -1316,6 +1457,13 @@ class MamManagerImpl implements MamManager {
           await _tasksDao.deleteAllForConversation(conversationBareJid);
       if (deletedCount > 0) {
         imLog('🗑️ 删除 $deletedCount 个同步任务', tag: _tag);
+      }
+
+      // 🔧 修复：明确删除 pending_muc_join 状态的任务
+      final pendingMucJoinDeleted =
+          await _tasksDao.deletePendingMucJoinTask(conversationBareJid);
+      if (pendingMucJoinDeleted > 0) {
+        imLog('🗑️ 删除 $pendingMucJoinDeleted 个待群加入任务', tag: _tag);
       }
 
       await _syncMetaDao.reset(conversationBareJid);
@@ -1335,12 +1483,27 @@ class MamManagerImpl implements MamManager {
     if (count > 0) {
       final jids = _pendingMucMam.keys.toList();
       _pendingMucMam.clear();
+
+      // 🔧 修复：同步清理数据库中的待处理任务
+      Future(() async {
+        try {
+          int dbClearedCount = 0;
+          for (final jid in jids) {
+            dbClearedCount += await _tasksDao.deletePendingMucJoinTask(jid);
+          }
+          if (dbClearedCount > 0) {
+            imLog('🧹 已清理数据库中的 $dbClearedCount 个待群加入任务', tag: _tag);
+          }
+        } catch (e) {
+          imLogWarn('清理数据库待处理任务失败: $e', tag: _tag);
+        }
+      });
+
       imLogWarn(
         '🧹 clearPendingMucMam 被调用！\n'
         '   MamManager.hashCode: $hashCode\n'
         '   清空 $count 个待处理请求\n'
-        '   被清空的 JIDs: $jids\n'
-        '   调用栈: ${StackTrace.current}',
+        '   被清空的 JIDs: $jids',
         tag: _tag,
       );
     }
@@ -1350,6 +1513,19 @@ class MamManagerImpl implements MamManager {
   void removePendingMucMam(String roomJid) {
     final normalizedJid = JidHelper.normalizeBareJid(roomJid);
     final removed = _pendingMucMam.remove(normalizedJid);
+
+    // 🔧 修复：同时清理数据库中的待处理任务
+    Future(() async {
+      try {
+        final dbDeleted = await _tasksDao.deletePendingMucJoinTask(normalizedJid);
+        if (dbDeleted > 0) {
+          imLog('🧹 已清理数据库中的 $dbDeleted 个待群加入任务: $normalizedJid', tag: _tag);
+        }
+      } catch (e) {
+        imLogWarn('清理数据库待处理任务失败: $e', tag: _tag);
+      }
+    });
+
     if (removed != null) {
       imLogWarn(
         '🧹 removePendingMucMam 被调用！\n'
