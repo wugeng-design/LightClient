@@ -94,9 +94,9 @@ class UploadService {
   final Logger _logger;
 
   // 文件大小限制 (bytes)
-  static const int maxImageSize = 5 * 1024 * 1024; // 5MB
+  static const int maxImageSize = 50 * 1024 * 1024; // 50MB
   static const int maxVideoSize = 100 * 1024 * 1024; // 100MB
-  static const int maxAudioSize = 20 * 1024 * 1024; // 20MB
+  static const int maxAudioSize = 50 * 1024 * 1024; // 50MB
   static const int maxDocumentSize = 50 * 1024 * 1024; // 50MB
   static const int maxArchiveSize = 100 * 1024 * 1024; // 100MB
 

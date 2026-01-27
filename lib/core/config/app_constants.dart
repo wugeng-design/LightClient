@@ -62,7 +62,7 @@ class AppLimits {
   // ========== 文件上传 ==========
 
   /// 最大文件大小 (MB)
-  static const int maxFileSizeMB = 50;
+  static const int maxFileSizeMB = 100;
 
   /// 支持的文件类型
   static const List<String> supportedFileTypes = [

@@ -272,7 +272,6 @@ class ImConfig {
   /// IM 最大文件大小（MB）
   ///
   /// IM 聊天中发送文件的大小限制
-  /// 与 AppLimits.maxFileSizeMB 保持一致
   final int imMaxFileSizeMb;
 
   /// IM 最大图片大小（MB）
@@ -424,9 +423,9 @@ class ImConfig {
     this.discoverAffiliatedGroups = true, // 启用客户端回退方案
     // 文件上传 (XEP-0363) - httpUploadDomain 从用户 JID 动态获取
     this.fileUploadTimeoutSec = 120,
-    this.imMaxFileSizeMb = 50, // 与 AppLimits.maxFileSizeMB 一致
-    this.imMaxImageSizeMb = 15, // 图片压缩后限制 15MB（适应高端手机大图）
-    this.imMaxVideoSizeMb = 50, // 视频不压缩，限制 50MB
+    this.imMaxFileSizeMb = 100, // 文件限制 100MB
+    this.imMaxImageSizeMb = 50, // 图片限制 50MB
+    this.imMaxVideoSizeMb = 300, // 视频限制 300MB
     this.imImageCompressionQuality = 85, // 约等于 AppConfig 的 'medium'
     this.imThumbnailMaxSize = 200,
     this.allowSelfSignedCert = true, // 实际值由 fromSettings() 从 AppSettings 获取

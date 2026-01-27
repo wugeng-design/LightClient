@@ -146,9 +146,14 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.inbox_outlined, size: 64, color: theme.textSecondary),
+          Icon(Icons.school_outlined, size: 64, color: theme.textSecondary),
           const SizedBox(height: 16),
-          Text(l10n.noData, style: AppTypography.titleMedium.copyWith(color: theme.textSecondary)),
+          Text(l10n.homeWelcome, style: AppTypography.titleMedium.copyWith(color: theme.textPrimary)),
+          const SizedBox(height: 8),
+          Text(
+            '您目前没有待学习的课程',
+            style: AppTypography.bodyMedium.copyWith(color: theme.textSecondary),
+          ),
         ],
       ),
     );
