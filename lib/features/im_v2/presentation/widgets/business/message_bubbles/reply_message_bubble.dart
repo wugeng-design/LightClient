@@ -13,6 +13,7 @@ import '../../../../domain/entities/im_message.dart';
 import '../../../../domain/utils/message_format_parser.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
+import '../message_detail_overlay.dart';
 
 /// 回复消息气泡
 ///
@@ -66,7 +67,11 @@ class ReplyMessageBubble extends StatelessWidget {
         : colors.messageBubbleReceived;
 
     // Figma 设计稿：消息气泡和引用区域是分离的，引用在下方
-    return Column(
+    return GestureDetector(
+      onDoubleTap: () {
+        showMessageDetailOverlay(context: context, text: message.text);
+      },
+      child: Column(
       crossAxisAlignment: isSentByMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -104,7 +109,23 @@ class ReplyMessageBubble extends StatelessWidget {
         // 引用区域（在消息下方，间距 4px）
         const SizedBox(height: 4),
         GestureDetector(
-          onTap: onReplyTap,
+          onTap: () {
+            // 点击引用区域：全屏显示被引用消息的内容
+            final original = originalMessage;
+            String? displayText;
+
+            if (original != null && !original.isRetracted) {
+              // 使用原消息内容（转换为纯文本）
+              displayText = ImMessageFormatParser.getPlainText(original.body);
+            } else {
+              // 使用 fallback 数据
+              displayText = fallbackBody;
+            }
+
+            if (displayText != null && displayText.isNotEmpty) {
+              showMessageDetailOverlay(context: context, text: displayText);
+            }
+          },
           child: Container(
             constraints: BoxConstraints(maxWidth: maxWidth),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -120,6 +141,7 @@ class ReplyMessageBubble extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 

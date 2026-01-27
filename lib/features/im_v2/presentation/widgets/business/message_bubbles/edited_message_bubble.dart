@@ -7,6 +7,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import '../../../../../../core/i18n/app_localizations.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
+import '../message_detail_overlay.dart';
 import '../message_failed_indicator.dart';
 
 /// 已编辑消息气泡
@@ -35,14 +36,19 @@ class EditedMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
-    final textColor = isSentByMe ? colors.onPrimary : colors.textPrimary;
+    // 文字统一使用深色
+    final textColor = colors.textPrimary;
     final bubbleColor = isSentByMe
         ? colors.messageBubbleSent
         : colors.messageBubbleReceived;
 
     // 注意：不要在这里设置 margin 和 alignment
     // flutter_chat_ui 的 ChatMessage 组件已经处理了消息的对齐和间距
-    return Container(
+    return GestureDetector(
+      onDoubleTap: () {
+        showMessageDetailOverlay(context: context, text: message.text);
+      },
+      child: Container(
       constraints: MessageStyles.bubbleConstraints,
       padding: MessageStyles.bubblePadding,
       decoration: MessageStyles.bubble(
@@ -65,14 +71,14 @@ class EditedMessageBubble extends StatelessWidget {
           _buildTimeAndStatus(context, colors),
         ],
       ),
+      ),
     );
   }
 
   /// 构建状态行（微信风格：不显示时间，只显示已编辑标记和状态图标）
   Widget _buildTimeAndStatus(BuildContext context, ImColorScheme colors) {
-    final secondaryColor = isSentByMe
-        ? colors.onPrimary.withValues(alpha: 0.7)
-        : colors.textSecondary;
+    // 已编辑文字统一使用深色
+    final secondaryColor = colors.textSecondary;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
