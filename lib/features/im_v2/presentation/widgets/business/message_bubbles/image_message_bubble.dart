@@ -5,24 +5,34 @@
 ///
 /// 功能：
 /// - 显示图片缩略图/原图
+/// - 接收图片时自动预下载到本地缓存
+/// - 下载进度显示
 /// - 加载占位符和错误状态
 /// - 点击查看大图
 /// - 显示发送状态
 /// - 显示上传进度（乐观更新）
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:dio/dio.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:crypto/crypto.dart';
 
+import 'package:arise_edx/core/http/http_client_adapter_io.dart'
+    if (dart.library.html) 'package:arise_edx/core/http/http_client_adapter_stub.dart';
 import '../../../../../../core/i18n/app_localizations.dart';
+import '../../../../core/logging/im_logger.dart';
 import '../../../pages/media/image_preview_page.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
 import '../media_upload_overlay.dart';
 
 /// 图片消息气泡
-class ImageMessageBubble extends StatelessWidget {
+class ImageMessageBubble extends StatefulWidget {
   const ImageMessageBubble({
     super.key,
     required this.message,
@@ -76,6 +86,233 @@ class ImageMessageBubble extends StatelessWidget {
   static void clearCache() => _sizeCache.clear();
 
   @override
+  State<ImageMessageBubble> createState() => _ImageMessageBubbleState();
+}
+
+class _ImageMessageBubbleState extends State<ImageMessageBubble> {
+  /// 下载状态
+  bool _isDownloading = false;
+  double _downloadProgress = 0.0;
+  String? _localCachePath;
+  bool _downloadFailed = false;
+  CancelToken? _cancelToken;
+
+  /// 获取图片 URL
+  String get _imageUrl {
+    final fileUrl = widget.message.metadata?['fileUrl'] as String?;
+    return (fileUrl?.isNotEmpty == true) ? fileUrl! : widget.message.source;
+  }
+
+  /// 是否需要下载（网络图片）
+  bool get _needsDownload {
+    final url = _imageUrl;
+    if (url.isEmpty) return false;
+    if (url.startsWith('file://') || url.startsWith('/')) {
+      return false;
+    }
+    return url.startsWith('https://') || url.startsWith('http://');
+  }
+
+  /// 是否已有本地文件
+  bool get _hasLocalFile {
+    final localFilePath =
+        widget.message.metadata?['localFilePath'] as String?;
+    if (localFilePath != null && localFilePath.isNotEmpty) {
+      return true;
+    }
+    return _localCachePath != null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _checkAndDownload();
+  }
+
+  @override
+  void dispose() {
+    _cancelToken?.cancel();
+    super.dispose();
+  }
+
+  /// 检查缓存状态并启动下载
+  Future<void> _checkAndDownload() async {
+    // 发送的消息有本地文件，不需要下载
+    final localFilePath =
+        widget.message.metadata?['localFilePath'] as String?;
+    if (localFilePath != null && localFilePath.isNotEmpty) {
+      final file = File(localFilePath.startsWith('file://')
+          ? localFilePath.substring(7)
+          : localFilePath);
+      if (await file.exists()) {
+        if (mounted) {
+          setState(() {
+            _localCachePath = file.path;
+          });
+        }
+        return;
+      }
+    }
+
+    // 本地文件路径（source 是本地路径）
+    final source = widget.message.source;
+    if (source.startsWith('/') || source.startsWith('file://')) {
+      final path = source.startsWith('file://') ? source.substring(7) : source;
+      final file = File(path);
+      if (await file.exists()) {
+        if (mounted) {
+          setState(() {
+            _localCachePath = path;
+          });
+        }
+        return;
+      }
+    }
+
+    // 检查是否已有缓存
+    final cachedPath = await _getCachedFilePath();
+    if (cachedPath != null) {
+      if (mounted) {
+        setState(() {
+          _localCachePath = cachedPath;
+        });
+      }
+      return;
+    }
+
+    // 需要下载：WiFi 下自动下载
+    if (_needsDownload) {
+      final isWifi = await _isWifiConnected();
+      if (isWifi) {
+        _startDownload();
+      }
+    }
+  }
+
+  /// 获取已缓存的文件路径
+  Future<String?> _getCachedFilePath() async {
+    final url = _imageUrl;
+    if (url.isEmpty) return null;
+
+    final cacheDir = await getTemporaryDirectory();
+    final hash = _getCacheHash(url);
+    final ext = _getExtension(url);
+    final localPath = '${cacheDir.path}/image_cache/image_$hash.$ext';
+    final file = File(localPath);
+
+    if (await file.exists()) {
+      final size = await file.length();
+      // 文件大于 1KB 才认为有效
+      if (size > 1024) {
+        return localPath;
+      }
+    }
+    return null;
+  }
+
+  /// 生成缓存 hash
+  String _getCacheHash(String url) {
+    final cacheKey = widget.message.metadata?['cacheKey'] as String?;
+    if (cacheKey != null && cacheKey.isNotEmpty) {
+      return md5.convert(utf8.encode(cacheKey)).toString();
+    }
+    return md5.convert(utf8.encode(url)).toString();
+  }
+
+  /// 获取文件扩展名
+  String _getExtension(String url) {
+    try {
+      final ext = url.split('.').last.split('?').first.toLowerCase();
+      if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].contains(ext)) {
+        return ext;
+      }
+    } catch (_) {}
+    return 'jpg';
+  }
+
+  /// 检查是否使用 WiFi 连接
+  Future<bool> _isWifiConnected() async {
+    try {
+      final results = await Connectivity().checkConnectivity();
+      return results.contains(ConnectivityResult.wifi) ||
+          results.contains(ConnectivityResult.ethernet);
+    } catch (e) {
+      return true;
+    }
+  }
+
+  /// 开始下载图片
+  Future<void> _startDownload() async {
+    if (_isDownloading) return;
+
+    final url = _imageUrl;
+    if (url.isEmpty) return;
+
+    setState(() {
+      _isDownloading = true;
+      _downloadProgress = 0.0;
+      _downloadFailed = false;
+    });
+
+    try {
+      final cacheDir = await getTemporaryDirectory();
+      final hash = _getCacheHash(url);
+      final ext = _getExtension(url);
+      final localPath = '${cacheDir.path}/image_cache/image_$hash.$ext';
+      final file = File(localPath);
+
+      await file.parent.create(recursive: true);
+
+      imLog('开始下载图片: $url', tag: 'ImageMessage');
+
+      final dio = Dio();
+      dio.httpClientAdapter = createTrustAllCertAdapter();
+      _cancelToken = CancelToken();
+
+      await dio.download(
+        url,
+        localPath,
+        cancelToken: _cancelToken,
+        onReceiveProgress: (received, total) {
+          if (total != -1 && mounted) {
+            setState(() {
+              _downloadProgress = received / total;
+            });
+          }
+        },
+      );
+
+      final downloadedSize = await file.length();
+      if (downloadedSize < 1024) {
+        await file.delete();
+        throw Exception('下载的图片文件无效 (${downloadedSize}B)');
+      }
+
+      imLog('图片下载完成: $localPath (${downloadedSize ~/ 1024}KB)',
+          tag: 'ImageMessage');
+
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _localCachePath = localPath;
+        });
+      }
+    } catch (e) {
+      if (e is DioException && e.type == DioExceptionType.cancel) {
+        imLog('图片下载已取消', tag: 'ImageMessage');
+      } else {
+        imLogWarn('图片下载失败: $e', tag: 'ImageMessage');
+      }
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _downloadFailed = true;
+        });
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
     final screenWidth = MediaQuery.of(context).size.width;
@@ -92,25 +329,34 @@ class ImageMessageBubble extends StatelessWidget {
       width: displaySize.width,
       height: displaySize.height,
       child: GestureDetector(
-        onTap: onTap ?? () => _showFullImage(context),
+        onTap: _onTap,
         child: Stack(
           children: [
             // 图片容器
             ClipRRect(
-              borderRadius: isSentByMe
+              borderRadius: widget.isSentByMe
                   ? MessageStyles.bubbleRadiusSent
                   : MessageStyles.bubbleRadiusReceived,
               child: _buildImage(colors, displaySize),
             ),
+            // 下载进度遮罩
+            if (_isDownloading) _buildDownloadOverlay(colors, displaySize),
+            // 下载按钮（未下载时）
+            if (!_hasLocalFile && _needsDownload && !_isDownloading && !_downloadFailed)
+              _buildDownloadButton(colors, displaySize),
+            // 重试按钮（下载失败时）
+            if (_downloadFailed && !_hasLocalFile)
+              _buildRetryButton(colors, displaySize),
             // Phase 20: 上传进度遮罩（乐观更新）
-            if (uploadTaskId != null && isSentByMe)
+            if (widget.uploadTaskId != null && widget.isSentByMe)
               MediaUploadOverlay(
-                uploadTaskId: uploadTaskId!,
-                onCancel: onCancelUpload,
-                onRetry: onRetryUpload,
+                uploadTaskId: widget.uploadTaskId!,
+                onCancel: widget.onCancelUpload,
+                onRetry: widget.onRetryUpload,
               ),
             // 发送状态指示器（上传完成后显示）
-            if (isSentByMe && uploadTaskId == null) _buildStatusIndicator(colors, displaySize),
+            if (widget.isSentByMe && widget.uploadTaskId == null)
+              _buildStatusIndicator(colors, displaySize),
           ],
         ),
       ),
@@ -121,15 +367,16 @@ class ImageMessageBubble extends StatelessWidget {
   ///
   /// 缓存键：messageId_maxWidth（支持横竖屏切换）
   Size _getDisplaySize(double maxWidth) {
-    final cacheKey = '${message.id}_${maxWidth.toInt()}';
-    return _sizeCache.putIfAbsent(cacheKey, () => _calculateDisplaySize(maxWidth));
+    final cacheKey = '${widget.message.id}_${maxWidth.toInt()}';
+    return ImageMessageBubble._sizeCache
+        .putIfAbsent(cacheKey, () => _calculateDisplaySize(maxWidth));
   }
 
   /// 计算显示尺寸（实际计算逻辑）
   Size _calculateDisplaySize(double maxWidth) {
     // 没有尺寸信息时使用默认尺寸（如 OOB 消息）
-    final width = message.width ?? _defaultSize;
-    final height = message.height ?? _defaultSize;
+    final width = widget.message.width ?? ImageMessageBubble._defaultSize;
+    final height = widget.message.height ?? ImageMessageBubble._defaultSize;
 
     // 计算缩放比例
     double scale = 1.0;
@@ -143,8 +390,10 @@ class ImageMessageBubble extends StatelessWidget {
       scale = MessageStyles.imageMaxHeight / height;
     }
 
-    final displayWidth = (width * scale).clamp(MessageStyles.imageMinSize, maxWidth);
-    final displayHeight = (height * scale).clamp(MessageStyles.imageMinSize, MessageStyles.imageMaxHeight);
+    final displayWidth =
+        (width * scale).clamp(MessageStyles.imageMinSize, maxWidth);
+    final displayHeight = (height * scale)
+        .clamp(MessageStyles.imageMinSize, MessageStyles.imageMaxHeight);
 
     return Size(displayWidth, displayHeight);
   }
@@ -154,7 +403,22 @@ class ImageMessageBubble extends StatelessWidget {
 
   /// 构建图片
   Widget _buildImage(ImColorScheme colors, Size displaySize) {
-    final imageUrl = message.source;
+    // 优先使用本地缓存
+    if (_localCachePath != null) {
+      return Image.file(
+        File(_localCachePath!),
+        width: displaySize.width,
+        height: displaySize.height,
+        fit: BoxFit.cover,
+        cacheWidth: _thumbnailMaxSize,
+        cacheHeight: _thumbnailMaxSize,
+        errorBuilder: (context, error, stackTrace) {
+          return _buildErrorPlaceholder(colors, displaySize);
+        },
+      );
+    }
+
+    final imageUrl = widget.message.source;
 
     if (imageUrl.isEmpty) {
       return _buildErrorPlaceholder(colors, displaySize);
@@ -165,21 +429,19 @@ class ImageMessageBubble extends StatelessWidget {
       return _buildLocalImage(colors, displaySize, imageUrl);
     }
 
-    // 网络图片优化策略：
-    // 1. maxWidthDiskCache/maxHeightDiskCache: 下载后压缩存储到磁盘
-    //    - 只在首次下载时执行压缩
-    //    - 后续读取的是已压缩的小图，避免每次解码大图
-    // 2. memCacheWidth/memCacheHeight: 进一步限制内存中尺寸
-    //    - 在内存中只保留显示所需的尺寸
+    // 网络图片：如果正在下载或需要下载，显示占位符
+    if (_isDownloading || (_needsDownload && !_hasLocalFile)) {
+      return _buildLoadingPlaceholder(colors, displaySize);
+    }
+
+    // 网络图片（CachedNetworkImage 作为 fallback）
     return CachedNetworkImage(
       imageUrl: imageUrl,
       width: displaySize.width,
       height: displaySize.height,
       fit: BoxFit.cover,
-      // 磁盘缓存：存储压缩后的图片（关键优化）
       maxWidthDiskCache: _thumbnailMaxSize,
       maxHeightDiskCache: _thumbnailMaxSize,
-      // 内存缓存：进一步限制内存占用
       memCacheWidth: _thumbnailMaxSize,
       memCacheHeight: _thumbnailMaxSize,
       placeholder: (context, url) =>
@@ -206,6 +468,102 @@ class ImageMessageBubble extends StatelessWidget {
     );
   }
 
+  /// 构建下载进度遮罩
+  Widget _buildDownloadOverlay(ImColorScheme colors, Size displaySize) {
+    return Positioned.fill(
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.5),
+          borderRadius: widget.isSentByMe
+              ? MessageStyles.bubbleRadiusSent
+              : MessageStyles.bubbleRadiusReceived,
+        ),
+        child: Center(
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CircularProgressIndicator(
+                  value: _downloadProgress > 0 ? _downloadProgress : null,
+                  strokeWidth: 3,
+                  color: Colors.white,
+                ),
+                Text(
+                  '${(_downloadProgress * 100).toInt()}%',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建下载按钮
+  Widget _buildDownloadButton(ImColorScheme colors, Size displaySize) {
+    return Positioned.fill(
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.3),
+          borderRadius: widget.isSentByMe
+              ? MessageStyles.bubbleRadiusSent
+              : MessageStyles.bubbleRadiusReceived,
+        ),
+        child: Center(
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.5),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.download_rounded,
+              color: Colors.white,
+              size: 28,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建重试按钮
+  Widget _buildRetryButton(ImColorScheme colors, Size displaySize) {
+    return Positioned.fill(
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.3),
+          borderRadius: widget.isSentByMe
+              ? MessageStyles.bubbleRadiusSent
+              : MessageStyles.bubbleRadiusReceived,
+        ),
+        child: Center(
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.5),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.refresh_rounded,
+              color: Colors.white,
+              size: 28,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 构建加载占位符
   Widget _buildLoadingPlaceholder(ImColorScheme colors, Size displaySize) {
     return Container(
@@ -213,13 +571,10 @@ class ImageMessageBubble extends StatelessWidget {
       height: displaySize.height,
       color: colors.messageBubbleReceived,
       child: Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: colors.textTertiary,
-          ),
+        child: Icon(
+          Icons.image_outlined,
+          size: 48,
+          color: colors.textTertiary,
         ),
       ),
     );
@@ -253,7 +608,7 @@ class ImageMessageBubble extends StatelessWidget {
 
   /// 构建状态指示器
   Widget _buildStatusIndicator(ImColorScheme colors, Size displaySize) {
-    final status = message.status;
+    final status = widget.message.status;
     if (status == null) return const SizedBox.shrink();
 
     IconData icon;
@@ -315,30 +670,57 @@ class ImageMessageBubble extends StatelessWidget {
     return null;
   }
 
+  /// 点击处理
+  void _onTap() {
+    // 正在下载：不响应点击
+    if (_isDownloading) {
+      return;
+    }
+
+    // 下载失败或未下载：触发下载
+    if (_downloadFailed || (!_hasLocalFile && _needsDownload)) {
+      _startDownload();
+      return;
+    }
+
+    // 自定义点击回调
+    if (widget.onTap != null) {
+      widget.onTap!();
+      return;
+    }
+
+    // 默认：显示大图
+    _showFullImage(context);
+  }
+
   /// 显示大图预览
   void _showFullImage(BuildContext context) {
-    if (message.source.isEmpty) return;
+    if (widget.message.source.isEmpty && _localCachePath == null) return;
 
     // 优先使用 metadata 中的原图 URL，否则使用 source（可能是缩略图）
-    final fileUrl = message.metadata?['fileUrl'] as String?;
-    final fullImageUrl = fileUrl?.isNotEmpty == true ? fileUrl! : message.source;
+    final fileUrl = widget.message.metadata?['fileUrl'] as String?;
+    final fullImageUrl =
+        fileUrl?.isNotEmpty == true ? fileUrl! : widget.message.source;
 
-    // 从 metadata 获取本地文件路径（用于优先加载本地文件）
-    final localFilePath = message.metadata?['localFilePath'] as String?;
+    // 优先使用已下载的本地缓存
+    String? localFilePath = _localCachePath;
+    if (localFilePath == null) {
+      localFilePath = widget.message.metadata?['localFilePath'] as String?;
+    }
 
     // 从 URL 获取文件名（ImageMessage 没有 name 属性）
-    final fileName = _extractFileNameFromUrl(fullImageUrl) ?? 'image_${message.id}.jpg';
+    final fileName =
+        _extractFileNameFromUrl(fullImageUrl) ?? 'image_${widget.message.id}.jpg';
 
-    // 注：IM 消息暂不使用 MD5 转换，待验证后再启用
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => ImagePreviewPage(
           imageUrl: fullImageUrl,
-          heroTag: 'image_${message.id}',
+          heroTag: 'image_${widget.message.id}',
           fileName: fileName,
           localFilePath: localFilePath,
-          messageId: message.id, // 用于清理数据库中不存在的本地文件路径
-          onLocalFileNotFound: onLocalFileNotFound, // 兼容旧的回调方式
+          messageId: widget.message.id,
+          onLocalFileNotFound: widget.onLocalFileNotFound,
         ),
       ),
     );
