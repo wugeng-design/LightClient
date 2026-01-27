@@ -255,6 +255,11 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
     AppThemeExtension theme,
     AppLocalizations l10n,
   ) {
+    // 如果章节没有课程，不显示
+    if (chapter.lessons.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

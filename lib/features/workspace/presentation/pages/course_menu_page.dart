@@ -88,7 +88,7 @@ class CourseMenuPage extends ConsumerWidget {
                   _buildIconButton(
                     context: context,
                     theme: theme,
-                    imageAsset: 'assets/workspace_icons/my_homeworks.png',
+                    imageAsset: 'assets/workspace_icons/my_schedule.png',
                     label: '我的课表',
                     onTap: () {
                       Navigator.of(context).push(
@@ -102,7 +102,7 @@ class CourseMenuPage extends ConsumerWidget {
                     _buildIconButton(
                       context: context,
                       theme: theme,
-                      imageAsset: 'assets/workspace_icons/students_detail.png',
+                      imageAsset: 'assets/workspace_icons/teacher_schedule.png',
                       label: '教师课表',
                       onTap: () {
                         Navigator.of(context).push(
@@ -116,7 +116,7 @@ class CourseMenuPage extends ConsumerWidget {
                     _buildIconButton(
                       context: context,
                       theme: theme,
-                      imageAsset: 'assets/workspace_icons/class_list.png',
+                      imageAsset: 'assets/workspace_icons/class_schedule.png',
                       label: '班级课表',
                       onTap: () {
                         Navigator.of(context).push(
