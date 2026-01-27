@@ -5,9 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/config/app_settings.dart';
 import '../../../core/core.dart';
 import '../../../core/storage/app_config_storage.dart';
 import '../../../features/profile/presentation/pages/agreement_page.dart';
@@ -339,14 +337,6 @@ class _AgreementContentViewState extends ConsumerState<_AgreementContentView> {
     }
   }
 
-  Future<void> _openInBrowser() async {
-    final url = '${AppSettings.apiBaseUrl}${widget.type.endpoint}';
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(ref);
@@ -387,12 +377,7 @@ class _AgreementContentViewState extends ConsumerState<_AgreementContentView> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.open_in_browser),
-                          color: theme.textPrimary,
-                          tooltip: l10n.openInBrowser,
-                          onPressed: _openInBrowser,
-                        ),
+                        const SizedBox(width: 48), // 占位，保持标题居中
                       ],
                     ),
                   ),
