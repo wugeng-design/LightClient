@@ -174,6 +174,58 @@ class NetworkRestoredEvent extends IMEvent {
   String toString() => 'NetworkRestoredEvent()';
 }
 
+/// 🔧 优化：预判性重连事件
+///
+/// 当应用从长时间后台（> 5分钟）恢复时发出
+/// 表示将直接断开并重建连接，而非等待 Ping 验证
+class PredictiveReconnectEvent extends IMEvent {
+  /// 后台持续时间
+  final Duration backgroundDuration;
+
+  /// 触发原因描述
+  final String reason;
+
+  final DateTime _timestamp;
+
+  PredictiveReconnectEvent({
+    required this.backgroundDuration,
+    required this.reason,
+  }) : _timestamp = DateTime.now();
+
+  @override
+  DateTime get timestamp => _timestamp;
+
+  @override
+  String toString() =>
+      'PredictiveReconnectEvent(background: ${backgroundDuration.inMinutes}min, reason: $reason)';
+}
+
+/// 🔧 优化：快速恢复失败事件
+///
+/// 当应用从中等时长后台（30s - 5min）恢复后
+/// 快速验证 Ping 失败时发出，表示将触发重连
+class FastRecoveryFailedEvent extends IMEvent {
+  /// 后台持续时间
+  final Duration backgroundDuration;
+
+  /// 失败原因描述
+  final String reason;
+
+  final DateTime _timestamp;
+
+  FastRecoveryFailedEvent({
+    required this.backgroundDuration,
+    required this.reason,
+  }) : _timestamp = DateTime.now();
+
+  @override
+  DateTime get timestamp => _timestamp;
+
+  @override
+  String toString() =>
+      'FastRecoveryFailedEvent(background: ${backgroundDuration.inSeconds}s, reason: $reason)';
+}
+
 /// System error event
 ///
 /// 用于传播各层捕获的错误，统一错误处理。

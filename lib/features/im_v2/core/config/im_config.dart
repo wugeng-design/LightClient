@@ -80,7 +80,11 @@ class ImConfig {
   /// 当应用在后台或用户无交互时，使用较长的心跳间隔
   /// 减少电量消耗
   ///
-  /// 参考：Conversations PING_MAX_INTERVAL = 300
+  /// 🔧 优化：从 300s 调整为 120s
+  /// 原因：移动端后台 5 分钟后 NAT/防火墙可能关闭空闲连接
+  /// 120s 间隔可以更好维持 NAT 映射，减少回前台时的断线概率
+  ///
+  /// 参考：Conversations PING_MAX_INTERVAL = 300（但移动端建议更短）
   final int pingMaxIntervalSec;
 
   /// Ping 超时时间（秒）- 正常模式
@@ -102,6 +106,35 @@ class ImConfig {
   ///
   /// 参考：Conversations POST_CONNECTIVITY_CHANGE_PING_INTERVAL = 30
   final int postConnectivityChangePingDelaySec;
+
+  // === 🔧 前台恢复优化 ===
+
+  /// 预判性重连阈值（秒）
+  ///
+  /// 后台时间超过此阈值时，回前台后直接断开重建连接
+  /// 不依赖 Ping 检测，最快恢复连接
+  ///
+  /// 原因：移动端后台超过 5 分钟后，TCP 连接很可能已被 NAT/防火墙静默关闭
+  /// 与其等待 Ping 超时再重连，不如直接重建连接更快
+  ///
+  /// 默认 300 秒（5 分钟）
+  final int predictiveReconnectThresholdSec;
+
+  /// 快速恢复 Ping 超时（秒）
+  ///
+  /// 回前台时使用的快速 Ping 超时时间
+  /// 比正常 Ping 超时更短，快速失败快速重连
+  ///
+  /// 默认 2 秒（比 lowPingTimeoutSec 略长，给网络恢复一点时间）
+  final int fastRecoveryPingTimeoutSec;
+
+  /// 快速恢复模式下单次失败即重连
+  ///
+  /// 启用后，回前台的快速验证 Ping 失败一次即触发重连
+  /// 不等待第二次失败（正常模式需要连续 2 次失败）
+  ///
+  /// 默认 true
+  final bool fastRecoverySingleFailReconnect;
 
   // === 持久化相关 ===
 
@@ -384,10 +417,14 @@ class ImConfig {
     this.pingEnabled = true,
     this.pingIntervalSec = 30, // 默认值（兼容旧代码）
     this.pingMinIntervalSec = 30, // UI 活跃时：30s，防止 NAT 超时
-    this.pingMaxIntervalSec = 300, // 后台空闲时：5 分钟，节省电量
+    this.pingMaxIntervalSec = 120, // 🔧 优化：后台 2 分钟（原 5 分钟），减少 NAT 超时断线
     this.pingTimeoutSec = 15, // 正常模式：15s 超时
     this.lowPingTimeoutSec = 1, // 推送唤醒后：1s 快速验证
     this.postConnectivityChangePingDelaySec = 30, // 网络恢复后延迟 30s
+    // 🔧 前台恢复优化
+    this.predictiveReconnectThresholdSec = 300, // 后台超过 5 分钟直接重连
+    this.fastRecoveryPingTimeoutSec = 2, // 快速验证 2 秒超时
+    this.fastRecoverySingleFailReconnect = true, // 单次失败即重连
     // 持久化
     this.persistenceQueueMaxSize = 100,
     this.enqueueTimeoutSec = 30,
@@ -544,6 +581,9 @@ class ImConfig {
     int? pingTimeoutSec,
     int? lowPingTimeoutSec,
     int? postConnectivityChangePingDelaySec,
+    int? predictiveReconnectThresholdSec,
+    int? fastRecoveryPingTimeoutSec,
+    bool? fastRecoverySingleFailReconnect,
     int? persistenceQueueMaxSize,
     int? enqueueTimeoutSec,
     int? flushPollIntervalMs,
@@ -603,6 +643,12 @@ class ImConfig {
       lowPingTimeoutSec: lowPingTimeoutSec ?? this.lowPingTimeoutSec,
       postConnectivityChangePingDelaySec: postConnectivityChangePingDelaySec ??
           this.postConnectivityChangePingDelaySec,
+      predictiveReconnectThresholdSec: predictiveReconnectThresholdSec ??
+          this.predictiveReconnectThresholdSec,
+      fastRecoveryPingTimeoutSec:
+          fastRecoveryPingTimeoutSec ?? this.fastRecoveryPingTimeoutSec,
+      fastRecoverySingleFailReconnect: fastRecoverySingleFailReconnect ??
+          this.fastRecoverySingleFailReconnect,
       persistenceQueueMaxSize:
           persistenceQueueMaxSize ?? this.persistenceQueueMaxSize,
       enqueueTimeoutSec: enqueueTimeoutSec ?? this.enqueueTimeoutSec,
