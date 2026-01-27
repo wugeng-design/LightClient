@@ -112,6 +112,12 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   @override
   void initState() {
     super.initState();
+    // 🔍 调试：打印输入框显示条件
+    print('🔍 [ChatDetailPage] conversation.showInputBar: ${widget.conversation.showInputBar}');
+    print('🔍 [ChatDetailPage] conversation.isSystemChat: ${widget.conversation.isSystemChat}');
+    print('🔍 [ChatDetailPage] conversation.isAnnouncementGroup: ${widget.conversation.isAnnouncementGroup}');
+    print('🔍 [ChatDetailPage] conversation.id: ${widget.conversation.id}');
+    print('🔍 [ChatDetailPage] conversation.name: ${widget.conversation.name}');
     // 初始化滚动模式（跳转/正常）
     initScrollMode();
     // v25.3: 订阅用户信息更新事件

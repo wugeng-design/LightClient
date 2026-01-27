@@ -83,15 +83,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           ),
                         ),
                         ProfileSettingItem(
-                          icon: Icons.dark_mode_outlined,
-                          title: l10n.themeSettings,
-                          onTap: () => ProfileDialogs.showThemeDialog(
-                            context,
-                            ref,
-                            l10n,
-                          ),
-                        ),
-                        ProfileSettingItem(
                           icon: Icons.cleaning_services_outlined,
                           title: l10n.clearCache,
                           onTap: () => ProfileDialogs.showClearCacheDialog(

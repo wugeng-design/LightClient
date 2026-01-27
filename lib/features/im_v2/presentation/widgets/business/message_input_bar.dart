@@ -131,8 +131,12 @@ class MessageInputBar extends StatelessWidget {
         maxHeight: 120, // 最多约 5 行
       ),
       decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(6),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: colors.divider,
+          width: 0.5,
+        ),
       ),
       child: _isDesktop ? _buildDesktopTextField() : _buildMobileTextField(),
     );

@@ -274,7 +274,8 @@ class ImageMessageBubble extends StatelessWidget {
           ),
         );
       case chat_core.MessageStatus.sent:
-        icon = Icons.check;
+        // 发送成功不显示对勾
+        return const SizedBox.shrink();
       case chat_core.MessageStatus.delivered:
         icon = Icons.done_all;
       case chat_core.MessageStatus.seen:

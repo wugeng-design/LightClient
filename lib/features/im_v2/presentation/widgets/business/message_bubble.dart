@@ -115,9 +115,8 @@ class MessageBubble extends StatelessWidget {
           ),
         );
       case MessageStatus.sent:
-        icon = Icons.check;
-        color = Colors.black45;
-        break;
+        // 发送成功不显示对勾
+        return const SizedBox.shrink();
       case MessageStatus.delivered:
         icon = Icons.done_all;
         color = Colors.black45;

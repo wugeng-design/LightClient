@@ -109,8 +109,8 @@ class EditedMessageBubble extends StatelessWidget {
         icon = Icons.access_time;
         color = colors.onPrimary.withValues(alpha: 0.5);
       case chat_core.MessageStatus.sent:
-        icon = Icons.check;
-        color = colors.onPrimary.withValues(alpha: 0.7);
+        // 发送成功不显示对勾
+        return const SizedBox.shrink();
       case chat_core.MessageStatus.delivered:
         icon = Icons.done_all;
         color = colors.onPrimary.withValues(alpha: 0.7);
