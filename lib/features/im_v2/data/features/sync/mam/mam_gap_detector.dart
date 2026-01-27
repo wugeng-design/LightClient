@@ -467,7 +467,7 @@ class MamGapDetector {
   ///
   /// 由于 ejabberd mod_muc_mam 不支持 MAM Metadata 查询，
   /// 群聊使用时间对比策略：
-  /// - 如果 lastSyncedUntil 与当前时间差距超过阈值（1分钟），认为可能有空洞
+  /// - 如果 lastSyncedUntil 与当前时间差距超过阈值，认为可能有空洞
   /// - 创建补全任务从 lastSyncedUntil 到现在
   Future<bool> _checkMucGapByTime(String roomBareJid) async {
     final meta = await _syncMetaDao.get(roomBareJid);
@@ -481,14 +481,14 @@ class MamGapDetector {
     final lastSynced = meta!.lastSyncedUntil!;
     final gap = now.difference(lastSynced);
 
-    // 阈值：1 分钟
-    // 如果后台时间超过 1 分钟，可能有消息遗漏
-    const gapThreshold = Duration(minutes: 1);
+    // 🔧 优化：阈值从 1 分钟调整为 30 秒
+    // IM 场景下消息实时性要求高，30 秒可更快检测空洞
+    const gapThreshold = Duration(seconds: 30);
 
     if (gap > gapThreshold) {
       imLog(
           '🔍 群聊 $roomBareJid 有时间空洞 '
-          '(最后同步: $lastSynced, 间隔: ${gap.inMinutes}分钟)',
+          '(最后同步: $lastSynced, 间隔: ${gap.inSeconds}秒)',
           tag: _tag);
 
       await _createGapFillTask(roomBareJid, now);

@@ -17,7 +17,13 @@ enum MamSyncTaskStatus {
   pending,
   inProgress,
   completed,
-  failed;
+  failed,
+
+  /// 🔧 新增：等待群聊加入后执行
+  ///
+  /// 场景：群聊 MAM 请求时群尚未加入，需要持久化等待
+  /// 群加入成功后，通过 onRoomJoined 激活为 pending 状态
+  pendingMucJoin;
 
   String get value {
     switch (this) {
@@ -29,6 +35,8 @@ enum MamSyncTaskStatus {
         return 'completed';
       case MamSyncTaskStatus.failed:
         return 'failed';
+      case MamSyncTaskStatus.pendingMucJoin:
+        return 'pending_muc_join';
     }
   }
 
@@ -42,6 +50,8 @@ enum MamSyncTaskStatus {
         return MamSyncTaskStatus.completed;
       case 'failed':
         return MamSyncTaskStatus.failed;
+      case 'pending_muc_join':
+        return MamSyncTaskStatus.pendingMucJoin;
       default:
         return MamSyncTaskStatus.pending;
     }
@@ -255,10 +265,109 @@ class MamSyncTasksDao extends DatabaseAccessor<AppDatabase>
       'in_progress': 0,
       'completed': 0,
       'failed': 0,
+      'pending_muc_join': 0,
     };
     for (final task in allTasks) {
       stats[task.status] = (stats[task.status] ?? 0) + 1;
     }
     return stats;
+  }
+
+  // ===========================================================================
+  // 🔧 待群加入 MAM 任务持久化支持
+  // ===========================================================================
+
+  /// 创建等待群加入的 MAM 任务
+  ///
+  /// 场景：群聊 MAM 请求时群尚未加入（等待 presence 确认）
+  /// 将请求持久化到数据库，应用重启后可恢复
+  ///
+  /// [roomBareJid] 群聊 JID
+  /// [max] 最大消息数
+  /// [afterId] 增量同步：获取此 stanzaId 之后的消息
+  /// [beforeId] 首次同步：获取此 stanzaId 之前的消息
+  Future<int> createPendingMucJoinTask({
+    required String roomBareJid,
+    int? max,
+    String? afterId,
+    String? beforeId,
+  }) async {
+    final normalizedJid = JidHelper.normalizeBareJid(roomBareJid);
+    if (normalizedJid.isEmpty) {
+      return -1;
+    }
+
+    final now = DateTime.now().toUtc();
+    return await into(mamSyncTasks).insert(
+      MamSyncTasksCompanion(
+        conversationBareJid: Value(normalizedJid),
+        // 使用 stanzaId 范围
+        startStanzaId: Value(afterId),
+        endStanzaId: Value(beforeId),
+        // 时间范围（备用）
+        rangeStartTime: Value(now.subtract(const Duration(days: 1))),
+        rangeEndTime: Value(now),
+        // 最大条数
+        maxCount: Value(max),
+        // 标记为等待群加入
+        status: Value(MamSyncTaskStatus.pendingMucJoin.value),
+        createdAt: Value(now),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// 获取所有等待群加入的任务
+  Future<List<MamSyncTask>> getPendingMucJoinTasks() async {
+    final query = select(mamSyncTasks)
+      ..where((t) => t.status.equals(MamSyncTaskStatus.pendingMucJoin.value))
+      ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
+    return await query.get();
+  }
+
+  /// 获取指定群的等待加入任务
+  Future<MamSyncTask?> getPendingMucJoinTask(String roomBareJid) async {
+    final query = select(mamSyncTasks)
+      ..where((t) => t.conversationBareJid
+          .equals(JidHelper.normalizeBareJid(roomBareJid)))
+      ..where((t) => t.status.equals(MamSyncTaskStatus.pendingMucJoin.value))
+      ..limit(1);
+    return await query.getSingleOrNull();
+  }
+
+  /// 将等待群加入的任务激活为 pending 状态
+  ///
+  /// 群加入成功后调用，让任务执行器开始执行
+  Future<void> activatePendingMucJoinTask(int taskId) async {
+    await (update(mamSyncTasks)..where((t) => t.id.equals(taskId))).write(
+      MamSyncTasksCompanion(
+        status: Value(MamSyncTaskStatus.pending.value),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
+
+  /// 清理过期的等待群加入任务
+  ///
+  /// 默认 10 分钟超时，避免僵尸任务
+  Future<int> cleanupExpiredPendingMucJoinTasks({
+    Duration timeout = const Duration(minutes: 10),
+  }) async {
+    final cutoffTime = DateTime.now().toUtc().subtract(timeout);
+    return await (delete(mamSyncTasks)
+          ..where((t) => t.status.equals(MamSyncTaskStatus.pendingMucJoin.value))
+          ..where((t) => t.createdAt.isSmallerThanValue(cutoffTime)))
+        .go();
+  }
+
+  /// 删除指定群的等待加入任务
+  ///
+  /// 群加入失败时调用，清理无效任务
+  Future<int> deletePendingMucJoinTask(String roomBareJid) async {
+    return await (delete(mamSyncTasks)
+          ..where((t) => t.conversationBareJid
+              .equals(JidHelper.normalizeBareJid(roomBareJid)))
+          ..where((t) => t.status.equals(MamSyncTaskStatus.pendingMucJoin.value)))
+        .go();
   }
 }

@@ -242,9 +242,16 @@ class DataSyncOrchestrator {
   void _resumePendingMamTasks() {
     Future(() async {
       try {
+        // 1. 恢复因断网而中断的普通任务
         final resumedCount = await _mamManager.resumePendingTasks();
         if (resumedCount > 0) {
           imLog('📋 已恢复 $resumedCount 个中断的 MAM 任务', tag: _tag);
+        }
+
+        // 2. 🔧 恢复待群加入的 MAM 任务（应用重启后持久化恢复）
+        final mucJoinCount = await _mamManager.restorePendingMucJoinTasks();
+        if (mucJoinCount > 0) {
+          imLog('📋 检查了 $mucJoinCount 个待群加入的 MAM 任务', tag: _tag);
         }
       } catch (e) {
         imLogWarn('恢复 MAM 任务失败: $e', tag: _tag);
