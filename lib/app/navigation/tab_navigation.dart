@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../../core/core.dart';
 import '../../features/im_v2/data/features/conversations/datasources/conversation_list_data_source_provider.dart'
     show totalUnreadCountProvider;
@@ -89,9 +90,8 @@ class TabNavigation extends ConsumerWidget {
                   left: _paddingHorizontal,
                   right: _paddingHorizontal,
                 ),
-                decoration: BoxDecoration(
-                  color: isSelected ? theme.primary.withValues(alpha: 0.1) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
+                decoration: const BoxDecoration(
+                  color: Colors.transparent,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -105,11 +105,19 @@ class TabNavigation extends ConsumerWidget {
                         clipBehavior: Clip.none,
                         alignment: Alignment.center,
                         children: [
-                          Icon(
-                            isSelected ? tab.selectedIcon : tab.icon,
-                            size: _iconSize, // Figma: 20px
-                            color: isSelected ? theme.primary : theme.textSecondary,
-                          ),
+                          // 优先使用 SVG 图标
+                          if (tab.svgAsset != null)
+                            SvgPicture.asset(
+                              isSelected ? tab.svgAssetSelected! : tab.svgAsset!,
+                              width: _iconSize,
+                              height: _iconSize,
+                            )
+                          else
+                            Icon(
+                              isSelected ? tab.selectedIcon : tab.icon,
+                              size: _iconSize, // Figma: 20px
+                              color: isSelected ? theme.primary : theme.textSecondary,
+                            ),
                           // Badge 显示（微信风格红点）
                           // 有未读消息时显示红点，所有消息已读后红点消失
                           if (tab.badgeCount > 0)

@@ -5,8 +5,6 @@
 /// - 支持手势缩放（双指捏合）
 /// - 支持双击放大
 /// - Hero 动画过渡
-/// - 长按保存图片
-/// - 顶部操作栏（保存、分享等）
 /// - 优先加载本地文件（服务器处理可能有延迟）
 library;
 
@@ -18,10 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/logging/im_logger.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:dio/dio.dart';
-import 'package:path_provider/path_provider.dart';
-import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../providers/message/messages_provider.dart';
 
 /// 图片全屏预览页面
@@ -61,7 +55,6 @@ class ImagePreviewPage extends ConsumerStatefulWidget {
 }
 
 class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
-  bool _isLoading = false;
   bool _showAppBar = true;
 
   /// 临时访问 URL（从对象存储 API 获取）
@@ -171,30 +164,6 @@ class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
               backgroundColor: Colors.black54,
               elevation: 0,
               iconTheme: const IconThemeData(color: Colors.white),
-              actions: [
-                // 保存按钮
-                IconButton(
-                  icon: _isLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        )
-                      : const Icon(Icons.download),
-                  onPressed: _isLoading ? null : _saveImage,
-                  tooltip: '保存图片',
-                ),
-                // 分享按钮
-                IconButton(
-                  icon: const Icon(Icons.share),
-                  onPressed: _shareImage,
-                  tooltip: '分享',
-                ),
-              ],
             )
           : null,
       body: _isLoadingAccessUrl
@@ -287,112 +256,5 @@ class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
         ),
       ),
     );
-  }
-
-  /// 保存图片到本地
-  Future<void> _saveImage() async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      String filePath;
-
-      // 优先使用本地文件（如果存在）
-      if (_useLocalFile && !_localFileFailed) {
-        final localFile = File(_localPath);
-        if (await localFile.exists()) {
-          filePath = _localPath;
-          imLog('📷 使用本地文件保存: $filePath', tag: 'ImagePreview');
-        } else {
-          // 本地文件不存在，下载远程文件
-          filePath = await _downloadToTemp();
-        }
-      } else {
-        // 下载远程文件
-        filePath = await _downloadToTemp();
-      }
-
-      if (mounted) {
-        final shouldShare = await AppAlert.confirm(
-          context,
-          title: '保存成功',
-          content: '图片已保存到本地',
-          confirmText: '分享',
-          cancelText: '关闭',
-        );
-        if (shouldShare && mounted) {
-          await _shareImageFile(filePath);
-        }
-      }
-
-      imLogSuccess('图片保存成功: $filePath', tag: 'ImagePreview');
-    } catch (e) {
-      imLogError('保存图片失败', tag: 'ImagePreview', error: e);
-      if (mounted) {
-        AppToast.error(context, '保存失败: $e');
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  /// 下载远程图片到临时目录
-  Future<String> _downloadToTemp() async {
-    final tempDir = await getTemporaryDirectory();
-    final fileName = widget.fileName ??
-        'image_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final filePath = '${tempDir.path}/$fileName';
-
-    final dio = Dio();
-    await dio.download(_effectiveUrl, filePath);
-    return filePath;
-  }
-
-  /// 分享图片
-  Future<void> _shareImage() async {
-    try {
-      String filePath;
-
-      // 优先使用本地文件（如果存在）
-      if (_useLocalFile && !_localFileFailed) {
-        final localFile = File(_localPath);
-        if (await localFile.exists()) {
-          filePath = _localPath;
-          imLog('📷 使用本地文件分享: $filePath', tag: 'ImagePreview');
-        } else {
-          // 本地文件不存在，下载远程文件
-          filePath = await _downloadToTemp();
-        }
-      } else {
-        // 下载远程文件
-        filePath = await _downloadToTemp();
-      }
-
-      await _shareImageFile(filePath);
-    } catch (e) {
-      imLogError('分享图片失败', tag: 'ImagePreview', error: e);
-      if (mounted) {
-        AppToast.error(context, '分享失败: $e');
-      }
-    }
-  }
-
-  /// 分享图片文件
-  Future<void> _shareImageFile(String filePath) async {
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(filePath)],
-          text: '分享图片',
-        ),
-      );
-    } catch (e) {
-      imLogError('分享文件失败', tag: 'ImagePreview', error: e);
-    }
   }
 }

@@ -39,21 +39,33 @@ class NavigationConstants {
         icon: Icons.home_outlined,
         selectedIcon: Icons.home,
         label: l10n.tabHome,
+        svgAsset: 'assets/workspace_icons/nav_home_unselected.svg',
+        svgAssetSelected: 'assets/workspace_icons/nav_home_selected.svg',
       ),
       TabItemData(
         icon: Icons.message_outlined,
         selectedIcon: Icons.message,
         label: l10n.tabMessages,
+        svgAsset: 'assets/workspace_icons/nav_messages_unselected.svg',
+        svgAssetSelected: 'assets/workspace_icons/nav_messages_selected.svg',
       ),
       TabItemData(
         icon: Icons.dashboard_outlined,
         selectedIcon: Icons.dashboard,
         label: showWorkspace ? l10n.tabWorkspace : l10n.tabStudy,
+        svgAsset: showWorkspace
+            ? 'assets/workspace_icons/nav_workspace_unselected.svg'
+            : 'assets/workspace_icons/nav_study_unselected.svg',
+        svgAssetSelected: showWorkspace
+            ? 'assets/workspace_icons/nav_workspace_selected.svg'
+            : 'assets/workspace_icons/nav_study_selected.svg',
       ),
       TabItemData(
         icon: Icons.person_outline,
         selectedIcon: Icons.person,
         label: l10n.tabProfile,
+        svgAsset: 'assets/workspace_icons/nav_profile_unselected.svg',
+        svgAssetSelected: 'assets/workspace_icons/nav_profile_selected.svg',
       ),
     ];
   }
@@ -102,11 +114,17 @@ class TabItemData {
   final String label;
   final int badgeCount; // 0 表示不显示, >0 显示数字, -1 显示红点
 
+  /// SVG 图标路径（可选，优先使用）
+  final String? svgAsset;
+  final String? svgAssetSelected;
+
   const TabItemData({
     required this.icon,
     required this.selectedIcon,
     required this.label,
     this.badgeCount = 0,
+    this.svgAsset,
+    this.svgAssetSelected,
   });
 
   /// 复制并修改 badgeCount
@@ -116,6 +134,8 @@ class TabItemData {
       selectedIcon: selectedIcon,
       label: label,
       badgeCount: count,
+      svgAsset: svgAsset,
+      svgAssetSelected: svgAssetSelected,
     );
   }
 }
