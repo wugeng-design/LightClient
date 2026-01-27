@@ -47,11 +47,14 @@ class MessageLongPressMenu extends StatelessWidget {
   static const double _itemHeight = 60.0;
 
   /// 显示长按菜单
+  ///
+  /// [hideReply] - 是否隐藏回复按钮（公告群、系统通知场景使用）
   static Future<MessageMenuAction?> show({
     required BuildContext context,
     required chat_core.Message message,
     required bool isSentByMe,
     required Offset position,
+    bool hideReply = false,
   }) async {
     // 触觉反馈
     HapticFeedback.mediumImpact();
@@ -61,6 +64,7 @@ class MessageLongPressMenu extends StatelessWidget {
         message: message,
         isSentByMe: isSentByMe,
         tapPosition: position,
+        hideReply: hideReply,
       ),
     );
   }
@@ -85,11 +89,13 @@ class _MenuPopupRoute extends PopupRoute<MessageMenuAction> {
     required this.message,
     required this.isSentByMe,
     required this.tapPosition,
+    this.hideReply = false,
   });
 
   final chat_core.Message message;
   final bool isSentByMe;
   final Offset tapPosition;
+  final bool hideReply;
 
   @override
   Color? get barrierColor => Colors.black26;
@@ -117,6 +123,7 @@ class _MenuPopupRoute extends PopupRoute<MessageMenuAction> {
       isSentByMe: isSentByMe,
       tapPosition: tapPosition,
       animation: animation,
+      hideReply: hideReply,
     );
   }
 }
@@ -128,12 +135,14 @@ class _MenuPopup extends StatelessWidget {
     required this.isSentByMe,
     required this.tapPosition,
     required this.animation,
+    this.hideReply = false,
   });
 
   final chat_core.Message message;
   final bool isSentByMe;
   final Offset tapPosition;
   final Animation<double> animation;
+  final bool hideReply;
 
   @override
   Widget build(BuildContext context) {
@@ -242,8 +251,8 @@ class _MenuPopup extends StatelessWidget {
       ));
     }
 
-    // 回复（非失败消息）
-    if (!isFailed) {
+    // 回复（非失败消息，且非公告群/系统通知）
+    if (!isFailed && !hideReply) {
       items.add(_MenuItemData(
         icon: Icons.reply_outlined,
         label: '回复',

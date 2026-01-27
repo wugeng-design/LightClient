@@ -69,11 +69,14 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
     if (position == Offset.zero) return;
 
     final isSentByMe = message.authorId == currentUserBareJid;
+    // 公告群或系统通知隐藏回复按钮
+    final hideReply = conversation.isAnnouncementGroup || conversation.isSystemChat;
     final action = await MessageLongPressMenu.show(
       context: context,
       message: message,
       isSentByMe: isSentByMe,
       position: position,
+      hideReply: hideReply,
     );
 
     if (action == null || !mounted) return;
