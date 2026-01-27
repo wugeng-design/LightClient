@@ -57,7 +57,13 @@ class AudioPlaybackNotifier extends StateNotifier<AudioPlaybackState> {
   ///
   /// 如果是同一个消息，切换播放/暂停
   /// 如果是不同消息，停止当前播放，开始新的
-  Future<void> togglePlay(String messageId, String audioUrl) async {
+  ///
+  /// [localFilePath] 本地文件路径（优先使用）
+  Future<void> togglePlay(
+    String messageId,
+    String audioUrl, {
+    String? localFilePath,
+  }) async {
     // 同一个消息：切换播放/暂停
     if (state.currentMessageId == messageId) {
       if (state.isPlaying) {
@@ -109,8 +115,12 @@ class AudioPlaybackNotifier extends StateNotifier<AudioPlaybackState> {
         }
       });
 
-      // 设置音频源并播放
-      await _player!.setUrl(audioUrl);
+      // 设置音频源并播放（优先使用本地文件）
+      if (localFilePath != null && localFilePath.isNotEmpty) {
+        await _player!.setFilePath(localFilePath);
+      } else {
+        await _player!.setUrl(audioUrl);
+      }
 
       state = AudioPlaybackState(
         currentMessageId: messageId,
