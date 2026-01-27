@@ -119,7 +119,6 @@ class CommunityDetailPage extends ConsumerWidget {
 
                 // 公告群（如果有）
                 if (communityItem.announcementGroup != null) ...[
-                  _buildSectionHeader('公告群', colors),
                   _buildGroupItem(
                       context, ref, communityItem.announcementGroup!, colors),
                 ],

@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../../core/config/dist_config.dart';
+import '../../../../../../shared/utils/role_utils.dart' show isStudentProvider;
 import '../../../../../../core/i18n/app_localizations.dart';
 import '../../../../../../core/utils/error_utils.dart';
 import '../../../../../../shared/widgets/common/async_value_builder.dart';
@@ -167,6 +168,8 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     final conversation = ref.watch(conversationByIdProvider(widget.groupBareJid));
     final isBookmarked = ref.watch(isGroupBookmarkedProvider(widget.groupBareJid));
     final connectionState = ref.watch(connectionProvider);
+    // 获取当前用户是否是学员（用于隐藏成员数和群成员部分）
+    final isStudent = ref.watch(isStudentProvider);
 
     // ⭐ 从统一 Provider 获取数据（自动合并 XMPP + API）
     final unifiedGroup = unifiedGroupAsync.valueOrNull;
@@ -217,6 +220,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           myRole: myRole,
           effectiveClassId: effectiveClassId,
           permission: permission,
+          isStudent: isStudent,
         ),
       ),
     );
@@ -262,6 +266,7 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     required GroupRole myRole,
     required int? effectiveClassId,
     required GroupDetailPermission? permission,
+    required bool isStudent,
   }) {
     // v2.11: 使用 GroupDetailPermissionService 统一权限判断
     final Widget listView = ListView(
@@ -270,7 +275,8 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
           groupBareJid: widget.groupBareJid,
           groupName: displayGroupName,
           colors: colors,
-          memberCountText: l10n.groupMembersCount(members.length),
+          // 学员不显示成员数
+          memberCountText: isStudent ? null : l10n.groupMembersCount(members.length),
           onTap: () => _printGroupDebugInfo(members, myRole),
         ),
         // TODO: 群公告功能暂未实现，暂时隐藏
@@ -311,29 +317,32 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
               ? l10n.groupAnnouncement
               : null,
         ),
-        const SizedBox(height: 12),
-        GroupMemberSection(
-          members: members,
-          colors: colors,
-          sectionTitle: l10n.groupMembers,
-          viewAllText: l10n.viewAllMembers(members.length),
-          ownerLabel: l10n.groupOwner,
-          adminLabel: l10n.groupAdmin,
-          anonymousLabel: l10n.anonymous,
-          myRole: myRole,
-          onViewAllTap: () => _navigateToMemberList(),
-          // v2.12: 仅群主/管理员可点击成员头像进入详情页
-          onMemberTap: permission?.canViewMemberDetails == true
-              ? _onMemberTap
-              : null,
-          // v2.11: 仅群主/管理员可管理成员（添加/删除）
-          onAddMemberTap: permission?.canManageMembers == true
-              ? () => _onInviteMembers(l10n)
-              : null,
-          onRemoveMemberTap: permission?.canManageMembers == true
-              ? () => _onRemoveMembers(l10n)
-              : null,
-        ),
+        // 学员不显示群成员部分
+        if (!isStudent) ...[
+          const SizedBox(height: 12),
+          GroupMemberSection(
+            members: members,
+            colors: colors,
+            sectionTitle: l10n.groupMembers,
+            viewAllText: l10n.viewAllMembers(members.length),
+            ownerLabel: l10n.groupOwner,
+            adminLabel: l10n.groupAdmin,
+            anonymousLabel: l10n.anonymous,
+            myRole: myRole,
+            onViewAllTap: () => _navigateToMemberList(),
+            // v2.12: 仅群主/管理员可点击成员头像进入详情页
+            onMemberTap: permission?.canViewMemberDetails == true
+                ? _onMemberTap
+                : null,
+            // v2.11: 仅群主/管理员可管理成员（添加/删除）
+            onAddMemberTap: permission?.canManageMembers == true
+                ? () => _onInviteMembers(l10n)
+                : null,
+            onRemoveMemberTap: permission?.canManageMembers == true
+                ? () => _onRemoveMembers(l10n)
+                : null,
+          ),
+        ],
         // v2.11: 使用 GroupDetailPermissionService 统一权限判断
         if (permission?.canShowGroupActions == true) ...[
           const SizedBox(height: 12),

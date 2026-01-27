@@ -14,7 +14,7 @@ class GroupInfoCard extends StatelessWidget {
     required this.groupName,
     this.groupAvatarUrl,
     required this.colors,
-    required this.memberCountText,
+    this.memberCountText,
     this.onTap,
   });
 
@@ -24,7 +24,9 @@ class GroupInfoCard extends StatelessWidget {
   /// 群专属头像 URL（优先显示，没有则用群名头像）
   final String? groupAvatarUrl;
   final ImColorScheme colors;
-  final String memberCountText;
+
+  /// 成员数量文本（null 或空则不显示）
+  final String? memberCountText;
 
   /// 点击回调（用于调试）
   final VoidCallback? onTap;
@@ -60,14 +62,17 @@ class GroupInfoCard extends StatelessWidget {
                       color: colors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    memberCountText,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: colors.textSecondary,
+                  // 成员数（可选，学员不显示）
+                  if (memberCountText != null && memberCountText!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      memberCountText!,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: colors.textSecondary,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

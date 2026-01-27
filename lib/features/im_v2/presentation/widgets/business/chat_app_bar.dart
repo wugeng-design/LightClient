@@ -82,12 +82,15 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
       ),
       title: _buildTitle(ref, colors),
       centerTitle: true,
-      actions: [
-        IconButton(
-          icon: Icon(Icons.more_horiz, color: colors.textPrimary),
-          onPressed: onMorePressed,
-        ),
-      ],
+      // 公告群和系统通知不显示更多按钮
+      actions: (conversation.isAnnouncementGroup || conversation.isSystemChat)
+          ? null
+          : [
+              IconButton(
+                icon: Icon(Icons.more_horiz, color: colors.textPrimary),
+                onPressed: onMorePressed,
+              ),
+            ],
     );
   }
 
