@@ -1,23 +1,43 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:dio/dio.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:crypto/crypto.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'dart:convert';
+
+import '../../../core/http/http_client_adapter_io.dart'
+    if (dart.library.html) '../../../core/http/http_client_adapter_stub.dart';
 
 /// 音频播放器组件
 ///
 /// 功能:
 /// - 音频播放/暂停
+/// - 自动下载到本地缓存后播放（解决自签名 SSL 问题）
 /// - 进度条拖拽
 /// - 播放速度控制
 /// - 显示播放时间
+/// - 损坏文件自动检测和重试
 class AudioPlayerWidget extends StatefulWidget {
   const AudioPlayerWidget({
     super.key,
     required this.audioUrl,
+    this.cacheKey,
+    this.localFilePath,
     this.autoPlay = false,
     this.showSpeed = true,
   });
 
   /// 音频 URL
   final String audioUrl;
+
+  /// 缓存 key（用于 presigned URL 场景）
+  final String? cacheKey;
+
+  /// 本地文件路径（发送的媒体消息）
+  final String? localFilePath;
 
   /// 自动播放
   final bool autoPlay;
@@ -32,7 +52,11 @@ class AudioPlayerWidget extends StatefulWidget {
 class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
   late AudioPlayer _audioPlayer;
   bool _isInitialized = false;
+  bool _isDownloading = false;
+  double _downloadProgress = 0.0;
   String? _error;
+  bool _usedCache = false;
+  bool _hasRetriedCorruptedFile = false;
 
   // 播放速度选项
   final List<double> _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -44,11 +68,190 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
     _initializePlayer();
   }
 
-  Future<void> _initializePlayer() async {
+  /// 生成音频缓存文件名
+  String _getCacheFileName(String url) {
+    final String hash;
+    if (widget.cacheKey != null && widget.cacheKey!.isNotEmpty) {
+      hash = md5.convert(utf8.encode(widget.cacheKey!)).toString();
+    } else {
+      hash = md5.convert(utf8.encode(url)).toString();
+    }
+    final ext = url.split('.').last.split('?').first;
+    return 'audio_$hash.$ext';
+  }
+
+  /// 检查是否需要下载（HTTPS 自签名证书问题）
+  bool _needsDownload(String url) {
+    if (url.startsWith('file://') || url.startsWith('/')) {
+      return false;
+    }
+    if (url.startsWith('https://')) {
+      return true;
+    }
+    return false;
+  }
+
+  /// 检查是否使用 WiFi 连接
+  Future<bool> _isWifiConnected() async {
+    try {
+      final results = await Connectivity().checkConnectivity();
+      return results.contains(ConnectivityResult.wifi) ||
+          results.contains(ConnectivityResult.ethernet);
+    } catch (e) {
+      return true;
+    }
+  }
+
+  /// 显示非 WiFi 网络下载提示
+  Future<bool> _showMobileDataWarning() async {
+    if (!mounted) return false;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('流量提示'),
+        content: const Text('当前使用移动数据网络，下载音频可能消耗流量。\n\n建议连接 WiFi 后再播放。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('继续下载'),
+          ),
+        ],
+      ),
+    );
+
+    return result ?? false;
+  }
+
+  /// 下载音频到本地缓存
+  Future<String> _downloadAudio(String url, {bool forceDownload = false}) async {
+    final cacheDir = await getTemporaryDirectory();
+    final fileName = _getCacheFileName(url);
+    final localPath = '${cacheDir.path}/audio_cache/$fileName';
+    final file = File(localPath);
+
+    // 强制下载时先删除旧缓存
+    if (forceDownload && await file.exists()) {
+      debugPrint('🎵 AudioPlayerWidget: 强制重新下载，删除旧缓存');
+      await file.delete();
+    }
+
+    // 如果已缓存，验证文件有效性
+    if (await file.exists()) {
+      final fileSize = await file.length();
+      // 音频文件至少应该大于 1KB
+      if (fileSize > 1024) {
+        debugPrint('🎵 AudioPlayerWidget: 使用缓存 $localPath (${fileSize ~/ 1024}KB)');
+        _usedCache = true;
+        return localPath;
+      } else {
+        debugPrint('🎵 AudioPlayerWidget: 缓存文件无效 (${fileSize}B)，重新下载');
+        await file.delete();
+      }
+    }
+
+    _usedCache = false;
+
+    // 需要下载，检查网络状态
+    final isWifi = await _isWifiConnected();
+    if (!isWifi) {
+      final shouldContinue = await _showMobileDataWarning();
+      if (!shouldContinue) {
+        throw Exception('用户取消下载');
+      }
+    }
+
+    // 创建目录
+    await file.parent.create(recursive: true);
+
+    // 下载音频
+    setState(() {
+      _isDownloading = true;
+      _downloadProgress = 0.0;
+    });
+
+    debugPrint('🎵 AudioPlayerWidget: 开始下载 $url');
+
+    final dio = Dio();
+    dio.httpClientAdapter = createTrustAllCertAdapter();
+
+    await dio.download(
+      url,
+      localPath,
+      onReceiveProgress: (received, total) {
+        if (total != -1 && mounted) {
+          setState(() {
+            _downloadProgress = received / total;
+          });
+        }
+      },
+    );
+
+    // 验证下载的文件
+    final downloadedFile = File(localPath);
+    final downloadedSize = await downloadedFile.length();
+    if (downloadedSize < 1024) {
+      await downloadedFile.delete();
+      throw Exception('下载的音频文件无效 (${downloadedSize}B)');
+    }
+
+    debugPrint('🎵 AudioPlayerWidget: 下载完成 $localPath (${downloadedSize ~/ 1024}KB)');
+
+    if (mounted) {
+      setState(() {
+        _isDownloading = false;
+      });
+    }
+
+    return localPath;
+  }
+
+  Future<void> _initializePlayer({bool forceRedownload = false}) async {
     try {
       _audioPlayer = AudioPlayer();
 
-      await _audioPlayer.setUrl(widget.audioUrl);
+      String audioSource = widget.audioUrl;
+
+      // 优先使用本地文件
+      if (widget.localFilePath != null && widget.localFilePath!.isNotEmpty) {
+        final localPath = widget.localFilePath!.startsWith('file://')
+            ? widget.localFilePath!.substring(7)
+            : widget.localFilePath!;
+        final localFile = File(localPath);
+        if (await localFile.exists()) {
+          debugPrint('🎵 AudioPlayerWidget: 优先使用本地文件 $localPath');
+          await _audioPlayer.setFilePath(localPath);
+
+          if (widget.autoPlay) {
+            await _audioPlayer.play();
+          }
+
+          if (mounted) {
+            setState(() {
+              _isInitialized = true;
+            });
+          }
+          return;
+        } else {
+          debugPrint('🎵 AudioPlayerWidget: 本地文件不存在，使用远程URL');
+        }
+      }
+
+      // 如果是 HTTPS，先下载到本地
+      if (_needsDownload(widget.audioUrl)) {
+        audioSource = await _downloadAudio(widget.audioUrl, forceDownload: forceRedownload);
+        await _audioPlayer.setFilePath(audioSource);
+      } else if (widget.audioUrl.startsWith('/')) {
+        // 本地文件路径
+        await _audioPlayer.setFilePath(widget.audioUrl);
+      } else {
+        // HTTP 或其他可以直接播放
+        await _audioPlayer.setUrl(widget.audioUrl);
+      }
 
       if (widget.autoPlay) {
         await _audioPlayer.play();
@@ -60,6 +263,28 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
         });
       }
     } catch (e) {
+      debugPrint('🎵 AudioPlayerWidget: 初始化失败 $e');
+
+      // 检测文件损坏错误
+      final errorStr = e.toString();
+      final isCorruptedError = errorStr.contains('corrupt') ||
+          errorStr.contains('invalid') ||
+          errorStr.contains('损坏') ||
+          errorStr.contains('无法打开') ||
+          errorStr.contains('format');
+
+      // 如果使用了缓存且是损坏错误，自动清理缓存重试一次
+      if (_usedCache && isCorruptedError && !_hasRetriedCorruptedFile) {
+        debugPrint('🎵 AudioPlayerWidget: 检测到缓存文件损坏，自动清理并重新下载');
+        _hasRetriedCorruptedFile = true;
+        setState(() {
+          _isDownloading = false;
+          _downloadProgress = 0.0;
+        });
+        _initializePlayer(forceRedownload: true);
+        return;
+      }
+
       if (mounted) {
         setState(() {
           _error = e.toString();
@@ -94,6 +319,36 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
     final minutes = duration.inMinutes;
     final seconds = duration.inSeconds % 60;
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  /// 显示重试选项对话框
+  Future<void> _showRetryDialog() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('音频加载失败'),
+        content: const Text('是否清除缓存重新下载？\n\n清除缓存会重新下载音频文件。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('直接重试'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('清除缓存'),
+          ),
+        ],
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    setState(() {
+      _error = null;
+      _isInitialized = false;
+    });
+
+    _initializePlayer(forceRedownload: result);
   }
 
   @override
@@ -252,13 +507,29 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: const Center(
+      child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 12),
-            Text('加载音频...', style: TextStyle(fontSize: 12)),
+            if (_isDownloading) ...[
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: CircularProgressIndicator(
+                  value: _downloadProgress > 0 ? _downloadProgress : null,
+                  strokeWidth: 3,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '下载中 ${(_downloadProgress * 100).toInt()}%',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ] else ...[
+              const CircularProgressIndicator(),
+              const SizedBox(height: 12),
+              const Text('加载音频...', style: TextStyle(fontSize: 12)),
+            ],
           ],
         ),
       ),
@@ -291,11 +562,15 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
             const SizedBox(height: 12),
             ElevatedButton(
               onPressed: () {
-                setState(() {
-                  _error = null;
-                  _isInitialized = false;
-                });
-                _initializePlayer();
+                if (_usedCache && _needsDownload(widget.audioUrl)) {
+                  _showRetryDialog();
+                } else {
+                  setState(() {
+                    _error = null;
+                    _isInitialized = false;
+                  });
+                  _initializePlayer();
+                }
               },
               child: const Text('重试'),
             ),
