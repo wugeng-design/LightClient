@@ -199,7 +199,7 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
     return result;
   }
 
-  /// 过滤会话列表（排除当前会话 + 搜索）
+  /// 过滤会话列表（排除当前会话 + 公告群/系统消息 + 搜索）
   List<ConversationDto> _filterConversations(List<ConversationDto> conversations) {
     var filtered = conversations;
 
@@ -209,6 +209,11 @@ class _ForwardMessageSheetState extends ConsumerState<ForwardMessageSheet> {
           .where((c) => c.roomBareJid != widget.excludeConversationId)
           .toList();
     }
+
+    // 排除公告群和系统消息（不允许转发到这些会话）
+    filtered = filtered
+        .where((c) => !c.isAnnouncementGroup && !c.isSystemChat)
+        .toList();
 
     // 搜索过滤
     // 🔧 修复：只通过 name 搜索，不通过 roomBareJid 搜索
