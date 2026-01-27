@@ -59,6 +59,9 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
     String currentUserBareJid,
     Conversation conversation,
   ) async {
+    // 公告群和系统通知完全不显示长按菜单
+    if (conversation.isAnnouncementGroup || conversation.isSystemChat) return;
+
     // 系统消息（时间分隔线等）不显示菜单
     if (message is chat_core.SystemMessage) return;
 
