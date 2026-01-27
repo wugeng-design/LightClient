@@ -4,13 +4,17 @@
 ///
 /// 功能：
 /// - 视频封面预览（从 metadata.thumbnailUrl 读取）
-/// - 播放按钮覆盖
+/// - 接收视频时自动预下载到本地缓存
+/// - 下载进度显示
+/// - 下载完成后显示播放按钮
 /// - 时长显示（优先 metadata，其次从本地缓存获取）
-/// - 点击跳转 AttachmentViewerPage 播放
+/// - 点击跳转 AttachmentViewerPage 直接播放本地缓存
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 import '../../../core/logging/im_logger.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -19,6 +23,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:crypto/crypto.dart';
 
 import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
+import 'package:arise_edx/core/http/http_client_adapter_io.dart'
+    if (dart.library.html) 'package:arise_edx/core/http/http_client_adapter_stub.dart';
 import '../../../data/features/media/processing/video_processor.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../theme/message_styles.dart';
@@ -29,9 +35,11 @@ import '../../theme/message_styles.dart';
 ///
 /// 功能:
 /// - 视频封面占位图
-/// - 播放按钮覆盖
+/// - 接收视频时自动预下载（WiFi 下自动，移动网络需手动触发）
+/// - 下载进度显示
+/// - 下载完成后显示播放按钮
 /// - 时长显示（优先 SIMS metadata，其次从本地缓存获取）
-/// - 点击跳转 AttachmentViewerPage 播放
+/// - 点击跳转 AttachmentViewerPage 直接播放本地缓存
 class ImVideoMessageWidget extends StatefulWidget {
   const ImVideoMessageWidget({
     super.key,
@@ -55,14 +63,48 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
   int? _cachedDurationMs;
   bool _checkedCache = false;
 
+  /// 下载状态
+  bool _isDownloading = false;
+  double _downloadProgress = 0.0;
+  String? _localCachePath; // 本地缓存路径
+  bool _downloadFailed = false;
+  CancelToken? _cancelToken;
+
   /// 从 metadata 获取缩略图 URL
-  String? get _thumbnailUrl => widget.message.metadata?['thumbnailUrl'] as String?;
+  String? get _thumbnailUrl =>
+      widget.message.metadata?['thumbnailUrl'] as String?;
 
   /// 从 metadata 获取视频时长（毫秒）
-  int? get _metadataDurationMs => widget.message.metadata?['duration'] as int?;
+  int? get _metadataDurationMs =>
+      widget.message.metadata?['duration'] as int?;
 
   /// 最终使用的时长（优先 metadata，其次缓存）
   int? get _durationMs => _metadataDurationMs ?? _cachedDurationMs;
+
+  /// 获取视频 URL
+  String get _videoUrl {
+    final fileUrl = widget.message.metadata?['fileUrl'] as String?;
+    return (fileUrl?.isNotEmpty == true) ? fileUrl! : widget.message.source;
+  }
+
+  /// 是否需要下载（HTTPS 视频）
+  bool get _needsDownload {
+    final url = _videoUrl;
+    if (url.startsWith('file://') || url.startsWith('/')) {
+      return false;
+    }
+    return url.startsWith('https://') || url.startsWith('http://');
+  }
+
+  /// 是否已有本地文件（发送的消息或已下载）
+  bool get _hasLocalFile {
+    final localFilePath =
+        widget.message.metadata?['localFilePath'] as String?;
+    if (localFilePath != null && localFilePath.isNotEmpty) {
+      return true;
+    }
+    return _localCachePath != null;
+  }
 
   @override
   void initState() {
@@ -70,6 +112,168 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
     // 如果 metadata 没有时长，尝试从本地缓存获取
     if (_metadataDurationMs == null) {
       _tryGetDurationFromCache();
+    }
+    // 检查是否已缓存，未缓存则自动下载
+    _checkAndDownload();
+  }
+
+  @override
+  void dispose() {
+    _cancelToken?.cancel();
+    super.dispose();
+  }
+
+  /// 检查缓存状态并启动下载
+  Future<void> _checkAndDownload() async {
+    // 发送的消息有本地文件，不需要下载
+    final localFilePath =
+        widget.message.metadata?['localFilePath'] as String?;
+    if (localFilePath != null && localFilePath.isNotEmpty) {
+      final file = File(localFilePath.startsWith('file://')
+          ? localFilePath.substring(7)
+          : localFilePath);
+      if (await file.exists()) {
+        if (mounted) {
+          setState(() {
+            _localCachePath = file.path;
+          });
+        }
+        return;
+      }
+    }
+
+    // 检查是否已有缓存
+    final cachedPath = await _getCachedFilePath();
+    if (cachedPath != null) {
+      if (mounted) {
+        setState(() {
+          _localCachePath = cachedPath;
+        });
+      }
+      return;
+    }
+
+    // 需要下载：WiFi 下自动下载
+    if (_needsDownload) {
+      final isWifi = await _isWifiConnected();
+      if (isWifi) {
+        _startDownload();
+      }
+    }
+  }
+
+  /// 获取已缓存的文件路径（如果存在）
+  Future<String?> _getCachedFilePath() async {
+    final url = _videoUrl;
+    if (url.isEmpty) return null;
+
+    final cacheDir = await getTemporaryDirectory();
+    final hash = _getCacheHash(url);
+    final ext = url.split('.').last.split('?').first;
+    final localPath = '${cacheDir.path}/video_cache/video_$hash.$ext';
+    final file = File(localPath);
+
+    if (await file.exists()) {
+      final size = await file.length();
+      // 文件大于 10KB 才认为有效
+      if (size > 10 * 1024) {
+        return localPath;
+      }
+    }
+    return null;
+  }
+
+  /// 生成缓存 hash
+  String _getCacheHash(String url) {
+    // 优先使用 cacheKey（稳定）
+    final cacheKey = widget.message.metadata?['cacheKey'] as String?;
+    if (cacheKey != null && cacheKey.isNotEmpty) {
+      return md5.convert(utf8.encode(cacheKey)).toString();
+    }
+    return md5.convert(utf8.encode(url)).toString();
+  }
+
+  /// 检查是否使用 WiFi 连接
+  Future<bool> _isWifiConnected() async {
+    try {
+      final results = await Connectivity().checkConnectivity();
+      return results.contains(ConnectivityResult.wifi) ||
+          results.contains(ConnectivityResult.ethernet);
+    } catch (e) {
+      return true;
+    }
+  }
+
+  /// 开始下载视频
+  Future<void> _startDownload() async {
+    if (_isDownloading) return;
+
+    final url = _videoUrl;
+    if (url.isEmpty) return;
+
+    setState(() {
+      _isDownloading = true;
+      _downloadProgress = 0.0;
+      _downloadFailed = false;
+    });
+
+    try {
+      final cacheDir = await getTemporaryDirectory();
+      final hash = _getCacheHash(url);
+      final ext = url.split('.').last.split('?').first;
+      final localPath = '${cacheDir.path}/video_cache/video_$hash.$ext';
+      final file = File(localPath);
+
+      // 创建目录
+      await file.parent.create(recursive: true);
+
+      imLog('开始下载视频: $url', tag: 'VideoMessage');
+
+      final dio = Dio();
+      dio.httpClientAdapter = createTrustAllCertAdapter();
+      _cancelToken = CancelToken();
+
+      await dio.download(
+        url,
+        localPath,
+        cancelToken: _cancelToken,
+        onReceiveProgress: (received, total) {
+          if (total != -1 && mounted) {
+            setState(() {
+              _downloadProgress = received / total;
+            });
+          }
+        },
+      );
+
+      // 验证下载的文件
+      final downloadedSize = await file.length();
+      if (downloadedSize < 10 * 1024) {
+        await file.delete();
+        throw Exception('下载的视频文件无效 (${downloadedSize}B)');
+      }
+
+      imLog('视频下载完成: $localPath (${downloadedSize ~/ 1024}KB)',
+          tag: 'VideoMessage');
+
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _localCachePath = localPath;
+        });
+      }
+    } catch (e) {
+      if (e is DioException && e.type == DioExceptionType.cancel) {
+        imLog('视频下载已取消', tag: 'VideoMessage');
+      } else {
+        imLogWarn('视频下载失败: $e', tag: 'VideoMessage');
+      }
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _downloadFailed = true;
+        });
+      }
     }
   }
 
@@ -79,7 +283,8 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
     // 按会话 bareJid 分组，没有时用 "unknown"
     final conversationBareJid = widget.conversationBareJid ?? 'unknown';
     // 用 hash 避免 JID 中的特殊字符问题
-    final fileKey = md5.convert(utf8.encode(conversationBareJid)).toString().substring(0, 8);
+    final fileKey =
+        md5.convert(utf8.encode(conversationBareJid)).toString().substring(0, 8);
     return File('${cacheDir.path}/video_metadata/$fileKey.json');
   }
 
@@ -121,7 +326,8 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
 
       // 写回文件
       await cacheFile.writeAsString(jsonEncode(data));
-      imLog('元数据已缓存到会话 ${widget.conversationBareJid}', tag: 'VideoMessage');
+      imLog('元数据已缓存到会话 ${widget.conversationBareJid}',
+          tag: 'VideoMessage');
     } catch (e) {
       imLogWarn('保存元数据缓存失败: $e', tag: 'VideoMessage');
     }
@@ -203,8 +409,8 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
               children: [
                 // 封面图（优先使用缩略图，否则显示占位符）
                 _buildThumbnail(colors),
-                // 播放按钮
-                _buildPlayButton(colors),
+                // 下载进度或播放按钮
+                _buildCenterOverlay(colors),
                 // 时长标签
                 if (_durationMs != null || widget.message.text != null)
                   Positioned(
@@ -240,7 +446,8 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
           memCacheWidth: _thumbnailMaxSize,
           memCacheHeight: _thumbnailMaxSize,
           placeholder: (context, url) => _buildThumbnailPlaceholder(colors),
-          errorWidget: (context, url, error) => _buildThumbnailPlaceholder(colors),
+          errorWidget: (context, url, error) =>
+              _buildThumbnailPlaceholder(colors),
         ),
       );
     }
@@ -259,6 +466,97 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
           size: 48,
           color: colors.textTertiary,
         ),
+      ),
+    );
+  }
+
+  /// 构建中心覆盖层（下载进度或播放按钮）
+  Widget _buildCenterOverlay(ImColorScheme colors) {
+    // 正在下载：显示进度
+    if (_isDownloading) {
+      return _buildDownloadProgress(colors);
+    }
+
+    // 下载失败：显示重试按钮
+    if (_downloadFailed && !_hasLocalFile) {
+      return _buildRetryButton(colors);
+    }
+
+    // 已有本地文件：显示播放按钮
+    if (_hasLocalFile) {
+      return _buildPlayButton(colors);
+    }
+
+    // 未下载（非 WiFi 或不需要下载）：显示下载按钮
+    if (_needsDownload) {
+      return _buildDownloadButton(colors);
+    }
+
+    // 其他情况：显示播放按钮
+    return _buildPlayButton(colors);
+  }
+
+  Widget _buildDownloadProgress(ImColorScheme colors) {
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.5),
+        shape: BoxShape.circle,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox(
+            width: 40,
+            height: 40,
+            child: CircularProgressIndicator(
+              value: _downloadProgress > 0 ? _downloadProgress : null,
+              strokeWidth: 3,
+              color: Colors.white,
+            ),
+          ),
+          Text(
+            '${(_downloadProgress * 100).toInt()}%',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDownloadButton(ImColorScheme colors) {
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.5),
+        shape: BoxShape.circle,
+      ),
+      child: const Icon(
+        Icons.download_rounded,
+        color: Colors.white,
+        size: 32,
+      ),
+    );
+  }
+
+  Widget _buildRetryButton(ImColorScheme colors) {
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.5),
+        shape: BoxShape.circle,
+      ),
+      child: const Icon(
+        Icons.refresh_rounded,
+        color: Colors.white,
+        size: 32,
       ),
     );
   }
@@ -314,27 +612,41 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
   }
 
   void _onTap(BuildContext context) {
+    // 正在下载：不响应点击
+    if (_isDownloading) {
+      return;
+    }
+
+    // 下载失败或未下载：触发下载
+    if (_downloadFailed || (!_hasLocalFile && _needsDownload)) {
+      _startDownload();
+      return;
+    }
+
     // 获取文件名
     final filename = widget.message.name ?? 'video.mp4';
 
-    // 从 metadata 获取本地文件路径和远程 URL
-    final localFilePath = widget.message.metadata?['localFilePath'] as String?;
-    final fileUrl = widget.message.metadata?['fileUrl'] as String?;
-
-    // URL 优先级：metadata.fileUrl（远程）> source（可能是本地路径）
-    // 确保 url 参数是远程 URL，用于本地文件不存在时的回退
-    final effectiveUrl = (fileUrl?.isNotEmpty == true) ? fileUrl! : widget.message.source;
+    // 确定本地文件路径
+    String? localFilePath = _localCachePath;
+    if (localFilePath == null) {
+      final metaLocalPath =
+          widget.message.metadata?['localFilePath'] as String?;
+      if (metaLocalPath != null && metaLocalPath.isNotEmpty) {
+        localFilePath = metaLocalPath.startsWith('file://')
+            ? metaLocalPath.substring(7)
+            : metaLocalPath;
+      }
+    }
 
     // 跳转到视频播放页面
-    // 注：IM 消息暂不使用 MD5 转换，待验证后再启用
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => AttachmentViewerPage(
-          url: effectiveUrl,
+          url: _videoUrl,
           filename: filename,
           fileSize: widget.message.size,
           localFilePath: localFilePath,
-          messageId: widget.message.id, // 用于清理数据库中不存在的本地文件路径
+          messageId: widget.message.id,
         ),
       ),
     );
