@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/core.dart';
+import '../../features/auth/di/auth_dependency_injection.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/im_v2/core/config/im_config.dart' show imConfigProvider;
 
@@ -874,14 +875,19 @@ class _EnvSwitchPageState extends ConsumerState<EnvSwitchPage> {
       await AppSettings.server.save(env);
       Logger.info('🔧 服务器已保存并更新: ${AppSettings.serverTag}');
 
-      // 3. 🔥 Invalidate 相关 Provider，强制重建
-      ref.invalidate(baseDioProvider);  // Dio 会使用新的 baseUrl 重建
-      ref.invalidate(imConfigProvider); // IM 配置也会重建
-      Logger.info('🔧 Provider 已 invalidate');
-
-      // 4. 登出当前用户
+      // 3. 登出当前用户（先登出，再 invalidate Provider）
       await ref.read(authProvider.notifier).logout();
       Logger.info('🔧 用户已登出');
+
+      // 4. 🔥 Invalidate 所有网络相关 Provider，强制重建
+      // 必须按依赖顺序 invalidate：先下游，再上游
+      ref.invalidate(authRepositoryProvider);       // Auth 仓库
+      ref.invalidate(authRemoteDatasourceProvider); // Auth 数据源
+      ref.invalidate(globalAuthInterceptorProvider); // 认证拦截器
+      ref.invalidate(dioProvider);                  // 带拦截器的 Dio
+      ref.invalidate(baseDioProvider);              // 基础 Dio（使用新 baseUrl）
+      ref.invalidate(imConfigProvider);             // IM 配置
+      Logger.info('🔧 所有网络 Provider 已 invalidate');
 
       // 5. 自动退出应用
       Logger.info('🔧 环境已切换，准备退出应用');

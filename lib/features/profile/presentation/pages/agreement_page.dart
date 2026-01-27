@@ -2,9 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_html/flutter_html.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../../../core/config/app_settings.dart';
 import '../../../../core/core.dart';
 
 /// 协议类型
@@ -82,16 +80,6 @@ class _AgreementPageState extends ConsumerState<AgreementPage> {
     }
   }
 
-  Future<void> _openInBrowser() async {
-    // 使用 API 端点作为网页地址（API 直接返回 HTML）
-    final url = '${AppSettings.apiBaseUrl}${widget.type.endpoint}';
-
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(ref);
@@ -107,13 +95,6 @@ class _AgreementPageState extends ConsumerState<AgreementPage> {
         backgroundColor: theme.surface,
         foregroundColor: theme.textPrimary,
         elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.open_in_browser),
-            tooltip: l10n.openInBrowser,
-            onPressed: _openInBrowser,
-          ),
-        ],
       ),
       body: _buildBody(theme, l10n),
     );

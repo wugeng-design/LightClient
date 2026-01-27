@@ -13,6 +13,7 @@ import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../providers/user/im_session_provider.dart';
 import '../../../core/logging/im_logger.dart';
 import '../../providers/connection/connection_provider.dart' show connectionProvider, ImConnectionState;
+import '../../utils/connection_error_classifier.dart';
 import '../../providers/infrastructure/coordinator_providers.dart' show syncProgressProvider, dataSyncOrchestratorProvider;
 import '../../providers/connection/im_module_provider.dart' show imModuleManagerProvider;
 import '../../theme/im_design_tokens.dart';
@@ -343,8 +344,11 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
 
   /// 基础连接状态横幅（微信风格）
   ///
+  /// 🔧 优化：显示更具体的错误信息和重连进度
+  ///
   /// - 连接中：显示 "正在连接..." + 小转轮
-  /// - 断开/错误：显示 "网络连接异常，点击重试"（不显示技术错误）
+  /// - 重连中：显示 "正在重新连接 (2/5)" + 小转轮
+  /// - 断开/错误：根据错误类型显示具体提示
   /// - 点击后触发重连
   Widget _buildConnectionStatusBanner(
     ImConnectionState connectionState,
@@ -352,6 +356,10 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
   ) {
     // 连接中/重连中：显示进度
     if (connectionState.isConnecting || connectionState.isReconnecting) {
+      // 🔧 优化：显示重连进度
+      final progressText = connectionState.reconnectProgressText ??
+          (connectionState.isReconnecting ? '正在重新连接...' : '正在连接...');
+
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -372,10 +380,19 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              connectionState.isReconnecting ? '正在重新连接...' : '正在连接...',
-              style: TextStyle(fontSize: 13, color: colors.warning),
+            Expanded(
+              child: Text(
+                progressText,
+                style: TextStyle(fontSize: 13, color: colors.warning),
+              ),
             ),
+            // 🔧 优化：显示连接不稳定提示
+            if (connectionState.isUnstable)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Icon(Icons.signal_cellular_connected_no_internet_4_bar,
+                    size: 14, color: colors.warning),
+              ),
           ],
         ),
       );
@@ -413,30 +430,22 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
       );
     }
 
-    // 断开/错误（防抖后）：显示可点击的错误横幅
-    // 根据断开原因显示不同提示
-    final isConflict = connectionState.isConflict;
-    // 账号冲突时：优先显示服务器返回的消息（可能包含新设备信息）
-    // 标准 XMPP 返回 "Replaced by new connection"，显示为 "您的账号在其他设备登录"
-    final String errorText;
-    if (isConflict) {
-      final serverMessage = connectionState.errorMessage ?? '';
-      // 如果服务器消息是标准的英文消息或为空，使用中文提示
-      if (serverMessage.isEmpty ||
-          serverMessage.toLowerCase().contains('replaced by new connection')) {
-        errorText = '您的账号在其他设备登录';
-      } else {
-        // 服务器返回了自定义消息（可能包含设备信息），直接显示
-        errorText = serverMessage;
-      }
-    } else {
-      errorText = '网络连接异常，点击重试';
-    }
-    final errorIcon = isConflict ? Icons.devices_other : Icons.wifi_off;
+    // 🔧 优化：使用错误分类器获取用户友好的错误信息
+    final errorInfo = ConnectionErrorClassifier.classify(
+      reason: connectionState.disconnectReason,
+      errorMessage: connectionState.errorMessage,
+    );
+
+    // 获取图标
+    final errorIcon = _getErrorIcon(errorInfo.type);
+
+    // 构建主消息和副消息
+    final mainMessage = errorInfo.message;
+    final subMessage = connectionState.reconnectProgressText ?? errorInfo.hint;
 
     return GestureDetector(
-      // 账号冲突时不允许点击重试（避免互踢循环）
-      onTap: isConflict ? null : _triggerReconnect,
+      // 不可重试时禁用点击
+      onTap: errorInfo.canRetry ? _triggerReconnect : null,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -451,18 +460,53 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
             Icon(errorIcon, size: 16, color: colors.error),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                errorText,
-                style: TextStyle(fontSize: 13, color: colors.error),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    mainMessage,
+                    style: TextStyle(fontSize: 13, color: colors.error),
+                  ),
+                  // 🔧 优化：显示副消息（重连进度或操作提示）
+                  if (subMessage != null && subMessage.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subMessage,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.error.withValues(alpha: 0.7),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            // 账号冲突时不显示重试图标
-            if (!isConflict)
+            // 可重试时显示重试图标
+            if (errorInfo.canRetry)
               Icon(Icons.refresh, size: 16, color: colors.error),
           ],
         ),
       ),
     );
+  }
+
+  /// 根据错误类型获取图标
+  IconData _getErrorIcon(ConnectionErrorType type) {
+    switch (type) {
+      case ConnectionErrorType.network:
+        return Icons.wifi_off;
+      case ConnectionErrorType.authentication:
+        return Icons.lock_outline;
+      case ConnectionErrorType.server:
+        return Icons.cloud_off;
+      case ConnectionErrorType.conflict:
+        return Icons.devices_other;
+      case ConnectionErrorType.unstable:
+        return Icons.signal_cellular_connected_no_internet_4_bar;
+      case ConnectionErrorType.unknown:
+        return Icons.error_outline;
+    }
   }
 
   /// Debug 模式登录表单

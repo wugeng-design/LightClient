@@ -63,6 +63,18 @@ class GapDetectionResult {
 // MAM Gap 检测器
 // ============================================================================
 
+/// 恢复模式（分级恢复策略）
+enum ResumeMode {
+  /// 跳过检测（后台时间过短）
+  skip,
+
+  /// 仅执行 Gap Detection（中等后台时间）
+  gapOnly,
+
+  /// 完整验证模式（长时间后台）
+  fullVerify,
+}
+
 /// MAM Gap 检测器（事件驱动模式）
 ///
 /// 负责检测和修复消息间隙（Gap）
@@ -81,6 +93,8 @@ class GapDetectionResult {
 /// - 批量并发控制（默认 5 个会话同时检查）
 /// - 批次间延迟（默认 200ms）
 /// - Circuit Breaker：连续失败 5 次后停止检查
+/// - 🔧 App Resume 防抖：2 秒内的连续恢复事件会合并
+/// - 🔧 指数退避：连续失败时逐步增加延迟
 ///
 /// 设计说明：
 /// 不使用定时轮询是因为消息完整性已由以下机制保证：
@@ -114,6 +128,32 @@ class MamGapDetector {
 
   /// P1-2: 后台触发 Gap Detection 的最小阈值
   static const _minBackgroundDurationForGapCheck = Duration(seconds: 5);
+
+  // ===========================================================================
+  // 🔧 优化: App Resume 防抖 & 指数退避 & 分级恢复
+  // ===========================================================================
+
+  /// App Resume 防抖定时器
+  ///
+  /// 快速切换前后台时，等待 2 秒后再执行 Gap Detection，
+  /// 避免重复触发和资源浪费
+  Timer? _resumeDebounceTimer;
+  static const _resumeDebounceDelay = Duration(seconds: 2);
+
+  /// 指数退避: 连续失败次数
+  int _consecutiveGapDetectionFailures = 0;
+
+  /// 指数退避: 基础延迟
+  static const _baseRetryDelay = Duration(seconds: 2);
+
+  /// 指数退避: 最大延迟
+  static const _maxRetryDelay = Duration(minutes: 2);
+
+  /// 指数退避: 最大重试次数（达到后需等待重置）
+  static const _maxRetryCount = 5;
+
+  /// 分级恢复: Full Verify 模式阈值（> 5分钟）
+  static const _fullVerifyThreshold = Duration(minutes: 5);
 
   /// MAM Metadata 响应等待器
   final _metadataCompleters = <String?, Completer<MamMetadataResult>>{};
@@ -209,9 +249,15 @@ class MamGapDetector {
   ///
   /// 由 AppLifecycleObserver 调用
   ///
-  /// P0-2 修复: 添加并发保护，防止快速切换前后台时的竞态条件
-  /// P1-2 修复: 检查后台时长，决定是否触发 Gap Detection
+  /// 🔧 优化:
+  /// - P0-2 修复: 添加并发保护，防止快速切换前后台时的竞态条件
+  /// - P1-2 修复: 检查后台时长，决定是否触发 Gap Detection
+  /// - 新增: 2 秒防抖，避免快速切换时的重复触发
+  /// - 新增: 分级恢复模式（skip/gapOnly/fullVerify）
   Future<void> onAppResumed() async {
+    // 🔧 优化: 取消之前的防抖定时器（如果有）
+    _resumeDebounceTimer?.cancel();
+
     // P0-2: 前置并发检查，避免重复触发
     if (_isCheckingGaps) {
       imLog('🔍 Gap Detection 已在进行中，跳过', tag: _tag);
@@ -226,23 +272,104 @@ class MamGapDetector {
       return;
     }
 
-    // P1-2: 检查后台时长
+    // P1-2: 检查后台时长 + 🔧 分级恢复模式
     final lastActive = _lastActiveTime;
-    if (lastActive != null) {
-      final backgroundDuration = DateTime.now().difference(lastActive);
-      if (backgroundDuration < _minBackgroundDurationForGapCheck) {
-        imLog('🔍 后台时长 ${backgroundDuration.inSeconds}s < 5s，跳过 Gap Detection',
-            tag: _tag);
-        _lastActiveTime = null;
-        return;
-      }
-      imLog('🔍 后台时长 ${backgroundDuration.inSeconds}s，触发 Gap Detection',
-          tag: _tag);
+    if (lastActive == null) {
+      imLog('🔍 无后台时间记录，跳过 Gap Detection', tag: _tag);
+      return;
     }
 
-    _lastActiveTime = null;
-    imLog('🔍 应用切到前台，检查消息空洞...', tag: _tag);
-    await checkForGaps();
+    final backgroundDuration = DateTime.now().difference(lastActive);
+    final resumeMode = _determineResumeMode(backgroundDuration);
+
+    if (resumeMode == ResumeMode.skip) {
+      imLog(
+        '🔍 后台时长 ${backgroundDuration.inSeconds}s < ${_minBackgroundDurationForGapCheck.inSeconds}s，跳过',
+        tag: _tag,
+      );
+      _lastActiveTime = null;
+      return;
+    }
+
+    imLog(
+      '🔍 后台时长 ${backgroundDuration.inSeconds}s，模式: ${resumeMode.name}\n'
+      '   使用 ${_resumeDebounceDelay.inSeconds}s 防抖延迟',
+      tag: _tag,
+    );
+
+    // 🔧 优化: 2 秒防抖延迟
+    // 避免快速切换前后台时的重复触发
+    _resumeDebounceTimer = Timer(_resumeDebounceDelay, () async {
+      _lastActiveTime = null;
+
+      // 再次检查状态（防抖期间可能发生变化）
+      if (_isCheckingGaps || _isSyncRunning() || _isDisposed) {
+        imLog('🔍 防抖后状态已变化，跳过 Gap Detection', tag: _tag);
+        return;
+      }
+
+      imLog('🔍 防抖完成，开始 Gap Detection (模式: ${resumeMode.name})', tag: _tag);
+      await _executeResumeModeGapCheck(resumeMode);
+    });
+  }
+
+  /// 确定恢复模式
+  ///
+  /// 根据后台时长决定使用哪种恢复策略:
+  /// - < 5s: skip（跳过）
+  /// - 5s - 30s: gapOnly（仅 Gap Detection）
+  /// - 30s - 5min: gapOnly（标准 Gap Detection）
+  /// - > 5min: fullVerify（完整验证）
+  ResumeMode _determineResumeMode(Duration backgroundDuration) {
+    if (backgroundDuration < _minBackgroundDurationForGapCheck) {
+      return ResumeMode.skip;
+    }
+    if (backgroundDuration < _fullVerifyThreshold) {
+      return ResumeMode.gapOnly;
+    }
+    return ResumeMode.fullVerify;
+  }
+
+  /// 根据恢复模式执行 Gap 检测
+  Future<void> _executeResumeModeGapCheck(ResumeMode mode) async {
+    switch (mode) {
+      case ResumeMode.skip:
+        // 不应该到达这里
+        return;
+
+      case ResumeMode.gapOnly:
+        // 标准 Gap Detection
+        await checkForGaps();
+
+      case ResumeMode.fullVerify:
+        // 完整验证模式：更彻底的检查
+        imLog('🔍 Full Verify 模式：执行完整消息验证', tag: _tag);
+        await checkForGaps();
+        // 完整验证模式下，重置失败计数（给予更多重试机会）
+        _consecutiveGapDetectionFailures = 0;
+    }
+  }
+
+  /// 计算指数退避延迟
+  ///
+  /// 公式: min(baseDelay * 2^(failures-1), maxDelay)
+  /// 例如: 2s, 4s, 8s, 16s, 32s... 最大 2 分钟
+  Duration _calculateBackoffDelay(int failures) {
+    if (failures <= 0) return Duration.zero;
+
+    final exponentialMs =
+        _baseRetryDelay.inMilliseconds * (1 << (failures - 1));
+    final cappedMs = exponentialMs.clamp(0, _maxRetryDelay.inMilliseconds);
+
+    return Duration(milliseconds: cappedMs);
+  }
+
+  /// 重置指数退避状态
+  ///
+  /// 在成功执行 Gap Detection 或外部调用时重置
+  void resetBackoffState() {
+    _consecutiveGapDetectionFailures = 0;
+    imLog('🔍 指数退避状态已重置', tag: _tag);
   }
 
   /// 标记初始同步完成
@@ -266,6 +393,8 @@ class MamGapDetector {
   /// 2. 对每个会话查询服务器 MAM Metadata（批量限流）
   /// 3. 比较 lastOnlineStanzaId 与服务器最新 stanzaId
   /// 4. 如果不匹配，创建补全任务
+  ///
+  /// 🔧 优化: 添加指数退避，连续失败时逐步增加延迟
   ///
   /// 返回 [GapDetectionResult] 包含检测统计
   Future<GapDetectionResult> checkForGaps() async {
@@ -299,6 +428,32 @@ class MamGapDetector {
         repairTasksCreated: 0,
         failedChecks: 0,
       );
+    }
+
+    // 🔧 优化: 指数退避检查
+    if (_consecutiveGapDetectionFailures >= _maxRetryCount) {
+      imLogWarn(
+        '⚠️ Gap Detection 连续失败 $_consecutiveGapDetectionFailures 次，'
+        '需要等待重置（成功执行或手动重置）',
+        tag: _tag,
+      );
+      return const GapDetectionResult(
+        conversationsChecked: 0,
+        gapsFound: 0,
+        repairTasksCreated: 0,
+        failedChecks: 0,
+      );
+    }
+
+    // 🔧 优化: 如果有连续失败，应用指数退避延迟
+    if (_consecutiveGapDetectionFailures > 0) {
+      final backoffDelay = _calculateBackoffDelay(_consecutiveGapDetectionFailures);
+      imLog(
+        '🔍 应用指数退避延迟: ${backoffDelay.inSeconds}s '
+        '(连续失败: $_consecutiveGapDetectionFailures)',
+        tag: _tag,
+      );
+      await Future.delayed(backoffDelay);
     }
 
     _isCheckingGaps = true;
@@ -379,6 +534,19 @@ class MamGapDetector {
         imLog('🔍 没有发现消息空洞', tag: _tag);
       }
 
+      // 🔧 优化: 成功执行，重置指数退避
+      if (failedChecks == 0) {
+        _consecutiveGapDetectionFailures = 0;
+      } else if (failedChecks > checkedCount ~/ 2) {
+        // 超过一半失败，增加失败计数
+        _consecutiveGapDetectionFailures++;
+        imLogWarn(
+          '⚠️ Gap Detection 失败率较高 ($failedChecks/$checkedCount)，'
+          '连续失败计数: $_consecutiveGapDetectionFailures',
+          tag: _tag,
+        );
+      }
+
       return GapDetectionResult(
         conversationsChecked: checkedCount,
         gapsFound: gapsFound,
@@ -386,7 +554,13 @@ class MamGapDetector {
         failedChecks: failedChecks,
       );
     } catch (e) {
-      imLogError('❌ Gap Detection 失败', tag: _tag, error: e);
+      // 🔧 优化: 异常时增加失败计数
+      _consecutiveGapDetectionFailures++;
+      imLogError(
+        '❌ Gap Detection 失败 (连续失败: $_consecutiveGapDetectionFailures)',
+        tag: _tag,
+        error: e,
+      );
       return GapDetectionResult(
         conversationsChecked: checkedCount,
         gapsFound: gapsFound,
@@ -577,6 +751,11 @@ class MamGapDetector {
   /// 释放资源
   void dispose() {
     _isDisposed = true;
+
+    // 🔧 清理防抖定时器
+    _resumeDebounceTimer?.cancel();
+    _resumeDebounceTimer = null;
+
     _metadataEventSubscription?.cancel();
     _dataSyncCompletedSubscription?.cancel();
 

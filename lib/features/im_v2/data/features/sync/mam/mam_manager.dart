@@ -373,6 +373,19 @@ class MamManagerImpl implements MamManager {
   /// 是否正在恢复待处理任务（防止并发调用）
   bool _isResumingPendingTasks = false;
 
+  // ===========================================================================
+  // 🔧 优化: 任务执行去重窗口
+  // ===========================================================================
+
+  /// 最后一次执行待处理任务的时间
+  DateTime? _lastExecutePendingTasksTime;
+
+  /// 任务执行去重窗口（3 秒内的重复调用会被忽略）
+  static const _taskExecutionDedupeWindow = Duration(seconds: 3);
+
+  /// 去重窗口内被跳过的调用计数（用于日志）
+  int _skippedExecutionCount = 0;
+
   /// 网络状态订阅
   StreamSubscription<NetworkStatus>? _networkSubscription;
 
@@ -493,9 +506,36 @@ class MamManagerImpl implements MamManager {
   }
 
   /// 执行待处理的任务
+  ///
+  /// 🔧 优化: 添加去重窗口，3 秒内的重复调用会被忽略
+  /// 避免快速连续触发导致的重复执行
   Future<void> _executePendingTasks() async {
+    // 🔧 优化: 去重窗口检查
+    final now = DateTime.now();
+    final lastExecution = _lastExecutePendingTasksTime;
+    if (lastExecution != null) {
+      final elapsed = now.difference(lastExecution);
+      if (elapsed < _taskExecutionDedupeWindow) {
+        _skippedExecutionCount++;
+        imLog(
+          '🔄 任务执行去重: 距上次执行 ${elapsed.inMilliseconds}ms < ${_taskExecutionDedupeWindow.inSeconds}s，跳过 '
+          '(累计跳过: $_skippedExecutionCount)',
+          tag: _tag,
+        );
+        return;
+      }
+    }
+
     final pendingTasks = await _tasksDao.getAllPendingTasks();
     if (pendingTasks.isEmpty) return;
+
+    // 更新最后执行时间
+    _lastExecutePendingTasksTime = now;
+    // 重置跳过计数
+    if (_skippedExecutionCount > 0) {
+      imLog('🔄 去重窗口内跳过了 $_skippedExecutionCount 次重复调用', tag: _tag);
+      _skippedExecutionCount = 0;
+    }
 
     _isRunning = true;
     try {

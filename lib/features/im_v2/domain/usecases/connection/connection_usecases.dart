@@ -314,10 +314,15 @@ class NetworkChangeResult {
 /// - 应用从后台回到前台
 /// - 检验长时间后台后连接是否仍然有效
 ///
+/// 🔧 优化策略：
+/// 1. 后台 < 30s: 不验证（短时间后台，连接通常正常）
+/// 2. 后台 30s - 5min: 快速验证（2s 超时 Ping，单次失败即重连）
+/// 3. 后台 > 5min: 预判性重连（直接断开重建，不等 Ping）
+///
 /// 流程：
-/// 1. 判断是否需要验证连接（后台时间超过阈值）
+/// 1. 判断后台时间决定恢复策略
 /// 2. 发送 AppResumedEvent
-/// 3. XmppConnection 监听事件并验证连接
+/// 3. 根据策略执行验证或重连
 ///
 /// 示例：
 /// ```dart
@@ -338,6 +343,10 @@ class HandleAppLifecycleUseCase
 
   /// 后台时间阈值（超过此时间需要验证连接）
   static const Duration backgroundThreshold = Duration(seconds: 30);
+
+  /// 🔧 优化：预判性重连阈值（后台超过此时间直接重连）
+  /// 默认 5 分钟，可通过 ImConfig.predictiveReconnectThresholdSec 配置
+  static const Duration predictiveReconnectThreshold = Duration(minutes: 5);
 
   HandleAppLifecycleUseCase(this._eventBus, this._repository);
 
@@ -380,7 +389,7 @@ class HandleAppLifecycleUseCase
     final backgroundDuration = params.backgroundDuration;
     if (backgroundDuration == null ||
         backgroundDuration < backgroundThreshold) {
-      // 短时间后台，无需验证
+      // 短时间后台（< 30s），无需验证
       return Result.success(const AppLifecycleResult(
         eventEmitted: false,
         connectionVerified: null,
@@ -390,15 +399,50 @@ class HandleAppLifecycleUseCase
     // 发送 AppResumedEvent
     _eventBus.emit(AppResumedEvent());
 
-    // 如果已连接，验证连接状态
-    bool? connectionVerified;
-    if (_repository.isConnected) {
-      connectionVerified = await _repository.ping();
+    // 🔧 优化：根据后台时长选择恢复策略
+    if (!_repository.isConnected) {
+      // 当前已断开，无需额外处理（重连机制会自动工作）
+      return Result.success(const AppLifecycleResult(
+        eventEmitted: true,
+        connectionVerified: false,
+      ));
+    }
+
+    // 🔧 策略 C: 预判性重连（后台超过 5 分钟）
+    if (backgroundDuration >= predictiveReconnectThreshold) {
+      // 长时间后台，TCP 连接很可能已被 NAT/防火墙静默关闭
+      // 直接触发重连，不等待 Ping 超时
+      _eventBus.emit(PredictiveReconnectEvent(
+        backgroundDuration: backgroundDuration,
+        reason: '后台时间 ${backgroundDuration.inMinutes} 分钟，触发预判性重连',
+      ));
+
+      // 调用 repository 的预判性重连方法
+      await _repository.predictiveReconnect();
+
+      return Result.success(AppLifecycleResult(
+        eventEmitted: true,
+        connectionVerified: false, // 正在重连中
+        reconnectTriggered: true,
+      ));
+    }
+
+    // 🔧 策略 B: 快速验证（后台 30s - 5min）
+    // 使用快速 Ping（2s 超时），单次失败即触发重连
+    final connectionVerified = await _repository.fastRecoveryPing();
+
+    if (!connectionVerified) {
+      // 快速验证失败，触发重连
+      _eventBus.emit(FastRecoveryFailedEvent(
+        backgroundDuration: backgroundDuration,
+        reason: '快速验证 Ping 失败，触发重连',
+      ));
     }
 
     return Result.success(AppLifecycleResult(
       eventEmitted: true,
       connectionVerified: connectionVerified,
+      reconnectTriggered: !connectionVerified,
     ));
   }
 }
@@ -459,8 +503,12 @@ class AppLifecycleResult {
   /// 连接验证结果（null 表示未验证）
   final bool? connectionVerified;
 
+  /// 🔧 优化：是否触发了重连
+  final bool reconnectTriggered;
+
   const AppLifecycleResult({
     required this.eventEmitted,
     required this.connectionVerified,
+    this.reconnectTriggered = false,
   });
 }

@@ -678,6 +678,7 @@ class ImModuleManager {
       );
 
       // ImTokenRefreshHandler - Token 刷新处理（可选）
+      // 🔧 修复：初始化时就启动监听，确保首次连接认证失败也能处理
       if (_getImTokenCallback != null) {
         _tokenRefreshHandler = ImTokenRefreshHandler(
           eventBus: _eventBus!,
@@ -685,6 +686,7 @@ class ImModuleManager {
           connect: _handleTokenRefreshConnect,
           userBareJid: params.userBareJid, // 绑定用户，防止用户切换后处理旧用户事件
         );
+        _tokenRefreshHandler!.start(); // 立即启动，监听认证失败事件
       }
 
       // 订阅连接状态变化
@@ -932,9 +934,10 @@ class ImModuleManager {
 
         // 🔧 Phase R24: 连接成功后启动 Handler
         // 此时连接已建立，Handler 可以安全发送消息
+        // 注：TokenRefreshHandler 已在初始化时启动（处理首次连接认证失败）
         _receiptHandler?.start();
         _subscriptionHandler?.start();
-        _tokenRefreshHandler?.start();
+        _tokenRefreshHandler?.resetRetryCount(); // 连接成功，重置重试计数
         imLog('Handler 已启动', tag: 'ImModule');
 
         // 🔧 XEP-0357: 启动 XMPP 推送注册

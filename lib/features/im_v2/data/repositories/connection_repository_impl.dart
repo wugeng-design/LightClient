@@ -28,6 +28,7 @@ import '../../core/config/im_config.dart';
 import '../../domain/events/im_event.dart';
 import '../../domain/repositories/connection_repository.dart';
 import '../infrastructure/xmpp/xmpp_connection.dart';
+import '../infrastructure/xmpp/xmpp_reconnect_manager.dart';
 
 /// 连接仓库实现
 ///
@@ -35,6 +36,7 @@ import '../infrastructure/xmpp/xmpp_connection.dart';
 class ConnectionRepositoryImpl implements ConnectionRepository {
   final XmppConnection _xmppConnection;
   final EventBus _eventBus;
+  final ImConfig _config;
 
   /// 缓存的连接凭证（用于重连）
   ConnectionCredentials? _lastCredentials;
@@ -42,9 +44,10 @@ class ConnectionRepositoryImpl implements ConnectionRepository {
   ConnectionRepositoryImpl({
     required XmppConnection xmppConnection,
     required EventBus eventBus,
-    required ImConfig config, // ignore: avoid_unused_constructor_parameters
+    required ImConfig config,
   })  : _xmppConnection = xmppConnection,
-        _eventBus = eventBus;
+        _eventBus = eventBus,
+        _config = config;
 
   // ===========================================================================
   // 连接管理
@@ -173,6 +176,58 @@ class ConnectionRepositoryImpl implements ConnectionRepository {
   @override
   void cancelDelayedPing() {
     _xmppConnection.cancelDelayedPing();
+  }
+
+  // ===========================================================================
+  // 🔧 前台恢复优化（Phase 2.5）
+  // ===========================================================================
+
+  @override
+  Future<bool> fastRecoveryPing() async {
+    if (!isConnected) {
+      imLogWarn('🔧 快速恢复 Ping: 未连接，直接返回 false', tag: 'Connection');
+      return false;
+    }
+
+    try {
+      // 使用配置的短超时进行快速验证
+      final timeout = Duration(seconds: _config.fastRecoveryPingTimeoutSec);
+      imLog('🔧 快速恢复 Ping: 开始验证 (timeout=${timeout.inSeconds}s)', tag: 'Connection');
+
+      final result = await _xmppConnection.pingNow(timeout: timeout);
+
+      if (result) {
+        imLogSuccess('🔧 快速恢复 Ping: 连接正常', tag: 'Connection');
+        return true;
+      } else {
+        // 🔧 单次失败即触发重连（不等待第二次失败）
+        imLogWarn('🔧 快速恢复 Ping: 验证失败，触发重连', tag: 'Connection');
+        _xmppConnection.scheduleReconnect(reason: DisconnectReason.networkError);
+        return false;
+      }
+    } catch (e) {
+      imLogError('🔧 快速恢复 Ping: 异常', tag: 'Connection', error: e);
+      _xmppConnection.scheduleReconnect(reason: DisconnectReason.networkError);
+      return false;
+    }
+  }
+
+  @override
+  Future<void> predictiveReconnect() async {
+    imLog('🔧 预判性重连: 长时间后台，直接重建连接', tag: 'Connection');
+
+    // 使用 manualReconnect，它会：
+    // 1. 取消现有重连计划
+    // 2. 重置重连计数器
+    // 3. 清理旧连接并建立新连接（connect() 内部处理）
+    try {
+      await _xmppConnection.manualReconnect();
+      imLogSuccess('🔧 预判性重连: 完成', tag: 'Connection');
+    } catch (e) {
+      imLogError('🔧 预判性重连: 失败', tag: 'Connection', error: e);
+      // 失败后让重连管理器处理
+      _xmppConnection.scheduleReconnect(reason: DisconnectReason.networkError);
+    }
   }
 
   // ===========================================================================

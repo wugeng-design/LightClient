@@ -63,6 +63,20 @@ class ImConnectionState {
   /// - networkError: "网络连接异常，点击重试"
   final DisconnectReason? disconnectReason;
 
+  // === 🔧 优化：扩展状态信息 ===
+
+  /// 最大重连次数（用于显示重连进度）
+  final int maxReconnectAttempts;
+
+  /// 下次重连等待时间（秒）
+  final int? nextRetryInSeconds;
+
+  /// 是否为 Token 过期
+  final bool isTokenExpired;
+
+  /// 连接是否不稳定（心跳检测异常）
+  final bool isUnstable;
+
   const ImConnectionState({
     this.status = ConnectionState.disconnected,
     this.errorMessage,
@@ -70,6 +84,10 @@ class ImConnectionState {
     this.reconnectAttempts = 0,
     this.connectedJid,
     this.disconnectReason,
+    this.maxReconnectAttempts = 5,
+    this.nextRetryInSeconds,
+    this.isTokenExpired = false,
+    this.isUnstable = false,
   });
 
   ImConnectionState copyWith({
@@ -81,6 +99,11 @@ class ImConnectionState {
     bool clearConnectedJid = false,
     DisconnectReason? disconnectReason,
     bool clearDisconnectReason = false,
+    int? maxReconnectAttempts,
+    int? nextRetryInSeconds,
+    bool clearNextRetry = false,
+    bool? isTokenExpired,
+    bool? isUnstable,
   }) {
     return ImConnectionState(
       status: status ?? this.status,
@@ -89,6 +112,10 @@ class ImConnectionState {
       reconnectAttempts: reconnectAttempts ?? this.reconnectAttempts,
       connectedJid: clearConnectedJid ? null : (connectedJid ?? this.connectedJid),
       disconnectReason: clearDisconnectReason ? null : (disconnectReason ?? this.disconnectReason),
+      maxReconnectAttempts: maxReconnectAttempts ?? this.maxReconnectAttempts,
+      nextRetryInSeconds: clearNextRetry ? null : (nextRetryInSeconds ?? this.nextRetryInSeconds),
+      isTokenExpired: isTokenExpired ?? this.isTokenExpired,
+      isUnstable: isUnstable ?? this.isUnstable,
     );
   }
 
@@ -99,6 +126,27 @@ class ImConnectionState {
 
   /// 是否为账号冲突（在其他设备登录）
   bool get isConflict => disconnectReason == DisconnectReason.conflict;
+
+  /// 是否为认证失败（包括 Token 过期）
+  bool get isAuthenticationFailed =>
+      disconnectReason == DisconnectReason.authenticationFailed || isTokenExpired;
+
+  /// 是否已达到最大重连次数
+  bool get hasReachedMaxAttempts => reconnectAttempts >= maxReconnectAttempts;
+
+  /// 重连进度文本（用于 UI 显示）
+  String? get reconnectProgressText {
+    if (isReconnecting) {
+      return '正在重新连接 ($reconnectAttempts/$maxReconnectAttempts)';
+    }
+    if (hasError && nextRetryInSeconds != null && nextRetryInSeconds! > 0) {
+      return '${nextRetryInSeconds}秒后重试 ($reconnectAttempts/$maxReconnectAttempts)';
+    }
+    if (hasError && hasReachedMaxAttempts) {
+      return '自动重连已停止，点击手动重试';
+    }
+    return null;
+  }
 }
 
 /// 连接状态 Provider
@@ -154,6 +202,10 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
   /// ImModuleManager 状态订阅（v23 新增）
   StreamSubscription<ImModuleState>? _moduleStateSubscription;
 
+  // === 🔧 优化：订阅更多事件 ===
+  StreamSubscription<ImTokenExpiredEvent>? _tokenExpiredSubscription;
+  StreamSubscription<ConnectionUnstable>? _unstableSubscription;
+
   ConnectionNotifier({
     required Ref ref,
     required EventBus eventBus,
@@ -163,6 +215,16 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
     // 订阅连接状态变化事件
     _connectionSubscription = _eventBus.on<ConnectionStateChanged>().listen(
       _handleConnectionStateChanged,
+    );
+
+    // 🔧 优化：订阅 Token 过期事件
+    _tokenExpiredSubscription = _eventBus.on<ImTokenExpiredEvent>().listen(
+      _handleTokenExpired,
+    );
+
+    // 🔧 优化：订阅连接不稳定事件
+    _unstableSubscription = _eventBus.on<ConnectionUnstable>().listen(
+      _handleConnectionUnstable,
     );
   }
 
@@ -174,6 +236,7 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
         imLog('状态更新为 connected', tag: 'ConnectionProvider');
         imLog('connectedJid = ${event.connectedJid}', tag: 'ConnectionProvider');
         // Phase 15.4: 记录已连接的 JID
+        // 🔧 优化：清除错误标志
         state = state.copyWith(
           status: ConnectionState.connected,
           errorMessage: null,
@@ -181,6 +244,9 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
           reconnectAttempts: 0,
           connectedJid: event.connectedJid,
           clearDisconnectReason: true,
+          clearNextRetry: true,
+          isTokenExpired: false,
+          isUnstable: false,
         );
 
         // v2.7.1 TODO: 保存当前用户信息到 ImUserCache
@@ -216,6 +282,28 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
           errorMessage: event.errorMessage,
           disconnectReason: event.disconnectReason,
         );
+    }
+  }
+
+  /// 🔧 优化：处理 Token 过期事件
+  void _handleTokenExpired(ImTokenExpiredEvent event) {
+    imLog('收到 Token 过期事件', tag: 'ConnectionProvider');
+    state = state.copyWith(
+      status: ConnectionState.error,
+      errorMessage: '登录凭证已过期，请重新登录',
+      isTokenExpired: true,
+      disconnectReason: DisconnectReason.authenticationFailed,
+    );
+  }
+
+  /// 🔧 优化：处理连接不稳定事件
+  void _handleConnectionUnstable(ConnectionUnstable event) {
+    imLog('收到连接不稳定事件: ${event.reason}', tag: 'ConnectionProvider');
+    // 仅在已连接状态时标记不稳定
+    if (state.isConnected) {
+      state = state.copyWith(
+        isUnstable: true,
+      );
     }
   }
 
@@ -458,6 +546,8 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
     // 取消订阅
     _connectionSubscription?.cancel();
     _moduleStateSubscription?.cancel();
+    _tokenExpiredSubscription?.cancel();
+    _unstableSubscription?.cancel();
     super.dispose();
   }
 }
