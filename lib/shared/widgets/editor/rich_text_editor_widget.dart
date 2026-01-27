@@ -275,7 +275,9 @@ class RichTextEditorWidgetState extends State<RichTextEditorWidget> {
           showItalicButton: true,
           showUnderLineButton: true,
           showStrikeThrough: false,
-          showColorButton: true,
+          // TODO: 颜色选择功能在保存后重新加载时不生效，暂时隐藏
+          // HtmlToDelta 无法正确解析 span style 中的 color 属性
+          showColorButton: false,
           showBackgroundColorButton: false,
           showClearFormat: true,
           showAlignmentButtons: true,
