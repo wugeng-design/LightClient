@@ -201,9 +201,11 @@ class ImNavigationService {
       // 3. 获取当前用户 JID，排除自己
       final currentUserBareJid = ref.read(connectedImJidProvider) ?? '';
 
-      // 4. 转换为 SelectableContact（排除自己）
+      // 4. 转换为 SelectableContact（排除自己和系统账号）
       final selectableContacts = contacts
-          .where((c) => !JidHelper.equalsBareJid(c.userBareJid, currentUserBareJid))
+          .where((c) =>
+              !JidHelper.equalsBareJid(c.userBareJid, currentUserBareJid) &&
+              c.uid > 0) // 系统账号 uid=0，过滤掉
           .map((c) => SelectableContact(
                 userBareJid: c.userBareJid,
                 userId: c.uid,
