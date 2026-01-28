@@ -173,6 +173,43 @@ class AppToast {
     showGlobal(message: message, type: ToastType.info);
   }
 
+  /// 全局显示校验错误 Toast（灰色背景，居中，无图标）
+  ///
+  /// 用于文件大小超限等校验失败场景
+  static void globalValidationError(String message) {
+    final messenger = AppRouter.scaffoldMessengerKey.currentState;
+    if (messenger == null) {
+      debugPrint('⚠️ AppToast.globalValidationError: ScaffoldMessenger not available');
+      return;
+    }
+
+    // 先清除之前的 SnackBar
+    messenger.clearSnackBars();
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: Center(
+          child: Text(
+            message,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        backgroundColor: const Color(0xFF666666), // 灰色背景
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
   /// 手动关闭 Toast
   static void _dismiss() {
     if (_isShowing && _currentEntry != null) {

@@ -247,6 +247,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
             );
           } else {
             await _picker.pickImage(
+              context: context,
               source: ImageSource.gallery,
               onSelected: (file, type) =>
                   widget.onAttachmentSelected(type, file),
@@ -256,6 +257,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
         case AttachmentType.camera:
           // 拍照只能单张
           await _picker.pickImage(
+            context: context,
             source: ImageSource.camera,
             onSelected: (file, type) =>
                 widget.onAttachmentSelected(type, file),
@@ -263,6 +265,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
           );
         case AttachmentType.video:
           await _picker.pickVideo(
+            context: context,
             source: ImageSource.gallery,
             onSelected: (file, type) =>
                 widget.onAttachmentSelected(type, file),
@@ -270,6 +273,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
           );
         case AttachmentType.videoCamera:
           await _picker.pickVideo(
+            context: context,
             source: ImageSource.camera,
             onSelected: (file, type) =>
                 widget.onAttachmentSelected(type, file),

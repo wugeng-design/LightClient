@@ -36,6 +36,7 @@ import '../../../domain/usecases/message/send_message_usecase.dart' show SendMes
 import '../../providers/user/im_session_provider.dart' show imUserBareJidProvider;
 import '../../providers/group/group_members_provider.dart';
 import '../../providers/media/upload_providers.dart';
+import '../../../data/features/media/upload/upload_types.dart' show MediaValidationException;
 import '../chat/chat_detail_page.dart';
 import '../contact/contact_detail_page.dart';
 import '../group/detail/group_detail_page.dart';
@@ -648,9 +649,11 @@ isGroupChat: $isGroupChat
 
       // 发送成功后滚动到底部，确保新消息可见
       scrollToBottom();
+    } on MediaValidationException catch (e) {
+      // 校验失败（格式、大小、Magic Bytes）- 使用灰色 Toast 显示
+      AppToast.globalValidationError(e.message);
     } catch (e) {
-      // 校验失败（格式、大小、Magic Bytes）需要提示用户
-      // 使用全局 Toast，避免第三方选择器返回后 context 失效
+      // 其他错误
       AppToast.globalError(e.toString());
     }
   }
@@ -693,8 +696,10 @@ isGroupChat: $isGroupChat
               type: messageType,
             );
             return null; // 成功返回 null
+          } on MediaValidationException catch (e) {
+            return e.message; // 校验失败返回错误消息
           } catch (e) {
-            return e.toString(); // 失败返回错误信息
+            return e.toString(); // 其他错误
           }
         }),
         eagerError: false, // 不要因为一个失败就中断其他
@@ -707,7 +712,7 @@ isGroupChat: $isGroupChat
     // 显示错误（如果有）
     // 使用全局 Toast，避免第三方选择器返回后 context 失效
     if (errors.isNotEmpty) {
-      AppToast.globalError(errors.first);
+      AppToast.globalValidationError(errors.first);
     }
 
     imLog('📷 多图乐观发送已完成，失败: ${errors.length}/${imageFiles.length}', tag: 'UI');
@@ -745,9 +750,11 @@ isGroupChat: $isGroupChat
 
       // 发送成功后滚动到底部，确保新消息可见
       scrollToBottom();
+    } on MediaValidationException catch (e) {
+      // 校验失败（格式、大小、Magic Bytes）- 使用灰色 Toast 显示
+      AppToast.globalValidationError(e.message);
     } catch (e) {
-      // 校验失败（格式、大小、Magic Bytes）需要提示用户
-      // 使用全局 Toast，避免第三方选择器返回后 context 失效
+      // 其他错误
       AppToast.globalError(e.toString());
     }
   }
@@ -781,9 +788,11 @@ isGroupChat: $isGroupChat
 
       // 发送成功后滚动到底部，确保新消息可见
       scrollToBottom();
+    } on MediaValidationException catch (e) {
+      // 校验失败（格式、大小）- 使用灰色 Toast 显示
+      AppToast.globalValidationError(e.message);
     } catch (e) {
-      // 校验失败（格式、大小）需要提示用户
-      // 使用全局 Toast，避免第三方选择器返回后 context 失效
+      // 其他错误
       AppToast.globalError(e.toString());
     }
   }
