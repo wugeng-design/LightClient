@@ -151,23 +151,27 @@ class FileAccessService {
   /// 调用 API 获取临时访问 URL
   Future<FileAccessResult> _fetchAccessUrl(String md5) async {
     try {
+      debugPrint('[FileAccess] 请求临时 URL: md5=$md5');
       final response = await _dio.post(
         '$_baseUrl/api/v1/files/access-url',
         data: {'md5': md5},
       );
 
       final data = response.data;
+      debugPrint('[FileAccess] 响应: $data');
+
       if (data is Map<String, dynamic>) {
         final code = data['code'] as int?;
         if (code == 0) {
           final urlData = data['data'] as Map<String, dynamic>?;
           final url = urlData?['url'] as String?;
           if (url != null && url.isNotEmpty) {
-            debugPrint('[FileAccess] 获取临时 URL 成功: $md5 -> ${url.substring(0, 50)}...');
+            debugPrint('[FileAccess] 获取临时 URL 成功: $md5');
             return FileAccessResult.success(url);
           }
         }
         final msg = data['msg'] as String? ?? '未知错误';
+        debugPrint('[FileAccess] 获取临时 URL 失败: code=$code, msg=$msg');
         return FileAccessResult.failure(msg);
       }
 

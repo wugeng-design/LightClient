@@ -147,6 +147,7 @@ mixin HomeworkDraftMixin<T extends StatefulWidget> on State<T> {
           isUploading: false,
           isUploaded: true,
           uploadedUrl: attachment.fullpath,
+          md5: attachment.md5,
         ));
       }
     }
@@ -180,6 +181,7 @@ mixin HomeworkDraftMixin<T extends StatefulWidget> on State<T> {
               filename: a.name,
               fullpath: a.uploadedUrl!,
               size: a.size,
+              md5: a.md5,
             ))
         .toList();
 
