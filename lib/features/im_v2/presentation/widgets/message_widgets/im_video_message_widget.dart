@@ -50,6 +50,7 @@ class ImVideoMessageWidget extends StatefulWidget {
     this.uploadTaskId,
     this.onCancelUpload,
     this.onRetryUpload,
+    this.onResumeUpload,
   });
 
   final chat_core.VideoMessage message;
@@ -68,6 +69,9 @@ class ImVideoMessageWidget extends StatefulWidget {
   /// 重试上传回调
   final VoidCallback? onRetryUpload;
 
+  /// 继续上传回调（暂停后继续）
+  final VoidCallback? onResumeUpload;
+
   @override
   State<ImVideoMessageWidget> createState() => _ImVideoMessageWidgetState();
 }
@@ -84,9 +88,13 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
   bool _downloadFailed = false;
   CancelToken? _cancelToken;
 
-  /// 从 metadata 获取缩略图 URL
+  /// 从 metadata 获取缩略图 URL（远程）
   String? get _thumbnailUrl =>
       widget.message.metadata?['thumbnailUrl'] as String?;
+
+  /// 从 metadata 获取本地缩略图路径（发送中显示）
+  String? get _localThumbnailPath =>
+      widget.message.metadata?['localThumbnailPath'] as String?;
 
   /// 从 metadata 获取视频时长（毫秒）
   int? get _metadataDurationMs =>
@@ -438,6 +446,7 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
                     uploadTaskId: widget.uploadTaskId!,
                     onCancel: widget.onCancelUpload,
                     onRetry: widget.onRetryUpload,
+                    onResume: widget.onResumeUpload,
                   ),
               ],
             ),
@@ -450,8 +459,11 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
   /// 视频缩略图最大尺寸
   static const int _thumbnailMaxSize = 400;
 
-  /// 构建缩略图（优先网络图片，否则占位符）
+  /// 构建缩略图
+  ///
+  /// 优先级：远程缩略图 > 本地缩略图 > 占位符
   Widget _buildThumbnail(ImColorScheme colors) {
+    // 1. 优先使用远程缩略图（上传成功后）
     if (_thumbnailUrl != null && _thumbnailUrl!.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(12),
@@ -470,6 +482,25 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
         ),
       );
     }
+
+    // 2. 其次使用本地缩略图（发送中显示）
+    if (_localThumbnailPath != null && _localThumbnailPath!.isNotEmpty) {
+      final file = File(_localThumbnailPath!);
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.file(
+          file,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          cacheWidth: _thumbnailMaxSize,
+          errorBuilder: (context, error, stackTrace) =>
+              _buildThumbnailPlaceholder(colors),
+        ),
+      );
+    }
+
+    // 3. 无缩略图时显示占位符
     return _buildThumbnailPlaceholder(colors);
   }
 

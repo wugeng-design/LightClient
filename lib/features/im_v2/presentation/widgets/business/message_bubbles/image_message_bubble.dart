@@ -42,6 +42,7 @@ class ImageMessageBubble extends StatefulWidget {
     this.onTap,
     this.onCancelUpload,
     this.onRetryUpload,
+    this.onResumeUpload,
     this.onLocalFileNotFound,
   });
 
@@ -64,6 +65,9 @@ class ImageMessageBubble extends StatefulWidget {
 
   /// 重试上传回调
   final VoidCallback? onRetryUpload;
+
+  /// 继续上传回调（暂停后继续）
+  final VoidCallback? onResumeUpload;
 
   /// 本地文件不存在回调
   ///
@@ -415,6 +419,7 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
                 uploadTaskId: widget.uploadTaskId!,
                 onCancel: widget.onCancelUpload,
                 onRetry: widget.onRetryUpload,
+                onResume: widget.onResumeUpload,
               ),
             // 发送状态指示器（上传完成后显示）
             if (widget.isSentByMe && widget.uploadTaskId == null)

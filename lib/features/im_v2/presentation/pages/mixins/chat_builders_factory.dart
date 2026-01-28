@@ -18,8 +18,8 @@ import '../../theme/message_styles.dart';
 import '../../widgets/business/chat_state_widgets.dart';
 import 'message_bubble_builders.dart';
 
-// 导出 MessageLookup 和 SenderNameResolver 类型供外部使用
-export 'message_bubble_builders.dart' show MessageLookup, SenderNameResolver;
+// 导出 MessageLookup、SenderNameResolver、MediaUploadRetryCallback 和 MediaUploadResumeCallback 类型供外部使用
+export 'message_bubble_builders.dart' show MessageLookup, SenderNameResolver, MediaUploadRetryCallback, MediaUploadResumeCallback;
 
 /// 多选模式接口
 ///
@@ -62,10 +62,14 @@ class ChatBuildersFactory {
     this.onAvatarLongPress,
     this.messageLookup,
     this.senderNameResolver,
+    this.onRetryMediaUpload,
+    this.onResumeMediaUpload,
   }) : _bubbleBuilders = MessageBubbleBuilders(
          selectionProvider: selectionProvider,
          messageLookup: messageLookup,
          senderNameResolver: senderNameResolver,
+         onRetryMediaUpload: onRetryMediaUpload,
+         onResumeMediaUpload: onResumeMediaUpload,
        );
 
   /// 滚动控制器
@@ -91,6 +95,12 @@ class ChatBuildersFactory {
   /// 用于将 JID 解析为业务用户昵称（从 ImUserCache 获取）
   /// 解决回复消息引用区域显示 XMPP 内部 ID 的问题
   final SenderNameResolver? senderNameResolver;
+
+  /// 媒体上传重试回调
+  final MediaUploadRetryCallback? onRetryMediaUpload;
+
+  /// 媒体上传继续回调（暂停后继续）
+  final MediaUploadResumeCallback? onResumeMediaUpload;
 
   /// 消息气泡构建器
   final MessageBubbleBuilders _bubbleBuilders;
