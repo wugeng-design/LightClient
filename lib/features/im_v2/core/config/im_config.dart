@@ -460,9 +460,9 @@ class ImConfig {
     this.discoverAffiliatedGroups = true, // 启用客户端回退方案
     // 文件上传 (XEP-0363) - httpUploadDomain 从用户 JID 动态获取
     this.fileUploadTimeoutSec = 120,
-    this.imMaxFileSizeMb = 100, // 文件限制 100MB
+    this.imMaxFileSizeMb = 50, // 文件限制 50MB
     this.imMaxImageSizeMb = 50, // 图片限制 50MB
-    this.imMaxVideoSizeMb = 300, // 视频限制 300MB
+    this.imMaxVideoSizeMb = 50, // 视频限制 50MB
     this.imImageCompressionQuality = 85, // 约等于 AppConfig 的 'medium'
     this.imThumbnailMaxSize = 200,
     this.allowSelfSignedCert = true, // 实际值由 fromSettings() 从 AppSettings 获取
