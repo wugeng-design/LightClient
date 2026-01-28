@@ -93,15 +93,6 @@ class ContactDetailPage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 8),
-          // JID
-          Text(
-            contact.userBareJid,
-            style: TextStyle(
-              color: colors.textSecondary,
-              fontSize: 14,
-            ),
-          ),
-          const SizedBox(height: 8),
           // 角色标签
           if (contact.isAdmin)
             Container(
