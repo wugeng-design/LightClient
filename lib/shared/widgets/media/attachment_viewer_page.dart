@@ -434,13 +434,17 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
 
   /// 视频播放
   Widget _buildVideoPlayer() {
+    // 有本地文件时自动播放（预加载成功或已下载）
+    final hasLocalFile = (widget.localFilePath != null && widget.localFilePath!.isNotEmpty) ||
+        (_downloadedPath != null && _downloadedPath!.isNotEmpty);
+
     return Center(
       child: VideoPlayerWidget(
         videoUrl: _effectiveUrl,
         cacheKey: _cacheKey, // 使用稳定的原始 URL 作为缓存 key
         localFilePath: widget.localFilePath, // 优先使用本地文件
         onLocalFileNotFound: _handleLocalFileNotFound, // 本地文件不存在时清理数据库
-        autoPlay: false,
+        autoPlay: hasLocalFile, // 有本地文件时自动播放
         showControls: true,
       ),
     );
