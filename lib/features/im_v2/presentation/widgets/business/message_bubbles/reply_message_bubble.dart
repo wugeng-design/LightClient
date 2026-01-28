@@ -8,9 +8,13 @@
 /// - 引用区域：在气泡下方，显示被回复消息的预览
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
+import 'package:cached_network_image/cached_network_image.dart';
+
+import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
 
 import '../../../../domain/entities/im_message.dart';
 import '../../../../domain/utils/message_format_parser.dart';
+import '../../../pages/media/image_preview_page.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
 import '../message_detail_overlay.dart';
@@ -110,20 +114,55 @@ class ReplyMessageBubble extends StatelessWidget {
         const SizedBox(height: 4),
         GestureDetector(
           onTap: () {
-            // 点击引用区域：全屏显示被引用消息的内容
+            // 点击引用区域：根据消息类型打开不同的预览
             final original = originalMessage;
-            String? displayText;
 
             if (original != null && !original.isRetracted) {
-              // 使用原消息内容（转换为纯文本）
-              displayText = ImMessageFormatParser.getPlainText(original.body);
+              // 图片消息：打开图片预览
+              if (original.contentType == MessageContentType.image) {
+                final imageUrl = original.media?.fileUrl ?? original.media?.thumbnailUrl;
+                if (imageUrl != null && imageUrl.isNotEmpty) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => ImagePreviewPage(
+                        imageUrl: imageUrl,
+                        heroTag: 'reply_image_${original.id}',
+                        fileName: original.media?.fileName,
+                      ),
+                    ),
+                  );
+                  return;
+                }
+              }
+
+              // 视频消息：打开视频播放器
+              if (original.contentType == MessageContentType.video) {
+                final videoUrl = original.media?.fileUrl;
+                if (videoUrl != null && videoUrl.isNotEmpty) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => AttachmentViewerPage(
+                        url: videoUrl,
+                        filename: original.media?.fileName ?? 'video.mp4',
+                        fileSize: original.media?.fileSize,
+                        messageId: original.id,
+                      ),
+                    ),
+                  );
+                  return;
+                }
+              }
+
+              // 其他类型：显示文本内容
+              final displayText = ImMessageFormatParser.getPlainText(original.body);
+              if (displayText.isNotEmpty) {
+                showMessageDetailOverlay(context: context, text: displayText);
+              }
             } else {
               // 使用 fallback 数据
-              displayText = fallbackBody;
-            }
-
-            if (displayText != null && displayText.isNotEmpty) {
-              showMessageDetailOverlay(context: context, text: displayText);
+              if (fallbackBody != null && fallbackBody.isNotEmpty) {
+                showMessageDetailOverlay(context: context, text: fallbackBody);
+              }
             }
           },
           child: Container(
@@ -187,9 +226,9 @@ class ReplyMessageBubble extends StatelessWidget {
 
     switch (original.contentType) {
       case MessageContentType.image:
-        return _buildImageQuote(colors, senderName: senderName);
+        return _buildImageQuote(colors, senderName: senderName, original: original);
       case MessageContentType.video:
-        return _buildTextQuote(colors, senderName: senderName, body: '[视频]');
+        return _buildVideoQuote(colors, senderName: senderName, original: original);
       case MessageContentType.audio:
         return _buildTextQuote(colors, senderName: senderName, body: '[语音]');
       case MessageContentType.file:
@@ -240,14 +279,149 @@ class ReplyMessageBubble extends StatelessWidget {
 
   /// 构建图片类型的引用
   ///
-  /// Figma 设计稿格式：「发送者：[图片]」
-  Widget _buildImageQuote(ImColorScheme colors, {String? senderName}) {
+  /// 显示图片缩略图 + 发送者名称
+  Widget _buildImageQuote(
+    ImColorScheme colors, {
+    String? senderName,
+    ImMessage? original,
+  }) {
     // Figma 设计稿：引用文字颜色 #666666
     const textColor = Color(0xFF666666);
 
-    // 格式：「发送者：[图片]」
-    final displayText = senderName != null ? '$senderName：[图片]' : '[图片]';
+    // 获取图片 URL（优先缩略图，其次原图）
+    final imageUrl = original?.media?.thumbnailUrl ?? original?.media?.fileUrl;
 
+    // 如果有图片 URL，显示缩略图
+    if (imageUrl != null && imageUrl.isNotEmpty) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 发送者名称
+          if (senderName != null)
+            Text(
+              '$senderName：',
+              style: const TextStyle(
+                fontSize: 14,
+                color: textColor,
+                height: 1.57,
+              ),
+            ),
+          // 图片缩略图
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: CachedNetworkImage(
+              imageUrl: imageUrl,
+              width: 32,
+              height: 32,
+              fit: BoxFit.cover,
+              placeholder: (context, url) => Container(
+                width: 32,
+                height: 32,
+                color: colors.surfaceVariant,
+                child: const Icon(Icons.image, size: 16, color: Colors.grey),
+              ),
+              errorWidget: (context, url, error) => Container(
+                width: 32,
+                height: 32,
+                color: colors.surfaceVariant,
+                child: const Icon(Icons.broken_image, size: 16, color: Colors.grey),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // 没有图片 URL 时，显示文字
+    final displayText = senderName != null ? '$senderName：[图片]' : '[图片]';
+    return Text(
+      displayText,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: 14,
+        color: textColor,
+        height: 1.57,
+      ),
+    );
+  }
+
+  /// 构建视频类型的引用
+  ///
+  /// 显示视频缩略图 + 发送者名称 + 播放图标
+  Widget _buildVideoQuote(
+    ImColorScheme colors, {
+    String? senderName,
+    ImMessage? original,
+  }) {
+    // Figma 设计稿：引用文字颜色 #666666
+    const textColor = Color(0xFF666666);
+
+    // 获取视频缩略图 URL
+    final thumbnailUrl = original?.media?.thumbnailUrl;
+
+    // 如果有缩略图 URL，显示缩略图
+    if (thumbnailUrl != null && thumbnailUrl.isNotEmpty) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 发送者名称
+          if (senderName != null)
+            Text(
+              '$senderName：',
+              style: const TextStyle(
+                fontSize: 14,
+                color: textColor,
+                height: 1.57,
+              ),
+            ),
+          // 视频缩略图 + 播放图标
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: CachedNetworkImage(
+                  imageUrl: thumbnailUrl,
+                  width: 32,
+                  height: 32,
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) => Container(
+                    width: 32,
+                    height: 32,
+                    color: colors.surfaceVariant,
+                    child: const Icon(Icons.videocam, size: 16, color: Colors.grey),
+                  ),
+                  errorWidget: (context, url, error) => Container(
+                    width: 32,
+                    height: 32,
+                    color: colors.surfaceVariant,
+                    child: const Icon(Icons.videocam, size: 16, color: Colors.grey),
+                  ),
+                ),
+              ),
+              // 播放图标
+              Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.5),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.play_arrow,
+                  size: 12,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    // 没有缩略图时，显示文字
+    final displayText = senderName != null ? '$senderName：[视频]' : '[视频]';
     return Text(
       displayText,
       maxLines: 1,
