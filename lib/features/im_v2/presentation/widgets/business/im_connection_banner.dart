@@ -543,17 +543,13 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
   /// 触发重连
   ///
   /// 用户点击"网络连接异常，点击重试"时调用
+  /// 🔧 优化：直接重新初始化，获取新的 IM Token 进行连接
+  /// 避免使用可能已过期的缓存 Token 尝试连接
   void _triggerReconnect() {
-    imLog('🔄 [按钮点击] 重试按钮', tag: 'ConnectionBanner');
-    // 通过 ImModuleManager 触发重连（支持从 error 状态恢复）
-    final moduleManager = ref.read(imModuleManagerProvider);
-    final triggered = moduleManager.retryConnection();
-    if (!triggered) {
-      // 组件已销毁（initialize 或 shutdown 失败），需要重新初始化
-      imLogWarn('重试未触发，尝试重新初始化', tag: 'ConnectionBanner');
-      // 触发 ImModuleManager 重新初始化（通过模拟 Auth 状态变化）
-      _reinitializeImModule();
-    }
+    imLog('🔄 [按钮点击] 重试按钮，重新初始化 IM 模块', tag: 'ConnectionBanner');
+    // 直接重新初始化，走完整的 IM 登录授权流程
+    // 这会调用 /api/v1/auth/im-token 获取新 Token
+    _reinitializeImModule();
   }
 
   /// 重新初始化 IM 模块
