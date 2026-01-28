@@ -139,27 +139,13 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
             const SizedBox(width: 16),
             // 信息
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    displayName,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    // 显示 bareJid（不含 resource）
-                    JidHelper.normalizeBareJid(widget.conversation.id),
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
+              child: Text(
+                displayName,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
               ),
             ),
             // 右箭头提示可点击
