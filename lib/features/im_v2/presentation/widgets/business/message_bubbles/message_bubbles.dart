@@ -9,3 +9,4 @@ export 'edited_message_bubble.dart';
 export 'reply_message_bubble.dart';
 export 'image_message_bubble.dart';
 export 'rich_text_message_bubble.dart';
+export 'media_fallback_bubble.dart';

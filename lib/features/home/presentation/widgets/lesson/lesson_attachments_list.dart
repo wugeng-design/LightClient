@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/core.dart';
+import '../../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../../shared/widgets/common/file_type_icon.dart';
 import '../../../../../shared/widgets/media/attachment_viewer_page.dart';
 
 /// 附件列表组件
-class LessonAttachmentsList extends StatelessWidget {
+class LessonAttachmentsList extends ConsumerWidget {
   const LessonAttachmentsList({
     super.key,
     required this.attachments,
@@ -16,28 +18,17 @@ class LessonAttachmentsList extends StatelessWidget {
   final AppThemeExtension theme;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Column(
       children: attachments.map((attachment) {
-        return _buildAttachmentItem(context, attachment);
+        return _buildAttachmentItem(context, ref, attachment);
       }).toList(),
     );
   }
 
-  Widget _buildAttachmentItem(BuildContext context, Attachment attachment) {
+  Widget _buildAttachmentItem(BuildContext context, WidgetRef ref, Attachment attachment) {
     return InkWell(
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => AttachmentViewerPage(
-              url: attachment.fullpath,
-              filename: attachment.filename,
-              fileSize: attachment.size,
-              md5: attachment.md5,
-            ),
-          ),
-        );
-      },
+      onTap: () => _openAttachment(context, ref, attachment),
       borderRadius: BorderRadius.circular(8),
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
@@ -86,6 +77,64 @@ class LessonAttachmentsList extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// 打开附件
+  Future<void> _openAttachment(BuildContext context, WidgetRef ref, Attachment attachment) async {
+    // 显示加载对话框
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(),
+      ),
+    );
+
+    try {
+      final md5 = attachment.md5;
+      if (md5 == null || md5.isEmpty) {
+        throw Exception('文件信息不完整');
+      }
+
+      // 使用 provider 获取 service，预先验证能获取到 access-url
+      final fileAccessService = ref.read(fileAccessServiceProvider);
+      await fileAccessService.getAccessUrl(
+        attachment.fullpath,
+        md5: md5,
+      );
+
+      // 关闭加载对话框
+      if (context.mounted) Navigator.pop(context);
+
+      // 获取到 access-url 后直接进入预览页面
+      if (context.mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => AttachmentViewerPage(
+              url: attachment.fullpath,
+              filename: attachment.filename,
+              fileSize: attachment.size,
+              md5: attachment.md5,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      // 关闭加载对话框
+      if (context.mounted) Navigator.pop(context);
+
+      // 显示错误提示
+      if (context.mounted) {
+        String errorMsg = '加载失败';
+        if (e.toString().contains('thumbnail processing') ||
+            e.toString().contains('please wait')) {
+          errorMsg = '文件正在处理中，请稍后重试';
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errorMsg)),
+        );
+      }
+    }
   }
 
   /// 格式化文件大小

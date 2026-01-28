@@ -17,6 +17,8 @@ import '../../../domain/usecases/message/retract_message_usecase.dart';
 import '../../../domain/usecases/message/edit_message_usecase.dart';
 import '../../../domain/utils/message_format_parser.dart';
 import '../../providers/message/messages_provider.dart';
+import '../../providers/media/upload_providers.dart';
+import '../../../core/logging/im_logger.dart';
 import 'chat_detail_base.dart';
 import 'chat_draft_mixin.dart';
 
@@ -196,6 +198,70 @@ mixin ChatMessageActionsMixin<T extends ConsumerStatefulWidget>
     } else {
       showSnackBar('${l10n.sendFailed}: ${result.errorMessage ?? l10n.unknownError}');
     }
+  }
+
+  /// 重试媒体上传
+  ///
+  /// [messageId] 消息 ID
+  /// [localFilePath] 本地文件路径
+  /// [contentType] 内容类型 ('image', 'video', 'file')
+  /// [mimeType] MIME 类型（仅 file 类型需要）
+  void onRetryMediaUpload(
+    String messageId,
+    String localFilePath,
+    String contentType,
+    String? mimeType,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    showSnackBar(l10n.retrying);
+
+    final uploadQueue = ref.read(mediaUploadQueueProvider);
+    uploadQueue.retry(
+      messageId: messageId,
+      localFilePath: localFilePath,
+      contentType: contentType,
+      mimeType: mimeType,
+    ).then((result) {
+      if (!mounted) return;
+      if (result.isSuccess) {
+        showSnackBar(l10n.sendSuccess);
+      } else {
+        showSnackBar('${l10n.sendFailed}: ${result.errorMessage ?? l10n.unknownError}');
+      }
+    });
+  }
+
+  /// 继续媒体上传（暂停后继续）
+  ///
+  /// [messageId] 消息 ID
+  ///
+  /// 🔧 修复：不只是改变状态，还要将任务重新加入上传队列
+  /// 注意：HTTP 上传不支持断点续传，会从头开始上传
+  void onResumeMediaUpload(String messageId) {
+    final uploadTasksNotifier = ref.read(uploadTasksProvider.notifier);
+    final task = uploadTasksNotifier.getTask(messageId);
+
+    if (task == null) {
+      imLogWarn('上传任务不存在: $messageId', tag: 'ChatMessageActions');
+      return;
+    }
+
+    final l10n = AppLocalizations.of(context);
+    showSnackBar(l10n.retrying);
+
+    final uploadQueue = ref.read(mediaUploadQueueProvider);
+    uploadQueue.retry(
+      messageId: messageId,
+      localFilePath: task.localFilePath,
+      contentType: task.contentType,
+    ).then((result) {
+      if (!mounted) return;
+      if (result.isSuccess) {
+        showSnackBar(l10n.sendSuccess);
+      } else {
+        showSnackBar('${l10n.sendFailed}: ${result.errorMessage ?? l10n.unknownError}');
+      }
+    });
   }
 
   // ===========================================================================

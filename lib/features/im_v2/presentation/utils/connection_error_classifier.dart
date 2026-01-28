@@ -46,12 +46,16 @@ class ConnectionErrorInfo {
   /// 图标名称（用于 UI 显示）
   final String iconName;
 
+  /// 错误码（用于 Debug 模式显示）
+  final int? errorCode;
+
   const ConnectionErrorInfo({
     required this.type,
     required this.message,
     this.hint,
     this.canRetry = true,
     this.iconName = 'wifi_off',
+    this.errorCode,
   });
 }
 
@@ -65,6 +69,7 @@ class ConnectionErrorClassifier {
   static ConnectionErrorInfo classify({
     DisconnectReason? reason,
     String? errorMessage,
+    int? errorCode,
   }) {
     // 1. 优先根据 DisconnectReason 分类
     if (reason != null) {

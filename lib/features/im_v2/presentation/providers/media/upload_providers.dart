@@ -262,6 +262,86 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
     }
   }
 
+  /// 暂停单个任务
+  ///
+  /// 只能暂停 pending 状态的任务
+  Future<void> pauseTask(String messageId) async {
+    await _dao.pauseTask(messageId);
+
+    final existing = state[messageId];
+    if (existing != null &&
+        existing.status == UploadTaskStatus.pending.name) {
+      state = {
+        ...state,
+        messageId: existing.copyWith(
+          status: UploadTaskStatus.paused.name,
+          updatedAt: DateTime.now(),
+        ),
+      };
+    }
+  }
+
+  /// 恢复单个任务
+  Future<void> resumeTask(String messageId) async {
+    await _dao.resumeTask(messageId);
+
+    final existing = state[messageId];
+    if (existing != null &&
+        existing.status == UploadTaskStatus.paused.name) {
+      state = {
+        ...state,
+        messageId: existing.copyWith(
+          status: UploadTaskStatus.pending.name,
+          updatedAt: DateTime.now(),
+        ),
+      };
+    }
+  }
+
+  /// 暂停会话中的所有待处理任务
+  ///
+  /// 退出会话时调用，只暂停 pending 状态的任务
+  Future<void> pauseTasksByConversation(String conversationBareJid) async {
+    await _dao.pauseTasksByConversation(conversationBareJid);
+
+    // 更新内存状态
+    final updated = <String, UploadTask>{};
+    for (final entry in state.entries) {
+      if (entry.value.conversationBareJid == conversationBareJid &&
+          entry.value.status == UploadTaskStatus.pending.name) {
+        updated[entry.key] = entry.value.copyWith(
+          status: UploadTaskStatus.paused.name,
+          updatedAt: DateTime.now(),
+        );
+      } else {
+        updated[entry.key] = entry.value;
+      }
+    }
+    state = updated;
+  }
+
+  /// 恢复会话中的所有暂停任务
+  ///
+  /// 进入会话时调用
+  Future<void> resumeTasksByConversation(String conversationBareJid) async {
+    await _dao.resumeTasksByConversation(conversationBareJid);
+
+    // 更新内存状态
+    final updated = <String, UploadTask>{};
+    for (final entry in state.entries) {
+      if (entry.value.conversationBareJid == conversationBareJid &&
+          entry.value.status == UploadTaskStatus.paused.name) {
+        updated[entry.key] = entry.value.copyWith(
+          status: UploadTaskStatus.pending.name,
+          updatedAt: DateTime.now(),
+        );
+      } else {
+        updated[entry.key] = entry.value;
+      }
+    }
+    state = updated;
+  }
+
   /// 获取任务（用于外部检查）
   UploadTask? getTask(String messageId) => state[messageId];
 }

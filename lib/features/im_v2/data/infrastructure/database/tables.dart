@@ -69,6 +69,9 @@ class Messages extends Table {
   // 缩略图URL（可选，用于图片/视频预览）
   TextColumn get thumbnailUrl => text().nullable()();
 
+  // 本地缩略图路径（发送视频时生成的缩略图）
+  TextColumn get localThumbnailPath => text().nullable()();
+
   // 媒体宽度（像素，用于图片/视频）
   IntColumn get mediaWidth => integer().nullable()();
 

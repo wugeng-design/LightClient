@@ -15,6 +15,7 @@ class AttachmentInfo {
     this.isUploading = false,
     this.isUploaded = false,
     this.uploadedUrl,
+    this.md5,
     this.error,
   });
 
@@ -26,6 +27,7 @@ class AttachmentInfo {
   bool isUploading;
   bool isUploaded;
   String? uploadedUrl;
+  String? md5;
   String? error;
 
   /// 是否有本地文件（用于判断是否可以重新上传）
@@ -173,17 +175,26 @@ class _AttachmentUploadWidgetState extends State<AttachmentUploadWidget> {
         },
       );
 
-      if (mounted) {
+      if (mounted && result.success) {
+        // 上传成功后，获取可访问的 URL
+        String? accessUrl;
+        if (result.md5 != null && result.md5!.isNotEmpty) {
+          accessUrl = await widget.uploadService.getAccessUrl(result.md5!);
+        }
+
         setState(() {
           attachment.isUploading = false;
-          if (result.success) {
-            attachment.isUploaded = true;
-            attachment.uploadedUrl = result.url;
-          } else {
-            attachment.error = result.error ?? '上传失败';
-          }
+          attachment.isUploaded = true;
+          // 优先使用 accessUrl，否则回退到 fullpath
+          attachment.uploadedUrl = accessUrl ?? result.url;
+          attachment.md5 = result.md5;
         });
-
+        widget.onFilesChanged?.call(_attachments);
+      } else if (mounted) {
+        setState(() {
+          attachment.isUploading = false;
+          attachment.error = result.error ?? '上传失败';
+        });
         widget.onFilesChanged?.call(_attachments);
       }
     } catch (e) {

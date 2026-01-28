@@ -444,6 +444,14 @@ class _AttachmentUploadContentState extends State<_AttachmentUploadContent> {
       final filePath = platformFile.path;
       if (filePath == null || filePath.isEmpty) return;
 
+      // 检查文件大小（20MB 限制）
+      const maxFileSize = 20 * 1024 * 1024; // 20MB
+      if (platformFile.size > maxFileSize) {
+        final sizeMB = (platformFile.size / (1024 * 1024)).toStringAsFixed(1);
+        _showToast('文件大小 ${sizeMB}MB 超过限制（最大 20MB）');
+        return;
+      }
+
       final file = File(filePath);
       final attachment = AttachmentInfo(
         file: file,
@@ -487,15 +495,22 @@ class _AttachmentUploadContentState extends State<_AttachmentUploadContent> {
         },
       );
 
-      if (mounted) {
+      if (mounted && result.success) {
+        debugPrint('📎 附件上传成功: md5=${result.md5}, url=${result.url}');
+
         setState(() {
           attachment.isUploading = false;
-          if (result.success) {
-            attachment.isUploaded = true;
-            attachment.uploadedUrl = result.url;
-          } else {
-            attachment.error = result.error ?? '上传失败';
-          }
+          attachment.isUploaded = true;
+          // 保存 fullpath 和 md5，预览时再用 md5 获取临时访问 URL
+          // 不在上传时获取 accessUrl，因为 presigned URL 有过期时间（1小时）
+          attachment.uploadedUrl = result.url;
+          attachment.md5 = result.md5;
+        });
+        widget.onFilesChanged(_attachments);
+      } else if (mounted) {
+        setState(() {
+          attachment.isUploading = false;
+          attachment.error = result.error ?? '上传失败';
         });
         widget.onFilesChanged(_attachments);
       }

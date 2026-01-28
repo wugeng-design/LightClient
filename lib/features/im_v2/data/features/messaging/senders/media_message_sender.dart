@@ -226,6 +226,23 @@ class MediaMessageSender {
     );
     imLog('🎬 视频: ${originalWidth}x$originalHeight → 预览: ${previewWidth}x$previewHeight, 时长: ${durationMs?.toStringAsFixed(0)}ms', tag: tag);
 
+    // 生成并保存本地缩略图（用于发送中显示）
+    String? localThumbnailPath;
+    if (!kIsWeb) {
+      final thumbnailData = await VideoProcessor.generateThumbnail(
+        file.path,
+        maxWidth: 320,
+      );
+      if (thumbnailData != null) {
+        // 保存到临时目录
+        final tempDir = Directory.systemTemp;
+        final thumbFile = File('${tempDir.path}/video_thumb_$messageId.jpg');
+        await thumbFile.writeAsBytes(thumbnailData);
+        localThumbnailPath = thumbFile.path;
+        imLog('🖼️ 本地缩略图已保存: $localThumbnailPath', tag: tag);
+      }
+    }
+
     // 创建占位消息
     // fileUrl 初始为空，上传成功后才设置远程 URL
     // localFilePath 保留原始本地路径，用于 UI 显示
@@ -242,6 +259,7 @@ class MediaMessageSender {
       media: MessageMediaInfo(
         fileUrl: '', // 上传成功后设置远程 URL
         localFilePath: file.path, // 本地路径用于 UI 显示
+        localThumbnailPath: localThumbnailPath, // 本地缩略图路径
         fileName: fileName,
         fileSize: fileSize,
         mimeType: mimeType,
@@ -691,23 +709,7 @@ class MediaMessageSender {
   }) async {
     final fileSize = await file.length();
 
-    // 1. 保存到数据库并更新会话 lastMessage
-    await _queue.enqueue([
-      SaveMessage(placeholderMessage),
-      // ⚠️ 修复：添加 UpdateConversationMetadata 更新会话 lastMessage
-      // 确保媒体消息发送时会话列表能正常更新
-      UpdateConversationMetadata(
-        conversationBareJid: toJid,
-        lastMessagePreview: _getMessagePreview(placeholderMessage),
-        lastMessageTime: placeholderMessage.timestamp,
-      ),
-    ]);
-    imLog('占位消息已保存并更新会话: $messageId', tag: tag);
-
-    // 2. 触发事件
-    _eventBus.emit(MessageReceived(placeholderMessage));
-
-    // 3. 创建上传任务记录
+    // 1. 创建上传任务记录（先创建任务，UI 才能显示进度）
     try {
       await _uploadTasksNotifier.createTask(
         messageId: messageId,
@@ -720,6 +722,22 @@ class MediaMessageSender {
     } catch (e) {
       imLogError('创建上传任务失败: $messageId', tag: tag, error: e);
     }
+
+    // 2. 保存到数据库并更新会话 lastMessage
+    await _queue.enqueue([
+      SaveMessage(placeholderMessage),
+      // ⚠️ 修复：添加 UpdateConversationMetadata 更新会话 lastMessage
+      // 确保媒体消息发送时会话列表能正常更新
+      UpdateConversationMetadata(
+        conversationBareJid: toJid,
+        lastMessagePreview: _getMessagePreview(placeholderMessage),
+        lastMessageTime: placeholderMessage.timestamp,
+      ),
+    ]);
+    imLog('占位消息已保存并更新会话: $messageId', tag: tag);
+
+    // 3. 触发事件（此时上传任务已存在，UI 可以显示进度）
+    _eventBus.emit(MessageReceived(placeholderMessage));
 
     // 4. 启动后台上传（非阻塞）
     _processInBackground(
@@ -842,7 +860,15 @@ class MediaMessageSender {
   }) async {
     imLog('上传成功: $messageId -> $remoteUrl', tag: tag);
 
-    // 1. 更新数据库中的 fileUrl（无论连接状态，都要保存远程 URL）
+    // 1. 构建最终消息（包含远程 URL）
+    final finalMessage = placeholderMessage.copyWith(
+      media: placeholderMessage.media?.copyWith(
+        fileUrl: remoteUrl,
+        thumbnailUrl: thumbnailUrl,
+      ),
+    );
+
+    // 2. 更新数据库中的 fileUrl（无论连接状态，都要保存远程 URL）
     await _queue.enqueue([
       UpdateMessageMedia(
         messageId: messageId,
@@ -851,22 +877,19 @@ class MediaMessageSender {
       ),
     ]);
 
-    // 2. 检查连接可用性
+    // 3. 先触发消息更新事件，让 UI 刷新（显示远程缩略图）
+    _eventBus.emit(MessageReceived(finalMessage));
+
+    // 4. 检查连接可用性
     final isConnected = _isConnectionAvailable?.call() ?? true;
 
     if (isConnected) {
       // 连接可用：发送 XMPP 消息
-      final finalMessage = placeholderMessage.copyWith(
-        status: MessageStatus.sent,
-        media: placeholderMessage.media?.copyWith(
-          fileUrl: remoteUrl,
-          thumbnailUrl: thumbnailUrl,
-        ),
-      );
-      await _sendCoordinator.sendMessage(finalMessage);
+      final sentMessage = finalMessage.copyWith(status: MessageStatus.sent);
+      await _sendCoordinator.sendMessage(sentMessage);
       imLog('XMPP 消息已发送: $messageId', tag: tag);
 
-      // 清理上传任务
+      // 清理上传任务（UI 已经刷新，不会闪白屏）
       await _uploadTasksNotifier.completeTask(messageId);
       imLogSuccess('消息发送完成: $messageId', tag: tag);
     } else {

@@ -111,6 +111,8 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
       // 创建缓存目录
       await cacheFile.parent.create(recursive: true);
 
+      debugPrint('[PdfViewer] 开始下载: ${widget.pdfUrl}');
+
       // 使用 Dio 下载，支持进度回调
       final dio = Dio();
       dio.httpClientAdapter = createTrustAllCertAdapter();
@@ -129,6 +131,14 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
 
       debugPrint('[PdfViewer] 下载完成: ${cacheFile.path}');
 
+      // 验证文件是否为有效的 PDF（检查文件头）
+      final validationResult = await _validatePdfFile(cacheFile);
+      if (!validationResult.isValid) {
+        // 删除无效文件
+        await cacheFile.delete();
+        throw Exception(validationResult.errorMessage);
+      }
+
       if (mounted) {
         setState(() {
           _localFilePath = cacheFile.path;
@@ -143,6 +153,44 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
           _isDownloading = false;
         });
       }
+    }
+  }
+
+  /// 验证文件是否为有效的 PDF
+  ///
+  /// PDF 文件应以 %PDF- 开头
+  /// 返回 (isValid, errorMessage)
+  Future<({bool isValid, String errorMessage})> _validatePdfFile(File file) async {
+    try {
+      final fileSize = await file.length();
+      final bytes = await file.openRead(0, 200).first;
+      final header = String.fromCharCodes(bytes.take(200));
+
+      // 检查是否为有效的 PDF
+      if (header.startsWith('%PDF-')) {
+        return (isValid: true, errorMessage: '');
+      }
+
+      // 检查是否为服务器处理中的响应
+      if (header.contains('thumbnail processing') || header.contains('please wait')) {
+        debugPrint('[PdfViewer] ⏳ 文件正在处理中');
+        return (isValid: false, errorMessage: '文件正在处理中，请稍后重试');
+      }
+
+      // 检查是否为 JSON 错误响应
+      if (header.startsWith('{') && header.contains('error')) {
+        debugPrint('[PdfViewer] ❌ 服务器返回错误: $header');
+        return (isValid: false, errorMessage: '服务器处理失败，请稍后重试');
+      }
+
+      // 其他无效情况
+      debugPrint('[PdfViewer] ❌ 无效的 PDF 文件');
+      debugPrint('[PdfViewer] 文件大小: $fileSize bytes');
+      debugPrint('[PdfViewer] 文件内容前200字节: $header');
+      return (isValid: false, errorMessage: '文件格式无效，请重试');
+    } catch (e) {
+      debugPrint('[PdfViewer] 验证 PDF 失败: $e');
+      return (isValid: false, errorMessage: '文件验证失败');
     }
   }
 

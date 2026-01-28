@@ -94,11 +94,12 @@ class UploadService {
   final Logger _logger;
 
   // 文件大小限制 (bytes)
-  static const int maxImageSize = 50 * 1024 * 1024; // 50MB
-  static const int maxVideoSize = 100 * 1024 * 1024; // 100MB
-  static const int maxAudioSize = 50 * 1024 * 1024; // 50MB
-  static const int maxDocumentSize = 50 * 1024 * 1024; // 50MB
-  static const int maxArchiveSize = 100 * 1024 * 1024; // 100MB
+  static const int maxFileSize = 20 * 1024 * 1024; // 20MB 统一限制
+  static const int maxImageSize = 20 * 1024 * 1024; // 20MB
+  static const int maxVideoSize = 20 * 1024 * 1024; // 20MB
+  static const int maxAudioSize = 20 * 1024 * 1024; // 20MB
+  static const int maxDocumentSize = 20 * 1024 * 1024; // 20MB
+  static const int maxArchiveSize = 20 * 1024 * 1024; // 20MB
 
   // 图片压缩阈值 (bytes)
   static const int imageCompressThreshold = 1 * 1024 * 1024; // 1MB
@@ -284,6 +285,7 @@ class UploadService {
         },
       );
 
+      _logger.i('📤 上传附件响应: ${response.data}');
       return UploadResult.fromApiResponse(response.data);
     } on DioException catch (e) {
       _logger.e('上传失败: ${e.message}');
@@ -403,6 +405,54 @@ class UploadService {
     ];
 
     return validExtensions.contains(ext);
+  }
+
+  /// 获取文件访问 URL
+  ///
+  /// 上传文件后，需要通过此接口获取可访问的 URL
+  /// API: POST /api/v1/files/access-url
+  ///
+  /// [md5] 文件的 MD5 值（上传时返回）
+  /// 返回可访问的 HTTP URL
+  Future<String?> getAccessUrl(String md5) async {
+    try {
+      _logger.i('🔗 请求 access-url: md5=$md5');
+      final response = await _dio.post<Map<String, dynamic>>(
+        '$_baseUrl/api/v1/files/access-url',
+        data: {'md5': md5},
+      );
+
+      _logger.i('🔗 access-url 响应: ${response.data}');
+
+      if (response.data == null) {
+        _logger.e('获取文件访问URL失败：服务器无响应');
+        return null;
+      }
+
+      final code = response.data!['code'] as int?;
+      if (code != 0) {
+        final msg = response.data!['msg'] as String? ?? '获取失败';
+        _logger.e('获取文件访问URL失败: $msg');
+        return null;
+      }
+
+      final data = response.data!['data'] as Map<String, dynamic>?;
+      final url = data?['url'] as String?;
+
+      if (url == null || url.isEmpty) {
+        _logger.e('获取文件访问URL失败：URL为空');
+        return null;
+      }
+
+      _logger.i('🔗 获取到 accessUrl: ${url.substring(0, url.length > 80 ? 80 : url.length)}...');
+      return url;
+    } on DioException catch (e) {
+      _logger.e('获取文件访问URL失败: ${e.message}');
+      return null;
+    } catch (e) {
+      _logger.e('获取文件访问URL异常: $e');
+      return null;
+    }
   }
 
 }

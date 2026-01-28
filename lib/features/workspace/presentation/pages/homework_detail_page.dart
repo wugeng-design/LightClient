@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
+import '../../../../shared/di/shared_dependency_injection.dart';
 import '../../../../shared/utils/file_utils.dart';
 import '../../../../shared/widgets/common/file_type_icon.dart';
 import '../../../../shared/widgets/content/html_content_widget.dart';
+import '../../../../shared/widgets/media/attachment_viewer_page.dart';
 import '../../../../shared/widgets/upload/attachment_upload_widget.dart';
 import '../../../im_v2/presentation/services/im_navigation_service.dart';
 
@@ -174,7 +176,7 @@ class HomeworkDetailPage extends ConsumerWidget {
                   _buildInfoCard(),
                   const SizedBox(height: 16),
                   // 附件列表
-                  if (attachments.isNotEmpty) _buildAttachmentList(),
+                  if (attachments.isNotEmpty) _buildAttachmentList(context, ref),
                 ],
               ),
             ),
@@ -353,7 +355,7 @@ class HomeworkDetailPage extends ConsumerWidget {
   }
 
   /// 附件列表
-  Widget _buildAttachmentList() {
+  Widget _buildAttachmentList(BuildContext context, WidgetRef ref) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -363,7 +365,7 @@ class HomeworkDetailPage extends ConsumerWidget {
       child: Column(
         children: [
           for (int i = 0; i < attachments.length; i++) ...[
-            _buildAttachmentItem(attachments[i]),
+            _buildAttachmentItem(context, ref, attachments[i]),
             if (i < attachments.length - 1)
               Container(height: 1, color: _dividerColor),
           ],
@@ -373,11 +375,9 @@ class HomeworkDetailPage extends ConsumerWidget {
   }
 
   /// 附件项
-  Widget _buildAttachmentItem(AttachmentInfo attachment) {
+  Widget _buildAttachmentItem(BuildContext context, WidgetRef ref, AttachmentInfo attachment) {
     return InkWell(
-      onTap: () {
-        // TODO: 打开附件
-      },
+      onTap: () => _openAttachment(context, ref, attachment),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: SizedBox(
@@ -495,6 +495,66 @@ class HomeworkDetailPage extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// 打开附件
+  Future<void> _openAttachment(BuildContext context, WidgetRef ref, AttachmentInfo attachment) async {
+    // 显示加载对话框
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(),
+      ),
+    );
+
+    try {
+      final md5 = attachment.md5;
+      if (md5 == null || md5.isEmpty) {
+        throw Exception('文件信息不完整');
+      }
+
+      // 使用 provider 获取 service，预先验证能获取到 access-url
+      final fileAccessService = ref.read(fileAccessServiceProvider);
+      await fileAccessService.getAccessUrl(
+        attachment.uploadedUrl ?? '',
+        md5: md5,
+      );
+
+      // 关闭加载对话框
+      if (context.mounted) Navigator.pop(context);
+
+      // 获取到 access-url 后直接进入预览页面
+      // 注意：不使用 HEAD 请求验证，因为 presigned URL 的签名是针对 GET 方法的
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => AttachmentViewerPage(
+              url: attachment.uploadedUrl ?? '',
+              filename: attachment.name,
+              fileSize: attachment.size,
+              md5: attachment.md5,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      // 关闭加载对话框
+      if (context.mounted) Navigator.pop(context);
+
+      // 显示错误提示
+      if (context.mounted) {
+        String errorMsg = '加载失败';
+        if (e.toString().contains('thumbnail processing') ||
+            e.toString().contains('please wait')) {
+          errorMsg = '文件正在处理中，请稍后重试';
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errorMsg)),
+        );
+      }
+    }
   }
 
   /// 处理交作业操作

@@ -427,14 +427,24 @@ class XmppConnection {
     } catch (e) {
       _connectionCompleter = null;
       _connectionState = ConnectionState.error;
-      _eventBus.emit(
-        ConnectionStateChanged(_connectionState, errorMessage: e.toString()),
-      );
-
-      imLogError('连接失败', tag: 'XMPP', error: e);
 
       // 根据错误类型决定是否重连
       final reason = classifyDisconnectReason(e);
+
+      // 🔧 优化：根据错误类型设置错误码
+      // 37003: XMPP 认证失败（与 IM 业务错误码保持一致）
+      final errorCode = reason == DisconnectReason.authenticationFailed ? 37003 : null;
+
+      _eventBus.emit(
+        ConnectionStateChanged(
+          _connectionState,
+          errorMessage: e.toString(),
+          disconnectReason: reason,
+          errorCode: errorCode,
+        ),
+      );
+
+      imLogError('连接失败', tag: 'XMPP', error: e);
 
       if (reason == DisconnectReason.authenticationFailed) {
         // 认证错误不重连，直接抛出让用户修正
@@ -869,12 +879,18 @@ class XmppConnection {
       final errorMessage = error?.toString() ?? '连接失败';
       imLogError('连接失败: $errorMessage', tag: 'XMPP');
 
+      // 🔧 优化：根据错误类型设置断开原因和错误码
+      final reason = classifyDisconnectReason(error);
+      final errorCode = reason == DisconnectReason.authenticationFailed ? 37003 : null;
+
       // 连接建立过程中失败
       if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
         _connectionState = ConnectionState.error;
         _eventBus.emit(ConnectionStateChanged(
           _connectionState,
           errorMessage: '连接失败: $errorMessage',
+          disconnectReason: reason,
+          errorCode: errorCode,
         ));
 
         _connectionCompleter!.completeError(

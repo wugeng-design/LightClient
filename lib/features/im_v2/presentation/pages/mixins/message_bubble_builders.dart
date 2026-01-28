@@ -29,6 +29,24 @@ typedef MessageLookup = ImMessage? Function(String messageId);
 /// 用于回复消息引用区域显示发送者名称
 typedef SenderNameResolver = String? Function(String jid);
 
+/// 媒体上传重试回调类型
+///
+/// [messageId] 消息 ID
+/// [localFilePath] 本地文件路径
+/// [contentType] 内容类型 ('image', 'video', 'file')
+/// [mimeType] MIME 类型（仅 file 类型需要）
+typedef MediaUploadRetryCallback = void Function(
+  String messageId,
+  String localFilePath,
+  String contentType,
+  String? mimeType,
+);
+
+/// 媒体上传继续回调类型
+///
+/// [messageId] 消息 ID（暂停的任务）
+typedef MediaUploadResumeCallback = void Function(String messageId);
+
 /// 消息气泡构建器
 ///
 /// 负责构建各种类型的消息气泡 Widget
@@ -37,6 +55,8 @@ class MessageBubbleBuilders {
     required this.selectionProvider,
     this.messageLookup,
     this.senderNameResolver,
+    this.onRetryMediaUpload,
+    this.onResumeMediaUpload,
   });
 
   /// 多选模式提供者
@@ -50,6 +70,12 @@ class MessageBubbleBuilders {
   /// 🔧 修复：用于将 JID 解析为业务用户昵称
   /// 解决回复消息引用区域显示 XMPP 内部 JID（如 user3）而非业务昵称的问题
   final SenderNameResolver? senderNameResolver;
+
+  /// 媒体上传重试回调
+  final MediaUploadRetryCallback? onRetryMediaUpload;
+
+  /// 媒体上传继续回调（暂停后继续）
+  final MediaUploadResumeCallback? onResumeMediaUpload;
 
   // ===========================================================================
   // 媒体消息构建
@@ -82,11 +108,31 @@ class MessageBubbleBuilders {
     }
 
     final uploadTaskId = message.metadata?['uploadTaskId'] as String?;
+    final localFilePath = message.metadata?['localFilePath'] as String?;
+
+    // 构建重试回调
+    VoidCallback? retryCallback;
+    if (onRetryMediaUpload != null && localFilePath != null) {
+      retryCallback = () => onRetryMediaUpload!(
+        message.id,
+        localFilePath,
+        'image',
+        null,
+      );
+    }
+
+    // 构建继续回调（暂停后继续上传）
+    VoidCallback? resumeCallback;
+    if (onResumeMediaUpload != null) {
+      resumeCallback = () => onResumeMediaUpload!(message.id);
+    }
 
     final bubble = ImageMessageBubble(
       message: message,
       isSentByMe: isSentByMe,
       uploadTaskId: uploadTaskId,
+      onRetryUpload: retryCallback,
+      onResumeUpload: resumeCallback,
     );
     // Phase R19 Bugfix: 未发送成功的消息不可选中
     final canSelect = !isSentByMe || _canSelectMessage(message.status?.name);
@@ -121,15 +167,38 @@ class MessageBubbleBuilders {
       );
     }
 
+    final uploadTaskId = message.metadata?['uploadTaskId'] as String?;
+    final localFilePath = message.metadata?['localFilePath'] as String?;
+
+    // 构建重试回调
+    VoidCallback? retryCallback;
+    if (onRetryMediaUpload != null && localFilePath != null) {
+      retryCallback = () => onRetryMediaUpload!(
+        message.id,
+        localFilePath,
+        'video',
+        null,
+      );
+    }
+
+    // 构建继续回调（暂停后继续上传）
+    VoidCallback? resumeCallback;
+    if (onResumeMediaUpload != null) {
+      resumeCallback = () => onResumeMediaUpload!(message.id);
+    }
+
     final bubble = ImVideoMessageWidget(
       message: message,
       isSentByMe: isSentByMe,
+      uploadTaskId: uploadTaskId,
+      onRetryUpload: retryCallback,
+      onResumeUpload: resumeCallback,
     );
     // Phase R19 Bugfix: 未发送成功的消息不可选中
     final canSelect = !isSentByMe || _canSelectMessage(message.status?.name);
     final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble, canSelect: canSelect);
     return KeyedSubtree(
-      key: ValueKey(buildMessageKey(message)),
+      key: ValueKey(buildVideoMessageKey(message, uploadTaskId)),
       child: wrapped,
     );
   }
@@ -305,6 +374,18 @@ class MessageBubbleBuilders {
       );
     }
 
+    // 检查是否是媒体 fallback 消息（对方客户端发送的纯文本格式媒体消息）
+    final mediaFallback = MediaFallbackBubble.parseMediaFallback(message.text);
+    if (mediaFallback != null) {
+      final (mediaType, fileName) = mediaFallback;
+      return MediaFallbackBubble(
+        message: message,
+        isSentByMe: isSentByMe,
+        mediaType: mediaType,
+        fileName: fileName,
+      );
+    }
+
     // 默认消息样式 - 使用 RichTextMessageBubble 支持 @提及和链接
     return RichTextMessageBubble(
       message: message,
@@ -412,6 +493,13 @@ class MessageBubbleBuilders {
 
   /// 构建图片消息的 key
   static String buildImageMessageKey(chat_core.ImageMessage message, String? uploadTaskId) {
+    final isRetracted = message.metadata?['isRetracted'] ?? false;
+    final status = message.status?.name ?? '';
+    return '${message.id}_${isRetracted}_${status}_${uploadTaskId ?? 'none'}';
+  }
+
+  /// 构建视频消息的 key
+  static String buildVideoMessageKey(chat_core.VideoMessage message, String? uploadTaskId) {
     final isRetracted = message.metadata?['isRetracted'] ?? false;
     final status = message.status?.name ?? '';
     return '${message.id}_${isRetracted}_${status}_${uploadTaskId ?? 'none'}';

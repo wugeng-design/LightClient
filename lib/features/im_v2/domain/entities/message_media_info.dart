@@ -27,6 +27,12 @@ class MessageMediaInfo {
   /// 缩略图URL（可选，用于图片/视频预览）
   final String? thumbnailUrl;
 
+  /// 本地缩略图路径（发送视频时生成的缩略图）
+  ///
+  /// 上传成功前用于 UI 显示缩略图
+  /// 上传成功后 thumbnailUrl 有值，可忽略本字段
+  final String? localThumbnailPath;
+
   /// 媒体宽度（像素，用于图片/视频）
   final int? mediaWidth;
 
@@ -50,6 +56,7 @@ class MessageMediaInfo {
     this.fileSize,
     this.mimeType,
     this.thumbnailUrl,
+    this.localThumbnailPath,
     this.mediaWidth,
     this.mediaHeight,
     this.mediaDuration,
@@ -63,6 +70,7 @@ class MessageMediaInfo {
     int? fileSize,
     String? mimeType,
     String? thumbnailUrl,
+    String? localThumbnailPath,
     int? mediaWidth,
     int? mediaHeight,
     int? mediaDuration,
@@ -75,6 +83,7 @@ class MessageMediaInfo {
       fileSize: fileSize ?? this.fileSize,
       mimeType: mimeType ?? this.mimeType,
       thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      localThumbnailPath: localThumbnailPath ?? this.localThumbnailPath,
       mediaWidth: mediaWidth ?? this.mediaWidth,
       mediaHeight: mediaHeight ?? this.mediaHeight,
       mediaDuration: mediaDuration ?? this.mediaDuration,
@@ -90,6 +99,7 @@ class MessageMediaInfo {
       if (fileSize != null) 'fileSize': fileSize,
       if (mimeType != null) 'mimeType': mimeType,
       if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
+      if (localThumbnailPath != null) 'localThumbnailPath': localThumbnailPath,
       if (mediaWidth != null) 'mediaWidth': mediaWidth,
       if (mediaHeight != null) 'mediaHeight': mediaHeight,
       if (mediaDuration != null) 'mediaDuration': mediaDuration,
@@ -105,6 +115,7 @@ class MessageMediaInfo {
       fileSize: json['fileSize'] as int?,
       mimeType: json['mimeType'] as String?,
       thumbnailUrl: json['thumbnailUrl'] as String?,
+      localThumbnailPath: json['localThumbnailPath'] as String?,
       mediaWidth: json['mediaWidth'] as int?,
       mediaHeight: json['mediaHeight'] as int?,
       mediaDuration: json['mediaDuration'] as int?,

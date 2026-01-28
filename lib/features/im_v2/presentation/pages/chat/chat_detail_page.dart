@@ -35,6 +35,7 @@ import '../../providers/conversation/conversation_provider.dart'
     show conversationUnreadCountProvider;
 import '../../providers/user/im_user_info_provider.dart' show ensureGroupMembersInfoProvider;
 import '../../providers/connection/im_module_provider.dart' show imEventBusProvider;
+import '../../providers/media/upload_providers.dart' show uploadTasksProvider;
 import '../mixins/mixins.dart';
 
 /// 聊天详情页
@@ -250,6 +251,8 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     // 2. dispose 时 widget 可能已经从 widget tree 中移除，ref.read 可能失败
     try {
       ref.read(currentConversationProvider.notifier).state = null;
+      // 🔧 暂停当前会话的待上传任务（退出会话时）
+      _pausePendingUploadTasks();
     } catch (_) {
       // 静默处理，避免崩溃
     }
@@ -402,6 +405,8 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       onAvatarLongPress: (isGroupChat && enableImDebug) ? handleAvatarLongPress : null,
       messageLookup: _lookupMessage,
       senderNameResolver: resolveSenderName, // 🔧 修复：传递发送者名称解析器
+      onRetryMediaUpload: onRetryMediaUpload, // 媒体上传重试
+      onResumeMediaUpload: onResumeMediaUpload, // 媒体上传继续（暂停后）
     );
 
     return Chat(
@@ -451,6 +456,25 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   void onPaginationError(dynamic error) {
     if (mounted) {
       showSnackBar('加载历史消息失败');
+    }
+  }
+
+  // ===========================================================================
+  // 上传任务暂停/恢复（退出/进入会话时）
+  // ===========================================================================
+
+  /// 暂停当前会话的待上传任务
+  ///
+  /// 退出会话时调用，将 pending 状态的任务标记为 paused
+  /// 已经在 uploading 的任务会继续在后台上传
+  /// 用户需要手动点击播放按钮恢复上传
+  void _pausePendingUploadTasks() {
+    try {
+      final notifier = ref.read(uploadTasksProvider.notifier);
+      notifier.pauseTasksByConversation(conversationId);
+      imLog('暂停会话上传任务: $conversationId', tag: 'ChatDetail');
+    } catch (e) {
+      imLogWarn('暂停上传任务失败: $e', tag: 'ChatDetail');
     }
   }
 

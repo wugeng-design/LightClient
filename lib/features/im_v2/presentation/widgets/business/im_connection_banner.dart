@@ -360,6 +360,11 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
       final progressText = connectionState.reconnectProgressText ??
           (connectionState.isReconnecting ? '正在重新连接...' : '正在连接...');
 
+      // 🔧 优化：在 Debug 模式下，重连时也显示错误码（上次失败的原因）
+      final errorCodeSuffix = (DistConfig.shouldShowDebugFeatures && connectionState.errorCode != null)
+          ? ' (${connectionState.errorCode})'
+          : '';
+
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -382,7 +387,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                progressText,
+                '$progressText$errorCodeSuffix',
                 style: TextStyle(fontSize: 13, color: colors.warning),
               ),
             ),
@@ -434,13 +439,18 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
     final errorInfo = ConnectionErrorClassifier.classify(
       reason: connectionState.disconnectReason,
       errorMessage: connectionState.errorMessage,
+      errorCode: connectionState.errorCode,
     );
 
     // 获取图标
     final errorIcon = _getErrorIcon(errorInfo.type);
 
     // 构建主消息和副消息
-    final mainMessage = errorInfo.message;
+    // 🔧 优化：在 Debug 模式下显示错误码
+    final errorCodeSuffix = (DistConfig.shouldShowDebugFeatures && connectionState.errorCode != null)
+        ? ' (${connectionState.errorCode})'
+        : '';
+    final mainMessage = '${errorInfo.message}$errorCodeSuffix';
     final subMessage = connectionState.reconnectProgressText ?? errorInfo.hint;
 
     return GestureDetector(
@@ -533,17 +543,13 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
   /// 触发重连
   ///
   /// 用户点击"网络连接异常，点击重试"时调用
+  /// 🔧 优化：直接重新初始化，获取新的 IM Token 进行连接
+  /// 避免使用可能已过期的缓存 Token 尝试连接
   void _triggerReconnect() {
-    imLog('🔄 [按钮点击] 重试按钮', tag: 'ConnectionBanner');
-    // 通过 ImModuleManager 触发重连（支持从 error 状态恢复）
-    final moduleManager = ref.read(imModuleManagerProvider);
-    final triggered = moduleManager.retryConnection();
-    if (!triggered) {
-      // 组件已销毁（initialize 或 shutdown 失败），需要重新初始化
-      imLogWarn('重试未触发，尝试重新初始化', tag: 'ConnectionBanner');
-      // 触发 ImModuleManager 重新初始化（通过模拟 Auth 状态变化）
-      _reinitializeImModule();
-    }
+    imLog('🔄 [按钮点击] 重试按钮，重新初始化 IM 模块', tag: 'ConnectionBanner');
+    // 直接重新初始化，走完整的 IM 登录授权流程
+    // 这会调用 /api/v1/auth/im-token 获取新 Token
+    _reinitializeImModule();
   }
 
   /// 重新初始化 IM 模块

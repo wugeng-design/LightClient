@@ -415,7 +415,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
                 filename: a.name,
                 fullpath: a.uploadedUrl!,
                 size: a.size,
-                md5: '',
+                md5: a.md5 ?? '',
               ))
           .toList();
 

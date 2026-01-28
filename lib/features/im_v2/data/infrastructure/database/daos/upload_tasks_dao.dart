@@ -21,6 +21,8 @@ enum UploadTaskStatus {
   completed,
   /// 失败（等待重试）
   failed,
+  /// 已暂停（用户主动暂停或退出会话）
+  paused,
 }
 
 /// 上传任务DAO
@@ -48,14 +50,15 @@ class UploadTasksDao extends DatabaseAccessor<AppDatabase>
         .getSingleOrNull();
   }
 
-  /// 查询待处理/失败的任务（用于应用启动恢复）
+  /// 查询待处理/失败/暂停的任务（用于应用启动恢复）
   Future<List<UploadTask>> getPendingTasks() async {
     return await (select(uploadTasks)
           ..where((t) =>
               t.status.equals(UploadTaskStatus.pending.name) |
               t.status.equals(UploadTaskStatus.processing.name) |
               t.status.equals(UploadTaskStatus.uploading.name) |
-              t.status.equals(UploadTaskStatus.failed.name))
+              t.status.equals(UploadTaskStatus.failed.name) |
+              t.status.equals(UploadTaskStatus.paused.name))
           ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
         .get();
   }
@@ -129,6 +132,66 @@ class UploadTasksDao extends DatabaseAccessor<AppDatabase>
         status: Value(UploadTaskStatus.pending.name),
         progress: const Value(0.0),
         errorMessage: const Value(null),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// 暂停会话中的所有待处理任务
+  ///
+  /// 只暂停 pending 状态的任务（还未开始上传的）
+  /// 已经在 uploading 的任务无法真正暂停
+  Future<int> pauseTasksByConversation(String conversationBareJid) async {
+    return await (update(uploadTasks)
+          ..where((t) =>
+              t.conversationBareJid.equals(conversationBareJid) &
+              t.status.equals(UploadTaskStatus.pending.name)))
+        .write(
+      UploadTasksCompanion(
+        status: Value(UploadTaskStatus.paused.name),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// 恢复会话中的所有暂停任务
+  Future<int> resumeTasksByConversation(String conversationBareJid) async {
+    return await (update(uploadTasks)
+          ..where((t) =>
+              t.conversationBareJid.equals(conversationBareJid) &
+              t.status.equals(UploadTaskStatus.paused.name)))
+        .write(
+      UploadTasksCompanion(
+        status: Value(UploadTaskStatus.pending.name),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// 暂停单个任务
+  Future<int> pauseTask(String messageId) async {
+    return await (update(uploadTasks)
+          ..where((t) =>
+              t.messageId.equals(messageId) &
+              (t.status.equals(UploadTaskStatus.pending.name) |
+               t.status.equals(UploadTaskStatus.paused.name))))
+        .write(
+      UploadTasksCompanion(
+        status: Value(UploadTaskStatus.paused.name),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// 恢复单个任务
+  Future<int> resumeTask(String messageId) async {
+    return await (update(uploadTasks)
+          ..where((t) =>
+              t.messageId.equals(messageId) &
+              t.status.equals(UploadTaskStatus.paused.name)))
+        .write(
+      UploadTasksCompanion(
+        status: Value(UploadTaskStatus.pending.name),
         updatedAt: Value(DateTime.now()),
       ),
     );
