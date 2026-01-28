@@ -13,6 +13,9 @@ import 'package:media_kit/media_kit.dart'; // Provides [Player], [Media], [Playl
 // 💾 SharedPreferences - 本地存储
 import 'package:shared_preferences/shared_preferences.dart';
 
+// 🔐 安全存储（用于清理新安装时的残留 Keychain 数据）
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 // 🏠 应用主组件
 import 'app/app.dart';
 
@@ -87,6 +90,11 @@ void main() async {
     final prefs = await SharedPreferences.getInstance();
     Logger.info('✅ SharedPreferences 初始化完成');
 
+    // 🔐 新安装检测：清理残留的 Keychain 数据
+    // iOS Keychain 在删除 App 后不会被清除，会导致重装后出现旧 token
+    // SharedPreferences 会在删除 App 时清除，所以用它来检测新安装
+    await _clearKeychainIfFreshInstall(prefs);
+
     // ⚙️ 🔥 应用设置统一初始化（在任何可能访问 API URL 的组件之前）
     // 一行搞定：服务器环境 + XMPP 传输类型 + 打印配置
     AppSettings.initialize(prefs);
@@ -132,5 +140,47 @@ void main() async {
   } catch (e) {
     Logger.error('❌ 应用启动失败', error: e);
     // 可以显示错误页面或重试
+  }
+}
+
+/// 🔐 新安装检测：清理残留的 Keychain 数据
+///
+/// iOS 的 Keychain 在删除 App 后不会被清除，这会导致：
+/// 1. 重装 App 后，旧的 token 仍然存在
+/// 2. App 启动时读取到旧 token，短暂显示已登录状态
+/// 3. Token 验证失败后才跳转到登录页，造成闪烁
+///
+/// 解决方案：
+/// - SharedPreferences 在删除 App 时会被清除
+/// - 使用 SharedPreferences 中的标记来检测是否为新安装
+/// - 如果是新安装，清除 Keychain 中的所有数据
+Future<void> _clearKeychainIfFreshInstall(SharedPreferences prefs) async {
+  const installFlagKey = 'app_installed_flag';
+
+  final isInstalled = prefs.getBool(installFlagKey) ?? false;
+
+  if (!isInstalled) {
+    Logger.info('🔐 检测到新安装，清理 Keychain 残留数据...');
+
+    try {
+      // 使用与 SecureStorageService 相同的配置
+      const storage = FlutterSecureStorage(
+        aOptions: AndroidOptions(encryptedSharedPreferences: true),
+        iOptions: IOSOptions(
+          accessibility: KeychainAccessibility.first_unlock_this_device,
+        ),
+      );
+
+      await storage.deleteAll();
+      Logger.info('✅ Keychain 数据已清理');
+
+      // 设置安装标记
+      await prefs.setBool(installFlagKey, true);
+      Logger.info('✅ 安装标记已设置');
+    } catch (e) {
+      Logger.warning('⚠️ 清理 Keychain 失败', error: e);
+      // 即使清理失败，也设置标记，避免每次启动都尝试清理
+      await prefs.setBool(installFlagKey, true);
+    }
   }
 }

@@ -99,7 +99,22 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
 
     Logger.debug('应用状态: ${authState.status}');
 
-    // 获取当前路由配置
+    // 🔒 Loading 状态时，使用简单的 MaterialApp 直接显示 SplashScreen
+    // 避免在 auth 状态确定前创建 GoRouter，防止路由闪烁
+    if (authState.status == AuthStatus.loading) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppThemeData.light,
+        darkTheme: AppThemeData.dark,
+        themeMode: themeMode,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: currentLocale,
+        home: const SplashScreen(),
+      );
+    }
+
+    // 获取当前路由配置（仅在 authenticated/unauthenticated 状态时）
     final routerConfig = _getRouterConfig(ref, authState);
 
     // 初始化推送导航处理器（当路由配置可用时）
@@ -175,7 +190,8 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
 
   /// 根据认证状态获取路由配置
   ///
-  /// 不同状态使用不同路由，避免 redirect 状态同步问题
+  /// 注意：此方法仅在 authenticated/unauthenticated 状态时调用
+  /// loading 状态在 build() 中已提前处理，直接显示 SplashScreen
   GoRouter _getRouterConfig(WidgetRef ref, AuthState authState) {
     // 当切换到未认证状态时，失效主路由 Provider
     // 确保下次登录时从首页开始（而不是保留登出前的页面）
@@ -184,18 +200,10 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
     }
 
     return switch (authState.status) {
-      AuthStatus.loading => _createSplashRouter(),
+      AuthStatus.loading => throw StateError('Loading state should be handled before calling _getRouterConfig'),
       AuthStatus.authenticated => ref.watch(AppRouter.routerProvider),
       AuthStatus.unauthenticated => _createLoginRouter(),
     };
-  }
-
-  /// 创建启动画面路由
-  GoRouter _createSplashRouter() {
-    return GoRouter(
-      initialLocation: '/splash',
-      routes: [GoRoute(path: '/splash', builder: (context, state) => const SplashScreen())],
-    );
   }
 
   /// 创建登录路由（未认证状态）
