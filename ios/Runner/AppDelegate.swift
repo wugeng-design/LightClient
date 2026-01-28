@@ -25,6 +25,9 @@ import UIKit
 
         // 设置 APNs MethodChannel
         if let controller = window?.rootViewController as? FlutterViewController {
+            // 设置 FlutterView 背景色，避免长时间后台恢复时显示灰屏
+            controller.view.backgroundColor = .white
+
             apnsChannel = FlutterMethodChannel(
                 name: apnsChannelName,
                 binaryMessenger: controller.binaryMessenger
