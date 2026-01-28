@@ -221,6 +221,11 @@ class MessageMapper {
       metadata['thumbnailUrl'] = imMessage.media!.thumbnailUrl;
     }
 
+    // 本地缩略图路径（发送中显示，优先级低于远程 URL）
+    if (imMessage.media?.localThumbnailPath != null) {
+      metadata['localThumbnailPath'] = imMessage.media!.localThumbnailPath;
+    }
+
     // 视频时长（毫秒）
     if (imMessage.media?.mediaDuration != null) {
       metadata['duration'] = imMessage.media!.mediaDuration;

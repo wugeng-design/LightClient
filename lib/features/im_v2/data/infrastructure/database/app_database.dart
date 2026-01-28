@@ -111,7 +111,11 @@ class AppDatabase extends _$AppDatabase {
   /// v25: ApiUsers 添加 isSystemAccount 字段
   ///       用于标识系统账号（如"系统通知"）
   ///       系统账号没有真实的用户 ID（uid=0）
-  int get schemaVersion => 25;
+  /// v26: Messages 添加 localThumbnailPath 字段
+  ///       发送视频时保存本地生成的缩略图路径
+  ///       上传成功前用于 UI 显示缩略图
+  @override
+  int get schemaVersion => 26;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -122,26 +126,38 @@ class AppDatabase extends _$AppDatabase {
         onUpgrade: (Migrator m, int from, int to) async {
           debugPrint('📦 [IM数据库] 检测到 schema 变化 ($from → $to)');
 
-          // Debug/Profile 模式下，检查是否启用了破坏性迁移
-          if (!kReleaseMode && ImDebugSettings.destructiveMigrationEnabled) {
-            debugPrint('🗑️ [IM数据库] 破坏性迁移已启用，删库重建...');
-            // 删除所有表
-            for (final table in allTables) {
-              await m.deleteTable(table.actualTableName);
+          // 旧版本：使用破坏性迁移或抛出异常
+          if (from < 25) {
+            // Debug/Profile 模式下，检查是否启用了破坏性迁移
+            if (!kReleaseMode && ImDebugSettings.destructiveMigrationEnabled) {
+              debugPrint('🗑️ [IM数据库] 破坏性迁移已启用，删库重建...');
+              // 删除所有表
+              for (final table in allTables) {
+                await m.deleteTable(table.actualTableName);
+              }
+              // 重新创建
+              await m.createAll();
+              await _createIndexes();
+              debugPrint('✅ [IM数据库] 重建完成');
+              return; // 重建后无需增量迁移
+            } else {
+              // 未启用破坏性迁移，抛出异常提示手动处理
+              // 可在 IM Debug 页面 → 工具箱 → 启用"schema 变化时清空数据库"
+              throw StateError(
+                'IM 数据库需要迁移 v$from → v$to\n\n'
+                '解决方案：\n'
+                '1. 打开 IM Debug 页面 → 工具箱\n'
+                '2. 启用「schema 变化时清空数据库」\n'
+                '3. 重启应用',
+              );
             }
-            // 重新创建
-            await m.createAll();
-            await _createIndexes();
-            debugPrint('✅ [IM数据库] 重建完成');
-          } else {
-            // 未启用破坏性迁移，抛出异常提示手动处理
-            // 可在 IM Debug 页面 → 工具箱 → 启用"schema 变化时清空数据库"
-            throw StateError(
-              'IM 数据库需要迁移 v$from → v$to\n\n'
-              '解决方案：\n'
-              '1. 打开 IM Debug 页面 → 工具箱\n'
-              '2. 启用「schema 变化时清空数据库」\n'
-              '3. 重启应用',
+          }
+
+          // v26: Messages 添加 localThumbnailPath 字段
+          if (from < 26) {
+            debugPrint('📦 [IM数据库] 迁移 v25 → v26: 添加 local_thumbnail_path 列');
+            await executor.runCustom(
+              'ALTER TABLE messages ADD COLUMN local_thumbnail_path TEXT',
             );
           }
         },
