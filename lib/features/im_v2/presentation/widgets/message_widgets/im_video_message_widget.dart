@@ -28,6 +28,7 @@ import 'package:arise_edx/core/http/http_client_adapter_io.dart'
 import '../../../data/features/media/processing/video_processor.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../theme/message_styles.dart';
+import '../business/media_upload_overlay.dart';
 
 /// 视频消息 Widget
 ///
@@ -46,6 +47,9 @@ class ImVideoMessageWidget extends StatefulWidget {
     required this.message,
     required this.isSentByMe,
     this.conversationBareJid,
+    this.uploadTaskId,
+    this.onCancelUpload,
+    this.onRetryUpload,
   });
 
   final chat_core.VideoMessage message;
@@ -53,6 +57,16 @@ class ImVideoMessageWidget extends StatefulWidget {
 
   /// 会话 bareJid（用于按会话聚合元数据缓存）
   final String? conversationBareJid;
+
+  /// 上传任务 ID（等于 message.id，客户端生成的 UUID）
+  /// 用于 Phase 20 媒体消息乐观更新，追踪上传进度
+  final String? uploadTaskId;
+
+  /// 取消上传回调
+  final VoidCallback? onCancelUpload;
+
+  /// 重试上传回调
+  final VoidCallback? onRetryUpload;
 
   @override
   State<ImVideoMessageWidget> createState() => _ImVideoMessageWidgetState();
@@ -409,14 +423,21 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
               children: [
                 // 封面图（优先使用缩略图，否则显示占位符）
                 _buildThumbnail(colors),
-                // 下载进度或播放按钮
-                _buildCenterOverlay(colors),
+                // 下载进度或播放按钮（上传中时不显示）
+                if (widget.uploadTaskId == null) _buildCenterOverlay(colors),
                 // 时长标签
                 if (_durationMs != null || widget.message.text != null)
                   Positioned(
                     right: 8,
                     bottom: 8,
                     child: _buildDurationLabel(colors),
+                  ),
+                // Phase 20: 上传进度遮罩（乐观更新）
+                if (widget.uploadTaskId != null && widget.isSentByMe)
+                  MediaUploadOverlay(
+                    uploadTaskId: widget.uploadTaskId!,
+                    onCancel: widget.onCancelUpload,
+                    onRetry: widget.onRetryUpload,
                   ),
               ],
             ),

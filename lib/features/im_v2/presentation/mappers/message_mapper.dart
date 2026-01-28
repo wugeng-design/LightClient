@@ -201,7 +201,7 @@ class MessageMapper {
 
   /// 构建视频消息的 metadata
   ///
-  /// 包含：远程 URL（回退用）、缩略图 URL、时长、本地文件路径、撤回状态、senderDisplayName
+  /// 包含：远程 URL（回退用）、缩略图 URL、时长、本地文件路径、uploadTaskId、撤回状态、senderDisplayName
   static Map<String, dynamic>? _buildVideoMessageMetadata(ImMessage imMessage) {
     final metadata = <String, dynamic>{};
 
@@ -229,6 +229,13 @@ class MessageMapper {
     // 本地文件路径（优先从本地播放，服务器处理可能有延迟）
     if (imMessage.media?.localFilePath != null) {
       metadata['localFilePath'] = imMessage.media!.localFilePath;
+    }
+
+    // Phase 20: uploadTaskId 用于追踪上传状态
+    // 使用 message.id 作为上传任务的追踪 ID（不是 MAM stanzaId）
+    // 只有 sending 状态的消息才需要显示上传进度
+    if (imMessage.status == MessageStatus.sending) {
+      metadata['uploadTaskId'] = imMessage.id;
     }
 
     // 撤回状态

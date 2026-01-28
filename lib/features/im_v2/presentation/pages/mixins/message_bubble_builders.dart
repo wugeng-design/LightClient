@@ -121,15 +121,18 @@ class MessageBubbleBuilders {
       );
     }
 
+    final uploadTaskId = message.metadata?['uploadTaskId'] as String?;
+
     final bubble = ImVideoMessageWidget(
       message: message,
       isSentByMe: isSentByMe,
+      uploadTaskId: uploadTaskId,
     );
     // Phase R19 Bugfix: 未发送成功的消息不可选中
     final canSelect = !isSentByMe || _canSelectMessage(message.status?.name);
     final wrapped = _wrapWithSelection(message.id, isSentByMe, bubble, canSelect: canSelect);
     return KeyedSubtree(
-      key: ValueKey(buildMessageKey(message)),
+      key: ValueKey(buildVideoMessageKey(message, uploadTaskId)),
       child: wrapped,
     );
   }
@@ -412,6 +415,13 @@ class MessageBubbleBuilders {
 
   /// 构建图片消息的 key
   static String buildImageMessageKey(chat_core.ImageMessage message, String? uploadTaskId) {
+    final isRetracted = message.metadata?['isRetracted'] ?? false;
+    final status = message.status?.name ?? '';
+    return '${message.id}_${isRetracted}_${status}_${uploadTaskId ?? 'none'}';
+  }
+
+  /// 构建视频消息的 key
+  static String buildVideoMessageKey(chat_core.VideoMessage message, String? uploadTaskId) {
     final isRetracted = message.metadata?['isRetracted'] ?? false;
     final status = message.status?.name ?? '';
     return '${message.id}_${isRetracted}_${status}_${uploadTaskId ?? 'none'}';
