@@ -459,7 +459,7 @@ class ImConfig {
     // MUC 群组发现
     this.discoverAffiliatedGroups = true, // 启用客户端回退方案
     // 文件上传 (XEP-0363) - httpUploadDomain 从用户 JID 动态获取
-    this.fileUploadTimeoutSec = 120,
+    this.fileUploadTimeoutSec = 100,
     this.imMaxFileSizeMb = 50, // 文件限制 50MB
     this.imMaxImageSizeMb = 50, // 图片限制 50MB
     this.imMaxVideoSizeMb = 50, // 视频限制 50MB
@@ -484,7 +484,7 @@ class ImConfig {
     connectionTimeoutSec: 10, // 更短超时
     maxReconnectAttempts: 5, // 拍照等前后台切换场景需要足够重连次数
     messageSendTimeoutSec: 10, // 更短发送超时
-    fileUploadTimeoutSec: 300, // 大文件上传需要更长时间 (5分钟)
+    fileUploadTimeoutSec: 100, // 上传超时 100 秒
   );
 
   /// 生产环境配置
