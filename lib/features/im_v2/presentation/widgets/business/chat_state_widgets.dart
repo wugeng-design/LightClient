@@ -90,6 +90,73 @@ class ChatErrorState extends StatelessWidget {
   }
 }
 
+/// 渲染错误状态（带返回按钮）
+///
+/// 当消息列表渲染失败时显示，提供返回按钮让用户退出聊天页面
+class ChatRenderErrorState extends StatelessWidget {
+  const ChatRenderErrorState({
+    super.key,
+    required this.colors,
+    required this.onBack,
+    this.error,
+  });
+
+  final ImColorScheme colors;
+  final VoidCallback onBack;
+  final Object? error;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.warning_amber_rounded,
+              size: 64,
+              color: colors.error,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '消息加载异常',
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '页面渲染出现问题，请返回重试',
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 14,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('返回'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 滚动到底部按钮
 class ScrollToBottomButton extends StatelessWidget {
   const ScrollToBottomButton({

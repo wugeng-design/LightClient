@@ -135,6 +135,7 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
   /// 构建消息列表内容（公共逻辑）
   ///
   /// 🔧 性能优化：使用 sessionCache 避免重复计算
+  /// 🔧 防灰屏：关键代码用 try-catch 保护
   Widget _buildMessageListContent(
     List<ImMessage> messages,
     ImColorScheme colors,
@@ -145,45 +146,62 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       return _buildEmptyStateWithRefresh(colors);
     }
 
-    // 🔧 性能优化：计算缓存 key，判断消息是否真正变化
-    // 🔧 修复：群聊时加入成员数量，确保成员加载后刷新 isSentByMe
-    var cacheKey = ChatSessionCache.buildCacheKey(messages);
-    if (isGroupChat) {
-      final membersAsync = ref.read(groupMemberMapProvider(conversationId));
-      final memberCount = membersAsync.whenOrNull(data: (m) => m.length) ?? 0;
-      cacheKey = '${cacheKey}_members$memberCount';
-    }
+    try {
+      // 🔧 性能优化：计算缓存 key，判断消息是否真正变化
+      // 🔧 修复：群聊时加入成员数量，确保成员加载后刷新 isSentByMe
+      var cacheKey = ChatSessionCache.buildCacheKey(messages);
+      if (isGroupChat) {
+        final membersAsync = ref.read(groupMemberMapProvider(conversationId));
+        final memberCount = membersAsync.whenOrNull(data: (m) => m.length) ?? 0;
+        cacheKey = '${cacheKey}_members$memberCount';
+      }
 
-    if (sessionCache.needsRecompute(cacheKey)) {
-      // 按时间升序排序（最老的在前，最新的在后）
-      messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      if (sessionCache.needsRecompute(cacheKey)) {
+        // 按时间升序排序（最老的在前，最新的在后）
+        messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
-      // 🔧 性能优化：更新消息缓存（用于回复消息 O(1) 查找）
-      sessionCache.updateMessages(messages);
+        // 🔧 性能优化：更新消息缓存（用于回复消息 O(1) 查找）
+        sessionCache.updateMessages(messages);
 
-      // 构建群成员解析器（群聊时使用，用于判断 isSentByMe）
-      final groupMemberResolver = _buildGroupMemberResolver();
+        // 构建群成员解析器（群聊时使用，用于判断 isSentByMe）
+        final groupMemberResolver = _buildGroupMemberResolver();
 
-      // 转换为 flutter_chat_core 消息格式
-      var chatMessages = MessageMapper.toChatCoreMessages(
-        messages,
-        currentUserBareJid,
-        groupMemberResolver: groupMemberResolver,
+        // 转换为 flutter_chat_core 消息格式
+        var chatMessages = MessageMapper.toChatCoreMessages(
+          messages,
+          currentUserBareJid,
+          groupMemberResolver: groupMemberResolver,
+        );
+
+        // 插入日期分隔符
+        chatMessages = DateSeparatorHelper.insertDateSeparators(chatMessages, currentUserBareJid);
+
+        // 初始化或更新 ChatController
+        _updateChatController(chatMessages, messages);
+      }
+
+      // 跳转模式：首次加载后滚动到目标消息
+      if (chatController != null) {
+        triggerScrollToTarget();
+      }
+
+      return buildChatWidget(colors, currentUserBareJid);
+    } catch (e, stackTrace) {
+      // 🔧 防灰屏：捕获消息处理异常
+      debugPrint('🔴 [ChatMessageList] 消息处理异常: $e');
+      debugPrint('🔴 [ChatMessageList] Stack: $stackTrace');
+
+      // 显示错误界面
+      return ChatRenderErrorState(
+        colors: colors,
+        error: e,
+        onBack: () {
+          if (mounted) {
+            Navigator.of(context).pop();
+          }
+        },
       );
-
-      // 插入日期分隔符
-      chatMessages = DateSeparatorHelper.insertDateSeparators(chatMessages, currentUserBareJid);
-
-      // 初始化或更新 ChatController
-      _updateChatController(chatMessages, messages);
     }
-
-    // 跳转模式：首次加载后滚动到目标消息
-    if (chatController != null) {
-      triggerScrollToTarget();
-    }
-
-    return buildChatWidget(colors, currentUserBareJid);
   }
 
   /// 构建带下拉刷新的空消息状态
