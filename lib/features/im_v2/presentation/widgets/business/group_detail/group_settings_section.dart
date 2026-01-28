@@ -200,23 +200,33 @@ class GroupSettingsSection extends StatelessWidget {
     );
   }
 
-  /// 操作按钮（居中文本，红色）
+  /// 操作按钮（居中文本，红色边框按钮）
   Widget _buildActionTile({
     required String title,
     required Color color,
     required VoidCallback onTap,
   }) {
-    return ListTile(
-      title: Center(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: color,
+          side: BorderSide(color: color.withValues(alpha: 0.4)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          minimumSize: const Size(double.infinity, 48),
+        ),
         child: Text(
           title,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 16,
-            color: color,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),
-      onTap: onTap,
     );
   }
 }
