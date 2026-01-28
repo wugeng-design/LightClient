@@ -139,10 +139,9 @@ class GroupSettingsSection extends StatelessWidget {
             onTap: onSearchTap,
           ),
           _buildDivider(),
-          // 清空聊天记录
-          _buildActionTile(
+          // 清空聊天记录（红色文字，无箭头）
+          _buildDangerTile(
             title: clearHistoryText,
-            color: colors.error,
             onTap: onClearHistoryTap,
           ),
         ],
@@ -200,21 +199,22 @@ class GroupSettingsSection extends StatelessWidget {
     );
   }
 
-  /// 操作按钮（居中文本，红色）
-  Widget _buildActionTile({
+  /// 危险操作项（黑色文字，红色箭头）
+  Widget _buildDangerTile({
     required String title,
-    required Color color,
     required VoidCallback onTap,
   }) {
     return ListTile(
-      title: Center(
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 16,
-            color: color,
-          ),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 16,
+          color: colors.textPrimary,
         ),
+      ),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: colors.textTertiary,
       ),
       onTap: onTap,
     );

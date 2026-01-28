@@ -9,9 +9,11 @@
 /// - 统一错误处理
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import '../../../core/logging/im_logger.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import 'attachment_models.dart';
 
@@ -23,8 +25,80 @@ class AttachmentPicker {
 
   final ImagePicker _picker;
 
+  /// 检查并请求相机权限
+  ///
+  /// [context] 用于显示引导对话框
+  ///
+  /// 返回值：
+  /// - true: 有权限，继续执行
+  /// - false: 没权限，已显示引导对话框
+  Future<bool> _checkCameraPermission(BuildContext context) async {
+    // 先检查当前状态
+    var status = await Permission.camera.status;
+
+    if (status.isGranted || status.isLimited) {
+      // 已有权限，直接返回 true
+      return true;
+    }
+
+    if (status.isPermanentlyDenied || status.isRestricted) {
+      // 永久拒绝，引导用户去设置
+      // ignore: use_build_context_synchronously
+      await _showCameraPermissionGuideDialog(context);
+      return false;
+    }
+
+    // 请求权限（会弹出系统对话框）
+    status = await Permission.camera.request();
+
+    if (status.isGranted || status.isLimited) {
+      return true;
+    }
+
+    // 用户拒绝了权限，显示引导对话框
+    // ignore: use_build_context_synchronously
+    await _showCameraPermissionGuideDialog(context);
+    return false;
+  }
+
+  /// 显示相机权限引导对话框
+  Future<void> _showCameraPermissionGuideDialog(BuildContext context) async {
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => AlertDialog(
+        title: Text(isZh ? '相机权限未开启' : 'Camera Permission Disabled'),
+        content: Text(
+          isZh
+              ? '无法使用相机功能，请前往「设置 > Light > 相机」开启权限。'
+              : 'Cannot use camera. Please go to Settings > Light > Camera to enable permission.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(isZh ? '取消' : 'Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              // 打开 App 设置页面
+              openAppSettings();
+            },
+            child: Text(
+              isZh ? '前往设置' : 'Go to Settings',
+              style: const TextStyle(color: Color(0xFF07C160)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 选择单张图片
   ///
+  /// [context] 用于显示权限引导对话框（相机源需要）
   /// [source] 图片来源（相册或相机）
   /// [onSelected] 选择成功回调
   /// [onError] 选择失败回调
@@ -33,14 +107,31 @@ class AttachmentPicker {
   /// - 拍照时使用 85% 质量压缩，避免文件过大
   /// - 拍照时限制最大分辨率 1920px，减少文件大小
   /// - 相册选择保持原图质量，由 ImageProcessor 处理
+  ///
+  /// **相机权限**:
+  /// - 拍照前先检查权限
+  /// - 有权限直接打开相机
+  /// - 没权限则请求权限（弹出系统对话框）
+  /// - 永久拒绝则引导用户去设置
   Future<void> pickImage({
+    required BuildContext context,
     required ImageSource source,
     required void Function(File file, AttachmentType type) onSelected,
     required void Function(String error) onError,
   }) async {
     try {
-      // 拍照时预压缩，避免生成过大的原图
       final isCamera = source == ImageSource.camera;
+
+      // 相机源先检查权限
+      if (isCamera) {
+        final hasPermission = await _checkCameraPermission(context);
+        if (!hasPermission) {
+          // 没权限，静默返回
+          return;
+        }
+      }
+
+      // 拍照时预压缩，避免生成过大的原图
       final pickedFile = await _picker.pickImage(
         source: source,
         imageQuality: isCamera ? 85 : 100, // 拍照压缩到 85%，相册保持原图
@@ -91,17 +182,35 @@ class AttachmentPicker {
 
   /// 选择视频
   ///
+  /// [context] 用于显示权限引导对话框（相机源需要）
   /// [source] 视频来源（相册或相机）
   /// [maxDuration] 最大时长
   /// [onSelected] 选择成功回调
   /// [onError] 选择失败回调
+  ///
+  /// **相机权限**:
+  /// - 录像前先检查权限
+  /// - 有权限直接打开相机
+  /// - 永久拒绝则引导用户去设置
   Future<void> pickVideo({
+    required BuildContext context,
     required ImageSource source,
     Duration maxDuration = const Duration(minutes: 5),
     required void Function(File file, AttachmentType type) onSelected,
     required void Function(String error) onError,
   }) async {
     try {
+      final isCamera = source == ImageSource.camera;
+
+      // 相机源先检查权限
+      if (isCamera) {
+        final hasPermission = await _checkCameraPermission(context);
+        if (!hasPermission) {
+          // 没权限，静默返回
+          return;
+        }
+      }
+
       final pickedFile = await _picker.pickVideo(
         source: source,
         maxDuration: maxDuration,

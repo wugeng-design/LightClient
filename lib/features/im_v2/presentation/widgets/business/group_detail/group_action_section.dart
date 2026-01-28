@@ -40,37 +40,51 @@ class GroupActionSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       color: colors.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         children: [
           // 群主：显示解散群聊
           if (isOwner && disbandGroupText != null && onDisbandGroup != null)
-            ListTile(
-              title: Center(
-                child: Text(
-                  disbandGroupText!,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: colors.error,
-                  ),
-                ),
-              ),
-              onTap: onDisbandGroup,
+            _buildActionButton(
+              text: disbandGroupText!,
+              color: colors.error,
+              onTap: onDisbandGroup!,
             )
           // 非群主：显示退出群聊
           else
-            ListTile(
-              title: Center(
-                child: Text(
-                  leaveGroupText,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: colors.error,
-                  ),
-                ),
-              ),
+            _buildActionButton(
+              text: leaveGroupText,
+              color: colors.error,
               onTap: onLeaveGroup,
             ),
         ],
+      ),
+    );
+  }
+
+  /// 构建操作按钮（红色边框按钮）
+  Widget _buildActionButton({
+    required String text,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: color,
+        side: BorderSide(color: color.withValues(alpha: 0.4)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        minimumSize: const Size(double.infinity, 48),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
+        ),
       ),
     );
   }
