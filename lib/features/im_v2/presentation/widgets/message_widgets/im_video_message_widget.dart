@@ -439,12 +439,10 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
           fit: BoxFit.cover,
           width: double.infinity,
           height: double.infinity,
-          // 磁盘缓存：存储压缩后的缩略图（性能优化）
+          // 磁盘缓存：只设置最大宽度，高度自动按比例缩放
           maxWidthDiskCache: _thumbnailMaxSize,
-          maxHeightDiskCache: _thumbnailMaxSize,
-          // 内存缓存：进一步限制内存占用
+          // 内存缓存：只设置宽度，保持原始宽高比
           memCacheWidth: _thumbnailMaxSize,
-          memCacheHeight: _thumbnailMaxSize,
           placeholder: (context, url) => _buildThumbnailPlaceholder(colors),
           errorWidget: (context, url, error) =>
               _buildThumbnailPlaceholder(colors),
