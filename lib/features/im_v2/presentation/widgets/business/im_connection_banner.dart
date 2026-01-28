@@ -360,6 +360,11 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
       final progressText = connectionState.reconnectProgressText ??
           (connectionState.isReconnecting ? '正在重新连接...' : '正在连接...');
 
+      // 🔧 优化：在 Debug 模式下，重连时也显示错误码（上次失败的原因）
+      final errorCodeSuffix = (DistConfig.shouldShowDebugFeatures && connectionState.errorCode != null)
+          ? ' (${connectionState.errorCode})'
+          : '';
+
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -382,7 +387,7 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                progressText,
+                '$progressText$errorCodeSuffix',
                 style: TextStyle(fontSize: 13, color: colors.warning),
               ),
             ),
@@ -434,13 +439,18 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
     final errorInfo = ConnectionErrorClassifier.classify(
       reason: connectionState.disconnectReason,
       errorMessage: connectionState.errorMessage,
+      errorCode: connectionState.errorCode,
     );
 
     // 获取图标
     final errorIcon = _getErrorIcon(errorInfo.type);
 
     // 构建主消息和副消息
-    final mainMessage = errorInfo.message;
+    // 🔧 优化：在 Debug 模式下显示错误码
+    final errorCodeSuffix = (DistConfig.shouldShowDebugFeatures && connectionState.errorCode != null)
+        ? ' (${connectionState.errorCode})'
+        : '';
+    final mainMessage = '${errorInfo.message}$errorCodeSuffix';
     final subMessage = connectionState.reconnectProgressText ?? errorInfo.hint;
 
     return GestureDetector(

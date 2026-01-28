@@ -37,6 +37,12 @@ class ConnectionStateChanged extends IMEvent {
   /// - networkError: "网络连接异常，点击重试"
   final DisconnectReason? disconnectReason;
 
+  /// 错误码（仅在 error 状态时有效）
+  ///
+  /// 用于 Debug 模式显示具体的错误码，方便排查问题
+  /// 例如：600004 (Token无效)、600010 (RefreshToken无效)
+  final int? errorCode;
+
   ConnectionStateChanged(
     this.state, {
     this.errorMessage,
@@ -44,6 +50,7 @@ class ConnectionStateChanged extends IMEvent {
     this.maxAttempts,
     this.connectedJid,
     this.disconnectReason,
+    this.errorCode,
   }) : _timestamp = DateTime.now();
 
   @override
@@ -54,7 +61,8 @@ class ConnectionStateChanged extends IMEvent {
     if (state == ConnectionState.reconnecting && reconnectAttempt != null) {
       return 'ConnectionStateChanged(state: $state, attempt: $reconnectAttempt/$maxAttempts)';
     }
-    return 'ConnectionStateChanged(state: $state, error: $errorMessage)';
+    final codeStr = errorCode != null ? ', code: $errorCode' : '';
+    return 'ConnectionStateChanged(state: $state, error: $errorMessage$codeStr)';
   }
 }
 

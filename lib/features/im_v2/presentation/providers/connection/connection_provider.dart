@@ -77,6 +77,12 @@ class ImConnectionState {
   /// 连接是否不稳定（心跳检测异常）
   final bool isUnstable;
 
+  /// 错误码（仅在 error 状态时有效）
+  ///
+  /// 用于 Debug 模式显示具体的错误码，方便排查问题
+  /// 例如：600004 (Token无效)、600010 (RefreshToken无效)
+  final int? errorCode;
+
   const ImConnectionState({
     this.status = ConnectionState.disconnected,
     this.errorMessage,
@@ -88,6 +94,7 @@ class ImConnectionState {
     this.nextRetryInSeconds,
     this.isTokenExpired = false,
     this.isUnstable = false,
+    this.errorCode,
   });
 
   ImConnectionState copyWith({
@@ -104,6 +111,8 @@ class ImConnectionState {
     bool clearNextRetry = false,
     bool? isTokenExpired,
     bool? isUnstable,
+    int? errorCode,
+    bool clearErrorCode = false,
   }) {
     return ImConnectionState(
       status: status ?? this.status,
@@ -116,6 +125,7 @@ class ImConnectionState {
       nextRetryInSeconds: clearNextRetry ? null : (nextRetryInSeconds ?? this.nextRetryInSeconds),
       isTokenExpired: isTokenExpired ?? this.isTokenExpired,
       isUnstable: isUnstable ?? this.isUnstable,
+      errorCode: clearErrorCode ? null : (errorCode ?? this.errorCode),
     );
   }
 
@@ -247,6 +257,7 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
           clearNextRetry: true,
           isTokenExpired: false,
           isUnstable: false,
+          clearErrorCode: true,
         );
 
         // v2.7.1 TODO: 保存当前用户信息到 ImUserCache
@@ -274,6 +285,7 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
           errorMessage: event.errorMessage,
           clearConnectedJid: true,
           disconnectReason: event.disconnectReason,
+          errorCode: event.errorCode,
         );
 
       case ConnectionState.error:
@@ -281,6 +293,7 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
           status: ConnectionState.error,
           errorMessage: event.errorMessage,
           disconnectReason: event.disconnectReason,
+          errorCode: event.errorCode,
         );
     }
   }
@@ -293,6 +306,8 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
       errorMessage: '登录凭证已过期，请重新登录',
       isTokenExpired: true,
       disconnectReason: DisconnectReason.authenticationFailed,
+      // 🔧 Token 过期使用 600004 错误码（与服务器错误码一致）
+      errorCode: 600004,
     );
   }
 
