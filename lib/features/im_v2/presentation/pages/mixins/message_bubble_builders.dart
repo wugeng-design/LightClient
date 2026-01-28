@@ -308,6 +308,18 @@ class MessageBubbleBuilders {
       );
     }
 
+    // 检查是否是媒体 fallback 消息（对方客户端发送的纯文本格式媒体消息）
+    final mediaFallback = MediaFallbackBubble.parseMediaFallback(message.text);
+    if (mediaFallback != null) {
+      final (mediaType, fileName) = mediaFallback;
+      return MediaFallbackBubble(
+        message: message,
+        isSentByMe: isSentByMe,
+        mediaType: mediaType,
+        fileName: fileName,
+      );
+    }
+
     // 默认消息样式 - 使用 RichTextMessageBubble 支持 @提及和链接
     return RichTextMessageBubble(
       message: message,
