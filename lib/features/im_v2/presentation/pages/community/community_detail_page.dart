@@ -49,6 +49,9 @@ class CommunityDetailPage extends ConsumerWidget {
   /// 页面内部会 watch Provider 获取实时数据，确保数据变化时自动更新
   final int communityId;
 
+  /// 头部区域背景色（深灰色）
+  static const _headerBackgroundColor = Color(0xFFEDEDED);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ImDesignTokens.colorSchemeOf(context);
@@ -63,7 +66,7 @@ class CommunityDetailPage extends ConsumerWidget {
         backgroundColor: colors.background,
         appBar: AppBar(
           title: const Text('社区详情'),
-          backgroundColor: colors.surface,
+          backgroundColor: _headerBackgroundColor,
           foregroundColor: colors.textPrimary,
           elevation: 0,
         ),
@@ -77,10 +80,11 @@ class CommunityDetailPage extends ConsumerWidget {
     }
 
     return Scaffold(
-      backgroundColor: colors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text(communityItem.name),
-        backgroundColor: colors.surface,
+        // 只保留返回按钮，不显示标题
+        title: const SizedBox.shrink(),
+        backgroundColor: _headerBackgroundColor,
         foregroundColor: colors.textPrimary,
         elevation: 0,
       ),
@@ -115,27 +119,33 @@ class CommunityDetailPage extends ConsumerWidget {
                 // 社区头部
                 _buildCommunityHeader(communityItem, colors),
 
-                const SizedBox(height: ImDesignTokens.spacing8),
-
-                // 公告群（如果有）
-                if (communityItem.announcementGroup != null) ...[
-                  _buildGroupItem(
-                      context, ref, communityItem.announcementGroup!, colors),
-                ],
-
-                // 其他群聊
-                if (communityItem.otherGroups.isNotEmpty) ...[
-                  _buildSectionHeader(
-                    '群聊 (${communityItem.otherGroups.length})',
-                    colors,
+                // 列表区域（白色背景）
+                Container(
+                  color: Colors.white,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 公告群（如果有）
+                      if (communityItem.announcementGroup != null)
+                        _buildGroupItem(
+                          context,
+                          ref,
+                          communityItem.announcementGroup!,
+                          colors,
+                          displayName: '公告',
+                        ),
+                      // 群聊
+                      if (communityItem.otherGroups.isNotEmpty) ...[
+                        _buildSectionHeader('群聊', colors),
+                        ...communityItem.otherGroups.map(
+                          (group) => _buildGroupItem(context, ref, group, colors),
+                        ),
+                      ],
+                      // 底部安全区域
+                      SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
+                    ],
                   ),
-                  ...communityItem.otherGroups.map(
-                    (group) => _buildGroupItem(context, ref, group, colors),
-                  ),
-                ],
-
-                // 底部安全区域
-                SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
+                ),
               ],
               ),
             ),
@@ -151,7 +161,7 @@ class CommunityDetailPage extends ConsumerWidget {
     ImColorScheme colors,
   ) {
     return Container(
-      color: colors.surface,
+      color: _headerBackgroundColor,
       padding: const EdgeInsets.all(ImDesignTokens.pagePadding),
       child: Row(
         children: [
@@ -244,18 +254,23 @@ class CommunityDetailPage extends ConsumerWidget {
   /// 构建群聊项
   ///
   /// 支持左滑操作：置顶/取消置顶、删除
+  /// [displayName] 可选的显示名称，用于覆盖原始名称（如公告群显示为"公告"）
   Widget _buildGroupItem(
     BuildContext context,
     WidgetRef ref,
     ConversationDto group,
-    ImColorScheme colors,
-  ) {
-    final conversation = group.toDomain();
+    ImColorScheme colors, {
+    String? displayName,
+  }) {
+    var conversation = group.toDomain();
+    // 如果指定了 displayName，使用覆盖的名称
+    if (displayName != null) {
+      conversation = conversation.copyWith(name: displayName);
+    }
     // ClipRect 防止 Slidable 滑动时内容越界（如越过侧边栏）
+    // 背景色由外层 Container 控制，此处不重复设置
     return ClipRect(
-      child: Container(
-        color: colors.surface,
-        child: Slidable(
+      child: Slidable(
           key: ValueKey(conversation.id),
           // groupTag 确保同一组只有一个 Slidable 打开，滑动另一个时自动关闭前一个
           groupTag: 'community_conversations',
@@ -327,7 +342,6 @@ class CommunityDetailPage extends ConsumerWidget {
               );
             },
           ),
-        ),
       ),
     );
   }
