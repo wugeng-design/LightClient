@@ -13,6 +13,7 @@
 /// - 显示上传进度（乐观更新）
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
@@ -97,6 +98,9 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
   bool _downloadFailed = false;
   CancelToken? _cancelToken;
 
+  /// 动态检测到的图片尺寸（用于修复旧消息尺寸错误）
+  Size? _detectedSize;
+
   /// 获取图片 URL
   String get _imageUrl {
     final fileUrl = widget.message.metadata?['fileUrl'] as String?;
@@ -127,6 +131,62 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
   void initState() {
     super.initState();
     _checkAndDownload();
+    _checkAndDetectDimensions();
+  }
+
+  /// 动态检测图片实际尺寸
+  ///
+  /// 始终检测，以修复任何可能的尺寸错误（如 EXIF 旋转问题）
+  Future<void> _checkAndDetectDimensions() async {
+    // 等待本地缓存路径就绪
+    await Future.delayed(const Duration(milliseconds: 200));
+
+    String? imagePath = _localCachePath;
+    if (imagePath == null) {
+      final localFilePath = widget.message.metadata?['localFilePath'] as String?;
+      if (localFilePath != null && localFilePath.isNotEmpty) {
+        imagePath = localFilePath.startsWith('file://')
+            ? localFilePath.substring(7)
+            : localFilePath;
+      }
+    }
+    if (imagePath == null) {
+      final source = widget.message.source;
+      if (source.startsWith('/') || source.startsWith('file://')) {
+        imagePath = source.startsWith('file://') ? source.substring(7) : source;
+      }
+    }
+
+    if (imagePath == null) return;
+
+    final file = File(imagePath);
+    if (!await file.exists()) return;
+
+    try {
+      // 使用 Flutter 的图片解码器获取实际尺寸（会正确处理 EXIF 旋转）
+      final bytes = await file.readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final actualWidth = image.width;
+      final actualHeight = image.height;
+      image.dispose();
+
+      if (mounted && actualWidth > 0 && actualHeight > 0) {
+        // 检查是否与消息中的尺寸不同
+        final msgWidth = widget.message.width ?? 0;
+        final msgHeight = widget.message.height ?? 0;
+        if (actualWidth != msgWidth || actualHeight != msgHeight) {
+          imLog('🔧 检测到尺寸差异: 消息=${msgWidth}x$msgHeight, 实际=${actualWidth}x$actualHeight',
+              tag: 'ImageMessage');
+          setState(() {
+            _detectedSize = Size(actualWidth.toDouble(), actualHeight.toDouble());
+          });
+        }
+      }
+    } catch (e) {
+      imLogWarn('动态检测图片尺寸失败: $e', tag: 'ImageMessage');
+    }
   }
 
   @override
@@ -296,6 +356,8 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
           _isDownloading = false;
           _localCachePath = localPath;
         });
+        // 下载完成后检测尺寸
+        _checkAndDetectDimensions();
       }
     } catch (e) {
       if (e is DioException && e.type == DioExceptionType.cancel) {
@@ -366,8 +428,21 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
   /// 获取显示尺寸（带缓存）
   ///
   /// 缓存键：messageId_maxWidth（支持横竖屏切换）
+  /// 如果有动态检测到的尺寸，使用检测值并更新缓存
   Size _getDisplaySize(double maxWidth) {
     final cacheKey = '${widget.message.id}_${maxWidth.toInt()}';
+
+    // 如果有动态检测到的尺寸，重新计算并更新缓存
+    if (_detectedSize != null) {
+      final size = _calculateDisplaySizeFromDimensions(
+        _detectedSize!.width,
+        _detectedSize!.height,
+        maxWidth,
+      );
+      ImageMessageBubble._sizeCache[cacheKey] = size;
+      return size;
+    }
+
     return ImageMessageBubble._sizeCache
         .putIfAbsent(cacheKey, () => _calculateDisplaySize(maxWidth));
   }
@@ -377,7 +452,11 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
     // 没有尺寸信息时使用默认尺寸（如 OOB 消息）
     final width = widget.message.width ?? ImageMessageBubble._defaultSize;
     final height = widget.message.height ?? ImageMessageBubble._defaultSize;
+    return _calculateDisplaySizeFromDimensions(width.toDouble(), height.toDouble(), maxWidth);
+  }
 
+  /// 根据给定尺寸计算显示尺寸
+  Size _calculateDisplaySizeFromDimensions(double width, double height, double maxWidth) {
     // 计算缩放比例
     double scale = 1.0;
 
@@ -402,6 +481,9 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
   static const int _thumbnailMaxSize = 400;
 
   /// 构建图片
+  ///
+  /// 🔧 修复：不指定 cacheWidth 和 cacheHeight 同时为相同值
+  /// 只约束最大尺寸，让图片自动保持原始比例
   Widget _buildImage(ImColorScheme colors, Size displaySize) {
     // 优先使用本地缓存
     if (_localCachePath != null) {
@@ -409,9 +491,8 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
         File(_localCachePath!),
         width: displaySize.width,
         height: displaySize.height,
-        fit: BoxFit.cover,
-        cacheWidth: _thumbnailMaxSize,
-        cacheHeight: _thumbnailMaxSize,
+        fit: BoxFit.contain, // 使用 contain 保持完整图片比例
+        cacheWidth: _thumbnailMaxSize, // 只设置宽度，高度自动按比例缩放
         errorBuilder: (context, error, stackTrace) {
           return _buildErrorPlaceholder(colors, displaySize);
         },
@@ -439,11 +520,9 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
       imageUrl: imageUrl,
       width: displaySize.width,
       height: displaySize.height,
-      fit: BoxFit.cover,
+      fit: BoxFit.contain, // 使用 contain 保持完整图片比例
       maxWidthDiskCache: _thumbnailMaxSize,
-      maxHeightDiskCache: _thumbnailMaxSize,
-      memCacheWidth: _thumbnailMaxSize,
-      memCacheHeight: _thumbnailMaxSize,
+      memCacheWidth: _thumbnailMaxSize, // 只设置宽度
       placeholder: (context, url) =>
           _buildLoadingPlaceholder(colors, displaySize),
       errorWidget: (context, url, error) =>
@@ -459,9 +538,8 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
       File(filePath),
       width: displaySize.width,
       height: displaySize.height,
-      fit: BoxFit.cover,
-      cacheWidth: _thumbnailMaxSize,
-      cacheHeight: _thumbnailMaxSize,
+      fit: BoxFit.contain, // 使用 contain 保持完整图片比例
+      cacheWidth: _thumbnailMaxSize, // 只设置宽度，高度自动按比例
       errorBuilder: (context, error, stackTrace) {
         return _buildErrorPlaceholder(colors, displaySize);
       },
@@ -607,12 +685,11 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
   }
 
   /// 构建状态指示器
+  ///
+  /// 微信风格：图片消息只显示发送中和发送失败状态，不显示已送达/已读
   Widget _buildStatusIndicator(ImColorScheme colors, Size displaySize) {
     final status = widget.message.status;
     if (status == null) return const SizedBox.shrink();
-
-    IconData icon;
-    Color color = Colors.white70;
 
     switch (status) {
       case chat_core.MessageStatus.sending:
@@ -629,31 +706,25 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
           ),
         );
       case chat_core.MessageStatus.sent:
-        // 发送成功不显示对勾
-        return const SizedBox.shrink();
       case chat_core.MessageStatus.delivered:
-        icon = Icons.done_all;
       case chat_core.MessageStatus.seen:
-        icon = Icons.done_all;
-        color = colors.primary;
+        // 微信风格：发送成功后不显示状态图标
+        return const SizedBox.shrink();
       case chat_core.MessageStatus.error:
-        icon = Icons.error_outline;
-        color = colors.error;
+        return Positioned(
+          right: 8,
+          bottom: 8,
+          child: Container(
+            padding: MessageStyles.statusIndicatorPadding,
+            decoration: MessageStyles.statusIndicator(Colors.black26),
+            child: Icon(
+              Icons.error_outline,
+              size: 14,
+              color: colors.error,
+            ),
+          ),
+        );
     }
-
-    return Positioned(
-      right: 8,
-      bottom: 8,
-      child: Container(
-        padding: MessageStyles.statusIndicatorPadding,
-        decoration: MessageStyles.statusIndicator(Colors.black26),
-        child: Icon(
-          icon,
-          size: 14,
-          color: color,
-        ),
-      ),
-    );
   }
 
   /// 从 URL 中提取文件名

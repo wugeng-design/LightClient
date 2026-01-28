@@ -14,14 +14,18 @@ class ImageDimensions {
   final int height;
   final bool isValid;
 
-  const ImageDimensions(this.width, this.height) : isValid = true;
+  /// EXIF 方向值 (1-8)，用于调试
+  final int orientation;
+
+  const ImageDimensions(this.width, this.height, {this.orientation = 1}) : isValid = true;
   const ImageDimensions.invalid()
       : width = 0,
         height = 0,
-        isValid = false;
+        isValid = false,
+        orientation = 1;
 
   @override
-  String toString() => isValid ? '${width}x$height' : 'invalid';
+  String toString() => isValid ? '${width}x$height (orientation: $orientation)' : 'invalid';
 }
 
 /// 从图片数据头部解析尺寸
@@ -133,7 +137,10 @@ ImageDimensions _parsePng(Uint8List data) {
 // ===========================================================================
 
 ImageDimensions _parseJpeg(Uint8List data) {
-  // 查找 SOF (Start Of Frame) 标记
+  // 先解析 EXIF 获取方向信息
+  final orientation = _parseJpegExifOrientation(data);
+
+  // 查找 SOF (Start Of Frame) 标记获取尺寸
   // SOF0: 0xFFC0, SOF1: 0xFFC1, SOF2: 0xFFC2
   int offset = 2;
 
@@ -158,11 +165,16 @@ ImageDimensions _parseJpeg(Uint8List data) {
       // 2 bytes: width (big endian)
       if (offset + 9 >= data.length) break;
 
-      final height = _readBigEndian16(data, offset + 5);
-      final width = _readBigEndian16(data, offset + 7);
+      final rawHeight = _readBigEndian16(data, offset + 5);
+      final rawWidth = _readBigEndian16(data, offset + 7);
 
-      if (width > 0 && height > 0 && width < 100000 && height < 100000) {
-        return ImageDimensions(width, height);
+      if (rawWidth > 0 && rawHeight > 0 && rawWidth < 100000 && rawHeight < 100000) {
+        // 🔧 修复：根据 EXIF 方向交换宽高
+        // orientation 5, 6, 7, 8 表示图片被旋转了 90° 或 270°，需要交换宽高
+        final needSwap = orientation >= 5 && orientation <= 8;
+        final width = needSwap ? rawHeight : rawWidth;
+        final height = needSwap ? rawWidth : rawHeight;
+        return ImageDimensions(width, height, orientation: orientation);
       }
       break;
     }
@@ -184,6 +196,119 @@ ImageDimensions _parseJpeg(Uint8List data) {
   }
 
   return const ImageDimensions.invalid();
+}
+
+/// 解析 JPEG EXIF 方向信息
+///
+/// EXIF 方向值：
+/// - 1: 正常
+/// - 2: 水平翻转
+/// - 3: 旋转 180°
+/// - 4: 垂直翻转
+/// - 5: 旋转 90° CCW + 垂直翻转
+/// - 6: 旋转 90° CW（竖屏拍摄最常见）
+/// - 7: 旋转 90° CW + 垂直翻转
+/// - 8: 旋转 90° CCW
+///
+/// 返回 1-8 的方向值，解析失败返回 1（默认正常方向）
+int _parseJpegExifOrientation(Uint8List data) {
+  int offset = 2;
+
+  // 查找 APP1 (EXIF) 段: FF E1
+  while (offset < data.length - 4) {
+    if (data[offset] != 0xFF) {
+      offset++;
+      continue;
+    }
+
+    final marker = data[offset + 1];
+
+    // APP1 marker (EXIF)
+    if (marker == 0xE1) {
+      final segmentLength = _readBigEndian16(data, offset + 2);
+      final segmentEnd = offset + 2 + segmentLength;
+
+      // 检查 "Exif\0\0" 标识
+      if (offset + 10 < data.length &&
+          data[offset + 4] == 0x45 && // E
+          data[offset + 5] == 0x78 && // x
+          data[offset + 6] == 0x69 && // i
+          data[offset + 7] == 0x66 && // f
+          data[offset + 8] == 0x00 &&
+          data[offset + 9] == 0x00) {
+        // TIFF 头开始位置
+        final tiffStart = offset + 10;
+        return _parseTiffOrientation(data, tiffStart, segmentEnd);
+      }
+      break;
+    }
+
+    // 跳过其他段
+    if (marker == 0xD8 || marker == 0xD9 || marker == 0x01) {
+      offset += 2;
+    } else if (marker >= 0xD0 && marker <= 0xD7) {
+      offset += 2;
+    } else if (marker == 0xDA) {
+      // SOS (Start of Scan) - 图像数据开始，EXIF 一定在此之前
+      break;
+    } else if (offset + 3 < data.length) {
+      final segmentLength = _readBigEndian16(data, offset + 2);
+      offset += 2 + segmentLength;
+    } else {
+      break;
+    }
+  }
+
+  return 1; // 默认方向
+}
+
+/// 解析 TIFF 格式的 EXIF 数据获取方向
+int _parseTiffOrientation(Uint8List data, int tiffStart, int maxOffset) {
+  if (tiffStart + 8 > data.length) return 1;
+
+  // 检查字节序: II (little endian) 或 MM (big endian)
+  final isLittleEndian = data[tiffStart] == 0x49 && data[tiffStart + 1] == 0x49;
+  final isBigEndian = data[tiffStart] == 0x4D && data[tiffStart + 1] == 0x4D;
+
+  if (!isLittleEndian && !isBigEndian) return 1;
+
+  // 获取 IFD0 偏移量
+  final ifdOffset = isLittleEndian
+      ? _readLittleEndian32(data, tiffStart + 4)
+      : _readBigEndian32(data, tiffStart + 4);
+
+  final ifdStart = tiffStart + ifdOffset;
+  if (ifdStart + 2 > maxOffset || ifdStart + 2 > data.length) return 1;
+
+  // IFD 条目数量
+  final entryCount = isLittleEndian
+      ? _readLittleEndian16(data, ifdStart)
+      : _readBigEndian16(data, ifdStart);
+
+  // 遍历 IFD 条目查找 Orientation 标签 (0x0112)
+  for (int i = 0; i < entryCount; i++) {
+    final entryOffset = ifdStart + 2 + (i * 12);
+    if (entryOffset + 12 > maxOffset || entryOffset + 12 > data.length) break;
+
+    final tag = isLittleEndian
+        ? _readLittleEndian16(data, entryOffset)
+        : _readBigEndian16(data, entryOffset);
+
+    // Orientation 标签
+    if (tag == 0x0112) {
+      // 值在 offset+8 处（对于 SHORT 类型）
+      final value = isLittleEndian
+          ? _readLittleEndian16(data, entryOffset + 8)
+          : _readBigEndian16(data, entryOffset + 8);
+
+      if (value >= 1 && value <= 8) {
+        return value;
+      }
+      return 1;
+    }
+  }
+
+  return 1; // 未找到方向标签，默认正常
 }
 
 // ===========================================================================
