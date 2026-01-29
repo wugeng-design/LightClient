@@ -398,12 +398,15 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
         onTap: _onTap,
         child: Stack(
           children: [
-            // 图片容器
-            ClipRRect(
-              borderRadius: widget.isSentByMe
-                  ? MessageStyles.bubbleRadiusSent
-                  : MessageStyles.bubbleRadiusReceived,
-              child: _buildImage(colors, displaySize),
+            // 图片容器（使用 Hero 实现微信风格的放大动画）
+            Hero(
+              tag: 'image_${widget.message.id}',
+              child: ClipRRect(
+                borderRadius: widget.isSentByMe
+                    ? MessageStyles.bubbleRadiusSent
+                    : MessageStyles.bubbleRadiusReceived,
+                child: _buildImage(colors, displaySize),
+              ),
             ),
             // 下载进度遮罩
             if (_isDownloading) _buildDownloadOverlay(colors, displaySize),
@@ -788,16 +791,25 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
     final fileName =
         _extractFileNameFromUrl(fullImageUrl) ?? 'image_${widget.message.id}.jpg';
 
+    // 缩放展开动画 + 背景淡入
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => ImagePreviewPage(
+      PageRouteBuilder(
+        opaque: false,
+        pageBuilder: (context, animation, secondaryAnimation) => ImagePreviewPage(
           imageUrl: fullImageUrl,
           heroTag: 'image_${widget.message.id}',
           fileName: fileName,
           localFilePath: localFilePath,
           messageId: widget.message.id,
           onLocalFileNotFound: widget.onLocalFileNotFound,
+          animation: animation, // 传递动画给预览页面控制背景淡入
         ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          // 背景直接显示，图片缩放在 ImagePreviewPage 内部处理
+          return child;
+        },
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 250),
       ),
     );
   }

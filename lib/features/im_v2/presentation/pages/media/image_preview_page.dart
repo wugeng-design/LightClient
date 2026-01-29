@@ -40,6 +40,9 @@ class ImagePreviewPage extends ConsumerStatefulWidget {
   /// 推荐使用 messageId 参数，让组件自动处理清理。
   final VoidCallback? onLocalFileNotFound;
 
+  /// 页面过渡动画（用于背景淡入）
+  final Animation<double>? animation;
+
   const ImagePreviewPage({
     super.key,
     required this.imageUrl,
@@ -48,6 +51,7 @@ class ImagePreviewPage extends ConsumerStatefulWidget {
     this.localFilePath,
     this.messageId,
     this.onLocalFileNotFound,
+    this.animation,
   });
 
   @override
@@ -55,8 +59,6 @@ class ImagePreviewPage extends ConsumerStatefulWidget {
 }
 
 class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
-  bool _showAppBar = true;
-
   /// 临时访问 URL（从对象存储 API 获取）
   String? _accessUrl;
 
@@ -156,17 +158,27 @@ class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      extendBodyBehindAppBar: true,
-      appBar: _showAppBar
-          ? AppBar(
-              backgroundColor: Colors.black54,
-              elevation: 0,
-              iconTheme: const IconThemeData(color: Colors.white),
-            )
-          : null,
-      body: _isLoadingAccessUrl
+    // 图片缩放动画
+    final scaleAnimation = widget.animation != null
+        ? Tween<double>(begin: 0.2, end: 1.0).animate(
+            CurvedAnimation(parent: widget.animation!, curve: Curves.easeOutCubic),
+          )
+        : const AlwaysStoppedAnimation(1.0);
+
+    // 背景色：动画完成时显示黑色，动画中透明
+    // 打开：动画完成后显示黑背景
+    // 关闭：动画开始前隐藏黑背景
+    return AnimatedBuilder(
+      animation: widget.animation ?? const AlwaysStoppedAnimation(1.0),
+      builder: (context, child) => Scaffold(
+        backgroundColor: widget.animation != null
+            ? (widget.animation!.status == AnimationStatus.completed
+                ? Colors.black
+                : Colors.transparent)
+            : Colors.black,
+        body: child,
+      ),
+      child: _isLoadingAccessUrl
           ? const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -182,14 +194,15 @@ class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
             )
           : GestureDetector(
         onTap: () {
-          setState(() {
-            _showAppBar = !_showAppBar;
-          });
+          // 微信风格：单击关闭预览
+          Navigator.of(context).pop();
         },
         child: Center(
-          child: Hero(
-            tag: widget.heroTag,
-            child: PhotoView(
+          child: ScaleTransition(
+            scale: scaleAnimation,
+            child: Hero(
+              tag: widget.heroTag,
+              child: PhotoView(
               imageProvider: _imageProvider,
               minScale: PhotoViewComputedScale.contained,
               maxScale: PhotoViewComputedScale.covered * 3,
@@ -253,6 +266,7 @@ class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
               },
             ),
           ),
+        ),
         ),
       ),
     );
