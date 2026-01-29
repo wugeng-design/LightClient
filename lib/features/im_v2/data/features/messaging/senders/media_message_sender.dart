@@ -810,7 +810,9 @@ class MediaMessageSender {
           );
       }
 
-      if (result.isSuccess && result.remoteUrl != null) {
+      if (result.isSuccess &&
+          result.remoteUrl != null &&
+          result.remoteUrl!.isNotEmpty) {
         await _handleUploadSuccess(
           messageId: messageId,
           remoteUrl: result.remoteUrl!,
@@ -819,9 +821,13 @@ class MediaMessageSender {
           tag: tag,
         );
       } else {
+        // 上传失败或返回空 URL
+        final errorMsg = result.remoteUrl?.isEmpty == true
+            ? '上传返回空 URL'
+            : (result.errorMessage ?? '上传失败');
         await _handleUploadFailure(
           messageId: messageId,
-          errorMessage: result.errorMessage ?? '上传失败',
+          errorMessage: errorMsg,
           canRetry: result.canRetry,
           tag: tag,
         );

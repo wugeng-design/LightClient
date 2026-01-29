@@ -33,6 +33,10 @@ import '../../providers/message/messages_provider.dart'
     show currentConversationProvider, messageActionsProvider;
 import '../../providers/conversation/conversation_provider.dart'
     show conversationUnreadCountProvider;
+import '../../providers/conversation/conversation_usecase_providers.dart'
+    show refreshConversationLastMessageUseCaseProvider;
+import '../../../domain/usecases/conversation/refresh_last_message_use_case.dart'
+    show RefreshLastMessageParams;
 import '../../providers/user/im_user_info_provider.dart' show ensureGroupMembersInfoProvider;
 import '../../providers/connection/im_module_provider.dart' show imEventBusProvider;
 import '../../providers/media/upload_providers.dart' show uploadTasksProvider;
@@ -510,6 +514,8 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
           '🔄 MAM 同步跳过（${elapsed}s < ${_mamSyncIntervalSeconds}s）',
           tag: 'ChatDetail',
         );
+        // 🔧 修复：即使跳过 MAM 同步，也要确保 lastMessage 正确
+        await _ensureLastMessageUpdated();
         return;
       }
     }
@@ -521,6 +527,39 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     final taskId = await refreshFromServer();
     if (taskId > 0) {
       imLog('🔄 MAM 同步任务已创建: $taskId', tag: 'ChatDetail');
+    }
+
+    // 🔧 修复：确保 lastMessage 正确（防止 MAM 处理过程中 lastMessage 未更新）
+    await _ensureLastMessageUpdated();
+  }
+
+  /// 🔧 修复：确保会话的 lastMessage 正确
+  ///
+  /// 场景：新建群组后，MAM 拉取可能因为房间未加入而延迟，
+  /// 导致 lastMessage 在会话列表显示为空。
+  /// 进入聊天页面时，通过此方法确保 lastMessage 被正确更新。
+  Future<void> _ensureLastMessageUpdated() async {
+    // 只有当 lastMessage 为空时才需要刷新
+    final lastMessage = widget.conversation.lastMessage;
+    if (lastMessage != null && lastMessage.isNotEmpty) {
+      return;
+    }
+
+    imLog('🔧 检测到 lastMessage 为空，尝试刷新...', tag: 'ChatDetail');
+
+    try {
+      final useCase = ref.read(refreshConversationLastMessageUseCaseProvider);
+      final result = await useCase.execute(
+        RefreshLastMessageParams(conversationBareJid: conversationId),
+      );
+
+      if (result.isSuccess) {
+        imLogSuccess('🔧 lastMessage 已刷新', tag: 'ChatDetail');
+      } else {
+        imLogWarn('🔧 lastMessage 刷新失败: ${result.failureOrNull?.message}', tag: 'ChatDetail');
+      }
+    } catch (e) {
+      imLogWarn('🔧 lastMessage 刷新异常: $e', tag: 'ChatDetail');
     }
   }
 

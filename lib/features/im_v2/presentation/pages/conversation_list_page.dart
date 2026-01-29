@@ -23,9 +23,11 @@ import '../../data/features/conversations/datasources/conversation_list_data_sou
 import '../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../domain/entities/conversation_list_item.dart';
 import '../providers/conversation/conversation_provider.dart';
+import '../providers/conversation/conversation_usecase_providers.dart'
+    show conversationListSelfHealingTriggerProvider;
 import '../../core/async/cancellation_token.dart';
 import '../providers/connection/connection_provider.dart' show connectionProvider;
-import '../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mamManagerProvider, autoSyncTriggerProvider;
+import '../providers/infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mamManagerProvider, autoSyncTriggerProvider, syncProgressProvider;
 import '../providers/sync/class_group_sync_provider.dart';
 import '../providers/user/im_permission_provider.dart';
 import '../providers/contact/subscription_provider.dart';
@@ -60,6 +62,10 @@ class ConversationListPage extends ConsumerWidget {
     // 激活自动同步触发器：监听连接状态，连接成功时自动启动数据同步
     // 这解决了 imModuleManagerProvider 的循环依赖问题
     ref.watch(autoSyncTriggerProvider);
+
+    // 🔧 触发会话列表自愈：检测并修复 lastMessage 为空的会话
+    // 后台执行，不阻塞 UI
+    ref.watch(conversationListSelfHealingTriggerProvider);
 
     // 监听总未读数并同步到全局 Provider（用于底部导航栏红点）
     final totalUnread = ref.watch(totalUnreadCountProvider);
@@ -416,6 +422,16 @@ class ConversationListPage extends ConsumerWidget {
     ImColorScheme colors,
   ) {
     if (items.isEmpty) {
+      // 🔧 优化：检查是否正在同步
+      // 新装 App 时，同步过程中显示"正在同步..."而不是"暂无会话"
+      final syncProgress = ref.watch(syncProgressProvider);
+      final isSyncing = syncProgress.whenOrNull(
+        data: (progress) => progress.isSyncing,
+      ) ?? false;
+
+      if (isSyncing) {
+        return ConversationListSyncingState(colors: colors);
+      }
       return ConversationListEmptyState(colors: colors);
     }
 

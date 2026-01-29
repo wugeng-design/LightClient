@@ -147,3 +147,67 @@ final conversationSyncHandlerProvider = Provider<ConversationSyncHandler>((ref) 
     messageRepository: messageRepository,
   );
 });
+
+// ===========================================================================
+// ConversationListSelfHealingTrigger 会话列表自愈触发器
+// ===========================================================================
+
+/// 会话列表自愈触发器 Provider
+///
+/// 🔧 修复：检测并修复 lastMessage 为空的会话
+///
+/// 场景：
+/// - Bookmarks 同步创建会话时 lastMessage 为空
+/// - MAM 同步消息后 lastMessage 元数据未正确更新
+/// - 用户在会话列表看到"暂无消息"
+///
+/// 使用：
+/// ```dart
+/// // 在 ConversationListPage 中触发自愈
+/// ref.watch(conversationListSelfHealingTriggerProvider);
+/// ```
+///
+/// 注意：
+/// - 使用 autoDispose 确保每次进入列表页都会检查
+/// - 使用 keepAlive 确保检查完成前不会被销毁
+final conversationListSelfHealingTriggerProvider = FutureProvider.autoDispose<int>((ref) async {
+  // 保持 Provider 存活直到操作完成
+  final link = ref.keepAlive();
+
+  try {
+    final conversationRepository = ref.read(conversationRepositoryProvider);
+    final refreshUseCase = ref.read(refreshConversationLastMessageUseCaseProvider);
+
+    // 获取所有会话
+    final conversations = await conversationRepository.getAllConversations();
+
+    int repairedCount = 0;
+
+    for (final conv in conversations) {
+      // 检查是否需要修复：lastMessage 为空或时间戳为 0（epoch）
+      // Conversation 实体使用 DateTime，epoch 表示未设置
+      final needsRepair = (conv.lastMessage?.isEmpty ?? true) ||
+          (conv.lastMessageTime.millisecondsSinceEpoch == 0);
+
+      if (!needsRepair) {
+        continue;
+      }
+
+      // 触发修复（UseCase 内部使用 force=true 跳过时间戳比较）
+      final result = await refreshUseCase.execute(
+        RefreshLastMessageParams(
+          conversationBareJid: conv.id, // Conversation.id 就是 bareJid
+        ),
+      );
+
+      if (result.isSuccess) {
+        repairedCount++;
+      }
+    }
+
+    return repairedCount;
+  } finally {
+    // 操作完成后释放 keepAlive
+    link.close();
+  }
+});
