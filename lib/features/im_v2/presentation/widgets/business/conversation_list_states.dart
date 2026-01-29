@@ -162,3 +162,51 @@ class ConversationListNotConnectedState extends StatelessWidget {
     );
   }
 }
+
+/// 会话列表同步中状态视图
+///
+/// 🔧 优化：新装 App 时，同步过程中显示此状态
+/// 而不是显示"暂无会话"，避免用户困惑
+class ConversationListSyncingState extends StatelessWidget {
+  const ConversationListSyncingState({
+    super.key,
+    required this.colors,
+  });
+
+  final ImColorScheme colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 40,
+            height: 40,
+            child: CircularProgressIndicator(
+              strokeWidth: 3,
+              color: colors.primary,
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            '正在同步消息...',
+            style: TextStyle(
+              fontSize: 16,
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '首次登录需要同步历史数据',
+            style: TextStyle(
+              fontSize: 14,
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
