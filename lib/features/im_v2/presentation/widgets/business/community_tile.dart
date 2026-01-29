@@ -43,7 +43,7 @@ class CommunityTile extends ConsumerWidget {
     final colors = ImDesignTokens.colorSchemeOf(context);
 
     return Material(
-      color: Colors.transparent,
+      color: colors.surface, // 白色背景
       child: InkWell(
         onTap: onTap,
         child: Container(

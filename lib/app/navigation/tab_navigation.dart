@@ -14,16 +14,16 @@ import 'navigation_constants.dart';
 /// - 实际图标: 20x20px (居中)
 /// - 文字: 12px, 高度 16px
 class TabNavigation extends ConsumerWidget {
-  // Tab导航配置常量 - 基于 Figma 设计规范
-  // 总高度 = paddingTop(6) + iconContainer(24) + gap(2) + textHeight(16) + paddingBottom(8) = 56
-  static const double _tabHeight = 56.0;
-  static const double _iconSize = 20.0; // Figma: 20x20px
-  static const double _iconContainerSize = 24.0; // Figma: 24x24px
-  static const double _fontSize = 12.0; // Figma: 12px
-  static const double _paddingTop = 6.0; // Figma: pt-6
-  static const double _paddingBottom = 8.0; // Figma: pb-8
-  static const double _paddingHorizontal = 12.0; // Figma: px-12
-  static const double _iconTextGap = 2.0; // 图标与文字间距
+  // Tab导航配置常量 - 优化尺寸
+  // 总高度 = paddingTop(4) + iconContainer(28) + gap(4) + textHeight(18) + paddingBottom(6) = 60
+  static const double _tabHeight = 60.0;
+  static const double _iconSize = 24.0; // 放大图标
+  static const double _iconContainerSize = 28.0; // 放大图标容器
+  static const double _fontSize = 13.0; // 放大文字
+  static const double _paddingTop = 4.0;
+  static const double _paddingBottom = 6.0;
+  static const double _paddingHorizontal = 12.0;
+  static const double _iconTextGap = 4.0; // 图标与文字间距
 
   final int currentIndex;
   final ValueChanged<int> onTabChanged;
@@ -116,7 +116,7 @@ class TabNavigation extends ConsumerWidget {
                             Icon(
                               isSelected ? tab.selectedIcon : tab.icon,
                               size: _iconSize, // Figma: 20px
-                              color: isSelected ? theme.primary : theme.textSecondary,
+                              color: isSelected ? const Color(0xFF2979FF) : const Color(0xFF8799AB),
                             ),
                           // Badge 显示（微信风格红点）
                           // 有未读消息时显示红点，所有消息已读后红点消失
@@ -137,16 +137,16 @@ class TabNavigation extends ConsumerWidget {
                       ),
                     ),
                     SizedBox(height: _iconTextGap),
-                    // Figma: 文字 12px, 高度 16px
+                    // 文字高度 18px
                     SizedBox(
-                      height: 16,
+                      height: 18,
                       child: Text(
                         tab.label,
                         style: TextStyle(
-                          fontSize: _fontSize, // Figma: 12px
+                          fontSize: _fontSize,
                           fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                          color: isSelected ? theme.primary : theme.textSecondary,
-                          height: 1.33, // 16px / 12px = 1.33
+                          color: isSelected ? const Color(0xFF2979FF) : const Color(0xFF8799AB),
+                          height: 1.38, // 18px / 13px ≈ 1.38
                         ),
                         textAlign: TextAlign.center,
                       ),

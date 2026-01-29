@@ -19,9 +19,9 @@ class ImDesignTokens {
     onPrimary: Colors.white,
 
     // 背景色
-    background: Color(0xFFF6F7FB), // 会话列表背景
-    surface: Color(0xFFF6F7FB), // 卡片/聊天页背景
-    surfaceVariant: Color(0xFFF7F7F7), // 次级背景
+    background: Color(0xFFE8F4FF), // 会话列表背景（浅蓝色）
+    surface: Colors.white, // 卡片/聊天页背景（白色）
+    surfaceVariant: Color(0xFFF7F7F7), // 次级背景（置顶项）
 
     // 文本色
     textPrimary: Color(0xFF191919), // 主要文本

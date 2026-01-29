@@ -59,7 +59,7 @@ class ConversationTile extends ConsumerWidget {
         Widget tile = Material(
           color: conversation.isPinned
               ? colors.surfaceVariant // 置顶背景色
-              : Colors.transparent,
+              : colors.surface, // 普通项白色背景
           child: InkWell(
             onTap: onTap,
             child: Container(
