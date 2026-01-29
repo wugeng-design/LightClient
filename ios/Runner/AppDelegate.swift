@@ -13,6 +13,15 @@ import UIKit
     /// 当前 APNs Token
     private var currentToken: String?
 
+    /// 白色遮罩视图（用于后台恢复时避免显示灰色渲染表面）
+    private var splashView: UIView?
+
+    /// 进入后台的时间
+    private var backgroundTime: Date?
+
+    /// 后台时间阈值（秒），超过此时间恢复时显示遮罩
+    private let backgroundThreshold: TimeInterval = 30
+
     override func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -126,6 +135,56 @@ import UIKit
                     "token": self?.currentToken as Any
                 ])
             }
+        }
+    }
+
+    // MARK: - 应用生命周期（后台恢复灰屏修复）
+
+    override func applicationDidEnterBackground(_ application: UIApplication) {
+        super.applicationDidEnterBackground(application)
+        // 记录进入后台的时间
+        backgroundTime = Date()
+    }
+
+    override func applicationWillEnterForeground(_ application: UIApplication) {
+        super.applicationWillEnterForeground(application)
+
+        // 检查后台时间是否超过阈值
+        guard let bgTime = backgroundTime else { return }
+        let elapsed = Date().timeIntervalSince(bgTime)
+
+        // 只有后台时间超过阈值才显示遮罩
+        guard elapsed > backgroundThreshold else { return }
+
+        // 添加白色遮罩，遮住可能的灰色渲染表面
+        showSplashView()
+
+        // 延迟移除遮罩（给 Flutter Engine 足够时间恢复渲染）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.hideSplashView()
+        }
+    }
+
+    /// 显示白色遮罩
+    private func showSplashView() {
+        guard splashView == nil, let window = window else { return }
+
+        let splash = UIView(frame: window.bounds)
+        splash.backgroundColor = .white
+        splash.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.addSubview(splash)
+        splashView = splash
+    }
+
+    /// 隐藏白色遮罩（带淡出动画）
+    private func hideSplashView() {
+        guard let splash = splashView else { return }
+
+        UIView.animate(withDuration: 0.2, animations: {
+            splash.alpha = 0
+        }) { _ in
+            splash.removeFromSuperview()
+            self.splashView = nil
         }
     }
 
