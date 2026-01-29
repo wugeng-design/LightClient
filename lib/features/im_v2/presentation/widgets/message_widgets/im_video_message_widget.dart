@@ -461,29 +461,41 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
 
   /// 构建缩略图
   ///
-  /// 优先级：远程缩略图 > 本地缩略图 > 占位符
+  /// 🔧 优化：自己发送的消息优先使用本地缩略图，避免切换到远程 URL 时白屏
+  /// 优先级（发送）：本地缩略图 > 远程缩略图 > 占位符
+  /// 优先级（接收）：远程缩略图 > 占位符
   Widget _buildThumbnail(ImColorScheme colors) {
-    // 1. 优先使用远程缩略图（上传成功后）
-    if (_thumbnailUrl != null && _thumbnailUrl!.isNotEmpty) {
+    // 🔧 自己发送的消息：优先使用本地缩略图（避免上传完成后切换到远程 URL 导致白屏）
+    if (widget.isSentByMe &&
+        _localThumbnailPath != null &&
+        _localThumbnailPath!.isNotEmpty) {
+      final file = File(_localThumbnailPath!);
       return ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: CachedNetworkImage(
-          imageUrl: _thumbnailUrl!,
+        child: Image.file(
+          file,
           fit: BoxFit.cover,
           width: double.infinity,
           height: double.infinity,
-          // 磁盘缓存：只设置最大宽度，高度自动按比例缩放
-          maxWidthDiskCache: _thumbnailMaxSize,
-          // 内存缓存：只设置宽度，保持原始宽高比
-          memCacheWidth: _thumbnailMaxSize,
-          placeholder: (context, url) => _buildThumbnailPlaceholder(colors),
-          errorWidget: (context, url, error) =>
-              _buildThumbnailPlaceholder(colors),
+          cacheWidth: _thumbnailMaxSize,
+          gaplessPlayback: true, // 防止重建时闪烁
+          errorBuilder: (context, error, stackTrace) {
+            // 本地缩略图加载失败，fallback 到远程缩略图
+            if (_thumbnailUrl != null && _thumbnailUrl!.isNotEmpty) {
+              return _buildRemoteThumbnail(colors);
+            }
+            return _buildThumbnailPlaceholder(colors);
+          },
         ),
       );
     }
 
-    // 2. 其次使用本地缩略图（发送中显示）
+    // 远程缩略图（接收的消息，或发送消息无本地缩略图时）
+    if (_thumbnailUrl != null && _thumbnailUrl!.isNotEmpty) {
+      return _buildRemoteThumbnail(colors);
+    }
+
+    // 本地缩略图（fallback）
     if (_localThumbnailPath != null && _localThumbnailPath!.isNotEmpty) {
       final file = File(_localThumbnailPath!);
       return ClipRRect(
@@ -494,14 +506,33 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
           width: double.infinity,
           height: double.infinity,
           cacheWidth: _thumbnailMaxSize,
+          gaplessPlayback: true,
           errorBuilder: (context, error, stackTrace) =>
               _buildThumbnailPlaceholder(colors),
         ),
       );
     }
 
-    // 3. 无缩略图时显示占位符
+    // 无缩略图时显示占位符
     return _buildThumbnailPlaceholder(colors);
+  }
+
+  /// 构建远程缩略图
+  Widget _buildRemoteThumbnail(ImColorScheme colors) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: CachedNetworkImage(
+        imageUrl: _thumbnailUrl!,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        maxWidthDiskCache: _thumbnailMaxSize,
+        memCacheWidth: _thumbnailMaxSize,
+        placeholder: (context, url) => _buildThumbnailPlaceholder(colors),
+        errorWidget: (context, url, error) =>
+            _buildThumbnailPlaceholder(colors),
+      ),
+    );
   }
 
   Widget _buildThumbnailPlaceholder(ImColorScheme colors) {
@@ -521,29 +552,38 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
   }
 
   /// 构建中心覆盖层（下载进度或播放按钮）
+  ///
+  /// 🔧 使用 AnimatedSwitcher 平滑过渡，避免下载完成时白屏闪烁
   Widget _buildCenterOverlay(ImColorScheme colors) {
-    // 正在下载：显示进度
-    if (_isDownloading) {
-      return _buildDownloadProgress(colors);
+    Widget child;
+    String key;
+
+    // 🔧 下载进度达到 100% 时直接显示播放按钮，避免文件验证期间的白屏
+    if (_isDownloading && _downloadProgress < 1.0) {
+      child = _buildDownloadProgress(colors);
+      key = 'downloading';
+    } else if (_downloadFailed && !_hasLocalFile) {
+      child = _buildRetryButton(colors);
+      key = 'failed';
+    } else if (_hasLocalFile || (_isDownloading && _downloadProgress >= 1.0)) {
+      // 已有本地文件，或下载 100% 但还在验证中
+      child = _buildPlayButton(colors);
+      key = 'play';
+    } else if (_needsDownload) {
+      child = _buildDownloadButton(colors);
+      key = 'download';
+    } else {
+      child = _buildPlayButton(colors);
+      key = 'play';
     }
 
-    // 下载失败：显示重试按钮
-    if (_downloadFailed && !_hasLocalFile) {
-      return _buildRetryButton(colors);
-    }
-
-    // 已有本地文件：显示播放按钮
-    if (_hasLocalFile) {
-      return _buildPlayButton(colors);
-    }
-
-    // 未下载（非 WiFi 或不需要下载）：显示下载按钮
-    if (_needsDownload) {
-      return _buildDownloadButton(colors);
-    }
-
-    // 其他情况：显示播放按钮
-    return _buildPlayButton(colors);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: KeyedSubtree(
+        key: ValueKey(key),
+        child: child,
+      ),
+    );
   }
 
   Widget _buildDownloadProgress(ImColorScheme colors) {
