@@ -305,7 +305,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
         }
       },
       child: Scaffold(
-      backgroundColor: colors.surface,
+      backgroundColor: colors.background,
       appBar: ChatAppBar(
         conversation: widget.conversation,
         onBackPressed: isSelectionMode ? exitSelectionMode : null,

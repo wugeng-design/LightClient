@@ -109,7 +109,7 @@ class ChatBuildersFactory {
   static chat_core.ChatTheme buildTheme(ImColorScheme colors) {
     return chat_core.ChatTheme.light().copyWith(
       colors: chat_core.ChatTheme.light().colors.copyWith(
-            surface: colors.background,
+            surface: colors.background, // 聊天页背景使用浅灰色
             surfaceContainer: colors.messageBubbleReceived,
             primary: colors.messageBubbleSent,
             onPrimary: Colors.black87,

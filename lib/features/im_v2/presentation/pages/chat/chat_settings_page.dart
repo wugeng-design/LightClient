@@ -232,10 +232,15 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
       color: colors.surface,
       child: Column(
         children: [
-          // 清空聊天记录
-          _buildActionTile(
-            title: l10n.clearChatHistory,
-            color: colors.error,
+          // 清空聊天记录（黑色文字，左对齐，无箭头）
+          ListTile(
+            title: Text(
+              l10n.clearChatHistory,
+              style: TextStyle(
+                fontSize: 16,
+                color: colors.textPrimary,
+              ),
+            ),
             onTap: () => _showClearConfirmDialog(l10n),
           ),
         ],
