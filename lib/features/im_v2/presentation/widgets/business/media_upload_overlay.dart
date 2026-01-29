@@ -31,7 +31,7 @@ import '../../theme/im_design_tokens.dart';
 ///   ],
 /// )
 /// ```
-class MediaUploadOverlay extends ConsumerWidget {
+class MediaUploadOverlay extends ConsumerStatefulWidget {
   const MediaUploadOverlay({
     super.key,
     required this.uploadTaskId,
@@ -53,26 +53,84 @@ class MediaUploadOverlay extends ConsumerWidget {
   final VoidCallback? onResume;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MediaUploadOverlay> createState() => _MediaUploadOverlayState();
+}
+
+class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay>
+    with SingleTickerProviderStateMixin {
+  /// 当前显示的进度（用于平滑动画）
+  double _displayProgress = 0.0;
+
+  /// 是否正在淡出（完成状态）
+  bool _isFadingOut = false;
+
+  /// 淡出动画控制器
+  late AnimationController _fadeController;
+  late Animation<double> _fadeAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _fadeController = AnimationController(
+      duration: const Duration(milliseconds: 300),
+      vsync: this,
+    );
+    _fadeAnimation = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(parent: _fadeController, curve: Curves.easeOut),
+    );
+    _fadeController.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() {
+          _isFadingOut = false;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _fadeController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // 使用 select 精确订阅单个任务，避免不必要的重建
     final uploadTask = ref.watch(
-      uploadTasksProvider.select((tasks) => tasks[uploadTaskId]),
+      uploadTasksProvider.select((tasks) => tasks[widget.uploadTaskId]),
     );
 
     // 没有上传任务，不显示遮罩
-    if (uploadTask == null) {
+    if (uploadTask == null && !_isFadingOut) {
       return const SizedBox.shrink();
     }
 
-    // 已完成，不显示遮罩
-    final status = _parseStatus(uploadTask.status);
-    if (status == UploadTaskStatus.completed) {
+    final status = uploadTask != null
+        ? _parseStatus(uploadTask.status)
+        : UploadTaskStatus.completed;
+
+    // 已完成，开始淡出动画
+    if (status == UploadTaskStatus.completed && !_isFadingOut) {
+      // 先显示100%，然后淡出
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {
+            _displayProgress = 1.0;
+            _isFadingOut = true;
+          });
+          _fadeController.forward(from: 0.0);
+        }
+      });
+    }
+
+    // 淡出完成后不显示
+    if (_isFadingOut && _fadeController.isCompleted) {
       return const SizedBox.shrink();
     }
 
     final colors = ImDesignTokens.colorSchemeOf(context);
 
-    return Positioned.fill(
+    Widget content = Positioned.fill(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Container(
@@ -83,6 +141,16 @@ class MediaUploadOverlay extends ConsumerWidget {
         ),
       ),
     );
+
+    // 淡出动画
+    if (_isFadingOut) {
+      return FadeTransition(
+        opacity: _fadeAnimation,
+        child: content,
+      );
+    }
+
+    return content;
   }
 
   /// 解析状态字符串
@@ -97,40 +165,71 @@ class MediaUploadOverlay extends ConsumerWidget {
   Widget _buildContent(
     BuildContext context,
     ImColorScheme colors,
-    UploadTask task,
+    UploadTask? task,
     UploadTaskStatus status,
   ) {
     switch (status) {
       case UploadTaskStatus.pending:
       case UploadTaskStatus.processing:
         // 准备中也显示进度（0%）
-        return _buildUploadingState(colors, task.progress);
+        return _buildUploadingState(colors, task?.progress ?? 0.0);
 
       case UploadTaskStatus.uploading:
-        return _buildUploadingState(colors, task.progress);
+        return _buildUploadingState(colors, task?.progress ?? 0.0);
 
       case UploadTaskStatus.paused:
         return _buildPausedState();
 
       case UploadTaskStatus.failed:
-        return _buildFailedState(context, colors, task.errorMessage);
+        return _buildFailedState(context, colors, task?.errorMessage);
 
       case UploadTaskStatus.completed:
-        return const SizedBox.shrink();
+        // 完成状态显示100%进度
+        return _buildUploadingState(colors, 1.0);
     }
   }
 
-  /// 上传中状态（带进度）
-  Widget _buildUploadingState(ImColorScheme colors, double progress) {
-    return SizedBox(
-      width: 56,
-      height: 56,
-      child: CircularProgressIndicator(
-        value: progress, // 0% 时显示空圆环
-        strokeWidth: 3,
-        backgroundColor: Colors.white24,
-        color: Colors.white,
-      ),
+  /// 上传中状态（圆形进度条 + 百分比数字）
+  Widget _buildUploadingState(ImColorScheme colors, double targetProgress) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: _displayProgress, end: targetProgress),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+      onEnd: () {
+        _displayProgress = targetProgress;
+      },
+      builder: (context, animatedProgress, child) {
+        final percentage = (animatedProgress * 100).toInt();
+        return SizedBox(
+          width: 56,
+          height: 56,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // 圆形进度条
+              SizedBox(
+                width: 56,
+                height: 56,
+                child: CircularProgressIndicator(
+                  value: animatedProgress > 0.01 ? animatedProgress : null,
+                  strokeWidth: 3,
+                  backgroundColor: Colors.white24,
+                  color: Colors.white,
+                ),
+              ),
+              // 百分比文字
+              Text(
+                '$percentage%',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -153,9 +252,9 @@ class MediaUploadOverlay extends ConsumerWidget {
       ),
     );
 
-    if (onResume != null) {
+    if (widget.onResume != null) {
       return GestureDetector(
-        onTap: onResume,
+        onTap: widget.onResume,
         child: icon,
       );
     }
@@ -163,7 +262,8 @@ class MediaUploadOverlay extends ConsumerWidget {
   }
 
   /// 失败状态（微信风格：红色圆圈 + 白色感叹号）
-  Widget _buildFailedState(BuildContext context, ImColorScheme colors, String? errorMessage) {
+  Widget _buildFailedState(
+      BuildContext context, ImColorScheme colors, String? errorMessage) {
     // 微信风格：红色圆圈内白色感叹号，点击重试
     final icon = Container(
       width: 32,
@@ -185,9 +285,9 @@ class MediaUploadOverlay extends ConsumerWidget {
       ),
     );
 
-    if (onRetry != null) {
+    if (widget.onRetry != null) {
       return GestureDetector(
-        onTap: onRetry,
+        onTap: widget.onRetry,
         child: icon,
       );
     }
@@ -228,14 +328,21 @@ class MediaUploadIndicator extends ConsumerWidget {
       case UploadTaskStatus.pending:
       case UploadTaskStatus.processing:
       case UploadTaskStatus.uploading:
-        return SizedBox(
-          width: size,
-          height: size,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            value: status == UploadTaskStatus.uploading ? uploadTask.progress : null,
-            color: Colors.white70,
-          ),
+        return TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0.0, end: uploadTask.progress),
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+          builder: (context, progress, child) {
+            return SizedBox(
+              width: size,
+              height: size,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                value: progress > 0.01 ? progress : null,
+                color: Colors.white70,
+              ),
+            );
+          },
         );
 
       case UploadTaskStatus.paused:

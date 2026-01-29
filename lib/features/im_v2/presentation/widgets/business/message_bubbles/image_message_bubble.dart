@@ -417,12 +417,15 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
             if (_downloadFailed && !_hasLocalFile)
               _buildRetryButton(colors, displaySize),
             // Phase 20: 上传进度遮罩（乐观更新）
+            // 使用 RepaintBoundary 隔离遮罩动画的重绘，防止影响图片
             if (widget.uploadTaskId != null && widget.isSentByMe)
-              MediaUploadOverlay(
-                uploadTaskId: widget.uploadTaskId!,
-                onCancel: widget.onCancelUpload,
-                onRetry: widget.onRetryUpload,
-                onResume: widget.onResumeUpload,
+              RepaintBoundary(
+                child: MediaUploadOverlay(
+                  uploadTaskId: widget.uploadTaskId!,
+                  onCancel: widget.onCancelUpload,
+                  onRetry: widget.onRetryUpload,
+                  onResume: widget.onResumeUpload,
+                ),
               ),
             // 发送状态指示器（上传完成后显示）
             if (widget.isSentByMe && widget.uploadTaskId == null)
@@ -492,19 +495,26 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
   ///
   /// 🔧 修复：不指定 cacheWidth 和 cacheHeight 同时为相同值
   /// 只约束最大尺寸，让图片自动保持原始比例
+  ///
+  /// 🔧 优化：优先使用本地文件，避免上传完成后切换到远程 URL 导致闪烁
   Widget _buildImage(ImColorScheme colors, Size displaySize) {
-    // 优先使用本地缓存
+    // 🔧 优先级 1：metadata 中的本地文件路径（上传完成后仍保留）
+    // 这样上传完成后不会切换到远程 URL，避免闪烁
+    final metadataLocalPath = widget.message.metadata?['localFilePath'] as String?;
+    if (metadataLocalPath != null && metadataLocalPath.isNotEmpty) {
+      final filePath = metadataLocalPath.startsWith('file://')
+          ? metadataLocalPath.substring(7)
+          : metadataLocalPath;
+      final file = File(filePath);
+      // 同步检查文件是否存在（避免 async 导致的闪烁）
+      if (file.existsSync()) {
+        return _buildLocalFileImage(colors, displaySize, filePath);
+      }
+    }
+
+    // 🔧 优先级 2：下载后的本地缓存
     if (_localCachePath != null) {
-      return Image.file(
-        File(_localCachePath!),
-        width: displaySize.width,
-        height: displaySize.height,
-        fit: BoxFit.contain, // 使用 contain 保持完整图片比例
-        cacheWidth: _thumbnailMaxSize, // 只设置宽度，高度自动按比例缩放
-        errorBuilder: (context, error, stackTrace) {
-          return _buildErrorPlaceholder(colors, displaySize);
-        },
-      );
+      return _buildLocalFileImage(colors, displaySize, _localCachePath!);
     }
 
     final imageUrl = widget.message.source;
@@ -513,9 +523,10 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
       return _buildErrorPlaceholder(colors, displaySize);
     }
 
-    // 本地文件（发送中的图片）
+    // 🔧 优先级 3：source 是本地路径（发送中的图片）
     if (imageUrl.startsWith('/') || imageUrl.startsWith('file://')) {
-      return _buildLocalImage(colors, displaySize, imageUrl);
+      final filePath = imageUrl.startsWith('file://') ? imageUrl.substring(7) : imageUrl;
+      return _buildLocalFileImage(colors, displaySize, filePath);
     }
 
     // 网络图片：如果正在下载或需要下载，显示占位符
@@ -523,7 +534,7 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
       return _buildLoadingPlaceholder(colors, displaySize);
     }
 
-    // 网络图片（CachedNetworkImage 作为 fallback）
+    // 🔧 优先级 4：网络图片（CachedNetworkImage 作为 fallback）
     return CachedNetworkImage(
       imageUrl: imageUrl,
       width: displaySize.width,
@@ -538,19 +549,29 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
     );
   }
 
-  /// 构建本地图片
-  Widget _buildLocalImage(
-      ImColorScheme colors, Size displaySize, String path) {
-    final filePath = path.startsWith('file://') ? path.substring(7) : path;
-    return Image.file(
-      File(filePath),
+  /// 构建本地文件图片（统一方法，避免代码重复）
+  ///
+  /// 🔧 关键优化：
+  /// - 使用 gaplessPlayback: true 保持旧图片直到新图片准备好
+  /// - 背景色防止白屏
+  /// - 移除 frameBuilder 动画（每次 rebuild 会重置，导致闪烁）
+  Widget _buildLocalFileImage(ImColorScheme colors, Size displaySize, String filePath) {
+    return Container(
       width: displaySize.width,
       height: displaySize.height,
-      fit: BoxFit.contain, // 使用 contain 保持完整图片比例
-      cacheWidth: _thumbnailMaxSize, // 只设置宽度，高度自动按比例
-      errorBuilder: (context, error, stackTrace) {
-        return _buildErrorPlaceholder(colors, displaySize);
-      },
+      color: colors.messageBubbleReceived, // 背景色防止白屏闪烁
+      child: Image.file(
+        File(filePath),
+        key: ValueKey(filePath), // 使用文件路径作为 key，保持 widget 稳定
+        width: displaySize.width,
+        height: displaySize.height,
+        fit: BoxFit.contain, // 使用 contain 保持完整图片比例
+        cacheWidth: _thumbnailMaxSize, // 只设置宽度，高度自动按比例缩放
+        gaplessPlayback: true, // 🔧 关键：保持旧图片直到新图片加载完成
+        errorBuilder: (context, error, stackTrace) {
+          return _buildErrorPlaceholder(colors, displaySize);
+        },
+      ),
     );
   }
 

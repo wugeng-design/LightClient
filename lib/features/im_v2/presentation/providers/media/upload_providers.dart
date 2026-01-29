@@ -6,6 +6,8 @@
 /// 提供文件上传服务的 Provider
 library;
 
+import 'dart:async' show unawaited;
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -169,28 +171,35 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
       uploadedBytes: 0,
       uploadSessionId: null,
     );
-    state = {...state, messageId: task};
+    // 注意：不能用 {messageId: task} 语法，因为 Dart 会把 messageId 当作字面量字符串 key
+    final newState = Map<String, UploadTask>.from(state);
+    newState[messageId] = task;
+    state = newState;
   }
 
   /// 更新任务状态
+  ///
+  /// 🔧 优化：先更新内存状态（UI 立即响应），再异步写数据库（不阻塞）
   Future<void> updateStatus(
     String messageId,
     UploadTaskStatus status, {
     String? errorMessage,
   }) async {
-    await _dao.updateStatus(messageId, status, errorMessage: errorMessage);
-
+    // 1. 先更新内存状态，UI 立即响应
     final existing = state[messageId];
     if (existing != null) {
-      state = {
-        ...state,
-        messageId: existing.copyWith(
-          status: status.name,
-          errorMessage: Value(errorMessage),
-          updatedAt: DateTime.now(),
-        ),
-      };
+      final newState = Map<String, UploadTask>.from(state);
+      newState[messageId] = existing.copyWith(
+        status: status.name,
+        errorMessage: Value(errorMessage),
+        updatedAt: DateTime.now(),
+      );
+      state = newState;
     }
+
+    // 2. 异步写数据库（不阻塞 UI）
+    // 使用 unawaited 明确表示不等待
+    unawaited(_dao.updateStatus(messageId, status, errorMessage: errorMessage));
   }
 
   /// 更新上传进度
@@ -199,10 +208,9 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
   void updateProgress(String messageId, double progress) {
     final existing = state[messageId];
     if (existing != null) {
-      state = {
-        ...state,
-        messageId: existing.copyWith(progress: progress),
-      };
+      final newState = Map<String, UploadTask>.from(state);
+      newState[messageId] = existing.copyWith(progress: progress);
+      state = newState;
     }
   }
 
@@ -212,9 +220,14 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
   }
 
   /// 完成任务并清理
+  ///
+  /// 🔧 优化：先更新内存状态（UI 立即响应），再异步删除数据库（不阻塞）
   Future<void> completeTask(String messageId) async {
-    await _dao.deleteByMessageId(messageId);
+    // 1. 先更新内存状态，UI 立即响应（遮罩消失）
     state = Map.from(state)..remove(messageId);
+
+    // 2. 异步删除数据库记录（不阻塞 UI）
+    unawaited(_dao.deleteByMessageId(messageId));
   }
 
   /// 标记任务失败
@@ -222,26 +235,28 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
   /// [messageId] 消息 ID
   /// [errorMessage] 错误信息
   /// [canRetry] 是否可重试（网络错误等可重试，文件不存在等不可重试）
+  ///
+  /// 🔧 优化：先更新内存状态（UI 立即响应），再异步写数据库（不阻塞）
   Future<void> failTask(
     String messageId,
     String errorMessage, {
     required bool canRetry,
   }) async {
-    // 不可重试时使用 failed 状态，但通过 errorMessage 标识不可重试
+    // 1. 先更新内存状态，UI 立即响应
     final status = UploadTaskStatus.failed;
-    await _dao.updateStatus(messageId, status, errorMessage: errorMessage);
-
     final existing = state[messageId];
     if (existing != null) {
-      state = {
-        ...state,
-        messageId: existing.copyWith(
-          status: status.name,
-          errorMessage: Value(errorMessage),
-          updatedAt: DateTime.now(),
-        ),
-      };
+      final newState = Map<String, UploadTask>.from(state);
+      newState[messageId] = existing.copyWith(
+        status: status.name,
+        errorMessage: Value(errorMessage),
+        updatedAt: DateTime.now(),
+      );
+      state = newState;
     }
+
+    // 2. 异步写数据库（不阻塞 UI）
+    unawaited(_dao.updateStatus(messageId, status, errorMessage: errorMessage));
   }
 
   /// 重试失败的任务
@@ -250,15 +265,14 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
 
     final existing = state[messageId];
     if (existing != null) {
-      state = {
-        ...state,
-        messageId: existing.copyWith(
-          status: UploadTaskStatus.pending.name,
-          progress: 0.0,
-          errorMessage: const Value(null),
-          updatedAt: DateTime.now(),
-        ),
-      };
+      final newState = Map<String, UploadTask>.from(state);
+      newState[messageId] = existing.copyWith(
+        status: UploadTaskStatus.pending.name,
+        progress: 0.0,
+        errorMessage: const Value(null),
+        updatedAt: DateTime.now(),
+      );
+      state = newState;
     }
   }
 
@@ -271,13 +285,12 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
     final existing = state[messageId];
     if (existing != null &&
         existing.status == UploadTaskStatus.pending.name) {
-      state = {
-        ...state,
-        messageId: existing.copyWith(
-          status: UploadTaskStatus.paused.name,
-          updatedAt: DateTime.now(),
-        ),
-      };
+      final newState = Map<String, UploadTask>.from(state);
+      newState[messageId] = existing.copyWith(
+        status: UploadTaskStatus.paused.name,
+        updatedAt: DateTime.now(),
+      );
+      state = newState;
     }
   }
 
@@ -288,13 +301,12 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
     final existing = state[messageId];
     if (existing != null &&
         existing.status == UploadTaskStatus.paused.name) {
-      state = {
-        ...state,
-        messageId: existing.copyWith(
-          status: UploadTaskStatus.pending.name,
-          updatedAt: DateTime.now(),
-        ),
-      };
+      final newState = Map<String, UploadTask>.from(state);
+      newState[messageId] = existing.copyWith(
+        status: UploadTaskStatus.pending.name,
+        updatedAt: DateTime.now(),
+      );
+      state = newState;
     }
   }
 

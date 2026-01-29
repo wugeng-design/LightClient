@@ -23,8 +23,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
-import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
 import 'package:whixp/whixp.dart'
     show IQ, JabberID, HttpUploadRequest, HttpUploadSlot, Stanza;
 
@@ -174,7 +172,7 @@ class HttpUploadService {
   /// [slot] 从 requestSlot 获取的 slot
   /// [data] 文件数据
   /// [contentType] MIME 类型
-  /// [onProgress] 进度回调
+  /// [onProgress] 进度回调（实时更新）
   Future<UploadResult> uploadFile({
     required UploadSlot slot,
     required Uint8List data,
@@ -183,9 +181,7 @@ class HttpUploadService {
   }) async {
     imLog('开始上传 ${data.length} 字节 到 ${slot.putUrl}', tag: 'HttpUpload');
 
-    // 创建支持跳过 SSL 证书验证的 HTTP 客户端
-    // 用于开发环境中使用自签名证书的服务器
-    http.Client? client;
+    HttpClient? httpClient;
     try {
       // 准备请求头
       final headers = <String, String>{
@@ -194,34 +190,75 @@ class HttpUploadService {
         ...slot.headers,
       };
 
+      // 创建 HttpClient
+      httpClient = HttpClient();
+
       // 检查是否需要跳过 SSL 验证
       if (!kIsWeb && _config.allowSelfSignedCert) {
-        final httpClient = HttpClient()
-          ..badCertificateCallback = (cert, host, port) => true;
-        client = IOClient(httpClient);
+        httpClient.badCertificateCallback = (cert, host, port) => true;
         imLogWarn('使用跳过 SSL 验证的客户端', tag: 'HttpUpload');
       }
 
-      // 使用 http 包的流式上传
-      final request = http.Request('PUT', Uri.parse(slot.putUrl));
-      request.headers.addAll(headers);
-      request.bodyBytes = data;
+      // 设置超时
+      httpClient.connectionTimeout = Duration(seconds: _config.fileUploadTimeoutSec);
 
-      // 发送请求
-      final streamedResponse = await (client ?? http.Client()).send(request).timeout(
+      // 创建请求
+      final uri = Uri.parse(slot.putUrl);
+      final request = await httpClient.openUrl('PUT', uri);
+
+      // 设置请求头
+      headers.forEach((key, value) {
+        request.headers.set(key, value);
+      });
+
+      // 使用流式上传，实时报告进度
+      final totalBytes = data.length;
+      int sentBytes = 0;
+
+      // 分块大小：64KB
+      const chunkSize = 64 * 1024;
+
+      // 使用 StreamController 创建数据流
+      final controller = StreamController<List<int>>();
+
+      // 设置 contentLength
+      request.contentLength = totalBytes;
+
+      // 异步写入数据块
+      Future<void> writeChunks() async {
+        for (int offset = 0; offset < totalBytes; offset += chunkSize) {
+          final end = (offset + chunkSize < totalBytes) ? offset + chunkSize : totalBytes;
+          final chunk = data.sublist(offset, end);
+          controller.add(chunk);
+          sentBytes = end;
+          onProgress?.call(sentBytes, totalBytes);
+          // 让出 CPU 时间，避免阻塞 UI
+          await Future.delayed(Duration.zero);
+        }
+        await controller.close();
+      }
+
+      // 启动数据写入
+      writeChunks();
+
+      // 添加数据流到请求
+      await request.addStream(controller.stream);
+
+      // 关闭请求并获取响应
+      final response = await request.close().timeout(
         Duration(seconds: _config.fileUploadTimeoutSec),
       );
 
-      // 读取响应
-      final response = await http.Response.fromStream(streamedResponse);
+      // 读取响应体
+      final responseBody = await response.transform(const SystemEncoding().decoder).join();
 
       // 检查响应
       if (response.statusCode >= 200 && response.statusCode < 300) {
         imLogSuccess('上传成功 - ${slot.getUrl}', tag: 'HttpUpload');
-        onProgress?.call(data.length, data.length);
+        onProgress?.call(totalBytes, totalBytes);
         return UploadResult.success(slot.getUrl);
       } else {
-        final error = '上传失败: HTTP ${response.statusCode} - ${response.body}';
+        final error = '上传失败: HTTP ${response.statusCode} - $responseBody';
         imLogError(error, tag: 'HttpUpload');
         return UploadResult.failure(error);
       }
@@ -238,7 +275,7 @@ class HttpUploadService {
       imLogError('上传失败', tag: 'HttpUpload', error: e);
       return UploadResult.failure('上传失败: $e');
     } finally {
-      client?.close();
+      httpClient?.close();
     }
   }
 

@@ -47,10 +47,11 @@ class MediaUploader {
 
   /// 上传图片
   ///
-  /// 1. 读取原图
-  /// 2. 生成缩略图
-  /// 3. 上传原图
-  /// 4. 上传缩略图
+  /// 进度分配：
+  /// - 0-5%: 读取文件
+  /// - 5-10%: 生成缩略图
+  /// - 10-90%: 上传原图
+  /// - 90-100%: 上传缩略图
   Future<MediaUploadResult> uploadImage({
     required String messageId,
     required String localFilePath,
@@ -68,23 +69,26 @@ class MediaUploader {
         );
       }
 
-      // 1. 读取原图数据
+      // 1. 读取原图数据 (0-5%)
+      onProgress?.call(0.02); // 开始读取
       final imageData = await file.readAsBytes();
       final fileName = file.uri.pathSegments.last;
       final mimeType = _getImageMimeType(fileName);
+      onProgress?.call(0.05); // 读取完成
 
       imLog('准备上传原图: $messageId (${(imageData.length / 1024).toStringAsFixed(1)}KB)',
           tag: 'MediaUploader');
 
-      // 2. 生成缩略图（用于预览）
+      // 2. 生成缩略图（用于预览）(5-10%)
       String? thumbnailUrl;
       final thumbnail = await _imageProcessor.generateThumbnailBytes(
         data: imageData,
         filename: fileName,
         maxSize: _config.imThumbnailMaxSize,
       );
+      onProgress?.call(0.10); // 缩略图生成完成
 
-      // 3. 上传原图
+      // 3. 上传原图 (10-90%)
       imLog('上传图片: $messageId', tag: 'MediaUploader');
 
       final uploadResult = await _uploadService.upload(
@@ -92,8 +96,10 @@ class MediaUploader {
         data: imageData,
         contentType: mimeType,
         onProgress: (sent, total) {
-          final progress = total > 0 ? sent / total : 0.0;
-          onProgress?.call(progress * 0.9); // 90% 给原图
+          // 上传进度映射到 10%-90%
+          final uploadProgress = total > 0 ? sent / total : 0.0;
+          final overallProgress = 0.10 + (uploadProgress * 0.80);
+          onProgress?.call(overallProgress);
         },
       );
 
@@ -103,7 +109,8 @@ class MediaUploader {
         return _handleUploadError(messageId, uploadResult.error ?? '上传失败');
       }
 
-      // 5. 上传缩略图（可选）
+      // 5. 上传缩略图（可选）(90-100%)
+      onProgress?.call(0.90);
       if (thumbnail != null) {
         final thumbResult = await _uploadService.upload(
           filename: 'thumb_$fileName',
@@ -132,9 +139,11 @@ class MediaUploader {
 
   /// 上传视频
   ///
-  /// 1. 生成缩略图
-  /// 2. 上传缩略图
-  /// 3. 上传视频
+  /// 进度分配（更平滑）：
+  /// - 0-10%: 生成缩略图
+  /// - 10-20%: 上传缩略图
+  /// - 20-30%: 读取视频文件
+  /// - 30-100%: 上传视频
   Future<MediaUploadResult> uploadVideo({
     required String messageId,
     required String localFilePath,
@@ -152,15 +161,17 @@ class MediaUploader {
         );
       }
 
-      // 1. 生成缩略图
+      // 1. 生成缩略图 (0-10%)
       String? thumbnailUrl;
       imLog('生成视频缩略图: $messageId', tag: 'MediaUploader');
+      onProgress?.call(0.05); // 开始生成缩略图
       final thumbnailData = await VideoProcessor.generateThumbnail(
         localFilePath,
         maxWidth: 320,
       );
+      onProgress?.call(0.10); // 缩略图生成完成
 
-      // 2. 上传缩略图（如果有）
+      // 2. 上传缩略图（如果有）(10-20%)
       if (thumbnailData != null) {
         final thumbResult = await _uploadService.upload(
           filename: 'thumb_$messageId.jpg',
@@ -171,32 +182,40 @@ class MediaUploader {
           thumbnailUrl = thumbResult.downloadUrl;
         }
       }
+      onProgress?.call(0.20); // 缩略图上传完成
 
-      // 3. 上传视频
-      imLog('上传视频: $messageId', tag: 'MediaUploader');
-
+      // 3. 读取视频文件 (20-30%)
+      imLog('读取视频文件: $messageId', tag: 'MediaUploader');
+      onProgress?.call(0.25); // 开始读取
       final videoBytes = await file.readAsBytes();
       final mimeType = VideoProcessor.getMimeType(localFilePath);
       final fileName = file.uri.pathSegments.last;
+      onProgress?.call(0.30); // 文件读取完成
+
+      // 4. 上传视频 (30-100%)
+      imLog('上传视频: $messageId (${(videoBytes.length / 1024 / 1024).toStringAsFixed(1)}MB)', tag: 'MediaUploader');
 
       final uploadResult = await _uploadService.upload(
         filename: fileName,
         data: videoBytes,
         contentType: mimeType,
         onProgress: (sent, total) {
-          final progress = total > 0 ? sent / total : 0.0;
-          onProgress?.call(progress);
+          // 上传进度映射到 30%-100%
+          final uploadProgress = total > 0 ? sent / total : 0.0;
+          final overallProgress = 0.30 + (uploadProgress * 0.70);
+          onProgress?.call(overallProgress);
         },
       );
 
-      // 4. 检查上传结果
+      // 5. 检查上传结果
       final downloadUrl = uploadResult.downloadUrl;
       if (downloadUrl == null || downloadUrl.isEmpty) {
         return _handleUploadError(
             messageId, uploadResult.error ?? '视频上传失败');
       }
 
-      // 5. 完成
+      // 6. 完成
+      onProgress?.call(1.0);
       imLogSuccess('视频上传完成: $messageId -> $downloadUrl', tag: 'MediaUploader');
 
       return MediaUploadResult.success(
@@ -211,6 +230,10 @@ class MediaUploader {
   }
 
   /// 上传文件（不处理，直接上传）
+  ///
+  /// 进度分配：
+  /// - 0-10%: 读取文件
+  /// - 10-100%: 上传文件
   Future<MediaUploadResult> uploadFile({
     required String messageId,
     required String localFilePath,
@@ -229,19 +252,25 @@ class MediaUploader {
         );
       }
 
-      // 直接上传
-      imLog('上传文件: $messageId', tag: 'MediaUploader');
-
+      // 1. 读取文件 (0-10%)
+      imLog('读取文件: $messageId', tag: 'MediaUploader');
+      onProgress?.call(0.02); // 开始读取
       final fileBytes = await file.readAsBytes();
       final fileName = file.uri.pathSegments.last;
+      onProgress?.call(0.10); // 读取完成
+
+      // 2. 上传文件 (10-100%)
+      imLog('上传文件: $messageId (${(fileBytes.length / 1024 / 1024).toStringAsFixed(1)}MB)', tag: 'MediaUploader');
 
       final uploadResult = await _uploadService.upload(
         filename: fileName,
         data: fileBytes,
         contentType: mimeType,
         onProgress: (sent, total) {
-          final progress = total > 0 ? sent / total : 0.0;
-          onProgress?.call(progress);
+          // 上传进度映射到 10%-100%
+          final uploadProgress = total > 0 ? sent / total : 0.0;
+          final overallProgress = 0.10 + (uploadProgress * 0.90);
+          onProgress?.call(overallProgress);
         },
       );
 
@@ -253,6 +282,7 @@ class MediaUploader {
       }
 
       // 完成
+      onProgress?.call(1.0);
       imLogSuccess('文件上传完成: $messageId -> $downloadUrl', tag: 'MediaUploader');
 
       return MediaUploadResult.success(
