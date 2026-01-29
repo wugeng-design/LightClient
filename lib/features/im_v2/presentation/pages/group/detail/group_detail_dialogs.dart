@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../../core/i18n/app_localizations.dart';
+import '../../../../../../shared/widgets/overlay/app_alert.dart';
 
 /// 群详情页对话框 Mixin
 ///
@@ -13,98 +14,59 @@ import '../../../../../../core/i18n/app_localizations.dart';
 /// - 解散群聊确认
 mixin GroupDetailDialogs<T extends StatefulWidget> on State<T> {
   /// 显示清空聊天记录确认对话框
-  void showClearHistoryDialog({
+  Future<void> showClearHistoryDialog({
     required AppLocalizations l10n,
     required VoidCallback onConfirm,
-  }) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.clearChatHistory),
-        content: Text(l10n.clearGroupChatHistoryConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              onConfirm();
-            },
-            child: Text(
-              l10n.clear,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
-          ),
-        ],
-      ),
+  }) async {
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.clearChatHistory,
+      content: l10n.clearGroupChatHistoryConfirm,
+      cancelText: l10n.cancel,
+      confirmText: l10n.clear,
+      isDangerous: true,
     );
+
+    if (confirmed) {
+      onConfirm();
+    }
   }
 
   /// 显示退出群聊确认对话框
-  void showLeaveGroupDialog({
+  Future<void> showLeaveGroupDialog({
     required AppLocalizations l10n,
     required VoidCallback onConfirm,
-  }) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.leaveGroup),
-        content: Text(l10n.leaveGroupConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              onConfirm();
-            },
-            child: Text(
-              l10n.leaveGroup,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
-          ),
-        ],
-      ),
+  }) async {
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.leaveGroup,
+      content: l10n.leaveGroupConfirm,
+      cancelText: l10n.cancel,
+      confirmText: l10n.leaveGroup,
+      isDangerous: true,
     );
+
+    if (confirmed) {
+      onConfirm();
+    }
   }
 
   /// 显示解散群聊确认对话框
-  void showDisbandGroupDialog({
+  Future<void> showDisbandGroupDialog({
     required AppLocalizations l10n,
     required VoidCallback onConfirm,
-  }) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.disbandGroup),
-        content: Text(l10n.disbandGroupConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              onConfirm();
-            },
-            child: Text(
-              l10n.confirm,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
-          ),
-        ],
-      ),
+  }) async {
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.disbandGroup,
+      content: l10n.disbandGroupConfirm,
+      cancelText: l10n.cancel,
+      confirmText: l10n.confirm,
+      isDangerous: true,
     );
+
+    if (confirmed) {
+      onConfirm();
+    }
   }
 }

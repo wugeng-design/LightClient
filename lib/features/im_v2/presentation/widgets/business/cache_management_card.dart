@@ -129,28 +129,16 @@ class _CacheManagementCardState extends ConsumerState<CacheManagementCard> {
 
   /// 确认清空缓存
   Future<void> _confirmClearCache() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('清空文件缓存'),
-        content: const Text(
-          '确定要清空所有文件缓存吗？\n\n这将删除所有已下载的文件，下次查看时需要重新下载。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('清空'),
-          ),
-        ],
-      ),
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: '清空文件缓存',
+      content: '确定要清空所有文件缓存吗？\n\n这将删除所有已下载的文件，下次查看时需要重新下载。',
+      cancelText: '取消',
+      confirmText: '清空',
+      isDangerous: true,
     );
 
-    if (confirmed == true) {
+    if (confirmed) {
       await _clearCache();
     }
   }

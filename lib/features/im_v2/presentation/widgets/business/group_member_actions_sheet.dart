@@ -200,36 +200,25 @@ class _GroupMemberActionsContent extends ConsumerWidget {
   // ===========================================================================
 
   /// 通用确认对话框
-  void _showConfirmDialog({
+  Future<void> _showConfirmDialog({
     required BuildContext context,
     required String title,
     required String content,
     required AppLocalizations l10n,
     required VoidCallback onConfirm,
-  }) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(content),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              onConfirm();
-            },
-            child: Text(
-              l10n.confirm,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-        ],
-      ),
+  }) async {
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: title,
+      content: content,
+      cancelText: l10n.cancel,
+      confirmText: l10n.confirm,
+      isDangerous: true,
     );
+
+    if (confirmed) {
+      onConfirm();
+    }
   }
 
   /// 设置/取消管理员

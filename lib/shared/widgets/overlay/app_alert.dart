@@ -145,109 +145,102 @@ class _AlertDialog extends StatelessWidget {
     // 主题颜色
     const primaryBlue = Color(0xFF166FFF);
     const dangerRed = Color(0xFFE53935);
-    const successGreen = Color(0xFF4CAF50);
     const textDark = Color(0xFF222222);
     const textSecondary = Color(0xFF666666);
 
     Color confirmColor = primaryBlue;
     if (isDangerous || isError) {
       confirmColor = dangerRed;
-    } else if (isSuccess) {
-      confirmColor = successGreen;
     }
 
     return Dialog(
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
       ),
-      elevation: 8,
+      elevation: 0,
+      backgroundColor: Colors.white,
       child: Container(
         constraints: const BoxConstraints(
-          maxWidth: 300,
+          maxWidth: 280,
           minWidth: 260,
         ),
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 标题
             if (title != null) ...[
               Text(
                 title!,
                 style: const TextStyle(
-                  fontSize: 18,
+                  fontSize: 17,
                   fontWeight: FontWeight.w600,
                   color: textDark,
                 ),
-                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
             ],
 
             // 内容
             Text(
               content,
               style: const TextStyle(
-                fontSize: 15,
+                fontSize: 14,
                 color: textSecondary,
-                height: 1.5,
+                height: 1.4,
               ),
-              textAlign: TextAlign.center,
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
 
-            // 按钮
+            // 按钮行
             Row(
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 // 取消按钮
                 if (showCancelButton) ...[
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () =>
-                          Navigator.of(context).pop(AlertResult.cancel),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          side: BorderSide(
-                            color: Colors.grey.shade300,
-                          ),
-                        ),
-                      ),
-                      child: Text(
-                        cancelText,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-
-                // 确认按钮
-                Expanded(
-                  child: ElevatedButton(
+                  TextButton(
                     onPressed: () =>
-                        Navigator.of(context).pop(AlertResult.confirm),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: confirmColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                        Navigator.of(context).pop(AlertResult.cancel),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
                       ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     child: Text(
-                      confirmText,
+                      cancelText,
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
+                        color: primaryBlue,
                       ),
+                    ),
+                  ),
+                  const SizedBox(width: 24),
+                ],
+
+                // 确认按钮
+                TextButton(
+                  onPressed: () =>
+                      Navigator.of(context).pop(AlertResult.confirm),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    confirmText,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: confirmColor,
                     ),
                   ),
                 ),

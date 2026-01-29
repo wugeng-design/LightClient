@@ -271,26 +271,16 @@ mixin ChatMultiSelectMixin<T extends ConsumerStatefulWidget>
     final l10n = AppLocalizations.of(context);
 
     // 显示确认对话框
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.deleteMessages),
-        content: Text(l10n.deleteMessagesConfirm(selectedCount)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: Text(l10n.delete),
-          ),
-        ],
-      ),
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.deleteMessages,
+      content: l10n.deleteMessagesConfirm(selectedCount),
+      cancelText: l10n.cancel,
+      confirmText: l10n.delete,
+      isDangerous: true,
     );
 
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     // 执行批量删除
     // 🔧 修复：使用 MessageActions 以便更新会话的 lastMessage

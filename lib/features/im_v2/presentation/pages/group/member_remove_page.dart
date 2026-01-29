@@ -263,28 +263,16 @@ class _MemberRemovePageState extends ConsumerState<MemberRemovePage> {
     final l10n = AppLocalizations.of(context);
 
     // 显示确认对话框
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.removeMember),
-        content: Text(l10n.removeMembersConfirm(_selectedMembers.length)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: Text(l10n.confirm),
-          ),
-        ],
-      ),
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.removeMember,
+      content: l10n.removeMembersConfirm(_selectedMembers.length),
+      cancelText: l10n.cancel,
+      confirmText: l10n.confirm,
+      isDangerous: true,
     );
 
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _isRemoving = true);
 

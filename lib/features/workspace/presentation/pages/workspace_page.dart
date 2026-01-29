@@ -151,22 +151,19 @@ class WorkspacePage extends ConsumerWidget {
                       );
                     },
                   ),
-                  // 教学反馈或查看反馈按钮
-                  _buildIconButton(
-                    context: context,
-                    theme: theme,
-                    imageAsset: 'assets/workspace_icons/teaching_feedback.png',
-                    label: showViewFeedback ? l10n.workspaceViewFeedback : l10n.workspaceTeachingFeedback,
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => showViewFeedback
-                              ? const FeedbackListPage()
-                              : const TeachingFeedbackPage(),
-                        ),
-                      );
-                    },
-                  ),
+                  // 查看反馈按钮（仅管理员和高级教师可见）
+                  if (showViewFeedback)
+                    _buildIconButton(
+                      context: context,
+                      theme: theme,
+                      imageAsset: 'assets/workspace_icons/teaching_feedback.png',
+                      label: l10n.workspaceViewFeedback,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const FeedbackListPage()),
+                        );
+                      },
+                    ),
                   // 资料中心按钮
                   _buildIconButton(
                     context: context,

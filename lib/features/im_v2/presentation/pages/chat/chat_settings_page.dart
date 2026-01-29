@@ -389,32 +389,19 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
   }
 
   /// 显示清空确认对话框
-  void _showClearConfirmDialog(AppLocalizations l10n) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.clearChatHistory),
-        content: Text(l10n.clearChatHistoryConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _clearChatHistory(l10n);
-            },
-            child: Text(
-              l10n.clear,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
-          ),
-        ],
-      ),
+  Future<void> _showClearConfirmDialog(AppLocalizations l10n) async {
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.clearChatHistory,
+      content: l10n.clearChatHistoryConfirm,
+      cancelText: l10n.cancel,
+      confirmText: l10n.clear,
+      isDangerous: true,
     );
+
+    if (confirmed) {
+      _clearChatHistory(l10n);
+    }
   }
 
   /// 清空聊天记录

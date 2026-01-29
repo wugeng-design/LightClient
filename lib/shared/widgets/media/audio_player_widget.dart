@@ -245,8 +245,26 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
       if (_needsDownload(widget.audioUrl)) {
         audioSource = await _downloadAudio(widget.audioUrl, forceDownload: forceRedownload);
         await _audioPlayer.setFilePath(audioSource);
+      } else if (widget.audioUrl.startsWith('file://')) {
+        // file:// 协议的本地文件 - 立即显示 UI，不等待加载完成
+        final filePath = widget.audioUrl.substring(7); // 去掉 'file://' 前缀
+        debugPrint('🎵 AudioPlayerWidget: 使用本地文件 (file://) $filePath');
+        // 先设置 initialized，让 UI 立即显示
+        if (mounted) {
+          setState(() {
+            _isInitialized = true;
+          });
+        }
+        await _audioPlayer.setFilePath(filePath);
       } else if (widget.audioUrl.startsWith('/')) {
-        // 本地文件路径
+        // 本地文件路径 - 立即显示 UI，不等待加载完成
+        debugPrint('🎵 AudioPlayerWidget: 使用本地文件路径 ${widget.audioUrl}');
+        // 先设置 initialized，让 UI 立即显示
+        if (mounted) {
+          setState(() {
+            _isInitialized = true;
+          });
+        }
         await _audioPlayer.setFilePath(widget.audioUrl);
       } else {
         // HTTP 或其他可以直接播放
@@ -257,7 +275,8 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
         await _audioPlayer.play();
       }
 
-      if (mounted) {
+      // 对于非本地文件，在这里设置 initialized
+      if (mounted && !_isInitialized) {
         setState(() {
           _isInitialized = true;
         });
@@ -414,6 +433,8 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
                             return SliderTheme(
                               data: SliderTheme.of(context).copyWith(
                                 trackHeight: 3,
+                                activeTrackColor: Theme.of(context).colorScheme.primary,
+                                inactiveTrackColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
                                 thumbShape: const RoundSliderThumbShape(
                                   enabledThumbRadius: 6,
                                 ),

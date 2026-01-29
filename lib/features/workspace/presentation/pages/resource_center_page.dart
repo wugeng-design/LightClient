@@ -1,13 +1,15 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:photo_view/photo_view.dart';
 
 import '../../../../core/core.dart';
 import '../../../../shared/di/shared_dependency_injection.dart';
+import '../../../../shared/services/file_preview_service.dart';
 import '../../../../shared/widgets/media/audio_player_widget.dart';
 import '../../../../shared/widgets/video_player/video_player.dart';
 import '../../domain/entities/document.dart';
@@ -433,110 +435,35 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
     );
   }
 
-  /// 播放音频文件（在线流式播放）
+  /// 播放音频文件（下载后播放）
   Future<void> _playAudio(BuildContext context, Document document) async {
     final filename = document.file?.filename ?? document.name;
 
-    // 显示加载提示
-    if (!context.mounted) return;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => const Center(
-        child: CircularProgressIndicator(),
-      ),
-    );
-
     try {
-      // 获取访问链接
-      final repository = ref.read(documentRepositoryProvider);
-      final url = await repository.getDownloadUrl(document.id);
-
-      // 关闭加载提示
-      if (context.mounted) {
-        Navigator.of(context).pop();
-      }
-
       if (!context.mounted) return;
 
-      // 进入音频播放页面
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => _AudioPlayerPage(
-            url: url,
-            title: filename,
-          ),
-        ),
-      );
-    } catch (e) {
-      // 关闭加载提示
-      if (context.mounted) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('加载失败: $e'),
-            backgroundColor: Colors.red,
+      // 使用文档缓存目录（持久化存储，不会被系统清理）
+      final cacheDir = await getApplicationDocumentsDirectory();
+      final filePath = '${cacheDir.path}/document_cache/${document.id}_$filename';
+      final file = File(filePath);
+
+      // 检查本地缓存是否存在
+      if (await file.exists()) {
+        // 本地文件已存在，直接播放
+        debugPrint('📁 使用本地缓存: $filePath');
+        if (!context.mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => _AudioPlayerPage(
+              filePath: filePath,
+              title: filename,
+            ),
           ),
         );
-      }
-    }
-  }
-
-  /// 打开文件（PDF/图片使用流式预览，其他文件下载后打开）
-  Future<void> _downloadFile(BuildContext context, Document document) async {
-    final ext = _getFileExtension(document);
-    final filename = document.file?.filename ?? document.name;
-
-    try {
-      // PDF 和图片使用流式预览（不下载到本地）
-      if (_isPdf(ext) || _isPreviewableImage(ext)) {
-        // 显示加载提示
-        if (!context.mounted) return;
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => const Center(
-            child: CircularProgressIndicator(),
-          ),
-        );
-
-        // 获取访问链接
-        final repository = ref.read(documentRepositoryProvider);
-        final url = await repository.getDownloadUrl(document.id);
-
-        // 关闭加载提示
-        if (context.mounted) {
-          Navigator.of(context).pop();
-        }
-
-        if (!context.mounted) return;
-
-        if (_isPdf(ext)) {
-          // 流式预览 PDF（不下载）
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => _PdfViewerPage(
-                url: url,
-                title: filename,
-              ),
-            ),
-          );
-        } else {
-          // 流式预览图片（不下载）
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => _ImageViewerPage(
-                url: url,
-                title: filename,
-              ),
-            ),
-          );
-        }
         return;
       }
 
-      // 其他文件类型需要下载后打开
-      if (!context.mounted) return;
+      // 本地不存在，需要下载
       showDialog(
         context: context,
         barrierDismissible: false,
@@ -545,15 +472,15 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
         ),
       );
 
+      // 创建缓存目录
+      await file.parent.create(recursive: true);
+
       // 获取下载链接
       final repository = ref.read(documentRepositoryProvider);
       final url = await repository.getDownloadUrl(document.id);
 
-      // 下载文件到临时目录
-      final tempDir = await getTemporaryDirectory();
-      final filePath = '${tempDir.path}/$filename';
+      // 下载文件
       final dio = Dio();
-
       await dio.download(
         url,
         filePath,
@@ -569,16 +496,15 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
 
       if (!context.mounted) return;
 
-      // 使用系统应用打开
-      final result = await OpenFile.open(filePath);
-      if (result.type != ResultType.done && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('无法打开此文件类型'),
-            backgroundColor: Colors.orange,
+      // 进入音频播放页面
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => _AudioPlayerPage(
+            filePath: filePath,
+            title: filename,
           ),
-        );
-      }
+        ),
+      );
     } catch (e) {
       // 关闭可能存在的对话框
       if (context.mounted) {
@@ -587,6 +513,118 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
           SnackBar(
             content: Text('加载失败: $e'),
             backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// 打开文件（下载后预览/播放）
+  Future<void> _downloadFile(BuildContext context, Document document) async {
+    final ext = _getFileExtension(document);
+    final filename = document.file?.filename ?? document.name;
+
+    try {
+      if (!context.mounted) return;
+
+      // 使用文档缓存目录（持久化存储，不会被系统清理）
+      final cacheDir = await getApplicationDocumentsDirectory();
+      final filePath = '${cacheDir.path}/document_cache/${document.id}_$filename';
+      final file = File(filePath);
+
+      // 检查本地缓存是否存在
+      if (await file.exists()) {
+        // 本地文件已存在，直接打开
+        debugPrint('📁 使用本地缓存: $filePath');
+        if (!context.mounted) return;
+        await _openLocalFile(context, filePath, ext, filename);
+        return;
+      }
+
+      // 本地不存在，需要下载
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => _DownloadProgressDialog(
+          filename: filename,
+        ),
+      );
+
+      // 创建缓存目录
+      await file.parent.create(recursive: true);
+
+      // 获取下载链接
+      final repository = ref.read(documentRepositoryProvider);
+      final url = await repository.getDownloadUrl(document.id);
+
+      // 下载文件
+      final dio = Dio();
+      await dio.download(
+        url,
+        filePath,
+        onReceiveProgress: (received, total) {
+          // 进度更新（可扩展为实时进度显示）
+        },
+      );
+
+      // 关闭下载进度对话框
+      if (context.mounted) {
+        Navigator.of(context).pop();
+      }
+
+      if (!context.mounted) return;
+
+      // 打开本地文件
+      await _openLocalFile(context, filePath, ext, filename);
+    } catch (e) {
+      // 关闭可能存在的对话框
+      if (context.mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('加载失败: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// 打开本地文件（根据文件类型选择打开方式）
+  Future<void> _openLocalFile(
+    BuildContext context,
+    String filePath,
+    String ext,
+    String filename,
+  ) async {
+    if (_isPdf(ext)) {
+      // 本地 PDF 预览
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => _PdfViewerPage(
+            filePath: filePath,
+            title: filename,
+          ),
+        ),
+      );
+    } else if (_isPreviewableImage(ext)) {
+      // 本地图片预览
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => _ImageViewerPage(
+            filePath: filePath,
+            title: filename,
+          ),
+        ),
+      );
+    } else {
+      // 其他文件使用系统预览器打开
+      final success = await FilePreviewService.openFile(filePath);
+      if (!success && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('无法打开此文件类型'),
+            backgroundColor: Colors.orange,
           ),
         );
       }
@@ -625,14 +663,14 @@ class _DownloadProgressDialog extends StatelessWidget {
   }
 }
 
-/// PDF 查看器页面（支持流式加载）
+/// PDF 查看器页面（本地文件预览）
 class _PdfViewerPage extends StatelessWidget {
   const _PdfViewerPage({
-    required this.url,
+    required this.filePath,
     required this.title,
   });
 
-  final String url;
+  final String filePath;
   final String title;
 
   @override
@@ -645,20 +683,20 @@ class _PdfViewerPage extends StatelessWidget {
         ),
         centerTitle: true,
       ),
-      // 使用 uri 方式流式加载 PDF，不下载到本地
-      body: PdfViewer.uri(Uri.parse(url)),
+      // 加载本地 PDF 文件
+      body: PdfViewer.file(filePath),
     );
   }
 }
 
-/// 图片查看器页面（支持流式加载）
+/// 图片查看器页面（本地文件预览）
 class _ImageViewerPage extends StatelessWidget {
   const _ImageViewerPage({
-    required this.url,
+    required this.filePath,
     required this.title,
   });
 
-  final String url;
+  final String filePath;
   final String title;
 
   @override
@@ -675,19 +713,11 @@ class _ImageViewerPage extends StatelessWidget {
         centerTitle: true,
       ),
       body: PhotoView(
-        // 使用 NetworkImage 流式加载图片，不下载到本地
-        imageProvider: NetworkImage(url),
+        // 加载本地图片文件
+        imageProvider: FileImage(File(filePath)),
         minScale: PhotoViewComputedScale.contained,
         maxScale: PhotoViewComputedScale.covered * 3,
         backgroundDecoration: const BoxDecoration(color: Colors.black),
-        loadingBuilder: (context, event) => Center(
-          child: CircularProgressIndicator(
-            value: event == null
-                ? null
-                : event.cumulativeBytesLoaded / (event.expectedTotalBytes ?? 1),
-            color: Colors.white,
-          ),
-        ),
         errorBuilder: (context, error, stackTrace) => Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -706,14 +736,14 @@ class _ImageViewerPage extends StatelessWidget {
   }
 }
 
-/// 音频播放器页面（支持流式加载）
+/// 音频播放器页面（本地文件播放）
 class _AudioPlayerPage extends StatelessWidget {
   const _AudioPlayerPage({
-    required this.url,
+    required this.filePath,
     required this.title,
   });
 
-  final String url;
+  final String filePath;
   final String title;
 
   @override
@@ -755,11 +785,11 @@ class _AudioPlayerPage extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 32),
-            // 音频播放器
+            // 音频播放器（使用本地文件路径）
             AudioPlayerWidget(
-              audioUrl: url,
+              audioUrl: 'file://$filePath',
               autoPlay: true,
-              showSpeed: true,
+              showSpeed: false,
             ),
             const Spacer(flex: 2),
           ],
@@ -898,7 +928,7 @@ class _VideoPlayerPageState extends ConsumerState<_VideoPlayerPage> {
     final theme = AppTheme.of(ref);
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: theme.surface,
       appBar: AppBar(
         backgroundColor: theme.surface,
         foregroundColor: theme.textPrimary,
@@ -946,6 +976,7 @@ class _VideoPlayerPageState extends ConsumerState<_VideoPlayerPage> {
           // 视频信息区域
           Expanded(
             child: Container(
+              width: double.infinity,
               color: theme.surface,
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -958,15 +989,6 @@ class _VideoPlayerPageState extends ConsumerState<_VideoPlayerPage> {
                       height: 1.2,
                     ),
                   ),
-                  if (widget.md5 != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'MD5: ${widget.md5}',
-                      style: AppTypography.bodySmall.copyWith(
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
