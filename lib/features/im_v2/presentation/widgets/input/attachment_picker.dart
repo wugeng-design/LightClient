@@ -31,7 +31,7 @@ class AttachmentPicker {
   ///
   /// 返回值：
   /// - true: 有权限，继续执行
-  /// - false: 没权限，已显示引导对话框
+  /// - false: 没权限，已显示引导对话框（非首次拒绝时）
   Future<bool> _checkCameraPermission(BuildContext context) async {
     // 先检查当前状态
     var status = await Permission.camera.status;
@@ -40,6 +40,9 @@ class AttachmentPicker {
       // 已有权限，直接返回 true
       return true;
     }
+
+    // 记录是否是首次请求（iOS 上 notDetermined 表示从未请求过）
+    final isFirstRequest = status.isDenied;
 
     if (status.isPermanentlyDenied || status.isRestricted) {
       // 永久拒绝，引导用户去设置
@@ -55,9 +58,9 @@ class AttachmentPicker {
       return true;
     }
 
-    // 只有永久拒绝时才显示引导对话框
     // 首次拒绝不弹窗，避免系统弹窗后立即显示自定义弹窗
-    if (status.isPermanentlyDenied) {
+    // 只有非首次请求且永久拒绝时才显示引导对话框
+    if (!isFirstRequest && status.isPermanentlyDenied) {
       // ignore: use_build_context_synchronously
       await _showCameraPermissionGuideDialog(context);
     }

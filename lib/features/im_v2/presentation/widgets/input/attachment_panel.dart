@@ -74,9 +74,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
         children: [
           _buildHandle(colors),
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _buildOptionsGrid(context, colors, options),
+            child: _buildOptionsGrid(context, colors, options),
           ),
         ],
       ),
