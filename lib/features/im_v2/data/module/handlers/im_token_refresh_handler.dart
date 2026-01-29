@@ -18,6 +18,7 @@ import 'dart:async';
 
 import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
 import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
+import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 
 /// Token 获取回调类型
@@ -80,7 +81,8 @@ class ImTokenRefreshHandler {
     imLog('收到 Token 过期事件: ${event.reason}', tag: 'TokenRefresh');
 
     // 安全检查：验证事件是否属于当前用户
-    if (event.userBareJid != _boundUserBareJid) {
+    // 使用 JidHelper.equalsBareJid 比较，处理 fullJid/bareJid 和大小写差异
+    if (!JidHelper.equalsBareJid(event.userBareJid, _boundUserBareJid)) {
       imLogWarn(
         'Token 过期事件用户不匹配，忽略: '
         'event=${event.userBareJid}, bound=$_boundUserBareJid',
