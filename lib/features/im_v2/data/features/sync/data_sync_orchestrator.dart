@@ -39,6 +39,7 @@ import 'package:arise_edx/features/im_v2/core/monitoring/im_lifecycle_monitor.da
 import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
 import 'package:arise_edx/features/im_v2/core/monitoring/im_metrics.dart';
 import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/conversations_dao.dart';
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/messages_dao.dart';
 import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/retracted_originals_dao.dart';
 import '../contacts/roster_manager.dart';
 import '../groups/muc_manager.dart';
@@ -47,7 +48,7 @@ import 'class/class_sync_manager.dart';
 import 'retry/retry_manager.dart';
 import 'package:arise_edx/features/im_v2/domain/events/im_event.dart';
 import 'package:arise_edx/features/im_v2/data/infrastructure/database/daos/groups_dao.dart';
-import 'package:arise_edx/features/im_v2/data/infrastructure/database/app_database.dart' show GroupsCompanion;
+import 'package:arise_edx/features/im_v2/data/infrastructure/database/app_database.dart' show GroupsCompanion, Message;
 import 'package:arise_edx/features/im_v2/core/utils/jid_helper.dart';
 import 'package:drift/drift.dart' show Value;
 
@@ -118,6 +119,7 @@ class DataSyncOrchestrator {
   // === 基础设施依赖 ===
   final EventBus _eventBus;
   final ConversationsDao _conversationsDao;
+  final MessagesDao _messagesDao;
   final GroupsDao _groupsDao;
   final ImConfig _config;
 
@@ -167,6 +169,7 @@ class DataSyncOrchestrator {
     required RetryManager retryManager,
     required EventBus eventBus,
     required ConversationsDao conversationsDao,
+    required MessagesDao messagesDao,
     required GroupsDao groupsDao,
     required ImConfig config,
     String? Function()? getCurrentUserBareJid,
@@ -180,6 +183,7 @@ class DataSyncOrchestrator {
         _retryManager = retryManager,
         _eventBus = eventBus,
         _conversationsDao = conversationsDao,
+        _messagesDao = messagesDao,
         _groupsDao = groupsDao,
         _config = config,
         _getCurrentUserBareJid = getCurrentUserBareJid,
@@ -422,6 +426,9 @@ class DataSyncOrchestrator {
 
         // === 阶段 4: 后台任务（不阻塞） ===
         _phase4BackgroundTasks(token);
+
+        // === 修复：同步完成后批量修复 lastMessage ===
+        await _repairEmptyLastMessages();
 
         // 完成
         _updateProgress(_currentProgress.copyWith(
@@ -736,6 +743,85 @@ class DataSyncOrchestrator {
         imLogWarn('清理撤回原文失败: $e', tag: _tag);
       }
     });
+  }
+
+  /// 🔧 修复：批量修复空 lastMessage 的会话
+  ///
+  /// 场景：
+  /// - Bookmarks 同步创建会话时 lastMessage 为空
+  /// - MAM 同步消息后 lastMessage 元数据未正确更新
+  /// - 用户进入聊天后看到消息但列表显示"暂无消息"
+  ///
+  /// 策略：
+  /// 1. 获取所有会话
+  /// 2. 筛选 lastMessage 为空或 lastMessageTimestamp == 0 的会话
+  /// 3. 从 Messages 表查询每个会话的最新消息
+  /// 4. 批量更新会话元数据
+  Future<void> _repairEmptyLastMessages() async {
+    try {
+      final conversations = await _conversationsDao.getAllConversations();
+      int repairedCount = 0;
+
+      for (final conv in conversations) {
+        // 检查是否需要修复：lastMessageBody 为空或时间戳为 0
+        final needsRepair = (conv.lastMessageBody.isEmpty) ||
+            (conv.lastMessageTimestamp == 0);
+
+        if (!needsRepair) {
+          continue;
+        }
+
+        // 查询该会话的最新消息
+        final latestMessage = await _messagesDao.getLastMessage(conv.bareJid);
+        if (latestMessage == null) {
+          // 没有消息，无需修复
+          continue;
+        }
+
+        // 生成 lastMessage 预览文本
+        final preview = _generateMessagePreview(latestMessage);
+
+        // 更新会话元数据（使用 force=true 跳过时间戳比较）
+        await _conversationsDao.updateLastMessage(
+          conv.bareJid,
+          preview,
+          latestMessage.timestamp,
+          force: true,
+        );
+
+        repairedCount++;
+      }
+
+      if (repairedCount > 0) {
+        imLogSuccess('🔧 已修复 $repairedCount 个会话的 lastMessage', tag: _tag);
+      }
+    } catch (e) {
+      imLogWarn('修复 lastMessage 失败: $e', tag: _tag);
+    }
+  }
+
+  /// 生成消息预览文本
+  String _generateMessagePreview(Message message) {
+    // 如果是媒体消息，显示类型标签
+    if (message.fileUrl != null && message.fileUrl!.isNotEmpty) {
+      final mimeType = message.mimeType ?? '';
+      if (mimeType.startsWith('image/')) {
+        return '[图片]';
+      } else if (mimeType.startsWith('video/')) {
+        return '[视频]';
+      } else if (mimeType.startsWith('audio/')) {
+        return '[语音]';
+      } else {
+        return '[文件]';
+      }
+    }
+
+    // 文本消息：取前 50 个字符
+    final body = message.body;
+    if (body.length > 50) {
+      return '${body.substring(0, 50)}...';
+    }
+    return body;
   }
 
   /// 检查是否应该中止

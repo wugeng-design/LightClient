@@ -443,6 +443,7 @@ final dataSyncOrchestratorProvider = Provider<DataSyncOrchestrator>((ref) {
   // 基础设施依赖
   final eventBus = ref.watch(imEventBusRequiredProvider);
   final conversationsDao = ref.watch(conversationsDaoProvider);
+  final messagesDao = ref.watch(messagesDaoProvider);
   final groupsDao = ref.watch(groupsDaoProvider);
   final config = ref.watch(imConfigProvider);
   // 🔧 修复：使用回调获取 JID，避免 watch 导致断网时 Provider 重建
@@ -461,6 +462,7 @@ final dataSyncOrchestratorProvider = Provider<DataSyncOrchestrator>((ref) {
     retryManager: retryManager,
     eventBus: eventBus,
     conversationsDao: conversationsDao,
+    messagesDao: messagesDao,
     groupsDao: groupsDao,
     config: config,
     // 🔧 修复：改用回调获取当前 JID，避免依赖变化导致重建
