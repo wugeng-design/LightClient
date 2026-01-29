@@ -68,30 +68,80 @@ class AttachmentPicker {
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (ctx) => AlertDialog(
-        title: Text(isZh ? '相机权限未开启' : 'Camera Permission Disabled'),
-        content: Text(
-          isZh
-              ? '无法使用相机功能，请前往「设置 > Light > 相机」开启权限。'
-              : 'Cannot use camera. Please go to Settings > Light > Camera to enable permission.',
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(isZh ? '取消' : 'Cancel'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isZh ? '相机权限未开启' : 'Camera Permission Disabled',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF000000),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                isZh
+                    ? '无法使用相机功能，请前往设置>light开启权限'
+                    : 'Cannot use camera. Please go to Settings > Light to enable permission.',
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: Color(0xFF666666),
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.of(ctx).pop(),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        alignment: Alignment.center,
+                        child: Text(
+                          isZh ? '取消' : 'Cancel',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            color: Color(0xFF166FFF),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        // 打开 App 设置页面
+                        openAppSettings();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        alignment: Alignment.center,
+                        child: Text(
+                          isZh ? '前往设置' : 'Go to Settings',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            color: Color(0xFF166FFF),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              // 打开 App 设置页面
-              openAppSettings();
-            },
-            child: Text(
-              isZh ? '前往设置' : 'Go to Settings',
-              style: const TextStyle(color: Color(0xFF07C160)),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

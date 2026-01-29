@@ -182,7 +182,13 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   ///
   /// 单聊：优先从 ApiUsers 获取业务昵称，fallback 到 conversation.name
   /// 群聊：优先从统一群信息 Provider 获取最新群名，fallback 到 conversation.name
+  /// 公告群：只显示"公告"
   String _getDisplayName(WidgetRef ref) {
+    // 公告群：只显示"公告"，不显示社区名称后缀
+    if (conversation.isAnnouncementGroup) {
+      return '公告';
+    }
+
     if (conversation.isGroup) {
       // 群聊：响应式获取最新群名（使用统一 Provider）
       final groupName = ref.watch(groupNameProvider(conversation.id));
