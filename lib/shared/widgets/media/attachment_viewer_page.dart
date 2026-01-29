@@ -344,13 +344,29 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
     return 'attachment_${widget.url}_${size}_$md5';
   }
 
+  /// 判断是否为本地文件路径
+  bool _isLocalFilePath(String path) {
+    return path.startsWith('/') || path.startsWith('file://');
+  }
+
   /// 图片预览
   Widget _buildImageViewer() {
-    return PhotoView(
-      imageProvider: CachedNetworkImageProvider(
+    // 🔧 支持本地文件路径（IM 发送的本地图片）
+    final ImageProvider imageProvider;
+    if (_isLocalFilePath(_effectiveUrl)) {
+      final localPath = _effectiveUrl.startsWith('file://')
+          ? _effectiveUrl.replaceFirst('file://', '')
+          : _effectiveUrl;
+      imageProvider = FileImage(File(localPath));
+    } else {
+      imageProvider = CachedNetworkImageProvider(
         _effectiveUrl,
-        cacheKey: _cacheKey, // 使用稳定的原始 URL 作为缓存 key
-      ),
+        cacheKey: _cacheKey,
+      );
+    }
+
+    return PhotoView(
+      imageProvider: imageProvider,
       backgroundDecoration: const BoxDecoration(color: Colors.black),
       minScale: PhotoViewComputedScale.contained,
       maxScale: PhotoViewComputedScale.covered * 3,

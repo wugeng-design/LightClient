@@ -77,6 +77,11 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
     return 'pdf_$hash.pdf';
   }
 
+  /// 判断是否为本地文件路径
+  bool _isLocalFilePath(String path) {
+    return path.startsWith('/') || path.startsWith('file://');
+  }
+
   Future<void> _loadPdf() async {
     setState(() {
       _isDownloading = true;
@@ -85,6 +90,27 @@ class _PdfViewerWidgetState extends State<PdfViewerWidget> {
     });
 
     try {
+      // 🔧 优先检查是否为本地文件路径（IM 发送的本地文件）
+      if (_isLocalFilePath(widget.pdfUrl)) {
+        final localPath = widget.pdfUrl.startsWith('file://')
+            ? widget.pdfUrl.replaceFirst('file://', '')
+            : widget.pdfUrl;
+        final localFile = File(localPath);
+        if (await localFile.exists()) {
+          debugPrint('[PdfViewer] 使用本地文件: $localPath');
+          if (mounted) {
+            setState(() {
+              _localFilePath = localPath;
+              _isDownloading = false;
+            });
+          }
+          return;
+        } else {
+          debugPrint('[PdfViewer] 本地文件不存在: $localPath');
+          throw Exception('本地文件不存在');
+        }
+      }
+
       // 检查自定义缓存目录
       final cacheDir = await getTemporaryDirectory();
       final cacheFileName = _getCacheFileName();

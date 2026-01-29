@@ -62,7 +62,6 @@ class EditProfilePage extends ConsumerWidget {
               size: 40,
               borderRadius: 8,
             ),
-            onTap: () => _showComingSoon(context, l10n),
           ),
 
           // 邮箱行
@@ -141,10 +140,6 @@ class EditProfilePage extends ConsumerWidget {
         ),
       ),
     );
-  }
-
-  void _showComingSoon(BuildContext context, AppLocalizations l10n) {
-    AppToast.info(context, l10n.featureInDevelopment);
   }
 
   void _showLogoutDialog(
