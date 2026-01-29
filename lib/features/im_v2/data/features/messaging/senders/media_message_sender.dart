@@ -12,6 +12,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:arise_edx/features/im_v2/core/events/event_bus.dart';
@@ -21,6 +22,7 @@ import 'package:arise_edx/features/im_v2/data/mappers/message_mapper.dart';
 import 'package:arise_edx/features/im_v2/data/infrastructure/storage/persistence_queue.dart';
 import 'package:arise_edx/features/im_v2/data/features/media/processing/image_processor.dart';
 import 'package:arise_edx/features/im_v2/data/features/media/processing/video_processor.dart';
+import 'package:video_compress/video_compress.dart' show MediaInfo;
 import 'package:arise_edx/features/im_v2/data/features/media/upload/media_upload_queue.dart';
 import 'package:arise_edx/features/im_v2/data/features/media/upload/media_validator.dart';
 import 'package:arise_edx/features/im_v2/data/features/media/upload/upload_types.dart';
@@ -138,9 +140,14 @@ class MediaMessageSender {
     );
     imLog('📸 图片: ${originalWidth}x$originalHeight → 预览: ${previewWidth}x$previewHeight', tag: tag);
 
+    // 复制图片到永久存储目录，避免 iOS 系统清理临时文件后无法访问
+    final persistentFile = await _copyToPersistentStorage(file, messageId, fileName, tag);
+    final persistentFilePath = persistentFile.path;
+    imLog('📸 图片已复制到永久存储: $persistentFilePath', tag: tag);
+
     // 创建占位消息
     // fileUrl 初始为空，上传成功后才设置远程 URL
-    // localFilePath 保留原始本地路径，用于 UI 显示（服务器处理可能有延迟）
+    // localFilePath 使用永久存储路径，用于 UI 显示（服务器处理可能有延迟）
     final placeholderMessage = ImMessage(
       id: messageId,
       fromJid: fromJid,
@@ -153,7 +160,7 @@ class MediaMessageSender {
       isSentByMe: true,
       media: MessageMediaInfo(
         fileUrl: '', // 上传成功后设置远程 URL
-        localFilePath: file.path, // 本地路径用于 UI 显示
+        localFilePath: persistentFilePath, // 使用永久存储路径
         fileName: fileName,
         fileSize: fileSize,
         mimeType: 'image/jpeg',
@@ -162,10 +169,10 @@ class MediaMessageSender {
       ),
     );
 
-    // 保存到数据库并启动后台上传
+    // 保存到数据库并启动后台上传（使用永久存储的文件）
     await _saveAndStartUpload(
       messageId: messageId,
-      file: file,
+      file: persistentFile,
       toJid: toJid,
       mediaType: MediaType.image,
       mimeType: 'image/jpeg',
@@ -177,6 +184,8 @@ class MediaMessageSender {
   }
 
   /// 乐观发送视频消息
+  ///
+  /// 🔧 优化：并行执行所有操作（包括缩略图生成），消息创建时立即显示缩略图
   Future<String> sendVideoOptimistic({
     required File file,
     required String toJid,
@@ -185,7 +194,7 @@ class MediaMessageSender {
   }) async {
     const tag = '视频乐观发送';
 
-    // 校验
+    // 1. 校验（必须先完成）
     final validation = await _validator.validateVideo(file.path);
     if (!validation.isValid) {
       imLogError('视频校验失败: ${validation.errorMessage}', tag: tag);
@@ -197,25 +206,44 @@ class MediaMessageSender {
 
     final messageId = _uuid.v4();
     final fileName = file.path.split('/').last;
-    final fileSize = await file.length();
     final mimeType = VideoProcessor.getMimeType(file.path);
 
     imLog('🎬 开始发送视频: $messageId', tag: tag);
 
-    // 获取视频元信息
+    // 2. 🔧 并行执行：获取文件大小、视频信息、复制文件、生成缩略图
     int originalWidth = 0;
     int originalHeight = 0;
-    // ⚠️ 重要：VideoCompress.getMediaInfo 返回的 duration 单位是毫秒（milliseconds）
-    // 不要再乘 1000！MessageMediaInfo.mediaDuration 也是毫秒单位
     double? durationMs;
+    late int fileSize;
+    late File persistentFile;
+    String? localThumbnailPath;
 
-    if (!kIsWeb) {
-      final info = await VideoProcessor.getVideoInfo(file.path);
-      if (info != null) {
-        originalWidth = info.width ?? 0;
-        originalHeight = info.height ?? 0;
-        durationMs = info.duration; // 毫秒，不需要转换
-      }
+    final results = await Future.wait([
+      file.length(), // 获取文件大小
+      _copyToPersistentStorage(file, messageId, fileName, tag), // 复制文件
+      if (!kIsWeb) VideoProcessor.getVideoInfo(file.path), // 获取视频信息
+      if (!kIsWeb) _generateThumbnailSync(file.path, messageId, tag), // 🔧 并行生成缩略图
+    ]);
+
+    fileSize = results[0] as int;
+    persistentFile = results[1] as File;
+
+    if (!kIsWeb && results.length > 2 && results[2] != null) {
+      final info = results[2] as MediaInfo;
+      originalWidth = info.width ?? 0;
+      originalHeight = info.height ?? 0;
+      durationMs = info.duration;
+    }
+
+    // 获取缩略图路径（可能为 null）
+    if (!kIsWeb && results.length > 3) {
+      localThumbnailPath = results[3] as String?;
+    }
+
+    final persistentFilePath = persistentFile.path;
+    imLog('🎬 视频已复制到永久存储: $persistentFilePath', tag: tag);
+    if (localThumbnailPath != null) {
+      imLog('🖼️ 缩略图已生成: $localThumbnailPath', tag: tag);
     }
 
     final (previewWidth, previewHeight) = _calculatePreviewSize(
@@ -226,26 +254,7 @@ class MediaMessageSender {
     );
     imLog('🎬 视频: ${originalWidth}x$originalHeight → 预览: ${previewWidth}x$previewHeight, 时长: ${durationMs?.toStringAsFixed(0)}ms', tag: tag);
 
-    // 生成并保存本地缩略图（用于发送中显示）
-    String? localThumbnailPath;
-    if (!kIsWeb) {
-      final thumbnailData = await VideoProcessor.generateThumbnail(
-        file.path,
-        maxWidth: 320,
-      );
-      if (thumbnailData != null) {
-        // 保存到临时目录
-        final tempDir = Directory.systemTemp;
-        final thumbFile = File('${tempDir.path}/video_thumb_$messageId.jpg');
-        await thumbFile.writeAsBytes(thumbnailData);
-        localThumbnailPath = thumbFile.path;
-        imLog('🖼️ 本地缩略图已保存: $localThumbnailPath', tag: tag);
-      }
-    }
-
-    // 创建占位消息
-    // fileUrl 初始为空，上传成功后才设置远程 URL
-    // localFilePath 保留原始本地路径，用于 UI 显示
+    // 3. 创建占位消息（包含缩略图）
     final placeholderMessage = ImMessage(
       id: messageId,
       fromJid: fromJid,
@@ -258,21 +267,21 @@ class MediaMessageSender {
       isSentByMe: true,
       media: MessageMediaInfo(
         fileUrl: '', // 上传成功后设置远程 URL
-        localFilePath: file.path, // 本地路径用于 UI 显示
-        localThumbnailPath: localThumbnailPath, // 本地缩略图路径
+        localFilePath: persistentFilePath, // 使用永久存储路径
+        localThumbnailPath: localThumbnailPath, // 🔧 并行生成的缩略图
         fileName: fileName,
         fileSize: fileSize,
         mimeType: mimeType,
         mediaWidth: previewWidth,
         mediaHeight: previewHeight,
-        mediaDuration: durationMs?.toInt(), // 毫秒单位，直接使用
+        mediaDuration: durationMs?.toInt(),
       ),
     );
 
-    // 保存到数据库并启动后台上传
+    // 4. 立即保存到数据库并启动上传
     await _saveAndStartUpload(
       messageId: messageId,
-      file: file,
+      file: persistentFile,
       toJid: toJid,
       mediaType: MediaType.video,
       mimeType: mimeType,
@@ -281,6 +290,35 @@ class MediaMessageSender {
     );
 
     return messageId;
+  }
+
+  /// 同步生成视频缩略图（用于并行执行）
+  ///
+  /// 返回缩略图路径，失败返回 null（不影响发送流程）
+  Future<String?> _generateThumbnailSync(
+    String videoPath,
+    String messageId,
+    String tag,
+  ) async {
+    try {
+      final thumbnailData = await VideoProcessor.generateThumbnail(
+        videoPath,
+        maxWidth: 320,
+      );
+      if (thumbnailData != null) {
+        final docDir = await getApplicationDocumentsDirectory();
+        final thumbDir = Directory('${docDir.path}/im_sent_files');
+        if (!await thumbDir.exists()) {
+          await thumbDir.create(recursive: true);
+        }
+        final thumbFile = File('${thumbDir.path}/video_thumb_$messageId.jpg');
+        await thumbFile.writeAsBytes(thumbnailData);
+        return thumbFile.path;
+      }
+    } catch (e) {
+      imLogWarn('并行生成缩略图失败: $e', tag: tag);
+    }
+    return null;
   }
 
   /// 乐观发送文件消息
@@ -310,9 +348,14 @@ class MediaMessageSender {
 
     imLog('📄 开始发送文件: $messageId ($fileName)', tag: tag);
 
+    // 复制文件到永久存储目录，避免 iOS 系统清理临时文件后无法访问
+    final persistentFile = await _copyToPersistentStorage(file, messageId, fileName, tag);
+    final persistentFilePath = persistentFile.path;
+    imLog('📄 文件已复制到永久存储: $persistentFilePath', tag: tag);
+
     // 创建占位消息
     // fileUrl 初始为空，上传成功后才设置远程 URL
-    // localFilePath 保留原始本地路径，用于 UI 显示
+    // localFilePath 使用永久存储路径，用于 UI 显示
     final placeholderMessage = ImMessage(
       id: messageId,
       fromJid: fromJid,
@@ -325,17 +368,17 @@ class MediaMessageSender {
       isSentByMe: true,
       media: MessageMediaInfo(
         fileUrl: '', // 上传成功后设置远程 URL
-        localFilePath: file.path, // 本地路径用于 UI 显示
+        localFilePath: persistentFilePath, // 使用永久存储路径
         fileName: fileName,
         fileSize: fileSize,
         mimeType: mimeType,
       ),
     );
 
-    // 保存到数据库并启动后台上传
+    // 保存到数据库并启动后台上传（使用永久存储的文件）
     await _saveAndStartUpload(
       messageId: messageId,
-      file: file,
+      file: persistentFile,
       toJid: toJid,
       mediaType: MediaType.file,
       mimeType: mimeType,
@@ -982,6 +1025,50 @@ class MediaMessageSender {
     }
 
     return (width, height);
+  }
+
+  /// 复制文件到永久存储目录
+  ///
+  /// iOS 系统可能会清理临时文件（如文件选择器返回的路径），
+  /// 将文件复制到应用的永久存储目录可以确保文件不会被系统清理。
+  ///
+  /// 存储路径：Documents/im_sent_files/{messageId}_{fileName}
+  Future<File> _copyToPersistentStorage(
+    File sourceFile,
+    String messageId,
+    String fileName,
+    String tag,
+  ) async {
+    try {
+      // 获取应用文档目录
+      final docDir = await getApplicationDocumentsDirectory();
+      final sentFilesDir = Directory('${docDir.path}/im_sent_files');
+
+      // 创建目录（如果不存在）
+      if (!await sentFilesDir.exists()) {
+        await sentFilesDir.create(recursive: true);
+      }
+
+      // 生成目标文件路径（使用 messageId 确保唯一性）
+      final targetPath = '${sentFilesDir.path}/${messageId}_$fileName';
+      final targetFile = File(targetPath);
+
+      // 如果目标文件已存在，直接返回（避免重复复制）
+      if (await targetFile.exists()) {
+        imLog('📄 文件已存在于永久存储: $targetPath', tag: tag);
+        return targetFile;
+      }
+
+      // 复制文件
+      await sourceFile.copy(targetPath);
+      imLog('📄 文件已复制: ${sourceFile.path} -> $targetPath', tag: tag);
+
+      return targetFile;
+    } catch (e) {
+      // 复制失败时，回退使用原始文件
+      imLogError('复制文件到永久存储失败，使用原始路径', tag: tag, error: e);
+      return sourceFile;
+    }
   }
 
   /// 获取 MIME 类型
