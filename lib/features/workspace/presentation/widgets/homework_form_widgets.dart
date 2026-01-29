@@ -82,7 +82,14 @@ class HomeworkFormSelectorRow extends StatelessWidget {
     return Column(
       children: [
         if (onTap != null)
-          InkWell(onTap: onTap, child: content)
+          InkWell(
+            onTap: () {
+              // 点击选择器时取消输入框焦点
+              FocusManager.instance.primaryFocus?.unfocus();
+              onTap?.call();
+            },
+            child: content,
+          )
         else
           content,
         if (showDivider)
@@ -226,7 +233,10 @@ class HomeworkFormTimeRow extends StatelessWidget {
               ),
               const Spacer(),
               GestureDetector(
-                onTap: onStartTap,
+                onTap: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  onStartTap();
+                },
                 child: Text(
                   _formatTime(startTime),
                   style: TextStyle(
@@ -245,7 +255,10 @@ class HomeworkFormTimeRow extends StatelessWidget {
                 ),
               ),
               GestureDetector(
-                onTap: onEndTap,
+                onTap: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  onEndTap();
+                },
                 child: Text(
                   _formatTime(endTime),
                   style: TextStyle(
@@ -371,7 +384,10 @@ class _AttachmentUploadContentState extends State<_AttachmentUploadContent> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: InkWell(
-            onTap: _pickFiles,
+            onTap: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              _pickFiles();
+            },
             borderRadius: BorderRadius.circular(8),
             child: Container(
               height: 44,
