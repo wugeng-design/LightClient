@@ -321,6 +321,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['groupDetail'] ?? '群聊详情';
   String get groupMembers =>
       _localizedValues[locale.languageCode]?['groupMembers'] ?? '群成员';
+  String get viewAllGroupMembers =>
+      _localizedValues[locale.languageCode]?['viewAllGroupMembers'] ?? '查看全部群成员';
   String groupMembersCount(int count) =>
       (_localizedValues[locale.languageCode]?['groupMembersCount'] ?? '{count} 人')
           .replaceAll('{count}', count.toString());
@@ -1359,7 +1361,8 @@ class AppLocalizations {
       'messagesChat': '聊天',
       'groupDetail': '群聊详情',
       'groupMembers': '群成员',
-      'groupMembersCount': '{count} 人',
+      'viewAllGroupMembers': '查看全部群成员',
+      'groupMembersCount': '{count}人',
       'viewAllMembers': '查看全部 {count} 人',
       'leaveGroup': '退出群聊',
       'leaveGroupConfirm': '确定要退出该群聊吗？',
@@ -1815,6 +1818,7 @@ class AppLocalizations {
       'messagesChat': 'Chat',
       'groupDetail': 'Group Details',
       'groupMembers': 'Group Members',
+      'viewAllGroupMembers': 'View All Members',
       'groupMembersCount': '{count} members',
       'viewAllMembers': 'View all {count} members',
       'leaveGroup': 'Leave Group',

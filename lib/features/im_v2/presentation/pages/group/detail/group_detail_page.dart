@@ -271,25 +271,32 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
     // v2.11: 使用 GroupDetailPermissionService 统一权限判断
     final Widget listView = ListView(
       children: [
-        GroupInfoCard(
-          groupBareJid: widget.groupBareJid,
-          groupName: displayGroupName,
-          colors: colors,
-          // 学员不显示成员数
-          memberCountText: isStudent ? null : l10n.groupMembersCount(members.length),
-          onTap: () => _printGroupDebugInfo(members, myRole),
-        ),
-        // TODO: 群公告功能暂未实现，暂时隐藏
-        // const SizedBox(height: 12),
-        // GroupAnnouncementCard(
-        //   announcement: announcement,
-        //   colors: colors,
-        //   title: l10n.groupAnnouncement,
-        //   emptyText: l10n.noAnnouncement,
-        //   canEdit: myRole.isAdmin,
-        //   onEditTap: () => _navigateToAnnouncementEdit(announcement),
-        // ),
-        const SizedBox(height: 12),
+        // 学员不显示群成员部分（群成员移到最上面）
+        if (!isStudent) ...[
+          GroupMemberSection(
+            members: members,
+            colors: colors,
+            sectionTitle: l10n.viewAllGroupMembers,
+            viewAllText: l10n.groupMembersCount(members.length),
+            ownerLabel: l10n.groupOwner,
+            adminLabel: l10n.groupAdmin,
+            anonymousLabel: l10n.anonymous,
+            myRole: myRole,
+            onViewAllTap: () => _navigateToMemberList(),
+            // v2.12: 仅群主/管理员可点击成员头像进入详情页
+            onMemberTap: permission?.canViewMemberDetails == true
+                ? _onMemberTap
+                : null,
+            // v2.11: 仅群主/管理员可管理成员（添加/删除）
+            onAddMemberTap: permission?.canManageMembers == true
+                ? () => _onInviteMembers(l10n)
+                : null,
+            onRemoveMemberTap: permission?.canManageMembers == true
+                ? () => _onRemoveMembers(l10n)
+                : null,
+          ),
+          const SizedBox(height: 12),
+        ],
         GroupSettingsSection(
           colors: colors,
           isMuted: isMuted,
@@ -317,32 +324,6 @@ class _GroupDetailPageState extends ConsumerState<GroupDetailPage>
               ? l10n.groupAnnouncement
               : null,
         ),
-        // 学员不显示群成员部分
-        if (!isStudent) ...[
-          const SizedBox(height: 12),
-          GroupMemberSection(
-            members: members,
-            colors: colors,
-            sectionTitle: l10n.groupMembers,
-            viewAllText: l10n.viewAllMembers(members.length),
-            ownerLabel: l10n.groupOwner,
-            adminLabel: l10n.groupAdmin,
-            anonymousLabel: l10n.anonymous,
-            myRole: myRole,
-            onViewAllTap: () => _navigateToMemberList(),
-            // v2.12: 仅群主/管理员可点击成员头像进入详情页
-            onMemberTap: permission?.canViewMemberDetails == true
-                ? _onMemberTap
-                : null,
-            // v2.11: 仅群主/管理员可管理成员（添加/删除）
-            onAddMemberTap: permission?.canManageMembers == true
-                ? () => _onInviteMembers(l10n)
-                : null,
-            onRemoveMemberTap: permission?.canManageMembers == true
-                ? () => _onRemoveMembers(l10n)
-                : null,
-          ),
-        ],
         // v2.11: 使用 GroupDetailPermissionService 统一权限判断
         if (permission?.canShowGroupActions == true) ...[
           const SizedBox(height: 12),

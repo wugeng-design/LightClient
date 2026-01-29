@@ -55,9 +55,12 @@ class AttachmentPicker {
       return true;
     }
 
-    // 用户拒绝了权限，显示引导对话框
-    // ignore: use_build_context_synchronously
-    await _showCameraPermissionGuideDialog(context);
+    // 只有永久拒绝时才显示引导对话框
+    // 首次拒绝不弹窗，避免系统弹窗后立即显示自定义弹窗
+    if (status.isPermanentlyDenied) {
+      // ignore: use_build_context_synchronously
+      await _showCameraPermissionGuideDialog(context);
+    }
     return false;
   }
 

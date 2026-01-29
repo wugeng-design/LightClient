@@ -94,47 +94,9 @@ class GroupMemberSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 标题行
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  sectionTitle,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: colors.textSecondary,
-                  ),
-                ),
-                // 查看全部按钮
-                GestureDetector(
-                  onTap: onViewAllTap,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        viewAllText,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: colors.textTertiary,
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right,
-                        size: 18,
-                        color: colors.textTertiary,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
           // 头像网格
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Wrap(
               spacing: 12,
               runSpacing: 12,
@@ -163,6 +125,42 @@ class GroupMemberSection extends StatelessWidget {
                     onTap: onRemoveMemberTap,
                   ),
               ],
+            ),
+          ),
+          // 查看全部群成员
+          GestureDetector(
+            onTap: onViewAllTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    sectionTitle,
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        viewAllText,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: colors.textTertiary,
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: colors.textTertiary,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],

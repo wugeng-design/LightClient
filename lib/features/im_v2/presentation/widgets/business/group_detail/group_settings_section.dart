@@ -199,7 +199,7 @@ class GroupSettingsSection extends StatelessWidget {
     );
   }
 
-  /// 危险操作项（黑色文字，红色箭头）
+  /// 危险操作项（黑色文字，无箭头）
   Widget _buildDangerTile({
     required String title,
     required VoidCallback onTap,
@@ -211,10 +211,6 @@ class GroupSettingsSection extends StatelessWidget {
           fontSize: 16,
           color: colors.textPrimary,
         ),
-      ),
-      trailing: Icon(
-        Icons.chevron_right,
-        color: colors.textTertiary,
       ),
       onTap: onTap,
     );
