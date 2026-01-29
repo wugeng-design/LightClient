@@ -78,7 +78,7 @@ class ApnsPushService implements PushNotificationService {
     // 使用 Future.microtask 确保不阻塞当前帧
     Future.microtask(() async {
       try {
-        // 请求通知权限并注册 APNs
+        // 调用原生层初始化 APNs
         final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
           'initialize',
         );

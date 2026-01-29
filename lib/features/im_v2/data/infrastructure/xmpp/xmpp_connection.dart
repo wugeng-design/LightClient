@@ -780,9 +780,11 @@ class XmppConnection {
       // ImTokenRefreshHandler 会监听此事件并尝试获取新 Token
       final jid = _currentJid;
       if (jid != null && jid.isNotEmpty) {
+        // 转换为 bareJid，确保与 ImTokenRefreshHandler 的 _boundUserBareJid 匹配
+        final bareJid = JidHelper.toBareJid(jid);
         _eventBus.emit(ImTokenExpiredEvent(
           reason: reason ?? 'unknown',
-          userBareJid: jid,
+          userBareJid: bareJid,
         ));
         imLog('已发送 ImTokenExpiredEvent，等待 Token 刷新', tag: 'XMPP');
       }

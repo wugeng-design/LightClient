@@ -112,24 +112,21 @@ import UIKit
 
     /// 初始化 APNs
     ///
-    /// 注意：只检查权限状态，不请求权限
-    /// 权限请求统一由 Flutter 层 permission_handler 处理，避免重复弹窗
+    /// 无论权限状态如何，都注册 APNs 获取 Token
+    /// 注：registerForRemoteNotifications 不需要通知权限即可获取 Token
+    /// Token 可用于静默推送，权限只影响是否显示通知给用户
     private func initializeAPNs(
         application: UIApplication,
         result: @escaping FlutterResult
     ) {
-        // 只检查当前权限状态，不请求权限
+        // 无论权限状态如何，都注册 APNs 获取 Token
+        application.registerForRemoteNotifications()
+
+        // 检查权限状态（仅用于返回给 Flutter 层）
         UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
             DispatchQueue.main.async {
                 let granted = settings.authorizationStatus == .authorized ||
                               settings.authorizationStatus == .provisional
-
-                if granted {
-                    // 已授权，注册远程通知
-                    application.registerForRemoteNotifications()
-                }
-
-                // 返回初始化结果
                 result([
                     "permissionGranted": granted,
                     "token": self?.currentToken as Any

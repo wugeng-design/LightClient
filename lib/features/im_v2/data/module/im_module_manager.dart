@@ -714,8 +714,11 @@ class ImModuleManager {
 
   /// 连接到 XMPP 服务器
   Future<bool> connect(ImConnectParams params) async {
+    // 允许从 initialized、disconnected 或 error 状态重新连接
+    // error 状态：认证失败等错误后，用户手动点击连接按钮重试
     if (_state != ImModuleState.initialized &&
-        _state != ImModuleState.disconnected) {
+        _state != ImModuleState.disconnected &&
+        _state != ImModuleState.error) {
       imLogWarn('无法连接: 当前状态=$_state', tag: 'ImModule');
       return false;
     }
