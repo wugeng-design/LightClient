@@ -23,6 +23,7 @@ library;
 import 'package:whixp/whixp.dart' as whixp;
 
 import 'package:arise_edx/features/im_v2/core/config/im_config.dart';
+import 'package:arise_edx/features/im_v2/core/logging/im_logger.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_message.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/im_presence.dart';
 import 'package:arise_edx/features/im_v2/domain/entities/chat_state.dart';
@@ -72,23 +73,31 @@ class MessageSerializer {
       ..to = whixp.JabberID(message.toJid);
 
     // 媒体消息：同时发送 OOB 和 SIMS 以兼容不同客户端
+    // 只有 fileUrl 非空时才添加，避免发送无效的空 URL
     if (hasMedia) {
       final media = message.media!;
 
-      // XEP-0066: OOB (基础兼容性，只有 URL)
-      msg.makeOob(url: media.fileUrl, desc: media.fileName);
+      if (media.fileUrl.isNotEmpty) {
+        // XEP-0066: OOB (基础兼容性，只有 URL)
+        msg.makeOob(url: media.fileUrl, desc: media.fileName);
 
-      // XEP-0385: SIMS (完整元数据：缩略图、尺寸、时长等)
-      msg.makeSims(whixp.SimsMedia(
-        url: media.fileUrl,
-        mimeType: media.mimeType,
-        fileName: media.fileName,
-        fileSize: media.fileSize,
-        width: media.mediaWidth,
-        height: media.mediaHeight,
-        thumbnailUrl: media.thumbnailUrl,
-        duration: media.mediaDuration,
-      ));
+        // XEP-0385: SIMS (完整元数据：缩略图、尺寸、时长等)
+        msg.makeSims(whixp.SimsMedia(
+          url: media.fileUrl,
+          mimeType: media.mimeType,
+          fileName: media.fileName,
+          fileSize: media.fileSize,
+          width: media.mediaWidth,
+          height: media.mediaHeight,
+          thumbnailUrl: media.thumbnailUrl,
+          duration: media.mediaDuration,
+        ));
+      } else {
+        imLogWarn(
+          '媒体消息 fileUrl 为空，跳过 OOB/SIMS: id=${message.id}',
+          tag: 'MessageSerializer',
+        );
+      }
     }
 
     // XEP-0461: Message Replies

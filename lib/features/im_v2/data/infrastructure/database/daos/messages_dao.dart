@@ -1118,9 +1118,10 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
           m.retryCount.isSmallerThanValue(maxRetryCount) &
           m.timestamp.isBiggerThanValue(expireTimestamp) &
           // v2.8: 媒体消息且资源未上传成功的不重发
-          // 条件：contentType='text' OR fileUrl IS NOT NULL
-          // 即：纯文本消息 或 媒体消息已有远程 URL
-          (m.contentType.equals('text') | m.fileUrl.isNotNull()))
+          // 条件：contentType='text' OR (fileUrl IS NOT NULL AND fileUrl != '')
+          // 即：纯文本消息 或 媒体消息已有有效远程 URL
+          (m.contentType.equals('text') |
+              (m.fileUrl.isNotNull() & m.fileUrl.isNotIn(['']))))
       ..orderBy([(m) => OrderingTerm.asc(m.timestamp)]) // 先发送的先重试
       ..limit(limit);
 
@@ -1156,8 +1157,9 @@ class MessagesDao extends DatabaseAccessor<AppDatabase> with _$MessagesDaoMixin 
           m.isSentByMe.equals(true) &
           m.isDeleted.equals(false) &
           m.isRetracted.equals(false) &
-          // pendingSend 状态的消息必须已有远程 URL
-          m.fileUrl.isNotNull())
+          // pendingSend 状态的消息必须已有有效远程 URL（非空字符串）
+          m.fileUrl.isNotNull() &
+          m.fileUrl.isNotIn(['']))
       ..orderBy([(m) => OrderingTerm.asc(m.timestamp)])
       ..limit(limit);
 
