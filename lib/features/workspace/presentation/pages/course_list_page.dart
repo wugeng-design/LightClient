@@ -163,7 +163,12 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.error_outline, size: 48, color: theme.error),
+            Image.asset(
+              EmptyStateAssets.pageLoadFailure,
+              width: 160,
+              height: 160,
+              fit: BoxFit.contain,
+            ),
             const SizedBox(height: 16),
             Text(errorMessage, style: TextStyle(color: theme.textSecondary), textAlign: TextAlign.center),
             const SizedBox(height: 16),
@@ -191,9 +196,21 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
               physics: const AlwaysScrollableScrollPhysics(),
               children: [
                 SizedBox(
-                  height: MediaQuery.of(context).size.height * 0.5,
+                  height: MediaQuery.of(context).size.height * 0.6,
                   child: Center(
-                    child: Text(l10n.noData, style: TextStyle(color: theme.textSecondary)),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Image.asset(
+                          EmptyStateAssets.emptyCourseList,
+                          width: 160,
+                          height: 160,
+                          fit: BoxFit.contain,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(l10n.noData, style: TextStyle(color: theme.textSecondary)),
+                      ],
+                    ),
                   ),
                 ),
               ],

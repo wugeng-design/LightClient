@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../core/utils/error_utils.dart';
+import '../../../../../shared/widgets/common/loading_widget.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 会话列表空状态视图
@@ -24,10 +25,11 @@ class ConversationListEmptyState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.chat_bubble_outline,
-            size: 64,
-            color: colors.textTertiary,
+          Image.asset(
+            EmptyStateAssets.emptyNotifications,
+            width: 160,
+            height: 160,
+            fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
           Text(
@@ -84,10 +86,11 @@ class ConversationListErrorState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.error_outline,
-            size: 64,
-            color: colors.textTertiary,
+          Image.asset(
+            EmptyStateAssets.pageLoadFailure,
+            width: 160,
+            height: 160,
+            fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
           Text(
@@ -144,10 +147,11 @@ class ConversationListNotConnectedState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.chat_bubble_outline,
-            size: 64,
-            color: colors.textTertiary,
+          Image.asset(
+            EmptyStateAssets.emptyNotifications,
+            width: 160,
+            height: 160,
+            fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
           Text(

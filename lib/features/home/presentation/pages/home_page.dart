@@ -121,7 +121,12 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.error_outline, size: 64, color: theme.error),
+            Image.asset(
+              EmptyStateAssets.pageLoadFailure,
+              width: 160,
+              height: 160,
+              fit: BoxFit.contain,
+            ),
             const SizedBox(height: 16),
             Text(
               errorMessage,
@@ -146,7 +151,12 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.school_outlined, size: 64, color: theme.textSecondary),
+          Image.asset(
+            EmptyStateAssets.emptyCourseList,
+            width: 160,
+            height: 160,
+            fit: BoxFit.contain,
+          ),
           const SizedBox(height: 16),
           Text(l10n.homeWelcome, style: AppTypography.titleMedium.copyWith(color: theme.textPrimary)),
           const SizedBox(height: 8),

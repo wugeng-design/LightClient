@@ -4,6 +4,7 @@
 ///
 /// 提取自 ChatDetailPage，保持单文件 < 300 行
 import 'package:flutter/material.dart';
+import '../../../../../shared/widgets/common/loading_widget.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// 空消息状态
@@ -18,10 +19,11 @@ class ChatEmptyState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.chat_bubble_outline,
-            size: 64,
-            color: colors.textTertiary,
+          Image.asset(
+            EmptyStateAssets.emptyNotifications,
+            width: 160,
+            height: 160,
+            fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
           Text(
@@ -62,10 +64,11 @@ class ChatErrorState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.error_outline,
-            size: 64,
-            color: colors.error,
+          Image.asset(
+            EmptyStateAssets.pageLoadFailure,
+            width: 160,
+            height: 160,
+            fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
           Text(
@@ -113,10 +116,11 @@ class ChatRenderErrorState extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.warning_amber_rounded,
-              size: 64,
-              color: colors.error,
+            Image.asset(
+              EmptyStateAssets.systemError,
+              width: 160,
+              height: 160,
+              fit: BoxFit.contain,
             ),
             const SizedBox(height: 16),
             Text(

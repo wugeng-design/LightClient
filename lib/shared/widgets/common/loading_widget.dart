@@ -3,6 +3,74 @@ import 'package:flutter/material.dart';
 import '../../../core/config/dist_config.dart';
 import '../../../core/i18n/app_localizations.dart';
 
+/// 空状态类型枚举
+enum EmptyStateType {
+  /// 系统异常
+  systemError,
+
+  /// 页面加载失败
+  pageLoadFailure,
+
+  /// 服务器异常
+  serverError,
+
+  /// 内容访问错误
+  contentAccessError,
+
+  /// 无访问权限
+  noPermission,
+
+  /// 消息通知为空
+  emptyNotifications,
+
+  /// 学习记录为空
+  emptyLearningRecords,
+
+  /// 课程列表为空
+  emptyCourseList,
+
+  /// 通用空状态
+  empty,
+}
+
+/// 空状态图片资源路径
+class EmptyStateAssets {
+  static const String _basePath = 'assets/workspace_icons';
+
+  static const String systemError = '$_basePath/empty_system_error.png';
+  static const String pageLoadFailure = '$_basePath/empty_page_load_failure.png';
+  static const String serverError = '$_basePath/empty_server_error.png';
+  static const String contentAccessError = '$_basePath/empty_content_access.png';
+  static const String noPermission = '$_basePath/empty_no_permission.png';
+  static const String emptyNotifications = '$_basePath/empty_notifications.png';
+  static const String emptyLearningRecords = '$_basePath/empty_learning_records.png';
+  static const String emptyCourseList = '$_basePath/empty_course_list.png';
+
+  /// 根据类型获取对应的图片路径
+  static String? getAssetPath(EmptyStateType type) {
+    switch (type) {
+      case EmptyStateType.systemError:
+        return systemError;
+      case EmptyStateType.pageLoadFailure:
+        return pageLoadFailure;
+      case EmptyStateType.serverError:
+        return serverError;
+      case EmptyStateType.contentAccessError:
+        return contentAccessError;
+      case EmptyStateType.noPermission:
+        return noPermission;
+      case EmptyStateType.emptyNotifications:
+        return emptyNotifications;
+      case EmptyStateType.emptyLearningRecords:
+        return emptyLearningRecords;
+      case EmptyStateType.emptyCourseList:
+        return emptyCourseList;
+      case EmptyStateType.empty:
+        return null;
+    }
+  }
+}
+
 /// 通用加载组件
 class LoadingWidget extends StatelessWidget {
   final String? message;
@@ -53,8 +121,14 @@ class AppErrorWidget extends StatefulWidget {
   /// 重试回调
   final VoidCallback? onRetry;
 
-  /// 自定义图标
+  /// 自定义图标（与 imageAsset 互斥，优先使用 imageAsset）
   final IconData? icon;
+
+  /// 自定义图片资源路径（优先于 icon）
+  final String? imageAsset;
+
+  /// 空状态类型（如果指定，会自动使用对应的图片）
+  final EmptyStateType? stateType;
 
   /// 自定义重试按钮文字
   final String? retryText;
@@ -62,13 +136,19 @@ class AppErrorWidget extends StatefulWidget {
   /// 原始错误对象（Debug 模式显示详情）
   final Object? rawError;
 
+  /// 图片尺寸
+  final double imageSize;
+
   const AppErrorWidget({
     super.key,
     required this.message,
     this.onRetry,
     this.icon,
+    this.imageAsset,
+    this.stateType,
     this.retryText,
     this.rawError,
+    this.imageSize = 160,
   });
 
   @override
@@ -78,10 +158,20 @@ class AppErrorWidget extends StatefulWidget {
 class _AppErrorWidgetState extends State<AppErrorWidget> {
   bool _isDebugExpanded = false;
 
+  /// 获取要显示的图片路径
+  String? get _effectiveImageAsset {
+    if (widget.imageAsset != null) return widget.imageAsset;
+    if (widget.stateType != null) {
+      return EmptyStateAssets.getAssetPath(widget.stateType!);
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
+    final imagePath = _effectiveImageAsset;
 
     return Center(
       child: SingleChildScrollView(
@@ -89,11 +179,20 @@ class _AppErrorWidgetState extends State<AppErrorWidget> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              widget.icon ?? Icons.error_outline,
-              size: 64,
-              color: theme.colorScheme.error.withValues(alpha: 0.7),
-            ),
+            // 优先显示图片，否则显示图标
+            if (imagePath != null)
+              Image.asset(
+                imagePath,
+                width: widget.imageSize,
+                height: widget.imageSize,
+                fit: BoxFit.contain,
+              )
+            else
+              Icon(
+                widget.icon ?? Icons.error_outline,
+                size: 64,
+                color: theme.colorScheme.error.withValues(alpha: 0.7),
+              ),
             const SizedBox(height: 16),
             Text(
               widget.message,
@@ -195,14 +294,44 @@ typedef ErrorWidget = AppErrorWidget;
 /// 通用空状态组件
 class EmptyWidget extends StatelessWidget {
   final String message;
+
+  /// 自定义图标（与 imageAsset 互斥，优先使用 imageAsset）
   final IconData? icon;
+
+  /// 自定义图片资源路径（优先于 icon）
+  final String? imageAsset;
+
+  /// 空状态类型（如果指定，会自动使用对应的图片）
+  final EmptyStateType? stateType;
+
+  /// 图片尺寸
+  final double imageSize;
+
   final Widget? action;
 
-  const EmptyWidget({super.key, required this.message, this.icon, this.action});
+  const EmptyWidget({
+    super.key,
+    required this.message,
+    this.icon,
+    this.imageAsset,
+    this.stateType,
+    this.imageSize = 160,
+    this.action,
+  });
+
+  /// 获取要显示的图片路径
+  String? get _effectiveImageAsset {
+    if (imageAsset != null) return imageAsset;
+    if (stateType != null) {
+      return EmptyStateAssets.getAssetPath(stateType!);
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final imagePath = _effectiveImageAsset;
 
     return Center(
       child: Padding(
@@ -210,7 +339,16 @@ class EmptyWidget extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon ?? Icons.inbox_outlined, size: 64, color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.5)),
+            // 优先显示图片，否则显示图标
+            if (imagePath != null)
+              Image.asset(
+                imagePath,
+                width: imageSize,
+                height: imageSize,
+                fit: BoxFit.contain,
+              )
+            else
+              Icon(icon ?? Icons.inbox_outlined, size: 64, color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.5)),
             const SizedBox(height: 16),
             Text(
               message,
