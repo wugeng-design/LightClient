@@ -233,7 +233,7 @@ class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay>
     );
   }
 
-  /// 暂停状态（微信风格：半透明圆圈 + 暂停图标，点击继续上传）
+  /// 暂停状态（上传中断：显示重试图标，点击重新上传）
   Widget _buildPausedState() {
     final icon = Container(
       width: 48,
@@ -245,7 +245,7 @@ class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay>
       ),
       child: const Center(
         child: Icon(
-          Icons.pause,
+          Icons.refresh, // 使用刷新图标，表示"点击重新上传"
           color: Colors.white,
           size: 28,
         ),

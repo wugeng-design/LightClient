@@ -127,10 +127,42 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
   final UploadTasksDao _dao;
 
   /// 启动时加载未完成的任务
+  ///
+  /// 🔧 将 uploading/processing 状态的任务改为 paused
+  /// 因为 App 重启后上传进程已不存在，需要用户手动点击重新上传
   Future<void> _loadPendingTasks() async {
     final tasks = await _dao.getPendingTasks();
     if (!mounted) return;
-    state = {for (final task in tasks) task.messageId: task};
+
+    // 处理"僵尸"任务：uploading/processing 状态但实际没在上传
+    final processedTasks = <String, UploadTask>{};
+    for (final task in tasks) {
+      final status = UploadTaskStatus.values.firstWhere(
+        (s) => s.name == task.status,
+        orElse: () => UploadTaskStatus.pending,
+      );
+
+      // uploading/processing 状态的任务改为 paused，进度重置为 0
+      if (status == UploadTaskStatus.uploading ||
+          status == UploadTaskStatus.processing) {
+        final pausedTask = task.copyWith(
+          status: UploadTaskStatus.paused.name,
+          progress: 0.0, // 重置进度，避免显示旧进度后跳变
+        );
+        processedTasks[task.messageId] = pausedTask;
+        // 同步更新数据库
+        unawaited(_dao.updateStatus(
+          task.messageId,
+          UploadTaskStatus.paused,
+          errorMessage: '上传中断，请点击重新上传',
+        ));
+        unawaited(_dao.updateProgress(task.messageId, 0.0));
+      } else {
+        processedTasks[task.messageId] = task;
+      }
+    }
+
+    state = processedTasks;
   }
 
   /// 创建上传任务
