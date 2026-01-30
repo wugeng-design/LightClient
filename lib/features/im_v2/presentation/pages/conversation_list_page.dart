@@ -299,10 +299,7 @@ class ConversationListPage extends ConsumerWidget {
       if (permissions.canCreateGroup) {
         menuItems.add(_AddMenuItem(
           icon: 'assets/im/ic_contacts.png',
-          iconSize: 20,
           label: '创建群聊',
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
           onTap: () {
             Navigator.of(context).pop();
             _createGroup(context, ref);
@@ -315,10 +312,7 @@ class ConversationListPage extends ConsumerWidget {
     if (_shouldShowContacts(ref)) {
       menuItems.add(_AddMenuItem(
         icon: 'assets/im/ic_create_group.png',
-        iconSize: 20,
         label: '通讯录',
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
         onTap: () {
           Navigator.of(context).pop();
           _navigateToContacts(context);
@@ -332,9 +326,8 @@ class ConversationListPage extends ConsumerWidget {
     const popupWidth = 120.0;
     const arrowSize = 7.0;
     final popupRight = overlay.size.width - buttonPosition.dx - buttonSize.width + 8;
-    // 使用屏幕坐标计算，确保紧贴按钮底部
-    final buttonGlobalPosition = button.localToGlobal(Offset.zero);
-    final popupTop = buttonGlobalPosition.dy + buttonSize.height;
+    // 使用 overlay 相对坐标，确保紧贴按钮底部
+    final popupTop = buttonPosition.dy + buttonSize.height;
 
     showDialog(
       context: context,
@@ -737,18 +730,12 @@ class ConversationListPage extends ConsumerWidget {
 class _AddMenuItem extends StatelessWidget {
   const _AddMenuItem({
     required this.icon,
-    required this.iconSize,
     required this.label,
-    required this.fontSize,
-    required this.fontWeight,
     required this.onTap,
   });
 
   final String icon;
-  final double iconSize;
   final String label;
-  final double fontSize;
-  final FontWeight fontWeight;
   final VoidCallback onTap;
 
   @override
@@ -757,24 +744,29 @@ class _AddMenuItem extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Image.asset(
-              icon,
-              width: iconSize,
-              height: iconSize,
-              color: Colors.white,
+            // 固定宽度容器，确保图标垂直对齐
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: Center(
+                child: Image.asset(
+                  icon,
+                  width: 20,
+                  height: 20,
+                  color: Colors.white,
+                ),
+              ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Text(
               label,
-              style: TextStyle(
-                fontSize: fontSize,
-                fontWeight: fontWeight,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
                 color: Colors.white,
-                height: 1.5,
               ),
             ),
           ],
