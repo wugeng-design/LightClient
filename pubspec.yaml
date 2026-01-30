@@ -231,6 +231,7 @@ flutter:
     - assets/images/community/
     - assets/workspace_icons/
     - assets/file_type_icons/
+    - assets/im/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

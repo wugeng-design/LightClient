@@ -266,7 +266,12 @@ class ConversationListPage extends ConsumerWidget {
   /// 构建 "+" 菜单（通讯录 + 创建群聊）
   Widget _buildAddMenu(BuildContext context, WidgetRef ref, ImColorScheme colors) {
     return PopupMenuButton<String>(
-      icon: Icon(Icons.add_circle_outline, color: colors.textPrimary),
+      icon: Image.asset(
+        'assets/im/ic_add.png',
+        width: 24,
+        height: 24,
+        color: colors.textPrimary,
+      ),
       tooltip: '添加',
       offset: const Offset(0, 50),
       shape: RoundedRectangleBorder(
@@ -297,9 +302,10 @@ class ConversationListPage extends ConsumerWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.group_add_outlined,
-                      size: 22,
+                    Image.asset(
+                      'assets/im/ic_create_group.png',
+                      width: 22,
+                      height: 22,
                       color: colors.textPrimary,
                     ),
                     const SizedBox(width: 12),
@@ -326,9 +332,10 @@ class ConversationListPage extends ConsumerWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.person_outline,
-                    size: 22,
+                  Image.asset(
+                    'assets/im/ic_contacts.png',
+                    width: 22,
+                    height: 22,
                     color: colors.textPrimary,
                   ),
                   const SizedBox(width: 12),
