@@ -241,10 +241,23 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
     }
   }
 
-  /// 从异常中提取错误消息
+  /// 从异常中提取错误消息（支持 i18n）
   String _extractErrorMessage(Object e) {
+    final l10n = AppLocalizations.of(context);
+
     if (e is AppError) {
-      return e.message;
+      // 根据错误码返回本地化消息
+      return switch (e.code) {
+        BusinessErrorCodes.authOldPasswordEmpty => l10n.enterCurrentPassword,
+        BusinessErrorCodes.authNewPasswordEmpty => l10n.enterNewPassword,
+        BusinessErrorCodes.authPasswordSameAsOld => l10n.passwordSameAsOld,
+        BusinessErrorCodes.authPasswordTooShort => l10n.passwordMinLength,
+        BusinessErrorCodes.authPasswordTooLong => l10n.passwordLengthRequirement,
+        BusinessErrorCodes.authPasswordNeedNumber => l10n.passwordNeedNumber,
+        BusinessErrorCodes.authPasswordNeedLetter => l10n.passwordNeedLetter,
+        BusinessErrorCodes.authPasswordNeedSpecial => l10n.passwordNeedSpecial,
+        _ => e.message, // 其他错误码使用默认消息
+      };
     }
     return e.toString().replaceFirst('Exception: ', '');
   }

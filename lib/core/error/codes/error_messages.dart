@@ -112,6 +112,14 @@ class ErrorMessages {
     BusinessErrorCodes.authVerificationCodeExpired: '验证码已过期',
     BusinessErrorCodes.authAccountNotActivated: '账户未激活',
     BusinessErrorCodes.authLoginMethodUnsupported: '登录方式不支持',
+    BusinessErrorCodes.authOldPasswordEmpty: '请输入旧密码',
+    BusinessErrorCodes.authNewPasswordEmpty: '请输入新密码',
+    BusinessErrorCodes.authPasswordSameAsOld: '新密码不能与旧密码相同',
+    BusinessErrorCodes.authPasswordTooShort: '密码长度不足',
+    BusinessErrorCodes.authPasswordTooLong: '密码长度超出限制',
+    BusinessErrorCodes.authPasswordNeedNumber: '密码必须包含数字',
+    BusinessErrorCodes.authPasswordNeedLetter: '密码必须包含字母',
+    BusinessErrorCodes.authPasswordNeedSpecial: '密码必须包含特殊字符',
 
     // =================================================================
     // 以下业务错误已注释，应使用 API 返回的错误消息

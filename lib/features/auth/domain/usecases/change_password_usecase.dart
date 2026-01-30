@@ -20,61 +20,37 @@ class ChangePasswordUseCase {
 
   void _validateInput(String oldPassword, String newPassword) {
     if (oldPassword.isEmpty) {
-      throw AppError.fromCode(
-        BusinessErrorCodes.authInvalidCredentials,
-        customMessage: '请输入旧密码',
-      );
+      throw AppError.fromCode(BusinessErrorCodes.authOldPasswordEmpty);
     }
 
     if (newPassword.isEmpty) {
-      throw AppError.fromCode(
-        BusinessErrorCodes.authInvalidCredentials,
-        customMessage: '请输入新密码',
-      );
+      throw AppError.fromCode(BusinessErrorCodes.authNewPasswordEmpty);
     }
 
     if (oldPassword == newPassword) {
-      throw AppError.fromCode(
-        BusinessErrorCodes.authInvalidCredentials,
-        customMessage: '新密码不能与旧密码相同',
-      );
+      throw AppError.fromCode(BusinessErrorCodes.authPasswordSameAsOld);
     }
   }
 
   void _validatePasswordStrength(String password) {
     if (password.length < 8) {
-      throw AppError.fromCode(
-        BusinessErrorCodes.authInvalidCredentials,
-        customMessage: '密码长度至少8位',
-      );
+      throw AppError.fromCode(BusinessErrorCodes.authPasswordTooShort);
     }
 
     if (password.length > 128) {
-      throw AppError.fromCode(
-        BusinessErrorCodes.authInvalidCredentials,
-        customMessage: '密码长度不能超过128位',
-      );
+      throw AppError.fromCode(BusinessErrorCodes.authPasswordTooLong);
     }
 
     if (!RegExp(r'[0-9]').hasMatch(password)) {
-      throw AppError.fromCode(
-        BusinessErrorCodes.authInvalidCredentials,
-        customMessage: '密码必须包含数字',
-      );
+      throw AppError.fromCode(BusinessErrorCodes.authPasswordNeedNumber);
     }
 
     if (!RegExp(r'[a-zA-Z]').hasMatch(password)) {
-      throw AppError.fromCode(
-        BusinessErrorCodes.authInvalidCredentials,
-        customMessage: '密码必须包含字母',
-      );
+      throw AppError.fromCode(BusinessErrorCodes.authPasswordNeedLetter);
     }
 
     if (!RegExp(r'[!@#$%^&*(),.?":{}|<>]').hasMatch(password)) {
-      throw AppError.fromCode(
-        BusinessErrorCodes.authInvalidCredentials,
-        customMessage: '密码必须包含特殊字符',
-      );
+      throw AppError.fromCode(BusinessErrorCodes.authPasswordNeedSpecial);
     }
   }
 }

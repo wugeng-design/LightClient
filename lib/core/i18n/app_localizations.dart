@@ -760,6 +760,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['pleaseConfirmPassword'] ?? '请确认新密码';
   String get passwordMismatch =>
       _localizedValues[locale.languageCode]?['passwordMismatch'] ?? '两次输入的密码不一致';
+  String get passwordSameAsOld =>
+      _localizedValues[locale.languageCode]?['passwordSameAsOld'] ?? '新密码不能与旧密码相同';
   String get passwordRequirements =>
       _localizedValues[locale.languageCode]?['passwordRequirements'] ?? '密码要求';
   String get passwordRequirementsList =>
@@ -1551,6 +1553,7 @@ class AppLocalizations {
       'confirmNewPassword': '确认新密码',
       'pleaseConfirmPassword': '请确认新密码',
       'passwordMismatch': '两次输入的密码不一致',
+      'passwordSameAsOld': '新密码不能与旧密码相同',
       'passwordRequirements': '密码要求',
       'passwordRequirementsList': '• 8-20个字符\n• 包含字母和数字\n• 包含特殊字符',
       'passwordChangeSuccess': '密码修改成功',
@@ -2011,6 +2014,7 @@ class AppLocalizations {
       'confirmNewPassword': 'Confirm New Password',
       'pleaseConfirmPassword': 'Please confirm your password',
       'passwordMismatch': 'Passwords do not match',
+      'passwordSameAsOld': 'New password cannot be the same as old password',
       'passwordRequirements': 'Password Requirements',
       'passwordRequirementsList': '• 8-20 characters\n• Contains letters and numbers\n• Contains special characters',
       'passwordChangeSuccess': 'Password changed successfully',

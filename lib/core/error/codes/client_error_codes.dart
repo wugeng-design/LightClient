@@ -174,6 +174,30 @@ class BusinessErrorCodes {
   /// 登录方式不支持 - 不支持的登录方式
   static const int authLoginMethodUnsupported = 30014;
 
+  /// 旧密码为空 - 未输入旧密码
+  static const int authOldPasswordEmpty = 30015;
+
+  /// 新密码为空 - 未输入新密码
+  static const int authNewPasswordEmpty = 30016;
+
+  /// 新密码与旧密码相同 - 新密码不能与旧密码相同
+  static const int authPasswordSameAsOld = 30017;
+
+  /// 密码过短 - 密码长度不足
+  static const int authPasswordTooShort = 30018;
+
+  /// 密码过长 - 密码长度超出限制
+  static const int authPasswordTooLong = 30019;
+
+  /// 密码缺少数字 - 密码必须包含数字
+  static const int authPasswordNeedNumber = 30020;
+
+  /// 密码缺少字母 - 密码必须包含字母
+  static const int authPasswordNeedLetter = 30021;
+
+  /// 密码缺少特殊字符 - 密码必须包含特殊字符
+  static const int authPasswordNeedSpecial = 30022;
+
   // =================================================================
   // 以下业务错误代码已注释，应使用 API 返回的错误消息
   // 如需要，可按需取消注释
