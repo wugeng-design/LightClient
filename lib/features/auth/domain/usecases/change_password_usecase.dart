@@ -22,21 +22,21 @@ class ChangePasswordUseCase {
     if (oldPassword.isEmpty) {
       throw AppError.fromCode(
         BusinessErrorCodes.authInvalidCredentials,
-        customMessage: 'Old password cannot be empty',
+        customMessage: '请输入旧密码',
       );
     }
 
     if (newPassword.isEmpty) {
       throw AppError.fromCode(
         BusinessErrorCodes.authInvalidCredentials,
-        customMessage: 'New password cannot be empty',
+        customMessage: '请输入新密码',
       );
     }
 
     if (oldPassword == newPassword) {
       throw AppError.fromCode(
         BusinessErrorCodes.authInvalidCredentials,
-        customMessage: 'New password cannot be the same as old password',
+        customMessage: '新密码不能与旧密码相同',
       );
     }
   }
@@ -45,35 +45,35 @@ class ChangePasswordUseCase {
     if (password.length < 8) {
       throw AppError.fromCode(
         BusinessErrorCodes.authInvalidCredentials,
-        customMessage: 'Password must be at least 8 characters',
+        customMessage: '密码长度至少8位',
       );
     }
 
     if (password.length > 128) {
       throw AppError.fromCode(
         BusinessErrorCodes.authInvalidCredentials,
-        customMessage: 'Password cannot exceed 128 characters',
+        customMessage: '密码长度不能超过128位',
       );
     }
 
     if (!RegExp(r'[0-9]').hasMatch(password)) {
       throw AppError.fromCode(
         BusinessErrorCodes.authInvalidCredentials,
-        customMessage: 'Password must contain at least one number',
+        customMessage: '密码必须包含数字',
       );
     }
 
     if (!RegExp(r'[a-zA-Z]').hasMatch(password)) {
       throw AppError.fromCode(
         BusinessErrorCodes.authInvalidCredentials,
-        customMessage: 'Password must contain at least one letter',
+        customMessage: '密码必须包含字母',
       );
     }
 
     if (!RegExp(r'[!@#$%^&*(),.?":{}|<>]').hasMatch(password)) {
       throw AppError.fromCode(
         BusinessErrorCodes.authInvalidCredentials,
-        customMessage: 'Password must contain at least one special character',
+        customMessage: '密码必须包含特殊字符',
       );
     }
   }
