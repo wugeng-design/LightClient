@@ -54,8 +54,12 @@ class CourseLessonItem extends StatelessWidget {
                             lesson.name,
                             style: AppTypography.bodyMedium.copyWith(
                               color: theme.textPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
                               height: 1.3,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
@@ -252,6 +256,7 @@ class _LessonAction extends ConsumerWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: color,
         foregroundColor: Colors.white,
+        elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
