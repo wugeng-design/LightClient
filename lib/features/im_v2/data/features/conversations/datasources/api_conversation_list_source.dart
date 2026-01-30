@@ -586,8 +586,11 @@ class ApiConversationListSource implements ConversationListDataSource {
   ///
   /// 同时返回社区信息（用于社区聚合显示）
   /// 注意：此方法不直接更新缓存，由调用者在成功后更新
+  ///
+  /// 🔧 修复：添加基于 JID 的去重，防止分页边界或 API 返回重复数据
   Future<_FetchResult> _fetchAllFromApi() async {
     final allConversations = <ConversationDto>[];
+    final seenJids = <String>{}; // 🔧 去重：已添加的 JID 集合
     final communities = <int, CommunityDto>{};
     int page = 1;
     const pageSize = 50;
@@ -611,7 +614,19 @@ class ApiConversationListSource implements ConversationListDataSource {
         break;
       }
 
-      allConversations.addAll(response.data);
+      // 🔧 去重：只添加未见过的会话
+      for (final conv in response.data) {
+        final normalizedJid = conv.roomBareJid.toLowerCase();
+        if (!seenJids.contains(normalizedJid)) {
+          seenJids.add(normalizedJid);
+          allConversations.add(conv);
+        } else {
+          imLogWarn(
+            '📋 ApiSource: 跳过重复会话 jid=$normalizedJid',
+            tag: 'DataSource',
+          );
+        }
+      }
 
       // 收集社区信息（通常只在第一页返回，但做增量收集更安全）
       for (final community in response.communities) {
