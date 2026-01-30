@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
+import 'class_monitor_learning_statistics_page.dart';
 import 'course_menu_page.dart';
 import 'create_homework_page.dart';
 import 'feedback_list_page.dart';
 import 'homework_list_page.dart';
+import 'learning_statistics_page.dart';
 import 'resource_center_page.dart';
+import 'student_learning_statistics_page.dart';
 import 'teaching_feedback_page.dart';
 
 /// 工作台/学习页面
@@ -72,7 +75,7 @@ class WorkspacePage extends ConsumerWidget {
           ? _buildLimitedView(context, ref, theme, l10n)
           : (isTeacher || isSeniorTeacher || isAdmin)
               ? _buildTeacherView(context, ref, theme, l10n, showViewFeedback)
-              : _buildStudentView(context, ref, theme, l10n),
+              : _buildStudentView(context, ref, theme, l10n, user),
     );
   }
 
@@ -176,6 +179,18 @@ class WorkspacePage extends ConsumerWidget {
                       );
                     },
                   ),
+                  // 学习统计按钮
+                  _buildIconButton(
+                    context: context,
+                    theme: theme,
+                    imageAsset: 'assets/workspace_icons/learning_statistics.png',
+                    label: l10n.workspaceLearningStats,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const LearningStatisticsPage()),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -230,7 +245,11 @@ class WorkspacePage extends ConsumerWidget {
     WidgetRef ref,
     AppThemeExtension theme,
     AppLocalizations l10n,
+    User user,
   ) {
+    // 检查是否是班长角色
+    // ignore: deprecated_member_use
+    final isClassMonitor = user.hasRole(UserRole.classMonitor);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Container(
@@ -280,6 +299,22 @@ class WorkspacePage extends ConsumerWidget {
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const ResourceCenterPage()),
+                    );
+                  },
+                ),
+                // 学习统计按钮
+                _buildIconButton(
+                  context: context,
+                  theme: theme,
+                  imageAsset: 'assets/workspace_icons/learning_statistics.png',
+                  label: l10n.workspaceLearningStats,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => isClassMonitor
+                            ? const ClassMonitorLearningStatisticsPage()
+                            : const StudentLearningStatisticsPage(),
+                      ),
                     );
                   },
                 ),
