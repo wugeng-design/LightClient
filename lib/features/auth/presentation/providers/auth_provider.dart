@@ -111,6 +111,12 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
         // Phase R27: Auth 不再主动命令 IM 连接
         // ImModuleManager 会监听 Auth 状态并自动初始化/连接
         // 依赖方向：IM → Auth（正确），而非 Auth → IM（倒置）
+        // 🔧 日志：显示用户角色信息（原始值 + 映射后的中文名称）
+        final rawRoles = session.user.roles.map((r) => r.value).join(', ');
+        final mappedRoles = session.user.roles.map((r) => '${r.value} → ${r.displayName}').join(', ');
+        Logger.info('AuthNotifier: 服务器返回角色: [$rawRoles]');
+        Logger.info('AuthNotifier: 角色映射: [$mappedRoles]');
+
         if (bareJid != null && bareJid.isNotEmpty) {
           Logger.info('AuthNotifier: 登录成功，bareJid=$bareJid (IM 将自动连接)');
         } else {
@@ -223,6 +229,12 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     _syncTokenToInterceptor();
 
     Logger.info('AuthNotifier: Login successful, isFirstLogin: ${session.isFirstLogin}');
+
+    // 🔧 日志：显示用户角色信息（原始值 + 映射后的中文名称）
+    final rawRoles = session.user.roles.map((r) => r.value).join(', ');
+    final mappedRoles = session.user.roles.map((r) => '${r.value} → ${r.displayName}').join(', ');
+    Logger.info('AuthNotifier: 服务器返回角色: [$rawRoles]');
+    Logger.info('AuthNotifier: 角色映射: [$mappedRoles]');
 
     // Phase R27: Auth 不再主动命令 IM 连接
     // ImModuleManager 会监听 Auth 状态并自动初始化/连接
