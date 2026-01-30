@@ -24,7 +24,7 @@ import '../../providers/group/group_members_provider.dart';
 import '../../theme/im_design_tokens.dart';
 import '../../widgets/base/im_avatar.dart';
 import '../contact/contact_detail_page.dart';
-import 'media_list_page.dart';
+// import 'media_list_page.dart'; // 媒体文件 - 单聊暂时隐藏
 import 'message_search_page.dart';
 
 /// 单聊设置页
@@ -214,13 +214,13 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
             onTap: _onSearchTap,
             colors: colors,
           ),
-          Divider(height: 1, indent: 16, color: colors.divider),
-          // 媒体文件
-          _buildNavigationTile(
-            title: l10n.mediaFiles,
-            onTap: _onMediaFilesTap,
-            colors: colors,
-          ),
+          // 媒体文件 - 单聊暂时隐藏
+          // Divider(height: 1, indent: 16, color: colors.divider),
+          // _buildNavigationTile(
+          //   title: l10n.mediaFiles,
+          //   onTap: _onMediaFilesTap,
+          //   colors: colors,
+          // ),
         ],
       ),
     );
@@ -376,17 +376,17 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
     );
   }
 
-  /// 媒体文件列表
-  void _onMediaFilesTap() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MediaListPage(
-          conversationBareJid: widget.conversation.id,
-          conversationName: widget.conversation.name,
-        ),
-      ),
-    );
-  }
+  /// 媒体文件列表 - 单聊暂时隐藏
+  // void _onMediaFilesTap() {
+  //   Navigator.of(context).push(
+  //     MaterialPageRoute(
+  //       builder: (_) => MediaListPage(
+  //         conversationBareJid: widget.conversation.id,
+  //         conversationName: widget.conversation.name,
+  //       ),
+  //     ),
+  //   );
+  // }
 
   /// 显示清空确认对话框
   Future<void> _showClearConfirmDialog(AppLocalizations l10n) async {
