@@ -298,8 +298,8 @@ class ConversationListPage extends ConsumerWidget {
       final permissions = ref.read(imPermissionsProvider);
       if (permissions.canCreateGroup) {
         menuItems.add(_AddMenuItem(
-          icon: 'assets/im/ic_create_group.png',
-          iconSize: 24,
+          icon: 'assets/im/ic_contacts.png',
+          iconSize: 20,
           label: '创建群聊',
           fontSize: 14,
           fontWeight: FontWeight.w500,
@@ -314,11 +314,11 @@ class ConversationListPage extends ConsumerWidget {
     // 通讯录（仅管理员）
     if (_shouldShowContacts(ref)) {
       menuItems.add(_AddMenuItem(
-        icon: 'assets/im/ic_contacts.png',
+        icon: 'assets/im/ic_create_group.png',
         iconSize: 20,
         label: '通讯录',
-        fontSize: 15,
-        fontWeight: FontWeight.w400,
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
         onTap: () {
           Navigator.of(context).pop();
           _navigateToContacts(context);
