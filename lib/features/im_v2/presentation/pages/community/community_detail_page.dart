@@ -210,7 +210,7 @@ class CommunityDetailPage extends ConsumerWidget {
 
   /// 构建类型图标头像
   ///
-  /// 社区类型图标（图标本身是圆形设计，不需要裁剪）
+  /// 社区类型图标，使用 ClipOval 裁剪为正圆
   Widget _buildTextAvatar(
     CommunityAggregateItem communityItem,
     ImColorScheme colors,
@@ -218,11 +218,13 @@ class CommunityDetailPage extends ConsumerWidget {
     const size = ImDesignTokens.avatarSizeMedium;
     final imagePath = _getTypeAvatarImagePath(communityItem);
 
-    return Image.asset(
-      imagePath,
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
+    return ClipOval(
+      child: Image.asset(
+        imagePath,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+      ),
     );
   }
 

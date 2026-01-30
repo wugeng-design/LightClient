@@ -294,7 +294,7 @@ class ConversationTile extends ConsumerWidget {
     // 是否有未读消息
     final hasUnread = conversation.unreadCount > 0;
 
-    // 系统通知：使用固定的通知图标（图标本身是圆形设计，不需要裁剪）
+    // 系统通知：使用固定的通知图标
     if (conversation.isSystemChat) {
       return SizedBox(
         width: size,
@@ -302,11 +302,13 @@ class ConversationTile extends ConsumerWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Image.asset(
-              'assets/images/community/ic_notication.png',
-              width: size,
-              height: size,
-              fit: BoxFit.contain,
+            ClipOval(
+              child: Image.asset(
+                'assets/images/community/ic_notication.png',
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
             ),
             // 未读红点
             if (hasUnread)
@@ -327,7 +329,7 @@ class ConversationTile extends ConsumerWidget {
       );
     }
 
-    // 公告群：始终使用固定的公告图标（图标本身是圆形设计，不需要裁剪）
+    // 公告群：始终使用固定的公告图标
     if (conversation.isAnnouncementGroup) {
       return SizedBox(
         width: size,
@@ -335,11 +337,13 @@ class ConversationTile extends ConsumerWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Image.asset(
-              'assets/images/community/ic_community_notified.png',
-              width: size,
-              height: size,
-              fit: BoxFit.contain,
+            ClipOval(
+              child: Image.asset(
+                'assets/images/community/ic_community_notified.png',
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
             ),
             // 未读红点
             if (hasUnread)
