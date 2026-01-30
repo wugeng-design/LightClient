@@ -126,7 +126,7 @@ class LessonLiveButton extends ConsumerWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        AppToast.error(context, '${l10n.openLiveFailed}: ${e.toString()}');
+        AppToast.error(context, e.toString().replaceFirst('Exception: ', ''));
       }
     }
   }

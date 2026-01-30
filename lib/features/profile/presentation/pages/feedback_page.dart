@@ -278,7 +278,7 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage> {
       }
     } catch (e) {
       if (mounted) {
-        AppToast.error(context, '${l10n.imageUploadFailed}: ${e.toString()}');
+        AppToast.error(context, e.toString().replaceFirst('Exception: ', ''));
       }
     } finally {
       if (mounted) setState(() => _isUploading = false);
@@ -318,7 +318,7 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage> {
       }
     } catch (e) {
       if (mounted) {
-        AppToast.warning(context, '${l10n.logUploadFailed}: ${e.toString()}');
+        AppToast.warning(context, e.toString().replaceFirst('Exception: ', ''));
       }
       setState(() => _includeLog = false);
     }
@@ -352,7 +352,7 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage> {
       }
     } catch (e) {
       if (mounted) {
-        AppToast.error(context, '${l10n.submitFailed}: ${e.toString()}');
+        AppToast.error(context, e.toString().replaceFirst('Exception: ', ''));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);

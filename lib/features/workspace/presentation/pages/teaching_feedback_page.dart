@@ -231,7 +231,7 @@ class _TeachingFeedbackPageState extends ConsumerState<TeachingFeedbackPage> {
       }
     } catch (e) {
       if (mounted) {
-        AppToast.error(context, '${l10n.submitFailed}: ${e.toString()}');
+        AppToast.error(context, e.toString().replaceFirst('Exception: ', ''));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
