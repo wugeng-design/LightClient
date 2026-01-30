@@ -267,15 +267,18 @@ class ConversationListPage extends ConsumerWidget {
   ///
   /// Figma 设计：深色背景弹窗 + 白色图标文字 + 顶部小三角
   Widget _buildAddMenu(BuildContext context, WidgetRef ref, ImColorScheme colors) {
-    return IconButton(
-      icon: Image.asset(
-        'assets/im/ic_add.png',
-        width: 24,
-        height: 24,
-        color: colors.textPrimary,
+    // 使用 Builder 获取按钮的正确 context，用于计算弹窗位置
+    return Builder(
+      builder: (buttonContext) => IconButton(
+        icon: Image.asset(
+          'assets/im/ic_add.png',
+          width: 24,
+          height: 24,
+          color: colors.textPrimary,
+        ),
+        tooltip: '添加',
+        onPressed: () => _showAddMenuPopup(buttonContext, ref),
       ),
-      tooltip: '添加',
-      onPressed: () => _showAddMenuPopup(context, ref),
     );
   }
 
