@@ -58,7 +58,7 @@ class HomeHeader extends ConsumerWidget {
                 const SizedBox(height: 2),
                 Text(
                   // 大使/教师/管理员显示"教学之旅"，学生显示"学习之旅"
-                  (user?.isTeacher ?? false) || (user?.isAdmin ?? false)
+                  (user?.isTeacher ?? false) || (user?.isAdmin ?? false) || (user?.isSeniorTeacher ?? false)
                       ? l10n.homeGreetingSubtitleTeaching
                       : l10n.homeGreetingSubtitle,
                   style: AppTypography.bodySmall.copyWith(

@@ -51,6 +51,12 @@ final isSeniorTeacherProvider = Provider<bool>((ref) {
   return user?.isSeniorTeacher ?? false;
 });
 
+/// 是否是班长 Provider
+final isClassMonitorProvider = Provider<bool>((ref) {
+  final user = ref.watch(currentUserProvider);
+  return user?.isClassMonitor ?? false;
+});
+
 /// 是否是后台员工 Provider
 final isBackendStaffProvider = Provider<bool>((ref) {
   final user = ref.watch(currentUserProvider);
@@ -102,6 +108,16 @@ class RoleUtils {
     return user?.isAdmin ?? false;
   }
 
+  /// 判断用户是否是高级教师（大使）
+  static bool isSeniorTeacher(User? user) {
+    return user?.isSeniorTeacher ?? false;
+  }
+
+  /// 判断用户是否是班长
+  static bool isClassMonitor(User? user) {
+    return user?.isClassMonitor ?? false;
+  }
+
   /// 判断用户是否是后台员工
   static bool isBackendStaff(User? user) {
     return user?.isBackendStaff ?? false;
@@ -130,7 +146,9 @@ class RoleUtils {
     if (user.isFinance) return '财务';
     if (user.isBackendStaff) return '后台员工';
     if (user.isOrgStaff) return '机构员工';
+    if (user.isSeniorTeacher) return '大使';
     if (user.isTeacher) return '教师';
+    if (user.isClassMonitor) return '班长';
     if (user.isStudent) return '学员';
     return '用户';
   }

@@ -65,10 +65,7 @@ class User extends Equatable {
   /// 检查用户是否是超级管理员
   bool get isSuperAdmin => hasRole(UserRole.superAdmin);
 
-  // ===== 向后兼容的废弃方法 =====
-
-  /// 检查用户是否是班长（已废弃）
-  @Deprecated('This role is deprecated')
+  /// 检查用户是否是班长
   bool get isClassMonitor => hasRole(UserRole.classMonitor);
 
   /// 检查用户是否是高级教师

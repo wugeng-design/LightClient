@@ -574,10 +574,10 @@ class _LessonDetailPageState extends ConsumerState<LessonDetailPage> {
     AppThemeExtension theme,
     AppLocalizations l10n,
   ) {
-    // 老师/管理员不显示作业提示（与 LessonActionUtils.getDetailPageConfig 保持一致）
+    // 老师/大使/管理员不显示作业提示（与 LessonActionUtils.getDetailPageConfig 保持一致）
     final user = ref.watch(currentUserProvider);
     final isTeacherOrAdmin =
-        (user?.isTeacher ?? false) || (user?.isAdmin ?? false);
+        (user?.isTeacher ?? false) || (user?.isAdmin ?? false) || (user?.isSeniorTeacher ?? false);
     if (isTeacherOrAdmin) {
       return const SizedBox.shrink();
     }

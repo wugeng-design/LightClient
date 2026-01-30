@@ -440,10 +440,10 @@ class HomeworkDetailPage extends ConsumerWidget {
   /// - 学员：显示提示文字和按钮
   /// - 预览模式：显示但按钮禁用
   Widget _buildBottomSection(BuildContext context, WidgetRef ref) {
-    // 角色判断：老师/管理员不显示底部区域
+    // 角色判断：老师/管理员/大使不显示底部区域
     final user = ref.watch(currentUserProvider);
     final isTeacherOrAdmin =
-        (user?.isTeacher ?? false) || (user?.isAdmin ?? false);
+        (user?.isTeacher ?? false) || (user?.isAdmin ?? false) || (user?.isSeniorTeacher ?? false);
 
     // 老师/管理员不显示底部提示和按钮
     if (isTeacherOrAdmin && !isPreviewMode) {

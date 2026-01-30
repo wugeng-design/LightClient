@@ -221,9 +221,9 @@ class _LessonAction extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
 
-    // 教师或管理员不显示操作按钮
+    // 教师、大使或管理员不显示操作按钮
     final isTeacherOrAdmin =
-        (user?.isTeacher ?? false) || (user?.isAdmin ?? false);
+        (user?.isTeacher ?? false) || (user?.isAdmin ?? false) || (user?.isSeniorTeacher ?? false);
     if (isTeacherOrAdmin) {
       return const SizedBox.shrink();
     }

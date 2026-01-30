@@ -19,8 +19,7 @@ enum UserRole {
   /// 高级教师
   seniorTeacher('senior_teacher'),
 
-  /// 班长（已废弃，保留用于向后兼容）
-  @Deprecated('This role is deprecated')
+  /// 班长
   classMonitor('class_monitor'),
 
   /// 后台员工

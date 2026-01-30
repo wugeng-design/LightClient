@@ -241,8 +241,8 @@ class CheckCanStartConversationUseCase {
       return (false, '不能与自己发起会话');
     }
 
-    // 老师/管理员可以与任何人聊天
-    if (currentUser!.isTeacher || currentUser!.isAdmin) {
+    // 老师/大使/管理员可以与任何人聊天
+    if (currentUser!.isTeacher || currentUser!.isAdmin || currentUser!.isSeniorTeacher) {
       return (true, null);
     }
 
