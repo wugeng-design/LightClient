@@ -186,60 +186,72 @@ class GroupAvatarLayout {
         }
 
       case 6:
-        // 六人：2x3（两行三列）
-        final size = (availableSize - gap * 2) / 3;
+        // 六人：2x3（两行三列），显式居中
+        final size6 = (availableSize - gap * 2) / 3;
+        final gridWidth6 = 3 * size6 + 2 * gap;
+        final gridHeight6 = 2 * size6 + gap;
+        final offsetX6 = (canvasSize - gridWidth6) / 2;
+        final offsetY6 = (canvasSize - gridHeight6) / 2;
         for (int row = 0; row < 2; row++) {
           for (int col = 0; col < 3; col++) {
             slots.add(AvatarSlot(
               rect: ui.Rect.fromLTWH(
-                padding + col * (size + gap),
-                padding + row * (size + gap),
-                size,
-                size,
+                offsetX6 + col * (size6 + gap),
+                offsetY6 + row * (size6 + gap),
+                size6,
+                size6,
               ),
-              cornerRadius: size * 0.1,
+              cornerRadius: size6 * 0.1,
             ));
           }
         }
 
       case 7:
-        // 七人：上1中3下3
-        final size = (availableSize - gap * 2) / 3;
-        // 第一行1个（居中）
-        final topX = (canvasSize - size) / 2;
+        // 七人：上1中3下3，显式居中
+        final size7 = (availableSize - gap * 2) / 3;
+        final gridWidth7 = 3 * size7 + 2 * gap;
+        final gridHeight7 = 3 * size7 + 2 * gap;
+        final offsetX7 = (canvasSize - gridWidth7) / 2;
+        final offsetY7 = (canvasSize - gridHeight7) / 2;
+        // 第一行1个（水平居中）
+        final topX7 = (canvasSize - size7) / 2;
         slots.add(AvatarSlot(
-          rect: ui.Rect.fromLTWH(topX, padding, size, size),
-          cornerRadius: size * 0.1,
+          rect: ui.Rect.fromLTWH(topX7, offsetY7, size7, size7),
+          cornerRadius: size7 * 0.1,
         ));
         // 第二、三行各3个
         for (int row = 1; row < 3; row++) {
           for (int col = 0; col < 3; col++) {
             slots.add(AvatarSlot(
               rect: ui.Rect.fromLTWH(
-                padding + col * (size + gap),
-                padding + row * (size + gap),
-                size,
-                size,
+                offsetX7 + col * (size7 + gap),
+                offsetY7 + row * (size7 + gap),
+                size7,
+                size7,
               ),
-              cornerRadius: size * 0.1,
+              cornerRadius: size7 * 0.1,
             ));
           }
         }
 
       case 8:
-        // 八人：上2中3下3
-        final size = (availableSize - gap * 2) / 3;
-        // 第一行2个（居中）
-        final topOffset = (availableSize - 2 * size - gap) / 2;
+        // 八人：上2中3下3，显式居中
+        final size8 = (availableSize - gap * 2) / 3;
+        final gridWidth8 = 3 * size8 + 2 * gap;
+        final gridHeight8 = 3 * size8 + 2 * gap;
+        final offsetX8 = (canvasSize - gridWidth8) / 2;
+        final offsetY8 = (canvasSize - gridHeight8) / 2;
+        // 第一行2个（水平居中）
+        final topOffset8 = (canvasSize - 2 * size8 - gap) / 2;
         for (int i = 0; i < 2; i++) {
           slots.add(AvatarSlot(
             rect: ui.Rect.fromLTWH(
-              padding + topOffset + i * (size + gap),
-              padding,
-              size,
-              size,
+              topOffset8 + i * (size8 + gap),
+              offsetY8,
+              size8,
+              size8,
             ),
-            cornerRadius: size * 0.1,
+            cornerRadius: size8 * 0.1,
           ));
         }
         // 第二、三行各3个
@@ -247,25 +259,28 @@ class GroupAvatarLayout {
           for (int col = 0; col < 3; col++) {
             slots.add(AvatarSlot(
               rect: ui.Rect.fromLTWH(
-                padding + col * (size + gap),
-                padding + row * (size + gap),
-                size,
-                size,
+                offsetX8 + col * (size8 + gap),
+                offsetY8 + row * (size8 + gap),
+                size8,
+                size8,
               ),
-              cornerRadius: size * 0.1,
+              cornerRadius: size8 * 0.1,
             ));
           }
         }
 
       default: // 9人
-        // 九人：3x3
+        // 九人：3x3，显式居中
         final size = (availableSize - gap * 2) / 3;
+        final gridWidth = 3 * size + 2 * gap;
+        final offsetX = (canvasSize - gridWidth) / 2;
+        final offsetY = (canvasSize - gridWidth) / 2;
         for (int row = 0; row < 3; row++) {
           for (int col = 0; col < 3; col++) {
             slots.add(AvatarSlot(
               rect: ui.Rect.fromLTWH(
-                padding + col * (size + gap),
-                padding + row * (size + gap),
+                offsetX + col * (size + gap),
+                offsetY + row * (size + gap),
                 size,
                 size,
               ),
