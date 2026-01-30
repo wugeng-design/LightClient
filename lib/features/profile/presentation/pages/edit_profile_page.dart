@@ -142,31 +142,22 @@ class EditProfilePage extends ConsumerWidget {
     );
   }
 
-  void _showLogoutDialog(
+  Future<void> _showLogoutDialog(
     BuildContext context,
     WidgetRef ref,
     AppLocalizations l10n,
-  ) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.logoutTitle),
-        content: Text(l10n.logoutMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              ref.read(authProvider.notifier).logout();
-            },
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: Text(l10n.confirm),
-          ),
-        ],
-      ),
+  ) async {
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.logoutTitle,
+      content: l10n.logoutMessage,
+      cancelText: l10n.cancel,
+      confirmText: l10n.confirm,
+      isDangerous: true,
     );
+
+    if (confirmed) {
+      ref.read(authProvider.notifier).logout();
+    }
   }
 }

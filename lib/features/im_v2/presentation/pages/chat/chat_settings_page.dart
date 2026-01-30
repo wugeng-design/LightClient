@@ -907,32 +907,19 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
   }
 
   /// 显示取消订阅确认对话框
-  void _showUnsubscribeConfirmDialog(String bareJid, AppLocalizations l10n) {
-    final colors = ImDesignTokens.colorSchemeOf(context);
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.unsubscribePresence),
-        content: Text(l10n.unsubscribeConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _onUnsubscribe(bareJid, l10n);
-            },
-            child: Text(
-              l10n.confirm,
-              style: TextStyle(color: colors.error),
-            ),
-          ),
-        ],
-      ),
+  Future<void> _showUnsubscribeConfirmDialog(String bareJid, AppLocalizations l10n) async {
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.unsubscribePresence,
+      content: l10n.unsubscribeConfirm,
+      cancelText: l10n.cancel,
+      confirmText: l10n.confirm,
+      isDangerous: true,
     );
+
+    if (confirmed) {
+      _onUnsubscribe(bareJid, l10n);
+    }
   }
 
   /// 取消订阅

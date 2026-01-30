@@ -208,27 +208,20 @@ class PendingSubscriptionsPage extends ConsumerWidget {
   }
 
   /// 批准所有请求
-  void _approveAll(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('确认'),
-        content: const Text('确定要通过所有好友请求吗？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ref.read(subscriptionActionsProvider).approveAll();
-              AppToast.success(context, '已通过所有请求');
-            },
-            child: const Text('确定'),
-          ),
-        ],
-      ),
+  Future<void> _approveAll(BuildContext context, WidgetRef ref) async {
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: '确认',
+      content: '确定要通过所有好友请求吗？',
+      cancelText: '取消',
+      confirmText: '确定',
     );
+
+    if (confirmed) {
+      ref.read(subscriptionActionsProvider).approveAll();
+      if (context.mounted) {
+        AppToast.success(context, '已通过所有请求');
+      }
+    }
   }
 }

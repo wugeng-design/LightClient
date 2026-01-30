@@ -204,26 +204,16 @@ class _DeviceManagementPageState extends ConsumerState<DeviceManagementPage> {
     ImColorScheme colors,
   ) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.logoutDevice),
-        content: Text(l10n.logoutDeviceConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(foregroundColor: colors.error),
-            child: Text(l10n.logoutDevice),
-          ),
-        ],
-      ),
+    final confirmed = await AppAlert.confirm(
+      context,
+      title: l10n.logoutDevice,
+      content: l10n.logoutDeviceConfirm,
+      cancelText: l10n.cancel,
+      confirmText: l10n.logoutDevice,
+      isDangerous: true,
     );
 
-    if (confirmed == true && context.mounted) {
+    if (confirmed && context.mounted) {
       setState(() => _isLoading = true);
       try {
         await ref

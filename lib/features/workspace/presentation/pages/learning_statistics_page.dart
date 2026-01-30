@@ -146,57 +146,15 @@ class LearningStatisticsPage extends ConsumerWidget {
       behavior: HitTestBehavior.opaque,
       child: Row(
         children: [
-          // 班级信息
+          // 班级名称
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 班级名称
-                Text(
-                  classItem.className,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: theme.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                // 课程名称 · 人数
-                Row(
-                  children: [
-                    if (classItem.courseName != null) ...[
-                      Flexible(
-                        child: Text(
-                          classItem.courseName!,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            color: theme.textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Text(
-                        ' · ',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w400,
-                          color: theme.textSecondary,
-                        ),
-                      ),
-                    ],
-                    Text(
-                      '${classItem.totalStudents}人',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w400,
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+            child: Text(
+              classItem.className,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: theme.textPrimary,
+              ),
             ),
           ),
           // 右箭头

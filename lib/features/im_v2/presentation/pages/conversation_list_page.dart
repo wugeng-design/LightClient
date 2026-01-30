@@ -264,8 +264,10 @@ class ConversationListPage extends ConsumerWidget {
   }
 
   /// 构建 "+" 菜单（通讯录 + 创建群聊）
+  ///
+  /// Figma 设计：深色背景弹窗 + 白色图标文字 + 顶部小三角
   Widget _buildAddMenu(BuildContext context, WidgetRef ref, ImColorScheme colors) {
-    return PopupMenuButton<String>(
+    return IconButton(
       icon: Image.asset(
         'assets/im/ic_add.png',
         width: 24,
@@ -273,87 +275,107 @@ class ConversationListPage extends ConsumerWidget {
         color: colors.textPrimary,
       ),
       tooltip: '添加',
-      offset: const Offset(0, 50),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-      ),
-      onSelected: (value) {
-        switch (value) {
-          case 'contacts':
-            _navigateToContacts(context);
-            break;
-          case 'create_group':
+      onPressed: () => _showAddMenuPopup(context, ref),
+    );
+  }
+
+  /// 显示自定义深色弹窗菜单
+  void _showAddMenuPopup(BuildContext context, WidgetRef ref) {
+    final RenderBox button = context.findRenderObject() as RenderBox;
+    final RenderBox overlay = Navigator.of(context).overlay!.context.findRenderObject() as RenderBox;
+    final buttonPosition = button.localToGlobal(Offset.zero, ancestor: overlay);
+    final buttonSize = button.size;
+
+    // 构建菜单项
+    final menuItems = <_AddMenuItem>[];
+
+    // 创建群聊（仅 apiIncremental 模式 + 有权限）
+    final mode = ref.read(conversationListDataSourceModeProvider);
+    if (mode == DataSourceMode.apiIncremental) {
+      final permissions = ref.read(imPermissionsProvider);
+      if (permissions.canCreateGroup) {
+        menuItems.add(_AddMenuItem(
+          icon: 'assets/im/ic_create_group.png',
+          iconSize: 24,
+          label: '创建群聊',
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          onTap: () {
+            Navigator.of(context).pop();
             _createGroup(context, ref);
-            break;
-        }
-      },
-      itemBuilder: (context) {
-        final items = <PopupMenuEntry<String>>[];
+          },
+        ));
+      }
+    }
 
-        // 创建群聊（仅 apiIncremental 模式 + 有权限）
-        final mode = ref.watch(conversationListDataSourceModeProvider);
-        if (mode == DataSourceMode.apiIncremental) {
-          final permissions = ref.watch(imPermissionsProvider);
-          if (permissions.canCreateGroup) {
-            items.add(
-              PopupMenuItem<String>(
-                value: 'create_group',
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Image.asset(
-                      'assets/im/ic_create_group.png',
-                      width: 22,
-                      height: 22,
-                      color: colors.textPrimary,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      '创建群聊',
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-        }
+    // 通讯录（仅管理员）
+    if (_shouldShowContacts(ref)) {
+      menuItems.add(_AddMenuItem(
+        icon: 'assets/im/ic_contacts.png',
+        iconSize: 20,
+        label: '通讯录',
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+        onTap: () {
+          Navigator.of(context).pop();
+          _navigateToContacts(context);
+        },
+      ));
+    }
 
-        // 通讯录（仅管理员）
-        if (_shouldShowContacts(ref)) {
-          items.add(
-            PopupMenuItem<String>(
-              value: 'contacts',
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image.asset(
-                    'assets/im/ic_contacts.png',
-                    width: 22,
-                    height: 22,
-                    color: colors.textPrimary,
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    '通讯录',
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
+    if (menuItems.isEmpty) return;
+
+    // 计算弹窗位置（按钮下方，右对齐）
+    const popupWidth = 120.0;
+    const arrowSize = 7.0;
+    final popupRight = overlay.size.width - buttonPosition.dx - buttonSize.width + 8;
+    final popupTop = buttonPosition.dy + buttonSize.height + 4;
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.transparent,
+      builder: (context) => Stack(
+        children: [
+          // 点击空白处关闭
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).pop(),
+              behavior: HitTestBehavior.opaque,
+              child: const SizedBox.expand(),
             ),
-          );
-        }
-
-        return items;
-      },
+          ),
+          // 弹窗内容
+          Positioned(
+            top: popupTop,
+            right: popupRight,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                // 小三角
+                Padding(
+                  padding: const EdgeInsets.only(right: 14),
+                  child: CustomPaint(
+                    size: const Size(arrowSize, arrowSize - 1),
+                    painter: _TrianglePainter(color: const Color(0xFF222222).withValues(alpha: 0.9)),
+                  ),
+                ),
+                // 菜单主体
+                Container(
+                  width: popupWidth,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF222222).withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: menuItems,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -704,4 +726,80 @@ class ConversationListPage extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// 添加菜单项（Figma 设计：深色背景 + 白色图标文字）
+class _AddMenuItem extends StatelessWidget {
+  const _AddMenuItem({
+    required this.icon,
+    required this.iconSize,
+    required this.label,
+    required this.fontSize,
+    required this.fontWeight,
+    required this.onTap,
+  });
+
+  final String icon;
+  final double iconSize;
+  final String label;
+  final double fontSize;
+  final FontWeight fontWeight;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Image.asset(
+              icon,
+              width: iconSize,
+              height: iconSize,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 10),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: fontWeight,
+                color: Colors.white,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 小三角绘制器（向上的三角形）
+class _TrianglePainter extends CustomPainter {
+  _TrianglePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    final path = Path()
+      ..moveTo(size.width / 2, 0)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
