@@ -214,12 +214,12 @@ class GroupAvatarComposer {
         // 保存画布状态
         canvas.save();
 
-        // 裁剪为圆角矩形
-        final rrect = ui.RRect.fromRectAndRadius(
-          slot.rect,
-          ui.Radius.circular(slot.cornerRadius),
-        );
-        canvas.clipRRect(rrect);
+        // 裁剪为正圆形（与外层 ClipOval 保持一致）
+        final center = slot.rect.center;
+        final radius = slot.rect.width / 2;
+        canvas.clipPath(ui.Path()..addOval(
+          ui.Rect.fromCircle(center: center, radius: radius),
+        ));
 
         if (imageData != null) {
           // 绘制头像图片
