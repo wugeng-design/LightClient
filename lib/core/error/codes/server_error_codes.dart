@@ -78,3 +78,43 @@ class ServerAuthErrorCodes {
   /// 判断是否需要重新登录
   static bool needsReLogin(int code) => code == refreshTokenInvalid;
 }
+
+// =============================================================================
+// 服务器错误码消息映射
+// =============================================================================
+
+/// 服务器错误码消息映射
+///
+/// 某些服务器错误码的 msg 不够友好，需要客户端映射为用户可理解的消息
+class ServerErrorMessages {
+  /// 错误码到用户友好消息的映射
+  static const Map<int, String> _messages = {
+    // 用户模块
+    ServerUserErrorCodes.userInvalid: '用户不存在',
+    ServerUserErrorCodes.userNotRight: '用户名或密码不正确',
+    ServerUserErrorCodes.userNotActive: '用户未激活',
+    ServerUserErrorCodes.userPassNotRight: '密码不正确',
+  };
+
+  /// 获取用户友好的错误消息
+  ///
+  /// [code] 服务器错误码
+  /// [serverMsg] 服务器返回的原始消息
+  /// [defaultMsg] 默认消息（当无映射且服务器消息为空时使用）
+  ///
+  /// 优先级：映射消息 > 服务器消息 > 默认消息
+  static String getMessage(int code, String serverMsg, [String defaultMsg = '操作失败']) {
+    // 优先使用映射的消息
+    if (_messages.containsKey(code)) {
+      return _messages[code]!;
+    }
+
+    // 其次使用服务器返回的消息
+    if (serverMsg.isNotEmpty) {
+      return serverMsg;
+    }
+
+    // 最后使用默认消息
+    return defaultMsg;
+  }
+}
