@@ -82,7 +82,7 @@ class CommunityTile extends ConsumerWidget {
 
   /// 构建类型图标头像
   ///
-  /// 圆形，使用 PNG 图片资源
+  /// 社区类型图标（图标本身是圆形设计，不需要裁剪）
   /// 有未读消息时在右上角显示红点
   Widget _buildTextAvatar(ImColorScheme colors) {
     const size = ImDesignTokens.avatarSizeMedium;
@@ -95,13 +95,11 @@ class CommunityTile extends ConsumerWidget {
       child: Stack(
         clipBehavior: Clip.none, // 允许红点超出边界
         children: [
-          ClipOval(
-            child: Image.asset(
-              imagePath,
-              width: size,
-              height: size,
-              fit: BoxFit.contain,
-            ),
+          Image.asset(
+            imagePath,
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
           ),
           // 未读红点（微信风格）
           if (hasUnread)
