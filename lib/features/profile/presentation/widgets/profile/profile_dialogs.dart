@@ -39,55 +39,106 @@ class ProfileDialogs {
     AppLocalizations l10n,
   ) {
     final currentLocale = ref.read(localeProvider);
+    const primaryBlue = Color(0xFF166FFF);
+    const textDark = Color(0xFF222222);
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.selectLanguage),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            RadioGroup<String>(
-              groupValue: currentLocale.languageCode,
-              onChanged: (String? value) {
-                if (value == 'zh') {
-                  ref
-                      .read(localeProvider.notifier)
-                      .changeLocale(const Locale('zh', 'CN'));
-                } else if (value == 'en') {
-                  ref
-                      .read(localeProvider.notifier)
-                      .changeLocale(const Locale('en', 'US'));
-                }
-                Navigator.of(context).pop();
-              },
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    title: Text(l10n.languageChinese),
-                    leading: Radio<String>(value: 'zh'),
-                    onTap: () {
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        elevation: 0,
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+        child: SizedBox(
+          width: 284,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // 标题
+                Text(
+                  l10n.selectLanguage,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: textDark,
+                    height: 1.375,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 选项列表
+                RadioGroup<String>(
+                  groupValue: currentLocale.languageCode,
+                  onChanged: (String? value) {
+                    if (value == 'zh') {
                       ref
                           .read(localeProvider.notifier)
                           .changeLocale(const Locale('zh', 'CN'));
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                  ListTile(
-                    title: Text(l10n.languageEnglish),
-                    leading: Radio<String>(value: 'en'),
-                    onTap: () {
+                    } else if (value == 'en') {
                       ref
                           .read(localeProvider.notifier)
                           .changeLocale(const Locale('en', 'US'));
-                      Navigator.of(context).pop();
-                    },
+                    }
+                    Navigator.of(dialogContext).pop();
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        title: Text(
+                          l10n.languageChinese,
+                          style: const TextStyle(color: textDark),
+                        ),
+                        leading: Radio<String>(value: 'zh'),
+                        onTap: () {
+                          ref
+                              .read(localeProvider.notifier)
+                              .changeLocale(const Locale('zh', 'CN'));
+                          Navigator.of(dialogContext).pop();
+                        },
+                      ),
+                      ListTile(
+                        title: Text(
+                          l10n.languageEnglish,
+                          style: const TextStyle(color: textDark),
+                        ),
+                        leading: Radio<String>(value: 'en'),
+                        onTap: () {
+                          ref
+                              .read(localeProvider.notifier)
+                              .changeLocale(const Locale('en', 'US'));
+                          Navigator.of(dialogContext).pop();
+                        },
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 8),
+                // 取消按钮
+                GestureDetector(
+                  onTap: () => Navigator.of(dialogContext).pop(),
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    height: 44,
+                    alignment: Alignment.center,
+                    child: Text(
+                      l10n.cancel,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: primaryBlue,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -101,54 +152,107 @@ class ProfileDialogs {
   ) {
     final themeState = ref.read(themeProvider);
     final currentThemeMode = themeState.themeMode;
+    const primaryBlue = Color(0xFF166FFF);
+    const textDark = Color(0xFF222222);
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.selectTheme),
-        content: RadioGroup<ThemeMode>(
-          groupValue: currentThemeMode,
-          onChanged: (ThemeMode? value) {
-            if (value == null) return;
-            switch (value) {
-              case ThemeMode.light:
-                ref.read(themeProvider.notifier).setLightTheme();
-              case ThemeMode.dark:
-                ref.read(themeProvider.notifier).setDarkTheme();
-              case ThemeMode.system:
-                ref.read(themeProvider.notifier).setSystemTheme();
-            }
-            Navigator.of(context).pop();
-          },
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text(l10n.themeLight),
-                leading: Radio<ThemeMode>(value: ThemeMode.light),
-                onTap: () {
-                  ref.read(themeProvider.notifier).setLightTheme();
-                  Navigator.of(context).pop();
-                },
-              ),
-              // 深色模式和跟随系统已隐藏
-              // ListTile(
-              //   title: Text(l10n.themeDark),
-              //   leading: Radio<ThemeMode>(value: ThemeMode.dark),
-              //   onTap: () {
-              //     ref.read(themeProvider.notifier).setDarkTheme();
-              //     Navigator.of(context).pop();
-              //   },
-              // ),
-              // ListTile(
-              //   title: Text(l10n.themeSystem),
-              //   leading: Radio<ThemeMode>(value: ThemeMode.system),
-              //   onTap: () {
-              //     ref.read(themeProvider.notifier).setSystemTheme();
-              //     Navigator.of(context).pop();
-              //   },
-              // ),
-            ],
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        elevation: 0,
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+        child: SizedBox(
+          width: 284,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // 标题
+                Text(
+                  l10n.selectTheme,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: textDark,
+                    height: 1.375,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 选项列表
+                RadioGroup<ThemeMode>(
+                  groupValue: currentThemeMode,
+                  onChanged: (ThemeMode? value) {
+                    if (value == null) return;
+                    switch (value) {
+                      case ThemeMode.light:
+                        ref.read(themeProvider.notifier).setLightTheme();
+                      case ThemeMode.dark:
+                        ref.read(themeProvider.notifier).setDarkTheme();
+                      case ThemeMode.system:
+                        ref.read(themeProvider.notifier).setSystemTheme();
+                    }
+                    Navigator.of(dialogContext).pop();
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        title: Text(
+                          l10n.themeLight,
+                          style: const TextStyle(color: textDark),
+                        ),
+                        leading: Radio<ThemeMode>(value: ThemeMode.light),
+                        onTap: () {
+                          ref.read(themeProvider.notifier).setLightTheme();
+                          Navigator.of(dialogContext).pop();
+                        },
+                      ),
+                      // 深色模式和跟随系统已隐藏
+                      // ListTile(
+                      //   title: Text(l10n.themeDark),
+                      //   leading: Radio<ThemeMode>(value: ThemeMode.dark),
+                      //   onTap: () {
+                      //     ref.read(themeProvider.notifier).setDarkTheme();
+                      //     Navigator.of(dialogContext).pop();
+                      //   },
+                      // ),
+                      // ListTile(
+                      //   title: Text(l10n.themeSystem),
+                      //   leading: Radio<ThemeMode>(value: ThemeMode.system),
+                      //   onTap: () {
+                      //     ref.read(themeProvider.notifier).setSystemTheme();
+                      //     Navigator.of(dialogContext).pop();
+                      //   },
+                      // ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                // 取消按钮
+                GestureDetector(
+                  onTap: () => Navigator.of(dialogContext).pop(),
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    height: 44,
+                    alignment: Alignment.center,
+                    child: Text(
+                      l10n.cancel,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: primaryBlue,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -283,39 +387,113 @@ class _ClearCacheDialogState extends State<_ClearCacheDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.l10n.clearCache),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(widget.l10n.clearCacheMessage),
-          const SizedBox(height: 16),
-          if (_isLoading)
-            const Center(child: CircularProgressIndicator())
-          else if (_usage != null)
-            _buildCacheInfo()
-          else
-            Text(widget.l10n.cacheCalculationFailed),
-        ],
+    const primaryBlue = Color(0xFF166FFF);
+    const dangerRed = Color(0xFFE53935);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
       ),
-      actions: [
-        TextButton(
-          onPressed: _isClearing ? null : () => Navigator.of(context).pop(),
-          child: Text(widget.l10n.cancel),
+      elevation: 0,
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+      child: SizedBox(
+        width: 284,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // 标题
+              Text(
+                widget.l10n.clearCache,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: textDark,
+                  height: 1.375,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              // 内容
+              Text(
+                widget.l10n.clearCacheMessage,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  color: textSecondary,
+                  height: 1.57,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              if (_isLoading)
+                const Center(child: CircularProgressIndicator())
+              else if (_usage != null)
+                _buildCacheInfo()
+              else
+                Text(
+                  widget.l10n.cacheCalculationFailed,
+                  style: const TextStyle(color: textSecondary),
+                ),
+              const SizedBox(height: 16),
+              // 按钮行
+              Row(
+                children: [
+                  // 取消按钮
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _isClearing ? null : () => Navigator.of(context).pop(),
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: Text(
+                          widget.l10n.cancel,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: _isClearing ? textSecondary : primaryBlue,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // 清理按钮
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _isClearing || _isLoading ? null : _clearCache,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: _isClearing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Text(
+                                widget.l10n.clearCache,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                  color: _isLoading ? textSecondary : dangerRed,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        TextButton(
-          onPressed: _isClearing || _isLoading ? null : _clearCache,
-          style: TextButton.styleFrom(foregroundColor: Colors.red),
-          child: _isClearing
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(widget.l10n.clearCache),
-        ),
-      ],
+      ),
     );
   }
 
@@ -408,32 +586,109 @@ class _ClearAllDataDialogState extends State<_ClearAllDataDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Row(
-        children: [
-          const Icon(Icons.warning, color: Colors.red),
-          const SizedBox(width: 8),
-          Text(widget.l10n.clearAllData),
-        ],
+    const primaryBlue = Color(0xFF166FFF);
+    const dangerRed = Color(0xFFE53935);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
       ),
-      content: Text(widget.l10n.clearAllDataMessage),
-      actions: [
-        TextButton(
-          onPressed: _isClearing ? null : () => Navigator.of(context).pop(),
-          child: Text(widget.l10n.cancel),
+      elevation: 0,
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+      child: SizedBox(
+        width: 284,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // 标题带图标
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.warning, color: dangerRed, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    widget.l10n.clearAllData,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: textDark,
+                      height: 1.375,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              // 内容
+              Text(
+                widget.l10n.clearAllDataMessage,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  color: textSecondary,
+                  height: 1.57,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              // 按钮行
+              Row(
+                children: [
+                  // 取消按钮
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _isClearing ? null : () => Navigator.of(context).pop(),
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: Text(
+                          widget.l10n.cancel,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: _isClearing ? textSecondary : primaryBlue,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // 确认按钮
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _isClearing ? null : _clearAllData,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: _isClearing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Text(
+                                widget.l10n.confirm,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                  color: dangerRed,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        TextButton(
-          onPressed: _isClearing ? null : _clearAllData,
-          style: TextButton.styleFrom(foregroundColor: Colors.red),
-          child: _isClearing
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(widget.l10n.confirm),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -505,54 +760,126 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Row(
-        children: [
-          const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 28),
-          const SizedBox(width: 8),
-          Text(widget.l10n.deleteAccountTitle),
-        ],
+    const primaryBlue = Color(0xFF166FFF);
+    const dangerRed = Color(0xFFE53935);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.l10n.deleteAccountWarning,
-            style: const TextStyle(height: 1.5),
+      elevation: 0,
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+      child: SizedBox(
+        width: 284,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // 标题带图标
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.warning_amber_rounded, color: dangerRed, size: 24),
+                  const SizedBox(width: 8),
+                  Text(
+                    widget.l10n.deleteAccountTitle,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: textDark,
+                      height: 1.375,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              // 警告内容
+              Text(
+                widget.l10n.deleteAccountWarning,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  color: textSecondary,
+                  height: 1.57,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              // 输入框
+              TextField(
+                controller: _controller,
+                enabled: !_isDeleting,
+                decoration: InputDecoration(
+                  hintText: widget.l10n.deleteAccountInputHint,
+                  hintStyle: const TextStyle(color: textSecondary),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  errorText: _controller.text.isNotEmpty && !_isValid
+                      ? widget.l10n.deleteAccountInputMismatch
+                      : null,
+                ),
+                autofocus: true,
+              ),
+              const SizedBox(height: 16),
+              // 按钮行
+              Row(
+                children: [
+                  // 取消按钮
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _isDeleting ? null : () => Navigator.of(context).pop(),
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: Text(
+                          widget.l10n.cancel,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: _isDeleting ? textSecondary : primaryBlue,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // 删除按钮
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _isDeleting || !_isValid ? null : _deleteAccount,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: _isDeleting
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Text(
+                                widget.l10n.deleteAccountConfirm,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                  color: !_isValid ? textSecondary : dangerRed,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _controller,
-            enabled: !_isDeleting,
-            decoration: InputDecoration(
-              hintText: widget.l10n.deleteAccountInputHint,
-              border: const OutlineInputBorder(),
-              errorText: _controller.text.isNotEmpty && !_isValid
-                  ? widget.l10n.deleteAccountInputMismatch
-                  : null,
-            ),
-            autofocus: true,
-          ),
-        ],
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _isDeleting ? null : () => Navigator.of(context).pop(),
-          child: Text(widget.l10n.cancel),
-        ),
-        TextButton(
-          onPressed: _isDeleting || !_isValid ? null : _deleteAccount,
-          style: TextButton.styleFrom(foregroundColor: Colors.red),
-          child: _isDeleting
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(widget.l10n.deleteAccountConfirm),
-        ),
-      ],
     );
   }
 }
