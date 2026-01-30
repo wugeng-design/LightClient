@@ -431,8 +431,8 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
               children: [
                 // 封面图（优先使用缩略图，否则显示占位符）
                 _buildThumbnail(colors),
-                // 下载进度或播放按钮（上传中时不显示）
-                if (widget.uploadTaskId == null) _buildCenterOverlay(colors),
+                // 下载进度或播放按钮（始终存在，上传时被遮罩覆盖，遮罩淡出后自然显示）
+                _buildCenterOverlay(colors),
                 // 时长标签
                 if (_durationMs != null || widget.message.text != null)
                   Positioned(

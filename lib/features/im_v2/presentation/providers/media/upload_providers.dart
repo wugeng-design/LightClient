@@ -204,13 +204,22 @@ class UploadTasksNotifier extends StateNotifier<UploadTasksState> {
 
   /// 更新上传进度
   ///
-  /// 只更新内存状态，不写数据库（高频操作）
+  /// 🔧 优化：每 10% 持久化一次进度到数据库
+  /// 这样退出页面再进入时可以恢复之前的进度，而不是显示 0%
   void updateProgress(String messageId, double progress) {
     final existing = state[messageId];
     if (existing != null) {
+      // 1. 更新内存状态
       final newState = Map<String, UploadTask>.from(state);
       newState[messageId] = existing.copyWith(progress: progress);
       state = newState;
+
+      // 2. 每 10% 持久化一次（避免频繁写数据库）
+      final oldBucket = (existing.progress * 10).floor();
+      final newBucket = (progress * 10).floor();
+      if (newBucket > oldBucket) {
+        unawaited(_dao.updateProgress(messageId, progress));
+      }
     }
   }
 

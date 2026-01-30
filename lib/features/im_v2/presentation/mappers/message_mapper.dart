@@ -186,8 +186,10 @@ class MessageMapper {
 
     // Phase 20: uploadTaskId 用于追踪上传状态
     // 使用 message.id 作为上传任务的追踪 ID（不是 MAM stanzaId）
-    // 只有 sending 状态的消息才需要显示上传进度
-    if (imMessage.status == MessageStatus.sending) {
+    // 🔧 只有 sending 状态且没有 fileUrl（未上传完成）的消息才显示上传进度
+    // 这样即使上传任务记录残留，有 fileUrl 的消息也不会显示上传遮罩
+    if (imMessage.status == MessageStatus.sending &&
+        (imMessage.media?.fileUrl == null || imMessage.media!.fileUrl.isEmpty)) {
       metadata['uploadTaskId'] = imMessage.id;
     }
 
@@ -238,8 +240,9 @@ class MessageMapper {
 
     // Phase 20: uploadTaskId 用于追踪上传状态
     // 使用 message.id 作为上传任务的追踪 ID（不是 MAM stanzaId）
-    // 只有 sending 状态的消息才需要显示上传进度
-    if (imMessage.status == MessageStatus.sending) {
+    // 🔧 只有 sending 状态且没有 fileUrl（未上传完成）的消息才显示上传进度
+    if (imMessage.status == MessageStatus.sending &&
+        (imMessage.media?.fileUrl == null || imMessage.media!.fileUrl.isEmpty)) {
       metadata['uploadTaskId'] = imMessage.id;
     }
 
