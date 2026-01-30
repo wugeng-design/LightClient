@@ -328,6 +328,7 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     } catch (e) {
       Logger.error('AuthNotifier: Password change failed', error: e);
       state = state.copyWith(isOperationLoading: false, error: e.toString());
+      rethrow;
     }
   }
 

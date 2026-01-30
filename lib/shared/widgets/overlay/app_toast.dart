@@ -229,7 +229,7 @@ class AppToast {
         );
       case ToastType.error:
         return const _ToastConfig(
-          backgroundColor: Color(0xFFE53935),
+          backgroundColor: Color(0xFF616161),  // 灰色
           iconColor: Colors.white,
           icon: Icons.error_outline,
         );

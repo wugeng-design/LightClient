@@ -67,10 +67,23 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
     required String oldPassword,
     required String newPassword,
   }) async {
-    await _dio.post<Map<String, dynamic>>(
+    final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/users/change-password',
       data: {'oldPassword': oldPassword, 'newPassword': newPassword},
     );
+
+    if (response.data == null) {
+      throw Exception('服务器无响应');
+    }
+
+    final apiResponse = ApiResponse<void>.fromJson(
+      response.data!,
+      (_) {},
+    );
+
+    if (!apiResponse.isSuccess) {
+      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '密码修改失败');
+    }
   }
 
   @override
@@ -104,7 +117,7 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
     required String verificationCode,
     required String newPassword,
   }) async {
-    await _dio.post<Map<String, dynamic>>(
+    final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/auth/reset-password',
       data: {
         'email': email,
@@ -112,6 +125,19 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
         'newPassword': newPassword,
       },
     );
+
+    if (response.data == null) {
+      throw Exception('服务器无响应');
+    }
+
+    final apiResponse = ApiResponse<void>.fromJson(
+      response.data!,
+      (_) {},
+    );
+
+    if (!apiResponse.isSuccess) {
+      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '密码重置失败');
+    }
   }
 
   @override

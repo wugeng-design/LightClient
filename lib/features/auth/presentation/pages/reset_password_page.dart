@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/error/app_error.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/widgets/overlay/overlay.dart';
 import '../providers/auth_provider.dart';
@@ -75,12 +76,17 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSendingCode = false);
-        AppToast.error(
-          context,
-          '${AppLocalizations.of(context).sendVerificationCodeFailed}: ${e.toString()}',
-        );
+        AppToast.error(context, _extractErrorMessage(e));
       }
     }
+  }
+
+  /// 从异常中提取错误消息
+  String _extractErrorMessage(Object e) {
+    if (e is AppError) {
+      return e.message;
+    }
+    return e.toString().replaceFirst('Exception: ', '');
   }
 
   void _startCountdown() {
@@ -118,10 +124,7 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
     } catch (e) {
       if (mounted) {
         setState(() => _isResetting = false);
-        AppToast.error(
-          context,
-          '${AppLocalizations.of(context).passwordResetFailed}: ${e.toString()}',
-        );
+        AppToast.error(context, _extractErrorMessage(e));
       }
     }
   }
@@ -275,21 +278,18 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
             FormLabelRow(text: l10n.email, icon: Icons.email_outlined),
             SizedBox(height: emailLabelToInput),
             // 邮箱输入框
-            SizedBox(
-              height: 50,
-              child: TextFormField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                style: const TextStyle(fontSize: 17, color: ResetPasswordColors.textDark),
-                decoration: AuthInputDecoration.basic(hint: l10n.emailHint),
-                validator: (value) {
-                  if (value == null || value.isEmpty) return l10n.emailRequired;
-                  if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(value)) {
-                    return l10n.emailInvalid;
-                  }
-                  return null;
-                },
-              ),
+            TextFormField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              style: const TextStyle(fontSize: 17, color: ResetPasswordColors.textDark),
+              decoration: AuthInputDecoration.basic(hint: l10n.emailHint),
+              validator: (value) {
+                if (value == null || value.isEmpty) return l10n.emailRequired;
+                if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(value)) {
+                  return l10n.emailInvalid;
+                }
+                return null;
+              },
             ),
             SizedBox(height: emailInputToCodeLabel),
 
@@ -297,28 +297,25 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
             FormLabelRow(text: l10n.verificationCode, icon: Icons.verified_user_outlined),
             SizedBox(height: codeLabelToInput),
             // 验证码输入框（带获取验证码按钮）
-            SizedBox(
-              height: 50,
-              child: TextFormField(
-                controller: _verificationCodeController,
-                keyboardType: TextInputType.number,
-                style: const TextStyle(fontSize: 17, color: ResetPasswordColors.textDark),
-                decoration: AuthInputDecoration.withSuffix(
-                  hint: l10n.emailHint,
-                  suffix: GetVerificationCodeButton(
-                    countdownSeconds: _countdownSeconds,
-                    isSending: _isSendingCode,
-                    buttonText: l10n.getVerificationCode,
-                    onPressed: _sendVerificationCode,
-                  ),
+            TextFormField(
+              controller: _verificationCodeController,
+              keyboardType: TextInputType.number,
+              style: const TextStyle(fontSize: 17, color: ResetPasswordColors.textDark),
+              decoration: AuthInputDecoration.withSuffix(
+                hint: l10n.emailHint,
+                suffix: GetVerificationCodeButton(
+                  countdownSeconds: _countdownSeconds,
+                  isSending: _isSendingCode,
+                  buttonText: l10n.getVerificationCode,
+                  onPressed: _sendVerificationCode,
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return l10n.verificationCodeRequired;
-                  }
-                  return null;
-                },
               ),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return l10n.verificationCodeRequired;
+                }
+                return null;
+              },
             ),
             SizedBox(height: codeInputToPasswordLabel),
 
@@ -326,19 +323,16 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
             FormLabelRow(text: l10n.newPassword, icon: Icons.lock_outline),
             SizedBox(height: passwordLabelToInput),
             // 新密码输入框
-            SizedBox(
-              height: 50,
-              child: PasswordField(
-                controller: _newPasswordController,
-                labelText: '',
-                style: const TextStyle(fontSize: 17, color: ResetPasswordColors.textDark),
-                decoration: AuthInputDecoration.basic(hint: l10n.emailHint),
-                validator: (value) {
-                  if (value == null || value.isEmpty) return l10n.passwordRequired;
-                  if (value.length < 6) return l10n.passwordTooShort;
-                  return null;
-                },
-              ),
+            PasswordField(
+              controller: _newPasswordController,
+              labelText: '',
+              style: const TextStyle(fontSize: 17, color: ResetPasswordColors.textDark),
+              decoration: AuthInputDecoration.basic(hint: l10n.emailHint),
+              validator: (value) {
+                if (value == null || value.isEmpty) return l10n.passwordRequired;
+                if (value.length < 6) return l10n.passwordTooShort;
+                return null;
+              },
             ),
 
             // 动态间距

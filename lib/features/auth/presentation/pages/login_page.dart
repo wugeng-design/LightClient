@@ -345,21 +345,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           // Figma: 输入框 top 265px, 标签 top 223px, 差值 42px - 22px(标签高度) = 20px
           SizedBox(height: labelToInput),
           // 邮箱输入框 - Figma: 圆角 30px, 高度 50px, 白色背景
-          SizedBox(
-            height: 50,
-            child: TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              style: const TextStyle(fontSize: 17, color: textDark),
-              decoration: _buildInputDecoration(l10n.emailHint, hintGray),
-              validator: (value) {
-                if (value == null || value.isEmpty) return l10n.emailRequired;
-                if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(value)) {
-                  return l10n.emailInvalid;
-                }
-                return null;
-              },
-            ),
+          TextFormField(
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            style: const TextStyle(fontSize: 17, color: textDark),
+            decoration: _buildInputDecoration(l10n.emailHint, hintGray),
+            validator: (value) {
+              if (value == null || value.isEmpty) return l10n.emailRequired;
+              if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(value)) {
+                return l10n.emailInvalid;
+              }
+              return null;
+            },
           ),
           // Figma: 密码标签 top 347px, 邮箱输入框 bottom 315px, 差值 32px
           SizedBox(height: emailToPasswordLabel),
@@ -368,19 +365,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           _buildLabel(l10n.password, Icons.lock_outline, textDark),
           SizedBox(height: labelToInput),
           // 密码输入框
-          SizedBox(
-            height: 50,
-            child: PasswordField(
-              controller: _passwordController,
-              labelText: '',
-              style: const TextStyle(fontSize: 17, color: textDark),
-              decoration: _buildPasswordDecoration(l10n.emailHint, hintGray),
-              validator: (value) {
-                if (value == null || value.isEmpty) return l10n.passwordRequired;
-                if (value.length < 6) return l10n.passwordTooShort;
-                return null;
-              },
-            ),
+          PasswordField(
+            controller: _passwordController,
+            labelText: '',
+            style: const TextStyle(fontSize: 17, color: textDark),
+            decoration: _buildPasswordDecoration(l10n.emailHint, hintGray),
+            validator: (value) {
+              if (value == null || value.isEmpty) return l10n.passwordRequired;
+              if (value.length < 6) return l10n.passwordTooShort;
+              return null;
+            },
           ),
           // Figma: 忘记密码 top 459px, 密码输入框 bottom 439px, 差值 20px
           SizedBox(height: inputToForgot),

@@ -232,12 +232,20 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
       }
     } catch (e) {
       if (mounted) {
-        AppToast.error(context, l10n.passwordChangeFailed(e.toString()));
+        AppToast.error(context, _extractErrorMessage(e));
       }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  /// 从异常中提取错误消息
+  String _extractErrorMessage(Object e) {
+    if (e is AppError) {
+      return e.message;
+    }
+    return e.toString().replaceFirst('Exception: ', '');
   }
 }
