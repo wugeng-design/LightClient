@@ -109,8 +109,12 @@ class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay>
         ? _parseStatus(uploadTask.status)
         : UploadTaskStatus.completed;
 
-    // 已完成，开始淡出动画
-    if (status == UploadTaskStatus.completed && !_isFadingOut) {
+    // 🔧 优化：进度 >= 100% 或状态 completed 时，立即开始淡出动画
+    // 避免进度100%但状态还是uploading时播放按钮不显示的问题
+    final shouldFadeOut = status == UploadTaskStatus.completed ||
+        (uploadTask != null && uploadTask.progress >= 1.0);
+
+    if (shouldFadeOut && !_isFadingOut) {
       // 先显示100%，然后淡出
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
