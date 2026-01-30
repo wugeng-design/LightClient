@@ -98,11 +98,11 @@ class RetractedMessageBubble extends StatelessWidget {
         const SizedBox(width: 8),
         GestureDetector(
           onTap: () => onReEdit?.call(message.id),
-          child: Text(
+          child: const Text(
             '重新编辑',
             style: TextStyle(
               fontSize: 12,
-              color: colors.primary,
+              color: Color(0xFF3A548C),
             ),
           ),
         ),
