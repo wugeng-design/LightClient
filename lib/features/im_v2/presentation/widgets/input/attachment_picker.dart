@@ -68,84 +68,109 @@ class AttachmentPicker {
   }
 
   /// 显示相机权限引导对话框
+  ///
+  /// 样式与 AppAlert 保持一致（基于 Figma 设计 Frame 377）
   Future<void> _showCameraPermissionGuideDialog(BuildContext context) async {
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
+    // 主题颜色（与 AppAlert 保持一致）
+    const primaryBlue = Color(0xFF166FFF);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
 
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
       builder: (ctx) => Dialog(
-        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                isZh ? '相机权限未开启' : 'Camera Permission Disabled',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF000000),
+        elevation: 0,
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+        child: SizedBox(
+          width: 284,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // 标题
+                Text(
+                  isZh ? '相机权限未开启' : 'Camera Permission Disabled',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: textDark,
+                    height: 1.375,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                isZh
-                    ? '无法使用相机功能，请前往设置>light开启权限'
-                    : 'Cannot use camera. Please go to Settings > Light to enable permission.',
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Color(0xFF666666),
-                  height: 1.4,
+                const SizedBox(height: 16),
+                // 内容
+                Text(
+                  isZh
+                      ? '无法使用相机功能，请前往设置>light开启相机权限'
+                      : 'Cannot use camera. Please go to Settings > Light to enable camera permission.',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: textSecondary,
+                    height: 1.57,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => Navigator.of(ctx).pop(),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        alignment: Alignment.center,
-                        child: Text(
-                          isZh ? '取消' : 'Cancel',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            color: Color(0xFF166FFF),
+                const SizedBox(height: 16),
+                // 按钮行
+                Row(
+                  children: [
+                    // 取消按钮
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(ctx).pop(),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Text(
+                            isZh ? '取消' : 'Cancel',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.of(ctx).pop();
-                        // 打开 App 设置页面
-                        openAppSettings();
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        alignment: Alignment.center,
-                        child: Text(
-                          isZh ? '前往设置' : 'Go to Settings',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            color: Color(0xFF166FFF),
+                    // 前往设置按钮
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          // 打开 App 设置页面
+                          openAppSettings();
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Text(
+                            isZh ? '前往设置' : 'Go to Settings',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

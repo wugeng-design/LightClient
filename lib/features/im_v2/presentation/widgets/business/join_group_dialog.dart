@@ -134,63 +134,114 @@ class _JoinGroupDialogContentState extends State<JoinGroupDialogContent> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: widget.colors.surface,
-      title: Text(
-        '加入群聊',
-        style: TextStyle(color: widget.colors.textPrimary),
+    const primaryBlue = Color(0xFF166FFF);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: widget.controller,
-            autofocus: true,
-            enabled: !_isLoading,
-            decoration: InputDecoration(
-              hintText: '输入群名称 (如: testing_ange)',
-              helperText: '只需输入群名称，无需完整地址',
-              helperStyle: TextStyle(
-                color: widget.colors.textTertiary,
-                fontSize: 12,
+      elevation: 0,
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+      child: SizedBox(
+        width: 284,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // 标题
+              const Text(
+                '加入群聊',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: textDark,
+                  height: 1.375,
+                ),
+                textAlign: TextAlign.center,
               ),
-              hintStyle: TextStyle(color: widget.colors.textTertiary),
-              errorText: _errorText,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+              const SizedBox(height: 16),
+              // 输入框
+              TextField(
+                controller: widget.controller,
+                autofocus: true,
+                enabled: !_isLoading,
+                decoration: InputDecoration(
+                  hintText: '输入群名称 (如: testing_ange)',
+                  helperText: '只需输入群名称，无需完整地址',
+                  helperStyle: const TextStyle(
+                    color: textSecondary,
+                    fontSize: 12,
+                  ),
+                  hintStyle: const TextStyle(color: textSecondary),
+                  errorText: _errorText,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: primaryBlue),
+                  ),
+                ),
+                style: const TextStyle(color: textDark),
+                onSubmitted: (_) => _handleJoinGroup(),
               ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: widget.colors.primary),
+              if (_isLoading) ...[
+                const SizedBox(height: 16),
+                const CircularProgressIndicator(),
+              ],
+              const SizedBox(height: 16),
+              // 按钮行
+              Row(
+                children: [
+                  // 取消按钮
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _isLoading ? null : () => Navigator.pop(context),
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: Text(
+                          '取消',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: _isLoading ? textSecondary : primaryBlue,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // 加入按钮
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _isLoading ? null : _handleJoinGroup,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: Text(
+                          '加入',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: _isLoading ? textSecondary : primaryBlue,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            style: TextStyle(color: widget.colors.textPrimary),
-            onSubmitted: (_) => _handleJoinGroup(),
-          ),
-          if (_isLoading) ...[
-            const SizedBox(height: 16),
-            const CircularProgressIndicator(),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isLoading ? null : () => Navigator.pop(context),
-          child: Text(
-            '取消',
-            style: TextStyle(color: widget.colors.textSecondary),
+            ],
           ),
         ),
-        TextButton(
-          onPressed: _isLoading ? null : _handleJoinGroup,
-          child: Text(
-            '加入',
-            style: TextStyle(
-              color: _isLoading ? widget.colors.textTertiary : widget.colors.primary,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

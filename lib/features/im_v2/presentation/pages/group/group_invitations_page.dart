@@ -248,22 +248,100 @@ class _InvitationCard extends ConsumerWidget {
   /// 处理拒绝邀请
   Future<void> _handleDecline(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
+    const primaryBlue = Color(0xFF166FFF);
+    const dangerRed = Color(0xFFE53935);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
+
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.declineInvitation),
-        content: Text(l10n.declineInvitationConfirm(invitation.displayRoomName)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.cancel),
+      barrierDismissible: true,
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        elevation: 0,
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+        child: SizedBox(
+          width: 284,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // 标题
+                Text(
+                  l10n.declineInvitation,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: textDark,
+                    height: 1.375,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 内容
+                Text(
+                  l10n.declineInvitationConfirm(invitation.displayRoomName),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: textSecondary,
+                    height: 1.57,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 按钮行
+                Row(
+                  children: [
+                    // 取消按钮
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(dialogContext).pop(false),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Text(
+                            l10n.cancel,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // 拒绝按钮
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(dialogContext).pop(true),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Text(
+                            l10n.decline,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: dangerRed,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: colors.error),
-            child: Text(l10n.decline),
-          ),
-        ],
+        ),
       ),
     );
 
@@ -294,49 +372,122 @@ class _InvitationCard extends ConsumerWidget {
       nicknameController.text = JidHelper.getJidLocalpart(currentJid) ?? currentJid;
     }
 
+    const primaryBlue = Color(0xFF166FFF);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
+
     final nickname = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.setGroupNickname),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.joinGroupConfirm(invitation.displayRoomName)),
-            const SizedBox(height: 16),
-            TextField(
-              controller: nicknameController,
-              decoration: InputDecoration(
-                labelText: l10n.groupNickname,
-                hintText: l10n.enterGroupNickname,
-                border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.badge_outlined),
-              ),
-              autofocus: true,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (value) {
-                if (value.trim().isNotEmpty) {
-                  Navigator.of(dialogContext).pop(value.trim());
-                }
-              },
-            ),
-          ],
+      barrierDismissible: true,
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.cancel),
+        elevation: 0,
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+        child: SizedBox(
+          width: 284,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // 标题
+                Text(
+                  l10n.setGroupNickname,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: textDark,
+                    height: 1.375,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 内容
+                Text(
+                  l10n.joinGroupConfirm(invitation.displayRoomName),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: textSecondary,
+                    height: 1.57,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 输入框
+                TextField(
+                  controller: nicknameController,
+                  decoration: InputDecoration(
+                    labelText: l10n.groupNickname,
+                    hintText: l10n.enterGroupNickname,
+                    border: const OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.badge_outlined),
+                  ),
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (value) {
+                    if (value.trim().isNotEmpty) {
+                      Navigator.of(dialogContext).pop(value.trim());
+                    }
+                  },
+                ),
+                const SizedBox(height: 16),
+                // 按钮行
+                Row(
+                  children: [
+                    // 取消按钮
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(dialogContext).pop(),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Text(
+                            l10n.cancel,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // 加入按钮
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          final nickname = nicknameController.text.trim();
+                          if (nickname.isNotEmpty) {
+                            Navigator.of(dialogContext).pop(nickname);
+                          }
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Text(
+                            l10n.join,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: () {
-              final nickname = nicknameController.text.trim();
-              if (nickname.isNotEmpty) {
-                Navigator.of(dialogContext).pop(nickname);
-              }
-            },
-            child: Text(l10n.join),
-          ),
-        ],
+        ),
       ),
     );
 
