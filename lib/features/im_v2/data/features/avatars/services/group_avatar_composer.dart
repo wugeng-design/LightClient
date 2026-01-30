@@ -214,12 +214,12 @@ class GroupAvatarComposer {
         // 保存画布状态
         canvas.save();
 
-        // 裁剪为圆角矩形
-        final rrect = ui.RRect.fromRectAndRadius(
-          slot.rect,
-          ui.Radius.circular(slot.cornerRadius),
+        // 微信风格：裁剪为正圆形
+        final center = slot.rect.center;
+        final radius = slot.rect.width / 2;
+        canvas.clipPath(
+          ui.Path()..addOval(ui.Rect.fromCircle(center: center, radius: radius)),
         );
-        canvas.clipRRect(rrect);
 
         if (imageData != null) {
           // 绘制头像图片
@@ -274,15 +274,15 @@ class GroupAvatarComposer {
     }
   }
 
-  /// 绘制占位符
+  /// 绘制占位符（微信风格：圆形背景）
   void _drawPlaceholder(
     ui.Canvas canvas,
     AvatarSlot slot,
     ui.Color backgroundColor,
     String text,
   ) {
-    // 背景
-    canvas.drawRect(slot.rect, ui.Paint()..color = backgroundColor);
+    // 圆形背景
+    canvas.drawOval(slot.rect, ui.Paint()..color = backgroundColor);
 
     // 文字
     final textStyle = ui.TextStyle(
