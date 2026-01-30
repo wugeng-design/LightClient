@@ -328,11 +328,11 @@ class ConversationListPage extends ConsumerWidget {
 
     if (menuItems.isEmpty) return;
 
-    // 计算弹窗位置（按钮下方，右对齐）
+    // 计算弹窗位置（按钮下方，右对齐，紧贴按钮）
     const popupWidth = 120.0;
     const arrowSize = 7.0;
     final popupRight = overlay.size.width - buttonPosition.dx - buttonSize.width + 8;
-    final popupTop = buttonPosition.dy + buttonSize.height + 4;
+    final popupTop = buttonPosition.dy + buttonSize.height;
 
     showDialog(
       context: context,
