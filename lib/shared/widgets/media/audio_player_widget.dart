@@ -103,24 +103,102 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
   }
 
   /// 显示非 WiFi 网络下载提示
+  ///
+  /// 样式与 AppAlert 保持一致（基于 Figma 设计 Frame 377）
   Future<bool> _showMobileDataWarning() async {
     if (!mounted) return false;
 
+    // 主题颜色（与 AppAlert 保持一致）
+    const primaryBlue = Color(0xFF166FFF);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
+
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('流量提示'),
-        content: const Text('当前使用移动数据网络，下载音频可能消耗流量。\n\n建议连接 WiFi 后再播放。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        elevation: 0,
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+        child: SizedBox(
+          width: 284,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // 标题
+                const Text(
+                  '流量提示',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: textDark,
+                    height: 1.375,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 内容
+                const Text(
+                  '当前使用移动数据网络，下载音频可能消耗流量。\n\n建议连接 WiFi 后再播放。',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: textSecondary,
+                    height: 1.57,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 按钮行
+                Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(ctx).pop(false),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: const Text(
+                            '取消',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(ctx).pop(true),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: const Text(
+                            '继续下载',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('继续下载'),
-          ),
-        ],
+        ),
       ),
     );
 
@@ -341,22 +419,100 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
   }
 
   /// 显示重试选项对话框
+  ///
+  /// 样式与 AppAlert 保持一致（基于 Figma 设计 Frame 377）
   Future<void> _showRetryDialog() async {
+    // 主题颜色（与 AppAlert 保持一致）
+    const primaryBlue = Color(0xFF166FFF);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
+
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('音频加载失败'),
-        content: const Text('是否清除缓存重新下载？\n\n清除缓存会重新下载音频文件。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('直接重试'),
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        elevation: 0,
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+        child: SizedBox(
+          width: 284,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // 标题
+                const Text(
+                  '音频加载失败',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: textDark,
+                    height: 1.375,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 内容
+                const Text(
+                  '是否清除缓存重新下载？\n\n清除缓存会重新下载音频文件。',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: textSecondary,
+                    height: 1.57,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 按钮行
+                Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(ctx).pop(false),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: const Text(
+                            '直接重试',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(ctx).pop(true),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: const Text(
+                            '清除缓存',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('清除缓存'),
-          ),
-        ],
+        ),
       ),
     );
 
