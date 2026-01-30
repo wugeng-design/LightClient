@@ -326,8 +326,8 @@ class ConversationListPage extends ConsumerWidget {
     const popupWidth = 120.0;
     const arrowSize = 7.0;
     final popupRight = overlay.size.width - buttonPosition.dx - buttonSize.width + 8;
-    // 使用 overlay 相对坐标，确保紧贴按钮底部
-    final popupTop = buttonPosition.dy + buttonSize.height;
+    // 使用 overlay 相对坐标，按钮底部 + 4px 间距
+    final popupTop = buttonPosition.dy + buttonSize.height + 4;
 
     showDialog(
       context: context,
