@@ -103,6 +103,9 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   @override
   bool get isGroupChat => widget.conversation.isGroup;
 
+  @override
+  bool get isAnnouncementGroup => widget.conversation.isAnnouncementGroup;
+
   // ===========================================================================
   // ChatMessageListMixin 抽象属性实现
   // ===========================================================================

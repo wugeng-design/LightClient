@@ -217,7 +217,10 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
             physics: const AlwaysScrollableScrollPhysics(),
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: ChatEmptyState(colors: colors),
+              child: ChatEmptyState(
+                colors: colors,
+                showSubtitle: !isAnnouncementGroup,
+              ),
             ),
           );
         },

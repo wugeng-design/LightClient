@@ -53,6 +53,9 @@ abstract class ChatDetailStateBase<T extends ConsumerStatefulWidget>
   /// 是否群聊
   bool get isGroupChat;
 
+  /// 是否公告群
+  bool get isAnnouncementGroup;
+
   // ===========================================================================
   // 共享状态（子类可访问）
   // ===========================================================================
