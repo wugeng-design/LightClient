@@ -105,7 +105,9 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
     );
 
     if (!apiResponse.isSuccess || apiResponse.data == null) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '发送验证码失败');
+      // 映射特定错误码到用户友好消息
+      final errorMessage = _mapErrorCodeToMessage(apiResponse.code, apiResponse.msg, '发送验证码失败');
+      throw Exception(errorMessage);
     }
 
     return apiResponse.data!;
@@ -170,5 +172,28 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
   @override
   Future<void> deleteAccount() async {
     await _dio.post<Map<String, dynamic>>('/api/v1/users/deactivate');
+  }
+
+  /// 映射服务器错误码到用户友好消息
+  ///
+  /// 某些服务器错误码的 msg 不够友好，需要客户端映射
+  String _mapErrorCodeToMessage(int code, String serverMsg, String defaultMsg) {
+    // 特定错误码映射
+    const errorCodeMessages = {
+      601001: '用户不存在',  // userInvalid
+    };
+
+    // 优先使用映射的消息
+    if (errorCodeMessages.containsKey(code)) {
+      return errorCodeMessages[code]!;
+    }
+
+    // 其次使用服务器返回的消息
+    if (serverMsg.isNotEmpty) {
+      return serverMsg;
+    }
+
+    // 最后使用默认消息
+    return defaultMsg;
   }
 }
