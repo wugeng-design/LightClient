@@ -142,7 +142,7 @@ class _AlertDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 主题颜色
+    // 主题颜色（基于 Figma 设计 4823:23660）
     const primaryBlue = Color(0xFF166FFF);
     const dangerRed = Color(0xFFE53935);
     const textDark = Color(0xFF222222);
@@ -155,96 +155,103 @@ class _AlertDialog extends StatelessWidget {
 
     return Dialog(
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
       ),
       elevation: 0,
       backgroundColor: Colors.white,
       child: Container(
         constraints: const BoxConstraints(
-          maxWidth: 280,
+          maxWidth: 284,
           minWidth: 260,
         ),
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        padding: const EdgeInsets.symmetric(vertical: 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 标题
-            if (title != null) ...[
-              Text(
-                title!,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  color: textDark,
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
+            // 标题和内容区域
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 标题
+                  if (title != null) ...[
+                    Text(
+                      title!,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: textDark,
+                        height: 1.375,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
 
-            // 内容
-            Text(
-              content,
-              style: const TextStyle(
-                fontSize: 14,
-                color: textSecondary,
-                height: 1.4,
+                  // 内容
+                  Text(
+                    content,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      color: textSecondary,
+                      height: 1.57,
+                    ),
+                  ),
+                ],
               ),
             ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
 
             // 按钮行
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // 取消按钮
-                if (showCancelButton) ...[
-                  TextButton(
-                    onPressed: () =>
-                        Navigator.of(context).pop(AlertResult.cancel),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(
+                children: [
+                  // 取消按钮
+                  if (showCancelButton) ...[
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () =>
+                            Navigator.of(context).pop(AlertResult.cancel),
+                        behavior: HitTestBehavior.opaque,
+                        child: Text(
+                          cancelText,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: primaryBlue,
+                            height: 1.375,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: Text(
-                      cancelText,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: primaryBlue,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 24),
-                ],
+                    const SizedBox(width: 24),
+                  ],
 
-                // 确认按钮
-                TextButton(
-                  onPressed: () =>
-                      Navigator.of(context).pop(AlertResult.confirm),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text(
-                    confirmText,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: confirmColor,
+                  // 确认按钮
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () =>
+                          Navigator.of(context).pop(AlertResult.confirm),
+                      behavior: HitTestBehavior.opaque,
+                      child: Text(
+                        confirmText,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: confirmColor,
+                          height: 1.375,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
