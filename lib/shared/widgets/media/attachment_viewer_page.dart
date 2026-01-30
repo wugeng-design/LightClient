@@ -274,8 +274,8 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          // PPT 文件不显示"打开文件"按钮（系统无法直接打开）
-          if (_downloadedPath != null && !canPreview && !_isPptFile(widget.filename))
+          // 下载完成后显示"打开文件"按钮
+          if (_downloadedPath != null && !canPreview)
             IconButton(
               icon: const Icon(Icons.open_in_new),
               tooltip: '打开文件',
@@ -576,8 +576,8 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
               ),
             ],
             const SizedBox(height: 32),
-            // PPT 文件不显示"打开文件"按钮（系统无法直接打开）
-            if (_downloadedPath != null && !_isPptFile(widget.filename))
+            // 下载完成后显示"打开文件"按钮，否则显示"下载文件"按钮
+            if (_downloadedPath != null)
               ElevatedButton.icon(
                 onPressed: _openFile,
                 icon: const Icon(Icons.open_in_new),
@@ -586,7 +586,7 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 ),
               )
-            else if (_downloadedPath == null || _isPptFile(widget.filename))
+            else
               ElevatedButton.icon(
                 onPressed: _isDownloading ? null : _downloadFile,
                 icon: const Icon(Icons.download),
@@ -759,14 +759,6 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   bool _isAudioFile(String filename) {
     final ext = filename.toLowerCase().split('.').last;
     return ['mp3', 'm4a', 'wav', 'aac', 'ogg'].contains(ext);
-  }
-
-  /// 判断是否为 PPT 文件
-  ///
-  /// PPT 文件不显示"打开文件"按钮（系统无法直接打开）
-  bool _isPptFile(String filename) {
-    final ext = filename.toLowerCase().split('.').last;
-    return ['ppt', 'pptx'].contains(ext);
   }
 
   /// 获取文件图标
