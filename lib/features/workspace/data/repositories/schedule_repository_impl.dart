@@ -38,7 +38,7 @@ class ScheduleRepositoryImpl implements ScheduleRepository {
     final msg = response.data!['msg'] as String? ?? '';
 
     if (code != 0) {
-      throw Exception(msg.isNotEmpty ? msg : '获取授课班级列表失败');
+      throw Exception(ServerErrorMessages.getMessage(code ?? 0, msg, '获取授课班级列表失败'));
     }
 
     final data = response.data!['data'] as Map<String, dynamic>?;
@@ -76,7 +76,7 @@ class ScheduleRepositoryImpl implements ScheduleRepository {
     final msg = response.data!['msg'] as String? ?? '';
 
     if (code != 0) {
-      throw Exception(msg.isNotEmpty ? msg : '获取大使列表失败');
+      throw Exception(ServerErrorMessages.getMessage(code ?? 0, msg, '获取大使列表失败'));
     }
 
     final data = response.data!['data'] as Map<String, dynamic>?;
@@ -114,7 +114,7 @@ class ScheduleRepositoryImpl implements ScheduleRepository {
     final msg = response.data!['msg'] as String? ?? '';
 
     if (code != 0) {
-      throw Exception(msg.isNotEmpty ? msg : '获取教师列表失败');
+      throw Exception(ServerErrorMessages.getMessage(code ?? 0, msg, '获取教师列表失败'));
     }
 
     final data = response.data!['data'] as Map<String, dynamic>?;
@@ -154,7 +154,7 @@ class ScheduleRepositoryImpl implements ScheduleRepository {
     final msg = response.data!['msg'] as String? ?? '';
 
     if (code != 0) {
-      throw Exception(msg.isNotEmpty ? msg : '获取授课课程列表失败');
+      throw Exception(ServerErrorMessages.getMessage(code ?? 0, msg, '获取授课课程列表失败'));
     }
 
     final data = response.data!['data'] as Map<String, dynamic>?;

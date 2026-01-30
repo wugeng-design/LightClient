@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../../../core/error/codes/server_error_codes.dart';
 import '../../../../core/utils/safe_json_parser.dart';
 import '../../../../shared/data/models/api_response.dart';
 import '../../domain/repositories/teaching_feedback_repository.dart';
@@ -35,7 +36,11 @@ class TeachingFeedbackRepositoryImpl implements TeachingFeedbackRepository {
     );
 
     if (!apiResponse.isSuccess) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '提交教学反馈失败');
+      throw Exception(ServerErrorMessages.getMessage(
+        apiResponse.code,
+        apiResponse.msg,
+        '提交教学反馈失败',
+      ));
     }
   }
 
@@ -62,7 +67,11 @@ class TeachingFeedbackRepositoryImpl implements TeachingFeedbackRepository {
     );
 
     if (!apiResponse.isSuccess || apiResponse.data == null) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '获取教学反馈列表失败');
+      throw Exception(ServerErrorMessages.getMessage(
+        apiResponse.code,
+        apiResponse.msg,
+        '获取教学反馈列表失败',
+      ));
     }
 
     final listDto = apiResponse.data as TeachingFeedbackListDto;

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/error/codes/server_error_codes.dart';
 import '../../domain/entities/document.dart';
 import '../../domain/repositories/document_repository.dart';
 
@@ -41,7 +42,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
     final msg = response.data!['msg'] as String? ?? '';
 
     if (code != 0) {
-      throw Exception(msg.isNotEmpty ? msg : '获取资料列表失败');
+      throw Exception(ServerErrorMessages.getMessage(code ?? 0, msg, '获取资料列表失败'));
     }
 
     final data = response.data!['data'] as Map<String, dynamic>?;
@@ -85,7 +86,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
     final msg = response.data!['msg'] as String? ?? '';
 
     if (code != 0) {
-      throw Exception(msg.isNotEmpty ? msg : '获取资料详情失败');
+      throw Exception(ServerErrorMessages.getMessage(code ?? 0, msg, '获取资料详情失败'));
     }
 
     final data = response.data!['data'] as Map<String, dynamic>?;
@@ -114,7 +115,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
     final msg = response.data!['msg'] as String? ?? '';
 
     if (code != 0) {
-      throw Exception(msg.isNotEmpty ? msg : '获取下载链接失败');
+      throw Exception(ServerErrorMessages.getMessage(code ?? 0, msg, '获取下载链接失败'));
     }
 
     final data = response.data!['data'] as Map<String, dynamic>?;
@@ -156,7 +157,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
     final msg = response.data!['msg'] as String? ?? '';
 
     if (code != 0) {
-      throw Exception(msg.isNotEmpty ? msg : '搜索资料失败');
+      throw Exception(ServerErrorMessages.getMessage(code ?? 0, msg, '搜索资料失败'));
     }
 
     final data = response.data!['data'] as Map<String, dynamic>?;
