@@ -72,22 +72,99 @@ mixin HomeworkDraftMixin<T extends StatefulWidget> on State<T> {
   /// 显示草稿确认对话框
   Future<bool?> _showDraftConfirmDialog() async {
     final l10n = AppLocalizations.of(context);
+    const primaryBlue = Color(0xFF166FFF);
+    const textDark = Color(0xFF222222);
+    const textSecondary = Color(0xFF666666);
+
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.draftFound),
-        content: Text(l10n.draftFoundMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.dontUseDraft),
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        elevation: 0,
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+        child: SizedBox(
+          width: 284,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // 标题
+                Text(
+                  l10n.draftFound,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: textDark,
+                    height: 1.375,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 内容
+                Text(
+                  l10n.draftFoundMessage,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: textSecondary,
+                    height: 1.57,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // 按钮行
+                Row(
+                  children: [
+                    // 不使用草稿按钮
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(dialogContext).pop(false),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Text(
+                            l10n.dontUseDraft,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // 使用草稿按钮
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.of(dialogContext).pop(true),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Text(
+                            l10n.useDraft,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.useDraft),
-          ),
-        ],
+        ),
       ),
     );
   }
