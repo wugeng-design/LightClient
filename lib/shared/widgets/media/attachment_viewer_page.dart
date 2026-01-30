@@ -114,7 +114,9 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
           debugPrint('[AttachmentViewer] 使用本地文件: ${widget.localFilePath}');
           if (mounted) {
             setState(() {
-              _accessUrl = widget.url;
+              // 🔧 使用本地文件路径作为 _accessUrl，这样 _effectiveUrl 返回本地路径
+              // 图片和 PDF 查看器会检测到本地路径并直接使用，避免不必要的网络下载
+              _accessUrl = widget.localFilePath;
               _isLoadingAccessUrl = false;
               _downloadedPath = widget.localFilePath;
             });
