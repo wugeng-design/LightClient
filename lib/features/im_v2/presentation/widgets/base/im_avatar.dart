@@ -148,8 +148,7 @@ class ImAvatar extends ConsumerWidget {
     double avatarSize,
     ImColorScheme colors,
   ) {
-    return ClipRRect(
-      borderRadius: ImDesignTokens.borderRadiusRound,
+    return ClipOval(
       child: _buildAvatarContent(ref, avatarSize, colors),
     );
   }
