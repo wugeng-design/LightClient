@@ -307,7 +307,7 @@ class ConversationTile extends ConsumerWidget {
                 'assets/images/community/ic_notication.png',
                 width: size,
                 height: size,
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
               ),
             ),
             // 未读红点
@@ -342,7 +342,7 @@ class ConversationTile extends ConsumerWidget {
                 'assets/images/community/ic_community_notified.png',
                 width: size,
                 height: size,
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
               ),
             ),
             // 未读红点

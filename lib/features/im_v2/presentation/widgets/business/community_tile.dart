@@ -100,7 +100,7 @@ class CommunityTile extends ConsumerWidget {
               imagePath,
               width: size,
               height: size,
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
             ),
           ),
           // 未读红点（微信风格）

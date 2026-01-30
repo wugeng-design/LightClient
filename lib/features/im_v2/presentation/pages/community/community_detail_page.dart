@@ -80,7 +80,7 @@ class CommunityDetailPage extends ConsumerWidget {
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: colors.background,
       appBar: AppBar(
         // 只保留返回按钮，不显示标题
         title: const SizedBox.shrink(),
@@ -136,6 +136,15 @@ class CommunityDetailPage extends ConsumerWidget {
                         ),
                       // 群聊
                       if (communityItem.otherGroups.isNotEmpty) ...[
+                        // 公告群和群聊之间的分隔线
+                        if (communityItem.announcementGroup != null)
+                          Divider(
+                            height: 1,
+                            thickness: 1,
+                            indent: ImDesignTokens.pagePadding,
+                            endIndent: ImDesignTokens.pagePadding,
+                            color: colors.divider,
+                          ),
                         _buildSectionHeader('群聊', colors),
                         ...communityItem.otherGroups.map(
                           (group) => _buildGroupItem(context, ref, group, colors),
@@ -178,7 +187,7 @@ class CommunityDetailPage extends ConsumerWidget {
                 Text(
                   communityItem.name,
                   style: TextStyle(
-                    fontSize: ImDesignTokens.fontSizeHeadline,
+                    fontSize: ImDesignTokens.fontSizeTitle,
                     fontWeight: ImDesignTokens.fontWeightBold,
                     color: colors.textPrimary,
                   ),
@@ -206,7 +215,7 @@ class CommunityDetailPage extends ConsumerWidget {
     CommunityAggregateItem communityItem,
     ImColorScheme colors,
   ) {
-    const size = ImDesignTokens.avatarSizeLarge;
+    const size = ImDesignTokens.avatarSizeMedium;
     final imagePath = _getTypeAvatarImagePath(communityItem);
 
     return ClipOval(
@@ -214,7 +223,7 @@ class CommunityDetailPage extends ConsumerWidget {
         imagePath,
         width: size,
         height: size,
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
       ),
     );
   }
