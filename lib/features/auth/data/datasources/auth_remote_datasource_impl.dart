@@ -32,7 +32,8 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
 
     // 检查响应是否成功
     if (!apiResponse.isSuccess || apiResponse.data == null) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '登录失败');
+      final errorMessage = ServerErrorMessages.getMessage(apiResponse.code, apiResponse.msg, '登录失败');
+      throw Exception(errorMessage);
     }
 
     return apiResponse.data!;
@@ -57,7 +58,8 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
     );
 
     if (!apiResponse.isSuccess || apiResponse.data == null) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : 'Token刷新失败');
+      final errorMessage = ServerErrorMessages.getMessage(apiResponse.code, apiResponse.msg, 'Token刷新失败');
+      throw Exception(errorMessage);
     }
 
     return apiResponse.data!;
@@ -83,7 +85,9 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
     );
 
     if (!apiResponse.isSuccess) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '密码修改失败');
+      // 使用统一的错误码消息映射
+      final errorMessage = ServerErrorMessages.getMessage(apiResponse.code, apiResponse.msg, '密码修改失败');
+      throw Exception(errorMessage);
     }
   }
 
@@ -139,7 +143,8 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
     );
 
     if (!apiResponse.isSuccess) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '密码重置失败');
+      final errorMessage = ServerErrorMessages.getMessage(apiResponse.code, apiResponse.msg, '密码重置失败');
+      throw Exception(errorMessage);
     }
   }
 
@@ -164,7 +169,8 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
     );
 
     if (!apiResponse.isSuccess || apiResponse.data == null) {
-      throw Exception(apiResponse.msg.isNotEmpty ? apiResponse.msg : '获取IM Token失败');
+      final errorMessage = ServerErrorMessages.getMessage(apiResponse.code, apiResponse.msg, '获取IM Token失败');
+      throw Exception(errorMessage);
     }
 
     return apiResponse.data!;
