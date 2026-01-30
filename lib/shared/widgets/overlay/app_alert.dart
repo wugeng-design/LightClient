@@ -142,7 +142,7 @@ class _AlertDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 主题颜色（基于 Figma 设计 4823:23660）
+    // 主题颜色（基于 Figma 设计 Frame 377）
     const primaryBlue = Color(0xFF166FFF);
     const dangerRed = Color(0xFFE53935);
     const textDark = Color(0xFF222222);
@@ -159,56 +159,46 @@ class _AlertDialog extends StatelessWidget {
       ),
       elevation: 0,
       backgroundColor: Colors.white,
-      child: Container(
-        constraints: const BoxConstraints(
-          maxWidth: 284,
-          minWidth: 260,
-        ),
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 标题和内容区域
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 标题
-                  if (title != null) ...[
-                    Text(
-                      title!,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: textDark,
-                        height: 1.375,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // 内容
-                  Text(
-                    content,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      color: textSecondary,
-                      height: 1.57,
-                    ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+      child: SizedBox(
+        width: 284,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // 标题
+              if (title != null) ...[
+                Text(
+                  title!,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: textDark,
+                    height: 1.375,
                   ),
-                ],
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              // 内容
+              Text(
+                content,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  color: textSecondary,
+                  height: 1.57,
+                ),
+                textAlign: TextAlign.center,
               ),
-            ),
 
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
 
-            // 按钮行
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Row(
+              // 按钮行
+              Row(
                 children: [
                   // 取消按钮
                   if (showCancelButton) ...[
@@ -217,19 +207,20 @@ class _AlertDialog extends StatelessWidget {
                         onTap: () =>
                             Navigator.of(context).pop(AlertResult.cancel),
                         behavior: HitTestBehavior.opaque,
-                        child: Text(
-                          cancelText,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                            color: primaryBlue,
-                            height: 1.375,
+                        child: Container(
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Text(
+                            cancelText,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: primaryBlue,
+                            ),
                           ),
-                          textAlign: TextAlign.center,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 24),
                   ],
 
                   // 确认按钮
@@ -238,22 +229,24 @@ class _AlertDialog extends StatelessWidget {
                       onTap: () =>
                           Navigator.of(context).pop(AlertResult.confirm),
                       behavior: HitTestBehavior.opaque,
-                      child: Text(
-                        confirmText,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: confirmColor,
-                          height: 1.375,
+                      child: Container(
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: Text(
+                          confirmText,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: confirmColor,
+                          ),
                         ),
-                        textAlign: TextAlign.center,
                       ),
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

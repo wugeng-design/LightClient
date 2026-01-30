@@ -175,7 +175,15 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
       return;
     }
 
-    // 需要下载：WiFi 下自动下载
+    // 🔧 自己发送的消息不自动下载
+    // 发送消息的视频应该已经在本地，如果找不到也不应该显示下载进度
+    // 这种情况下直接显示播放按钮，点击时从远程 URL 播放
+    if (widget.isSentByMe) {
+      imLog('自己发送的视频消息，跳过自动下载', tag: 'VideoMessage');
+      return;
+    }
+
+    // 需要下载：WiFi 下自动下载（仅接收的消息）
     if (_needsDownload) {
       final isWifi = await _isWifiConnected();
       if (isWifi) {
@@ -569,7 +577,8 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
       // 已有本地文件，或下载 100% 但还在验证中
       child = _buildPlayButton(colors);
       key = 'play';
-    } else if (_needsDownload) {
+    } else if (_needsDownload && !widget.isSentByMe) {
+      // 🔧 仅接收的消息显示下载按钮，发送的消息直接显示播放按钮
       child = _buildDownloadButton(colors);
       key = 'download';
     } else {
@@ -707,8 +716,13 @@ class _ImVideoMessageWidgetState extends State<ImVideoMessageWidget> {
       return;
     }
 
-    // 下载失败或未下载：触发下载
-    if (_downloadFailed || (!_hasLocalFile && _needsDownload)) {
+    // 🔧 自己发送的消息：直接播放（不触发下载）
+    // 发送的视频应该可以从远程 URL 直接播放
+    if (widget.isSentByMe) {
+      // 继续执行下面的播放逻辑
+    }
+    // 下载失败或未下载：触发下载（仅接收的消息）
+    else if (_downloadFailed || (!_hasLocalFile && _needsDownload)) {
       _startDownload();
       return;
     }

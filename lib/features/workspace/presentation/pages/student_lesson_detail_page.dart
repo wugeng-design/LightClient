@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart' hide LessonType, ProgressStatus;
+import '../../../home/presentation/pages/lesson_detail_page.dart';
 import '../../domain/entities/class_statistics.dart';
 import 'learning_statistics_page.dart';
 
@@ -456,7 +457,15 @@ class StudentLessonDetailPage extends ConsumerWidget {
               if (isStudentSelf)
                 GestureDetector(
                   onTap: () {
-                    // TODO: 跳转到课节学习页面
+                    // 跳转到课节详情页
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => LessonDetailPage(
+                          lessonId: lesson.lessonId,
+                          initialName: lesson.lessonName,
+                        ),
+                      ),
+                    );
                   },
                   child: Container(
                     width: 60,
@@ -470,9 +479,8 @@ class StudentLessonDetailPage extends ConsumerWidget {
                         '去学习',
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w400,
+                          fontWeight: FontWeight.w500,
                           color: Colors.white,
-                          height: 1.83,
                         ),
                       ),
                     ),

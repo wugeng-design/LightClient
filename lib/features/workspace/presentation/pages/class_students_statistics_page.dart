@@ -112,24 +112,16 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
     );
   }
 
-  /// 表头：学员 | 录播课 | 直播课 | 完成度
+  /// 表头：学员 | 录播课 | 完成度
   Widget _buildTableHeader(AppThemeExtension theme) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Row(
         children: [
           // 学员列（头像+名字的宽度）
-          SizedBox(
-            width: 100,
-            child: Text(
-              '学员',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: theme.textSecondary,
-                height: 1.83,
-              ),
-            ),
+          const Expanded(
+            flex: 2,
+            child: SizedBox(),
           ),
           // 录播课
           Expanded(
@@ -144,22 +136,9 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
               textAlign: TextAlign.center,
             ),
           ),
-          // 直播课
-          Expanded(
-            child: Text(
-              '直播课',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: theme.textSecondary,
-                height: 1.83,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
           // 完成度
           SizedBox(
-            width: 50,
+            width: 60,
             child: Text(
               '完成度',
               style: TextStyle(
@@ -204,118 +183,99 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
-          // 头像
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: theme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(22),
+            // 头像
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: theme.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: student.avatar != null && student.avatar!.isNotEmpty
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: Image.network(
+                        student.avatar!,
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stack) =>
+                            _buildAvatarPlaceholder(theme, student.nickname),
+                      ),
+                    )
+                  : _buildAvatarPlaceholder(theme, student.nickname),
             ),
-            child: student.avatar != null && student.avatar!.isNotEmpty
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: Image.network(
-                      student.avatar!,
-                      width: 44,
-                      height: 44,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stack) =>
-                          _buildAvatarPlaceholder(theme, student.nickname),
+            const SizedBox(width: 11),
+            // 名字 + 逾期标签（上下排列）
+            Expanded(
+              flex: 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // 名字
+                  Text(
+                    student.nickname,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: theme.textPrimary,
+                      height: 1.375,
                     ),
-                  )
-                : _buildAvatarPlaceholder(theme, student.nickname),
-          ),
-          const SizedBox(width: 11),
-          // 名字 + 逾期标签
-          Expanded(
-            flex: 2,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // 名字行
-                Row(
-                  children: [
-                    Flexible(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  // 逾期标签（名字下方）
+                  if (student.overdueCount > 0) ...[
+                    const SizedBox(height: 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: overdueRed.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                       child: Text(
-                        student.nickname,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: theme.textPrimary,
-                          height: 1.375,
+                        '逾期 ${student.overdueCount}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: overdueRed,
+                          height: 1.33,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    // 逾期标签
-                    if (student.overdueCount > 0) ...[
-                      const SizedBox(width: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: BoxDecoration(
-                          color: overdueRed.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Text(
-                          '逾期 ${student.overdueCount}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w400,
-                            color: overdueRed,
-                            height: 1.33,
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
+                ],
+              ),
+            ),
+            // 录播课进度
+            Expanded(
+              child: Text(
+                '${student.completedLessons}/$totalLessons',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  color: theme.textSecondary,
+                  height: 1.57,
                 ),
-              ],
-            ),
-          ),
-          // 录播课进度
-          Expanded(
-            child: Text(
-              '${student.completedLessons}/$totalLessons',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w400,
-                color: theme.textSecondary,
-                height: 1.57,
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
             ),
-          ),
-          // 直播课进度（暂用占位符，API 未提供详细数据）
-          Expanded(
-            child: Text(
-              '-/-',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w400,
-                color: theme.textSecondary,
-                height: 1.57,
+            // 完成度
+            SizedBox(
+              width: 60,
+              child: Text(
+                '${student.completionRate.toStringAsFixed(0)}%',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: student.completionRate >= 60 ? completionGreen : overdueRed,
+                  height: 1.57,
+                ),
+                textAlign: TextAlign.right,
               ),
-              textAlign: TextAlign.center,
             ),
-          ),
-          // 完成度
-          SizedBox(
-            width: 50,
-            child: Text(
-              '${student.completionRate.toStringAsFixed(0)}%',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: student.completionRate >= 60 ? completionGreen : overdueRed,
-                height: 1.57,
-              ),
-              textAlign: TextAlign.right,
-            ),
-          ),
-        ],
+          ],
         ),
       ),
     );

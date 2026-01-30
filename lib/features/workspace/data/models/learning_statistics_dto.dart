@@ -17,8 +17,15 @@ class ClassStatisticsItemDto {
   final String className;
   final int totalStudents;
   final double avgCompletionRate;
-  /// 课程名称（可选，部分 API 可能返回）
+
+  /// 课程名称（可选，支持 courseName 和 course_name 两种格式）
+  @JsonKey(readValue: _readCourseName)
   final String? courseName;
+
+  /// 读取课程名称，支持 courseName 和 course_name 两种格式
+  static Object? _readCourseName(Map<dynamic, dynamic> json, String key) {
+    return json['courseName'] ?? json['course_name'];
+  }
 
   factory ClassStatisticsItemDto.fromJson(Map<String, dynamic> json) =>
       _$ClassStatisticsItemDtoFromJson(json);

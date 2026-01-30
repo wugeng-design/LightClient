@@ -136,12 +136,11 @@ class WorkspacePage extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 按钮行
+            // 按钮行（4个图标一行）
             Padding(
               padding: const EdgeInsets.only(bottom: 20),
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 16,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _buildIconButton(
                     context: context,
@@ -154,7 +153,7 @@ class WorkspacePage extends ConsumerWidget {
                       );
                     },
                   ),
-                  // 查看反馈按钮（仅管理员和高级教师可见）
+                  // 管理员/大使：查看反馈；普通教师：教学反馈
                   if (showViewFeedback)
                     _buildIconButton(
                       context: context,
@@ -164,6 +163,18 @@ class WorkspacePage extends ConsumerWidget {
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const FeedbackListPage()),
+                        );
+                      },
+                    )
+                  else
+                    _buildIconButton(
+                      context: context,
+                      theme: theme,
+                      imageAsset: 'assets/workspace_icons/teaching_feedback.png',
+                      label: l10n.workspaceTeachingFeedback,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const TeachingFeedbackPage()),
                         );
                       },
                     ),
@@ -262,10 +273,9 @@ class WorkspacePage extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 按钮行
-            Wrap(
-              spacing: 12,
-              runSpacing: 16,
+            // 按钮行（4个图标一行）
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _buildIconButton(
                   context: context,
@@ -326,7 +336,7 @@ class WorkspacePage extends ConsumerWidget {
     );
   }
 
-  /// 图标按钮 - Figma: 60x60 图标 + 12px 文字
+  /// 图标按钮 - Figma: 52x52 图标 + 12px 文字（适配4列布局）
   Widget _buildIconButton({
     required BuildContext context,
     required AppThemeExtension theme,
@@ -337,26 +347,26 @@ class WorkspacePage extends ConsumerWidget {
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 72,
+        width: 60,
         child: Column(
           children: [
-            // 60x60 图标（PNG）
+            // 52x52 图标（PNG）
             SizedBox(
-              width: 60,
-              height: 60,
+              width: 52,
+              height: 52,
               child: Image.asset(
                 imageAsset,
-                width: 60,
-                height: 60,
+                width: 52,
+                height: 52,
                 fit: BoxFit.contain,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             // 文字标签
             Text(
               label,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w400,
                 color: theme.textPrimary,
               ),

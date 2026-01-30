@@ -56,42 +56,9 @@ class MediaUploadOverlay extends ConsumerStatefulWidget {
   ConsumerState<MediaUploadOverlay> createState() => _MediaUploadOverlayState();
 }
 
-class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay>
-    with SingleTickerProviderStateMixin {
+class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay> {
   /// 当前显示的进度（用于平滑动画）
   double _displayProgress = 0.0;
-
-  /// 是否正在淡出（完成状态）
-  bool _isFadingOut = false;
-
-  /// 淡出动画控制器
-  late AnimationController _fadeController;
-  late Animation<double> _fadeAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _fadeController = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    );
-    _fadeAnimation = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(parent: _fadeController, curve: Curves.easeOut),
-    );
-    _fadeController.addStatusListener((status) {
-      if (status == AnimationStatus.completed && mounted) {
-        setState(() {
-          _isFadingOut = false;
-        });
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _fadeController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,40 +68,23 @@ class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay>
     );
 
     // 没有上传任务，不显示遮罩
-    if (uploadTask == null && !_isFadingOut) {
+    if (uploadTask == null) {
       return const SizedBox.shrink();
     }
 
-    final status = uploadTask != null
-        ? _parseStatus(uploadTask.status)
-        : UploadTaskStatus.completed;
+    final status = _parseStatus(uploadTask.status);
 
-    // 🔧 优化：进度 >= 100% 或状态 completed 时，立即开始淡出动画
-    // 避免进度100%但状态还是uploading时播放按钮不显示的问题
-    final shouldFadeOut = status == UploadTaskStatus.completed ||
-        (uploadTask != null && uploadTask.progress >= 1.0);
+    // 🔧 优化：进度 100% 或 completed 状态时直接隐藏遮罩，显示播放按钮
+    final isComplete = status == UploadTaskStatus.completed ||
+        uploadTask.progress >= 1.0;
 
-    if (shouldFadeOut && !_isFadingOut) {
-      // 先显示100%，然后淡出
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          setState(() {
-            _displayProgress = 1.0;
-            _isFadingOut = true;
-          });
-          _fadeController.forward(from: 0.0);
-        }
-      });
-    }
-
-    // 淡出完成后不显示
-    if (_isFadingOut && _fadeController.isCompleted) {
+    if (isComplete) {
       return const SizedBox.shrink();
     }
 
     final colors = ImDesignTokens.colorSchemeOf(context);
 
-    Widget content = Positioned.fill(
+    return Positioned.fill(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Container(
@@ -145,16 +95,6 @@ class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay>
         ),
       ),
     );
-
-    // 淡出动画
-    if (_isFadingOut) {
-      return FadeTransition(
-        opacity: _fadeAnimation,
-        child: content,
-      );
-    }
-
-    return content;
   }
 
   /// 解析状态字符串
@@ -193,7 +133,7 @@ class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay>
     }
   }
 
-  /// 上传中状态（圆形进度条 + 百分比数字）
+  /// 上传中状态（圆形进度条 + 百分比数字/完成对勾）
   Widget _buildUploadingState(ImColorScheme colors, double targetProgress) {
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: _displayProgress, end: targetProgress),
@@ -204,6 +144,7 @@ class _MediaUploadOverlayState extends ConsumerState<MediaUploadOverlay>
       },
       builder: (context, animatedProgress, child) {
         final percentage = (animatedProgress * 100).toInt();
+
         return SizedBox(
           width: 56,
           height: 56,
