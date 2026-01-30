@@ -49,8 +49,8 @@ class CommunityDetailPage extends ConsumerWidget {
   /// 页面内部会 watch Provider 获取实时数据，确保数据变化时自动更新
   final int communityId;
 
-  /// 头部区域背景色（深灰色）
-  static const _headerBackgroundColor = Color(0xFFEDEDED);
+  /// 头部区域背景色（白色）
+  static const _headerBackgroundColor = Colors.white;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
