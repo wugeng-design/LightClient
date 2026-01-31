@@ -7,7 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:dio/dio.dart';
-import 'package:open_file/open_file.dart';
+import '../../services/file_preview_service.dart';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import '../overlay/overlay.dart';
@@ -722,13 +722,17 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   }
 
   /// 打开文件
+  ///
+  /// iOS: 使用自定义预览器（隐藏分享按钮）
+  /// Android: 使用系统应用打开
   Future<void> _openFile() async {
     if (_downloadedPath == null) return;
 
     try {
-      final result = await OpenFile.open(_downloadedPath!);
-      if (result.type != ResultType.done && mounted) {
-        AppToast.error(context, '无法打开文件: ${result.message}');
+      // 使用 FilePreviewService，iOS 上会使用自定义预览器（无分享按钮）
+      final success = await FilePreviewService.openFile(_downloadedPath!);
+      if (!success && mounted) {
+        AppToast.error(context, '无法打开文件');
       }
     } catch (e) {
       if (mounted) {
