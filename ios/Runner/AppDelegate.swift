@@ -20,6 +20,12 @@ import QuickLook
     /// 当前 APNs Token
     private var currentToken: String?
 
+    /// 待处理的通知（冷启动时 Flutter 尚未准备好）
+    private var pendingNotification: [AnyHashable: Any]?
+
+    /// Flutter 是否已准备好接收通知
+    private var flutterReady = false
+
     /// 白色遮罩视图（用于后台恢复时避免显示灰色渲染表面）
     private var splashView: UIView?
 
@@ -33,11 +39,17 @@ import QuickLook
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        // 设置 UNUserNotificationCenter 代理
-        UNUserNotificationCenter.current().delegate = self
+        print("📬 [APNs] ========== didFinishLaunchingWithOptions ==========")
 
-        // 注册 Flutter 插件
+        // 注册 Flutter 插件（必须在设置 delegate 之前）
+        // 注意：pushy_flutter 插件会在初始化时设置自己为 UNUserNotificationCenterDelegate
+        // 我们需要在插件注册之后重新设置 delegate
         GeneratedPluginRegistrant.register(with: self)
+
+        // 设置 UNUserNotificationCenter 代理（必须在插件注册之后）
+        // 这会覆盖 pushy_flutter 设置的 delegate
+        UNUserNotificationCenter.current().delegate = self
+        print("📬 [APNs] ✅ 已设置 UNUserNotificationCenter.delegate = self")
 
         // 设置 MethodChannels
         if let controller = window?.rootViewController as? FlutterViewController {
@@ -63,6 +75,20 @@ import QuickLook
             filePreviewChannel?.setMethodCallHandler { [weak self] call, result in
                 self?.handleFilePreviewMethodCall(call, result: result)
             }
+        }
+
+        // 检查是否通过通知启动（冷启动场景的备用处理）
+        if let remoteNotification = launchOptions?[.remoteNotification] as? [AnyHashable: Any] {
+            print("📬 [APNs] 检测到启动通知 (launchOptions)")
+            print("📬 [APNs] userInfo: \(remoteNotification)")
+            if let notificationType = remoteNotification["type"] as? String {
+                print("📬 [APNs] 通知类型: \(notificationType)")
+            }
+            // 存储待处理通知，等待 Flutter 准备就绪
+            pendingNotification = remoteNotification
+            print("📬 [APNs] ⏳ 已存储到 pendingNotification，等待 Flutter 准备就绪")
+        } else {
+            print("📬 [APNs] 正常启动（无启动通知）")
         }
 
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
@@ -157,6 +183,8 @@ import QuickLook
             checkPermissionStatus(result: result)
         case "getToken":
             result(currentToken)
+        case "flutterReady":
+            handleFlutterReady(result: result)
         default:
             result(FlutterMethodNotImplemented)
         }
@@ -226,16 +254,56 @@ import QuickLook
         }
     }
 
+    /// 处理 Flutter 准备就绪信号
+    ///
+    /// 当 Flutter Engine 准备好接收通知后调用此方法
+    /// 如果有待处理的冷启动通知，延迟一小段时间后转发给 Flutter
+    private func handleFlutterReady(result: @escaping FlutterResult) {
+        print("📬 [APNs] Flutter 已准备就绪")
+        flutterReady = true
+
+        // 检查是否有待处理的通知
+        if let pending = pendingNotification {
+            print("📬 [APNs] 检测到待处理的冷启动通知")
+            print("📬 [APNs] userInfo: \(pending)")
+            if let notificationType = pending["type"] as? String {
+                print("📬 [APNs] 通知类型: \(notificationType)")
+            }
+
+            // 延迟发送，确保 Flutter 的消息处理管道完全准备好
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self = self, let notification = self.pendingNotification else {
+                    print("📬 [APNs] ⚠️ 待处理通知已被清除或 self 已释放")
+                    return
+                }
+                print("📬 [APNs] ✅ 发送待处理的冷启动通知到 Flutter")
+                self.apnsChannel?.invokeMethod("onMessageOpenedApp", arguments: notification)
+                self.pendingNotification = nil
+            }
+        } else {
+            print("📬 [APNs] 无待处理通知")
+        }
+
+        result(true)
+    }
+
     // MARK: - 应用生命周期（后台恢复灰屏修复）
 
     override func applicationDidEnterBackground(_ application: UIApplication) {
         super.applicationDidEnterBackground(application)
         // 记录进入后台的时间
         backgroundTime = Date()
+        print("📬 [APNs] applicationDidEnterBackground")
+    }
+
+    override func applicationDidBecomeActive(_ application: UIApplication) {
+        super.applicationDidBecomeActive(application)
+        print("📬 [APNs] applicationDidBecomeActive, flutterReady: \(flutterReady), pendingNotification: \(pendingNotification != nil ? "有" : "无")")
     }
 
     override func applicationWillEnterForeground(_ application: UIApplication) {
         super.applicationWillEnterForeground(application)
+        print("📬 [APNs] applicationWillEnterForeground, flutterReady: \(flutterReady), pendingNotification: \(pendingNotification != nil ? "有" : "无")")
 
         // 检查后台时间是否超过阈值
         guard let bgTime = backgroundTime else { return }
@@ -308,8 +376,12 @@ import QuickLook
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
+        print("📬 [APNs] ========== 收到远程通知 (静默/后台) ==========")
+        print("📬 [APNs] userInfo: \(userInfo)")
+
         // 检查是否有有效的推送数据
         guard !userInfo.isEmpty else {
+            print("📬 [APNs] ❌ userInfo 为空，忽略")
             completionHandler(.noData)
             return
         }
@@ -323,13 +395,22 @@ import QuickLook
             return keyString != "aps"
         }
 
+        print("📬 [APNs] hasAps: \(hasAps), hasCustomData: \(hasCustomData)")
+
         // 如果既没有 aps 也没有自定义数据，返回 noData
         guard hasAps || hasCustomData else {
+            print("📬 [APNs] ❌ 无有效数据，忽略")
             completionHandler(.noData)
             return
         }
 
+        // 提取通知类型
+        if let notificationType = userInfo["type"] as? String {
+            print("📬 [APNs] 通知类型: \(notificationType)")
+        }
+
         // 通知 Flutter 端收到消息
+        print("📬 [APNs] ✅ 转发给 Flutter: onMessage")
         apnsChannel?.invokeMethod("onMessage", arguments: userInfo)
 
         // 根据实际数据情况返回结果
@@ -350,7 +431,14 @@ extension AppDelegate {
     ) {
         let userInfo = notification.request.content.userInfo
 
+        print("📬 [APNs] ========== 前台收到通知 ==========")
+        print("📬 [APNs] userInfo: \(userInfo)")
+        if let notificationType = userInfo["type"] as? String {
+            print("📬 [APNs] 通知类型: \(notificationType)")
+        }
+
         // 通知 Flutter 端（前台消息）
+        print("📬 [APNs] ✅ 转发给 Flutter: onMessage (前台)")
         apnsChannel?.invokeMethod("onMessage", arguments: userInfo)
 
         // 前台显示通知
@@ -369,8 +457,23 @@ extension AppDelegate {
     ) {
         let userInfo = response.notification.request.content.userInfo
 
-        // 通知 Flutter 端（用户点击通知）
-        apnsChannel?.invokeMethod("onMessageOpenedApp", arguments: userInfo)
+        print("📬 [APNs] ========== 用户点击通知 ==========")
+        print("📬 [APNs] userInfo: \(userInfo)")
+        if let notificationType = userInfo["type"] as? String {
+            print("📬 [APNs] 通知类型: \(notificationType)")
+        }
+        print("📬 [APNs] flutterReady: \(flutterReady)")
+
+        // 检查 Flutter 是否已准备好
+        if flutterReady {
+            // Flutter 已准备好，直接转发
+            print("📬 [APNs] ✅ 转发给 Flutter: onMessageOpenedApp")
+            apnsChannel?.invokeMethod("onMessageOpenedApp", arguments: userInfo)
+        } else {
+            // Flutter 尚未准备好（冷启动），存储待处理通知
+            print("📬 [APNs] ⏳ Flutter 未就绪，存储待处理通知")
+            pendingNotification = userInfo
+        }
 
         completionHandler()
     }

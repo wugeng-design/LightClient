@@ -95,12 +95,34 @@ class ApnsPushService implements PushNotificationService {
           final permissionGranted = result['permissionGranted'] as bool? ?? false;
           Logger.info('🔔 APNs 通知权限: ${permissionGranted ? "已授权" : "未授权"}');
         }
+
+        // 通知原生层 Flutter 已准备好接收通知
+        // 这对于处理冷启动时的待处理通知至关重要
+        await _notifyFlutterReady();
       } on PlatformException catch (e) {
         Logger.debug('APNs 初始化失败: ${e.message}');
+        // 即使初始化失败，也要通知 Flutter 准备就绪
+        // 确保待处理的通知能被处理
+        await _notifyFlutterReady();
       } catch (e) {
         Logger.debug('APNs 初始化异常: $e');
+        await _notifyFlutterReady();
       }
     });
+  }
+
+  /// 通知原生层 Flutter 已准备好接收通知
+  ///
+  /// 这用于处理冷启动场景：当用户点击通知启动应用时，
+  /// iOS 原生层可能在 Flutter Engine 准备好之前就收到了通知点击事件。
+  /// 原生层会存储这个待处理的通知，等待 Flutter 发送 ready 信号后再转发。
+  Future<void> _notifyFlutterReady() async {
+    try {
+      await _channel.invokeMethod<bool>('flutterReady');
+      Logger.info('📬 APNs Flutter 已通知原生层准备就绪');
+    } on PlatformException catch (e) {
+      Logger.debug('📬 通知 Flutter 准备就绪失败: ${e.message}');
+    }
   }
 
   /// 处理来自原生的方法调用
@@ -132,19 +154,39 @@ class ApnsPushService implements PushNotificationService {
 
   /// 处理前台消息
   void _handleMessage(dynamic arguments) {
+    Logger.info('📬 [APNs Flutter] ========== 收到前台消息 ==========');
+    Logger.debug('📬 [APNs Flutter] arguments: $arguments');
+
     final data = arguments as Map<dynamic, dynamic>?;
     if (data != null) {
       final message = _parseMessage(data);
+      Logger.info('📬 [APNs Flutter] 通知类型: ${message.messageType}');
+      Logger.info('📬 [APNs Flutter] 标题: ${message.title}');
+      Logger.info('📬 [APNs Flutter] 内容: ${message.body}');
+      Logger.debug('📬 [APNs Flutter] data: ${message.data}');
       _messageController.add(message);
+      Logger.info('📬 [APNs Flutter] ✅ 消息已发送到 onMessage Stream');
+    } else {
+      Logger.debug('📬 [APNs Flutter] ❌ arguments 为空');
     }
   }
 
   /// 处理消息点击
   void _handleMessageOpenedApp(dynamic arguments) {
+    Logger.info('📬 [APNs Flutter] ========== 用户点击通知 ==========');
+    Logger.debug('📬 [APNs Flutter] arguments: $arguments');
+
     final data = arguments as Map<dynamic, dynamic>?;
     if (data != null) {
       final message = _parseMessage(data);
+      Logger.info('📬 [APNs Flutter] 通知类型: ${message.messageType}');
+      Logger.info('📬 [APNs Flutter] 标题: ${message.title}');
+      Logger.info('📬 [APNs Flutter] 内容: ${message.body}');
+      Logger.debug('📬 [APNs Flutter] data: ${message.data}');
       _messageOpenedController.add(message);
+      Logger.info('📬 [APNs Flutter] ✅ 消息已发送到 onMessageOpenedApp Stream');
+    } else {
+      Logger.debug('📬 [APNs Flutter] ❌ arguments 为空');
     }
   }
 
