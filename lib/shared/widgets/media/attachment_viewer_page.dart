@@ -120,6 +120,11 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
               _isLoadingAccessUrl = false;
               _downloadedPath = widget.localFilePath;
             });
+
+            // Office 文件有本地文件时直接打开
+            if (_isOfficeFile(widget.filename)) {
+              _openAndPop(widget.localFilePath!);
+            }
           }
           return;
         } else {
