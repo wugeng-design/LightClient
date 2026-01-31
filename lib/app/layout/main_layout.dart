@@ -38,6 +38,9 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
   // 上一次认证状态，用于检测登录事件
   AuthStatus? _previousAuthStatus;
 
+  // 已处理的推送导航 tab extra（防止重复处理）
+  Object? _lastHandledTabExtra;
+
   @override
   void initState() {
     super.initState();
@@ -56,15 +59,25 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
     try {
       final extra = GoRouterState.of(context).extra;
       if (extra is Map<String, dynamic> && extra.containsKey('tab')) {
+        // 检查是否已经处理过这个 extra（防止重复切换 tab）
+        if (identical(extra, _lastHandledTabExtra)) {
+          return;
+        }
+
         final targetTab = extra['tab'] as int?;
-        if (targetTab != null && targetTab != _currentIndex && targetTab >= 0 && targetTab <= 3) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              setState(() {
-                _currentIndex = targetTab;
-              });
-            }
-          });
+        if (targetTab != null && targetTab >= 0 && targetTab <= 3) {
+          // 标记为已处理
+          _lastHandledTabExtra = extra;
+
+          if (targetTab != _currentIndex) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                setState(() {
+                  _currentIndex = targetTab;
+                });
+              }
+            });
+          }
         }
       }
     } catch (_) {
