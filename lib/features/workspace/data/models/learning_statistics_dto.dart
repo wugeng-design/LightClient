@@ -33,6 +33,34 @@ class ClassStatisticsItemDto {
   Map<String, dynamic> toJson() => _$ClassStatisticsItemDtoToJson(this);
 }
 
+/// 课节类型进度 DTO
+@JsonSerializable()
+class LessonTypeProgressDto {
+  const LessonTypeProgressDto({
+    required this.lessonType,
+    required this.lessonTypeName,
+    required this.totalLessons,
+    required this.completedLessons,
+    required this.completionRate,
+  });
+
+  /// 课节类型：1-录播，2-图文
+  final int lessonType;
+  /// 类型名称
+  final String lessonTypeName;
+  /// 该类型总课节数
+  final int totalLessons;
+  /// 该类型已完成数
+  final int completedLessons;
+  /// 该类型完成率
+  final double completionRate;
+
+  factory LessonTypeProgressDto.fromJson(Map<String, dynamic> json) =>
+      _$LessonTypeProgressDtoFromJson(json);
+
+  Map<String, dynamic> toJson() => _$LessonTypeProgressDtoToJson(this);
+}
+
 /// 班级统计列表响应 DTO
 @JsonSerializable()
 class ClassStatisticsListDto {
@@ -59,6 +87,7 @@ class StudentStatisticsItemDto {
     required this.completedLessons,
     required this.completionRate,
     required this.overdueCount,
+    this.typeProgress,
   });
 
   final int userId;
@@ -68,6 +97,8 @@ class StudentStatisticsItemDto {
   final int completedLessons;
   final double completionRate;
   final int overdueCount;
+  /// 按课节类型分类的进度
+  final List<LessonTypeProgressDto>? typeProgress;
 
   factory StudentStatisticsItemDto.fromJson(Map<String, dynamic> json) =>
       _$StudentStatisticsItemDtoFromJson(json);

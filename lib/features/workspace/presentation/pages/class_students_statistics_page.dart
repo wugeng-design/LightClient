@@ -101,7 +101,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
                 ),
                 itemBuilder: (context, index) {
                   final student = data.students[index];
-                  return _buildStudentRow(context, theme, student, data.totalLessons);
+                  return _buildStudentRow(context, theme, student, data);
                 },
               ),
             ),
@@ -112,16 +112,24 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
     );
   }
 
-  /// 表头：学员 | 录播课 | 完成度
+  /// 表头：学员 | 录播课 | 图文课 | 完成度
   Widget _buildTableHeader(AppThemeExtension theme) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Row(
         children: [
           // 学员列（头像+名字的宽度）
-          const Expanded(
-            flex: 2,
-            child: SizedBox(),
+          Expanded(
+            flex: 3,
+            child: Text(
+              '学员',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: theme.textSecondary,
+                height: 1.83,
+              ),
+            ),
           ),
           // 录播课
           Expanded(
@@ -136,9 +144,22 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
               textAlign: TextAlign.center,
             ),
           ),
+          // 图文课
+          Expanded(
+            child: Text(
+              '图文课',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: theme.textSecondary,
+                height: 1.83,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
           // 完成度
           SizedBox(
-            width: 60,
+            width: 56,
             child: Text(
               '完成度',
               style: TextStyle(
@@ -160,11 +181,23 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
     BuildContext context,
     AppThemeExtension theme,
     StudentStatistics student,
-    int totalLessons,
+    ClassStudentsStatistics data,
   ) {
     // 颜色定义（来自 Figma）
     const overdueRed = Color(0xFFFD5D60);
     const completionGreen = Color(0xFF00B65E);
+
+    // 从 typeProgress 获取录播课和图文课进度
+    final videoProgress = student.videoProgress;
+    final textProgress = student.textProgress;
+
+    // 录播课数据
+    final completedVideoLessons = videoProgress?.completedLessons ?? student.completedLessons;
+    final totalVideoLessons = videoProgress?.totalLessons ?? data.totalLessons;
+
+    // 图文课数据
+    final completedTextLessons = textProgress?.completedLessons ?? 0;
+    final totalTextLessons = textProgress?.totalLessons ?? 0;
 
     return GestureDetector(
       onTap: () {
@@ -206,9 +239,9 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
                   : _buildAvatarPlaceholder(theme, student.nickname),
             ),
             const SizedBox(width: 11),
-            // 名字 + 逾期标签（上下排列）
+            // 名字 + 职称/逾期标签（上下排列）
             Expanded(
-              flex: 2,
+              flex: 3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -251,7 +284,20 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
             // 录播课进度
             Expanded(
               child: Text(
-                '${student.completedLessons}/$totalLessons',
+                '$completedVideoLessons/$totalVideoLessons',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  color: theme.textSecondary,
+                  height: 1.57,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            // 图文课进度
+            Expanded(
+              child: Text(
+                '$completedTextLessons/$totalTextLessons',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
@@ -263,7 +309,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
             ),
             // 完成度
             SizedBox(
-              width: 60,
+              width: 56,
               child: Text(
                 '${student.completionRate.toStringAsFixed(0)}%',
                 style: TextStyle(

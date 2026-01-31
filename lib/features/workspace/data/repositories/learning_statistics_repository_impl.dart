@@ -90,6 +90,13 @@ class LearningStatisticsRepositoryImpl implements LearningStatisticsRepository {
         completedLessons: s.completedLessons,
         completionRate: s.completionRate,
         overdueCount: s.overdueCount,
+        typeProgress: s.typeProgress?.map((tp) => LessonTypeProgress(
+          lessonType: tp.lessonType,
+          lessonTypeName: tp.lessonTypeName,
+          totalLessons: tp.totalLessons,
+          completedLessons: tp.completedLessons,
+          completionRate: tp.completionRate,
+        )).toList(),
       )).toList(),
     );
   }

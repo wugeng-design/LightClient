@@ -31,6 +31,32 @@ class ClassStatistics {
   final String? courseName;
 }
 
+/// 课节类型进度
+class LessonTypeProgress {
+  const LessonTypeProgress({
+    required this.lessonType,
+    required this.lessonTypeName,
+    required this.totalLessons,
+    required this.completedLessons,
+    required this.completionRate,
+  });
+
+  /// 课节类型：1-录播，2-图文
+  final int lessonType;
+
+  /// 类型名称
+  final String lessonTypeName;
+
+  /// 该类型总课节数
+  final int totalLessons;
+
+  /// 该类型已完成数
+  final int completedLessons;
+
+  /// 该类型完成率
+  final double completionRate;
+}
+
 /// 学员统计实体
 class StudentStatistics {
   const StudentStatistics({
@@ -41,6 +67,7 @@ class StudentStatistics {
     required this.completedLessons,
     required this.completionRate,
     required this.overdueCount,
+    this.typeProgress,
   });
 
   /// 学员 ID
@@ -63,6 +90,17 @@ class StudentStatistics {
 
   /// 逾期课节数
   final int overdueCount;
+
+  /// 按课节类型分类的进度
+  final List<LessonTypeProgress>? typeProgress;
+
+  /// 获取录播课进度（lessonType=1）
+  LessonTypeProgress? get videoProgress =>
+      typeProgress?.where((p) => p.lessonType == 1).firstOrNull;
+
+  /// 获取图文课进度（lessonType=2）
+  LessonTypeProgress? get textProgress =>
+      typeProgress?.where((p) => p.lessonType == 2).firstOrNull;
 }
 
 /// 班级学员统计响应
