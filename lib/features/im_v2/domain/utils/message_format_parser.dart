@@ -88,10 +88,17 @@ class ParsedMessage {
 /// 支持的格式：
 /// - @提及：`@[显示名](jid)` → 显示 `@显示名`，可点击跳转
 /// - 链接：`[文本](url)` → 可点击打开
+/// - 纯URL：`https://example.com` → 自动识别为可点击链接
 /// - 粗体：`**文本**`
 /// - 代码：`` `代码` ``
 /// - 转义：`\@`、`\[`、`\]`、`\*`、`` \` ``、`\\`
 class ImMessageFormatParser {
+  /// URL 正则表达式
+  /// 匹配 http/https 开头的 URL
+  static final _urlRegExp = RegExp(
+    r'https?://[^\s\u4e00-\u9fa5\[\]()（）【】<>《》""'']+',
+    caseSensitive: false,
+  );
   /// 解析格式文本
   static ParsedMessage parse(String text) {
     if (text.isEmpty) {
@@ -128,10 +135,7 @@ class ImMessageFormatParser {
       // 处理@提及：@[显示名](jid)
       if (text[i] == '@' && i + 1 < text.length && text[i + 1] == '[') {
         if (buffer.isNotEmpty) {
-          nodes.add(MessageFormatNode(
-            type: MessageFormatType.text,
-            text: buffer.toString(),
-          ));
+          _addTextWithUrlDetection(nodes, buffer.toString());
           buffer.clear();
         }
 
@@ -149,10 +153,7 @@ class ImMessageFormatParser {
         final linkResult = _parseLink(text, i);
         if (linkResult != null) {
           if (buffer.isNotEmpty) {
-            nodes.add(MessageFormatNode(
-              type: MessageFormatType.text,
-              text: buffer.toString(),
-            ));
+            _addTextWithUrlDetection(nodes, buffer.toString());
             buffer.clear();
           }
           nodes.add(linkResult.node);
@@ -169,10 +170,7 @@ class ImMessageFormatParser {
         final boldResult = _parseBold(text, i);
         if (boldResult != null) {
           if (buffer.isNotEmpty) {
-            nodes.add(MessageFormatNode(
-              type: MessageFormatType.text,
-              text: buffer.toString(),
-            ));
+            _addTextWithUrlDetection(nodes, buffer.toString());
             buffer.clear();
           }
           nodes.add(boldResult.node);
@@ -186,10 +184,7 @@ class ImMessageFormatParser {
         final codeResult = _parseCode(text, i);
         if (codeResult != null) {
           if (buffer.isNotEmpty) {
-            nodes.add(MessageFormatNode(
-              type: MessageFormatType.text,
-              text: buffer.toString(),
-            ));
+            _addTextWithUrlDetection(nodes, buffer.toString());
             buffer.clear();
           }
           nodes.add(codeResult.node);
@@ -203,15 +198,60 @@ class ImMessageFormatParser {
       i++;
     }
 
-    // 保存剩余的文本
+    // 保存剩余的文本（自动检测 URL）
     if (buffer.isNotEmpty) {
-      nodes.add(MessageFormatNode(
-        type: MessageFormatType.text,
-        text: buffer.toString(),
-      ));
+      _addTextWithUrlDetection(nodes, buffer.toString());
     }
 
     return ParsedMessage(rawText: text, nodes: nodes, mentions: mentions);
+  }
+
+  /// 添加文本节点，同时自动检测并拆分 URL
+  static void _addTextWithUrlDetection(
+    List<MessageFormatNode> nodes,
+    String text,
+  ) {
+    if (text.isEmpty) return;
+
+    final matches = _urlRegExp.allMatches(text).toList();
+    if (matches.isEmpty) {
+      // 没有 URL，直接添加普通文本
+      nodes.add(MessageFormatNode(
+        type: MessageFormatType.text,
+        text: text,
+      ));
+      return;
+    }
+
+    // 有 URL，拆分文本
+    int lastEnd = 0;
+    for (final match in matches) {
+      // 添加 URL 前的普通文本
+      if (match.start > lastEnd) {
+        nodes.add(MessageFormatNode(
+          type: MessageFormatType.text,
+          text: text.substring(lastEnd, match.start),
+        ));
+      }
+
+      // 添加 URL 作为链接
+      final url = match.group(0)!;
+      nodes.add(MessageFormatNode(
+        type: MessageFormatType.link,
+        text: url,
+        metadata: {'url': url},
+      ));
+
+      lastEnd = match.end;
+    }
+
+    // 添加最后一个 URL 后的普通文本
+    if (lastEnd < text.length) {
+      nodes.add(MessageFormatNode(
+        type: MessageFormatType.text,
+        text: text.substring(lastEnd),
+      ));
+    }
   }
 
   /// 解析@提及：@[显示名](jid)
