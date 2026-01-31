@@ -24,8 +24,8 @@ class ChatEmptyState extends StatelessWidget {
         children: [
           Image.asset(
             EmptyStateAssets.emptyNotifications,
-            width: 160,
-            height: 160,
+            width: 114,
+            height: 114,
             fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
