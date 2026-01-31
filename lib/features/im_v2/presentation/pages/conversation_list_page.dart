@@ -285,9 +285,10 @@ class ConversationListPage extends ConsumerWidget {
   /// 显示自定义深色弹窗菜单
   void _showAddMenuPopup(BuildContext context, WidgetRef ref) {
     final RenderBox button = context.findRenderObject() as RenderBox;
-    final RenderBox overlay = Navigator.of(context).overlay!.context.findRenderObject() as RenderBox;
-    final buttonPosition = button.localToGlobal(Offset.zero, ancestor: overlay);
+    // 使用全局屏幕坐标计算按钮位置
+    final buttonPosition = button.localToGlobal(Offset.zero);
     final buttonSize = button.size;
+    final screenWidth = MediaQuery.of(context).size.width;
 
     // 构建菜单项
     final menuItems = <_AddMenuItem>[];
@@ -325,14 +326,17 @@ class ConversationListPage extends ConsumerWidget {
     // 计算弹窗位置（按钮下方，右对齐，紧贴按钮）
     const popupWidth = 120.0;
     const arrowSize = 7.0;
-    final popupRight = overlay.size.width - buttonPosition.dx - buttonSize.width + 8;
-    // 使用 overlay 相对坐标，按钮底部 + 4px 间距
+    // 使用全局屏幕坐标计算右边距：弹窗右边缘在按钮右边缘向左 8px
+    final popupRight = screenWidth - buttonPosition.dx - buttonSize.width + 8;
+    // 按钮底部 + 4px 间距
     final popupTop = buttonPosition.dy + buttonSize.height + 4;
 
-    showDialog(
+    showGeneralDialog(
       context: context,
       barrierColor: Colors.transparent,
-      builder: (context) => Stack(
+      barrierDismissible: true,
+      barrierLabel: '关闭菜单',
+      pageBuilder: (context, animation, secondaryAnimation) => Stack(
         children: [
           // 点击空白处关闭
           Positioned.fill(
@@ -346,30 +350,33 @@ class ConversationListPage extends ConsumerWidget {
           Positioned(
             top: popupTop,
             right: popupRight,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                // 小三角
-                Padding(
-                  padding: const EdgeInsets.only(right: 14),
-                  child: CustomPaint(
-                    size: const Size(arrowSize, arrowSize - 1),
-                    painter: _TrianglePainter(color: const Color(0xFF222222).withValues(alpha: 0.9)),
+            child: Material(
+              color: Colors.transparent,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  // 小三角
+                  Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: CustomPaint(
+                      size: const Size(arrowSize, arrowSize - 1),
+                      painter: _TrianglePainter(color: const Color(0xFF222222).withValues(alpha: 0.9)),
+                    ),
                   ),
-                ),
-                // 菜单主体
-                Container(
-                  width: popupWidth,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF222222).withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(8),
+                  // 菜单主体
+                  Container(
+                    width: popupWidth,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF222222).withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: menuItems,
+                    ),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: menuItems,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
