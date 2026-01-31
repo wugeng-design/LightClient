@@ -104,13 +104,9 @@ class LearningStatisticsPage extends ConsumerWidget {
                 color: theme.surface,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: ListView.separated(
+              child: ListView.builder(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: classes.length,
-                separatorBuilder: (context, index) => Container(
-                  height: 1,
-                  color: theme.divider,
-                ),
                 itemBuilder: (context, index) {
                   final classItem = classes[index];
                   return _buildClassItem(context, theme, classItem);
@@ -141,29 +137,38 @@ class LearningStatisticsPage extends ConsumerWidget {
         );
       },
       behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Row(
-          children: [
-            // 班级名称
-            Expanded(
-              child: Text(
-                classItem.className,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: theme.textPrimary,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Row(
+              children: [
+                // 班级名称
+                Expanded(
+                  child: Text(
+                    classItem.className,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: theme.textPrimary,
+                    ),
+                  ),
                 ),
-              ),
+                // 右箭头
+                Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: theme.textSecondary,
+                ),
+              ],
             ),
-            // 右箭头
-            Icon(
-              Icons.chevron_right,
-              size: 18,
-              color: theme.textSecondary,
-            ),
-          ],
-        ),
+          ),
+          // 底部分割线
+          Container(
+            height: 1,
+            color: theme.divider,
+          ),
+        ],
       ),
     );
   }
