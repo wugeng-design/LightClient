@@ -306,6 +306,12 @@ class XmppReconnectManager {
     _onStateChange(_reconnectAttempts, _config.maxReconnectAttempts);
 
     _reconnectTimer = Timer(delay, () async {
+      // Phase R20: 执行前检查手动断开状态（修复重连循环问题）
+      // 场景：定时器触发时，新连接可能已建立并调用了 markManualDisconnect()
+      if (_isManuallyDisconnected) {
+        imLog('[L5:ReconnectManager] 定时器触发但手动断开状态，取消重连', tag: 'Reconnect');
+        return;
+      }
       imLog('[L5:ReconnectManager] 定时器触发，执行 _onReconnect()...', tag: 'Reconnect');
       try {
         await _onReconnect();

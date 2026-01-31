@@ -587,7 +587,19 @@ class XmppConnection {
   /// 与 manualReconnect() 区别：
   /// - manualReconnect: 立即重连，用于用户手动触发
   /// - scheduleReconnect: 按指数退避调度重连，用于自动恢复
+  ///
+  /// Phase R20: 增加连接状态检查，避免重连循环
+  /// 场景：旧 Whixp 实例断开事件触发时，新连接可能已在进行中或已建立
   void scheduleReconnect({DisconnectReason reason = DisconnectReason.unknown}) {
+    // 如果已经在连接中或已连接，跳过重连调度
+    if (_connectionState == ConnectionState.connecting ||
+        _connectionState == ConnectionState.connected) {
+      imLog(
+        '[L5] 跳过重连调度 | 当前状态: $_connectionState | reason: ${reason.name}',
+        tag: 'Reconnect',
+      );
+      return;
+    }
     _reconnectManager.scheduleReconnect(reason: reason);
   }
 
@@ -1136,6 +1148,23 @@ class XmppConnection {
       'attempts=${_reconnectManager.reconnectAttempts}',
       tag: 'XMPP-Layer',
     );
+
+    // Phase R20: 额外保护 - 如果已经连接或正在连接，跳过
+    // 这是 scheduleReconnect() 检查的补充，防止定时器回调执行时状态已变化
+    if (_connectionState == ConnectionState.connecting) {
+      imLog(
+        '[L5] _reconnect() 跳过：正在连接中',
+        tag: 'XMPP-Layer',
+      );
+      return;
+    }
+    if (_connectionState == ConnectionState.connected) {
+      imLog(
+        '[L5] _reconnect() 跳过：已连接',
+        tag: 'XMPP-Layer',
+      );
+      return;
+    }
 
     if (_lastJid == null ||
         _lastPassword == null ||
