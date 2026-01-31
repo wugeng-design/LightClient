@@ -12,15 +12,9 @@ class ChatEmptyState extends StatelessWidget {
   const ChatEmptyState({
     super.key,
     required this.colors,
-    this.showSubtitle = true,
   });
 
   final ImColorScheme colors;
-
-  /// 是否显示副标题（"发送一条消息开始聊天吧"）
-  ///
-  /// 公告群等不允许普通用户发送消息的会话应设为 false
-  final bool showSubtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -42,16 +36,6 @@ class ChatEmptyState extends StatelessWidget {
               fontSize: 16,
             ),
           ),
-          if (showSubtitle) ...[
-            const SizedBox(height: 8),
-            Text(
-              '发送一条消息开始聊天吧',
-              style: TextStyle(
-                color: colors.textTertiary,
-                fontSize: 14,
-              ),
-            ),
-          ],
         ],
       ),
     );

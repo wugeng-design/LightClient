@@ -219,7 +219,6 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: ChatEmptyState(
                 colors: colors,
-                showSubtitle: !isAnnouncementGroup,
               ),
             ),
           );
