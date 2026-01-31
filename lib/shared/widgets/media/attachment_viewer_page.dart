@@ -150,6 +150,11 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
               _downloadedPath = downloadedPath;
             }
           });
+
+          // Office 文件有缓存时直接打开
+          if (_isOfficeFile(widget.filename) && downloadedPath != null) {
+            _openAndPop(downloadedPath);
+          }
         }
         return;
       }
@@ -166,6 +171,11 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
           _accessUrl = accessUrl;
           _isLoadingAccessUrl = false;
         });
+
+        // Office 文件自动下载并打开
+        if (_isOfficeFile(widget.filename)) {
+          _downloadAndOpenOfficeFile();
+        }
       }
     } catch (e) {
       debugPrint('[AttachmentViewer] 获取临时 URL 失败: $e');
@@ -174,6 +184,67 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
           // 失败时使用原始 URL
           _accessUrl = widget.url;
           _isLoadingAccessUrl = false;
+        });
+      }
+    }
+  }
+
+  /// 打开文件并返回上一页
+  Future<void> _openAndPop(String filePath) async {
+    final success = await FilePreviewService.openFile(filePath);
+    if (success && mounted) {
+      Navigator.of(context).pop();
+    } else if (!success && mounted) {
+      AppToast.error(context, '无法打开文件');
+    }
+  }
+
+  /// Office 文件自动下载并打开
+  Future<void> _downloadAndOpenOfficeFile() async {
+    setState(() {
+      _isDownloading = true;
+      _downloadProgress = 0.0;
+      _error = null;
+    });
+
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final savePath = '${dir.path}/downloads/${widget.filename}';
+
+      // 创建目录
+      final file = File(savePath);
+      if (!await file.parent.exists()) {
+        await file.parent.create(recursive: true);
+      }
+
+      // 下载文件
+      final dio = Dio();
+      await dio.download(
+        _effectiveUrl,
+        savePath,
+        onReceiveProgress: (received, total) {
+          if (total != -1 && mounted) {
+            setState(() {
+              _downloadProgress = received / total;
+            });
+          }
+        },
+      );
+
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _downloadedPath = savePath;
+        });
+
+        // 下载完成后自动打开文件并返回
+        _openAndPop(savePath);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _error = '下载失败: ${e.toString()}';
         });
       }
     }
@@ -757,6 +828,12 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   bool _isVideoFile(String filename) {
     final ext = filename.toLowerCase().split('.').last;
     return ['mp4', 'avi', 'mov', 'mkv', 'webm'].contains(ext);
+  }
+
+  /// 判断是否为 Office 文件（PPT、Word、Excel）
+  bool _isOfficeFile(String filename) {
+    final ext = filename.toLowerCase().split('.').last;
+    return ['ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx'].contains(ext);
   }
 
   /// 判断是否为音频文件
