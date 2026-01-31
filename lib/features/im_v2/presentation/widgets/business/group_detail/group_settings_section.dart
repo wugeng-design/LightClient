@@ -36,9 +36,17 @@ class GroupSettingsSection extends StatelessWidget {
     this.classContactsText,
     this.onAnnouncementTap,
     this.announcementText,
+    this.groupName,
+    this.groupNameLabel,
   });
 
   final ImColorScheme colors;
+
+  /// 群聊名称
+  final String? groupName;
+
+  /// 群聊名称标签（i18n）
+  final String? groupNameLabel;
 
   /// 是否静音
   final bool isMuted;
@@ -88,6 +96,14 @@ class GroupSettingsSection extends StatelessWidget {
       color: colors.surface,
       child: Column(
         children: [
+          // 群聊名称（显示完整群名，支持折行）
+          if (groupName != null && groupNameLabel != null) ...[
+            _buildInfoTile(
+              label: groupNameLabel!,
+              value: groupName!,
+            ),
+            _buildDivider(),
+          ],
           // 消息免打扰 - 本期不做，隐藏
           // _buildSwitchTile(
           //   title: muteText,
@@ -213,6 +229,39 @@ class GroupSettingsSection extends StatelessWidget {
         ),
       ),
       onTap: onTap,
+    );
+  }
+
+  /// 信息展示项（左侧标签，右侧值，支持多行）
+  Widget _buildInfoTile({
+    required String label,
+    required String value,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 16,
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 16,
+                color: colors.textSecondary,
+              ),
+              textAlign: TextAlign.right,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

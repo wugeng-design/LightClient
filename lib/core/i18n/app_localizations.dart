@@ -1001,6 +1001,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['groupNameRequired'] ?? '请输入群名称';
   String get groupNameRequiredHint =>
       _localizedValues[locale.languageCode]?['groupNameRequiredHint'] ?? '请先输入群名称';
+  String get groupChatName =>
+      _localizedValues[locale.languageCode]?['groupChatName'] ?? '群聊名称';
   String get createGroupSuccess =>
       _localizedValues[locale.languageCode]?['createGroupSuccess'] ?? '群聊创建成功';
   String get groupCreatedSuccess =>
@@ -1625,6 +1627,7 @@ class AppLocalizations {
       'groupNameOptional': '群名称（可选）',
       'groupNameRequired': '请输入群名称',
       'groupNameRequiredHint': '请先输入群名称',
+      'groupChatName': '群聊名称',
       'createGroupSuccess': '群聊创建成功',
       'createFailed': '创建失败',
       // 消息多选操作
@@ -2086,6 +2089,7 @@ class AppLocalizations {
       'groupNameOptional': 'Group Name (Optional)',
       'groupNameRequired': 'Please enter group name',
       'groupNameRequiredHint': 'Please enter group name first',
+      'groupChatName': 'Group Chat Name',
       'createGroupSuccess': 'Group created successfully',
       'createFailed': 'Failed to create',
       // Multi-select Operations
