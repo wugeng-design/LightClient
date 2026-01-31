@@ -301,6 +301,12 @@ class AppSettings {
   /// Debug 模式或内部测试模式允许
   static bool get canModifyConfig => kDebugMode || DistConfig.isInternal;
 
+  /// 迁移版本 Key
+  static const _keyMigrationVersion = 'app_settings_migration_version';
+
+  /// 当前迁移版本
+  static const _currentMigrationVersion = 1;
+
   /// 统一初始化入口
   ///
   /// 在 main.dart 中调用：
@@ -317,12 +323,31 @@ class AppSettings {
       return;
     }
 
+    // 执行迁移（清除旧的服务器设置，使用默认 prod）
+    _runMigrations(prefs);
+
     // 批量加载所有配置
     for (final entry in _allEntries) {
       entry.load(prefs);
     }
 
     printConfig();
+  }
+
+  /// 执行配置迁移
+  static void _runMigrations(SharedPreferences prefs) {
+    final storedVersion = prefs.getInt(_keyMigrationVersion) ?? 0;
+
+    if (storedVersion < 1) {
+      // 迁移 1: 清除旧的服务器设置，默认使用 prod
+      prefs.remove(keyServer);
+      debugPrint('🔧 AppSettings 迁移: 清除旧服务器设置，默认使用 prod');
+    }
+
+    // 更新迁移版本
+    if (storedVersion < _currentMigrationVersion) {
+      prefs.setInt(_keyMigrationVersion, _currentMigrationVersion);
+    }
   }
 
   /// 重置（仅测试用）
