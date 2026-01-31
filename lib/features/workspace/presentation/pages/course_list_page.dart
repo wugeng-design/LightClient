@@ -165,8 +165,8 @@ class _CourseListPageState extends ConsumerState<CourseListPage>
           children: [
             Image.asset(
               EmptyStateAssets.pageLoadFailure,
-              width: 160,
-              height: 160,
+              width: 114,
+              height: 114,
               fit: BoxFit.contain,
             ),
             const SizedBox(height: 16),

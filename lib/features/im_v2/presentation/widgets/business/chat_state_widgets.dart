@@ -61,8 +61,8 @@ class ChatErrorState extends StatelessWidget {
         children: [
           Image.asset(
             EmptyStateAssets.pageLoadFailure,
-            width: 160,
-            height: 160,
+            width: 114,
+            height: 114,
             fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
@@ -113,8 +113,8 @@ class ChatRenderErrorState extends StatelessWidget {
           children: [
             Image.asset(
               EmptyStateAssets.systemError,
-              width: 160,
-              height: 160,
+              width: 114,
+              height: 114,
               fit: BoxFit.contain,
             ),
             const SizedBox(height: 16),

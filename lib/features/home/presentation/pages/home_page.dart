@@ -123,8 +123,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
           children: [
             Image.asset(
               EmptyStateAssets.pageLoadFailure,
-              width: 160,
-              height: 160,
+              width: 114,
+              height: 114,
               fit: BoxFit.contain,
             ),
             const SizedBox(height: 16),

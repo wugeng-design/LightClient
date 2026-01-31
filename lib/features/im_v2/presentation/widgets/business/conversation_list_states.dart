@@ -27,8 +27,8 @@ class ConversationListEmptyState extends StatelessWidget {
         children: [
           Image.asset(
             EmptyStateAssets.emptyNotifications,
-            width: 160,
-            height: 160,
+            width: 114,
+            height: 114,
             fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
@@ -88,8 +88,8 @@ class ConversationListErrorState extends StatelessWidget {
         children: [
           Image.asset(
             EmptyStateAssets.pageLoadFailure,
-            width: 160,
-            height: 160,
+            width: 114,
+            height: 114,
             fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
@@ -149,8 +149,8 @@ class ConversationListNotConnectedState extends StatelessWidget {
         children: [
           Image.asset(
             EmptyStateAssets.emptyNotifications,
-            width: 160,
-            height: 160,
+            width: 114,
+            height: 114,
             fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
