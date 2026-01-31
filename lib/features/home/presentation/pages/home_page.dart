@@ -153,8 +153,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         children: [
           Image.asset(
             EmptyStateAssets.emptyCourseList,
-            width: 160,
-            height: 160,
+            width: 108,
+            height: 108,
             fit: BoxFit.contain,
           ),
           const SizedBox(height: 16),
