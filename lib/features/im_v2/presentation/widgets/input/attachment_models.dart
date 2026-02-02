@@ -62,15 +62,13 @@ class MultiImageConfig {
 class AttachmentOption {
   const AttachmentOption({
     required this.type,
-    required this.icon,
+    required this.iconPath,
     required this.label,
-    required this.color,
   });
 
   final AttachmentType type;
-  final IconData icon;
+  final String iconPath; // SVG 图标路径（Figma 设计稿）
   final String label;
-  final Color color;
 
   /// 默认选项列表（根据平台生成）
   static List<AttachmentOption> defaultOptions({
@@ -81,28 +79,24 @@ class AttachmentOption {
     return [
       AttachmentOption(
         type: AttachmentType.image,
-        icon: Icons.photo_library_outlined,
+        iconPath: 'assets/images/icons/attachment/ic_attachment_photo.svg',
         label: l10n.album,
-        color: Colors.green,
       ),
       if (isMobile)
         AttachmentOption(
           type: AttachmentType.camera,
-          icon: Icons.camera_alt_outlined,
+          iconPath: 'assets/images/icons/attachment/ic_attachment_camera.svg',
           label: l10n.camera,
-          color: Colors.blue,
         ),
       AttachmentOption(
         type: AttachmentType.video,
-        icon: Icons.videocam_outlined,
+        iconPath: 'assets/images/icons/attachment/ic_attachment_video.svg',
         label: l10n.video,
-        color: Colors.orange,
       ),
       AttachmentOption(
         type: AttachmentType.file,
-        icon: Icons.insert_drive_file_outlined,
+        iconPath: 'assets/images/icons/attachment/ic_attachment_file.svg',
         label: l10n.file,
-        color: Colors.purple,
       ),
     ];
   }

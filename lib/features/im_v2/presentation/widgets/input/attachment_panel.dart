@@ -10,6 +10,7 @@
 /// 文件选择：attachment_picker.dart
 /// 布局计算：attachment_grid_layout.dart
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../../shared/widgets/overlay/overlay.dart';
@@ -201,21 +202,27 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
             width: AttachmentGridLayout.itemWidth,
             height: AttachmentGridLayout.itemWidth,
             decoration: BoxDecoration(
-              color: option.color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(16),
+              color: const Color(0xFFF6F7FB), // Figma 设计稿背景色
+              borderRadius: BorderRadius.circular(8), // Figma 设计稿：8px 圆角
             ),
-            child: Icon(
-              option.icon,
-              color: option.color,
-              size: 28,
+            child: Center(
+              child: SvgPicture.asset(
+                option.iconPath,
+                width: 36, // Figma 设计稿图标尺寸：36x36
+                height: 36,
+                colorFilter: const ColorFilter.mode(
+                  Color(0xFF666666), // Figma 设计稿图标颜色
+                  BlendMode.srcIn,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 8),
           Text(
             option.label,
-            style: TextStyle(
-              fontSize: 12,
-              color: colors.textSecondary,
+            style: const TextStyle(
+              fontSize: 12, // Figma 设计稿：12px
+              color: Color(0xFF666666), // Figma 设计稿文字颜色
             ),
           ),
         ],

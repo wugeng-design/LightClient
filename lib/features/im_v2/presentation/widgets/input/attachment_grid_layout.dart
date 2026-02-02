@@ -21,11 +21,11 @@ class AttachmentGridLayout {
   // 布局常量
   // ===========================================================================
 
-  /// 单个选项宽度
-  static const double itemWidth = 56.0;
+  /// 单个选项宽度（Figma 设计稿：60x60）
+  static const double itemWidth = 60.0;
 
-  /// 水平内边距
-  static const double horizontalPadding = 16.0;
+  /// 水平内边距（Figma 设计稿：20px）
+  static const double horizontalPadding = 20.0;
 
   /// 最小间距比例（相对于 itemWidth）
   static const double minSpacingRatio = 0.25;
@@ -33,8 +33,8 @@ class AttachmentGridLayout {
   /// 最大间距比例（相对于 itemWidth）
   static const double maxSpacingRatio = 0.75;
 
-  /// 桌面端固定间距
-  static const double desktopSpacing = itemWidth * 0.5;
+  /// 桌面端固定间距（Figma 设计稿：32px）
+  static const double desktopSpacing = 32.0;
 
   /// 每页行数
   static const int rowsPerPage = 2;
