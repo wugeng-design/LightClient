@@ -27,7 +27,6 @@ class AttachmentPanel extends StatefulWidget {
     super.key,
     required this.onAttachmentSelected,
     this.onMultipleImagesSelected,
-    this.height = 200,
   });
 
   /// 附件选择回调（单文件：拍照、视频、文件）
@@ -38,9 +37,6 @@ class AttachmentPanel extends StatefulWidget {
   /// 如果提供此回调，相册选择将支持多选（最多9张）
   /// 如果不提供，相册选择仍为单选
   final OnMultipleAttachmentsSelected? onMultipleImagesSelected;
-
-  /// 面板高度
-  final double height;
 
   @override
   State<AttachmentPanel> createState() => _AttachmentPanelState();
@@ -64,7 +60,6 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
     final options = _getOptions(context);
 
     return Container(
-      height: widget.height,
       decoration: BoxDecoration(
         color: colors.surface,
         border: Border(
@@ -72,11 +67,10 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
         ),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           _buildHandle(colors),
-          Expanded(
-            child: _buildOptionsGrid(context, colors, options),
-          ),
+          _buildOptionsGrid(context, colors, options),
         ],
       ),
     );
@@ -115,8 +109,10 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
 
   Widget _buildDesktopGrid(ImColorScheme colors, List<AttachmentOption> options) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AttachmentGridLayout.horizontalPadding,
+      padding: const EdgeInsets.only(
+        left: AttachmentGridLayout.horizontalPadding,
+        right: AttachmentGridLayout.horizontalPadding,
+        bottom: 16, // 底部内边距
       ),
       child: Align(
         alignment: Alignment.topLeft,
@@ -137,42 +133,50 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
       layout.itemsPerRow,
     );
 
-    return PageView.builder(
-      itemCount: pageCount,
-      itemBuilder: (context, pageIndex) {
-        final (startIndex, endIndex) = AttachmentGridLayout.getPageRange(
-          pageIndex,
-          options.length,
-          layout.itemsPerRow,
-        );
-        final pageOptions = options.sublist(startIndex, endIndex);
+    // 计算合适的高度：图标(60) + 间距(8) + 文字(24) + 底部内边距(16)
+    const contentHeight = 60.0 + 8.0 + 24.0 + 16.0;
 
-        return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AttachmentGridLayout.horizontalPadding,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              _buildOptionRow(
-                colors,
-                pageOptions.take(layout.itemsPerRow).toList(),
-                layout.spacing,
-              ),
-              SizedBox(height: layout.spacing * 0.8),
-              if (pageOptions.length > layout.itemsPerRow)
+    return SizedBox(
+      height: contentHeight,
+      child: PageView.builder(
+        itemCount: pageCount,
+        itemBuilder: (context, pageIndex) {
+          final (startIndex, endIndex) = AttachmentGridLayout.getPageRange(
+            pageIndex,
+            options.length,
+            layout.itemsPerRow,
+          );
+          final pageOptions = options.sublist(startIndex, endIndex);
+
+          return Padding(
+            padding: const EdgeInsets.only(
+              left: AttachmentGridLayout.horizontalPadding,
+              right: AttachmentGridLayout.horizontalPadding,
+              bottom: 16, // 底部内边距
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
                 _buildOptionRow(
                   colors,
-                  pageOptions
-                      .skip(layout.itemsPerRow)
-                      .take(layout.itemsPerRow)
-                      .toList(),
+                  pageOptions.take(layout.itemsPerRow).toList(),
                   layout.spacing,
                 ),
-            ],
-          ),
-        );
-      },
+                SizedBox(height: layout.spacing * 0.8),
+                if (pageOptions.length > layout.itemsPerRow)
+                  _buildOptionRow(
+                    colors,
+                    pageOptions
+                        .skip(layout.itemsPerRow)
+                        .take(layout.itemsPerRow)
+                        .toList(),
+                    layout.spacing,
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 

@@ -267,7 +267,6 @@ class MessageInputAreaState extends State<MessageInputArea>
               // Phase 19: 附件选择面板
               if (_keyboardManager.isAttachmentPanelVisible)
                 AttachmentPanel(
-                  height: _keyboardManager.panelHeight,
                   onAttachmentSelected: _onAttachmentSelected,
                   onMultipleImagesSelected: widget.onMultipleImagesSelected != null
                       ? _onMultipleImagesSelected
