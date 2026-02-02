@@ -212,11 +212,11 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
 
   /// 打开文件并返回上一页
   Future<void> _openAndPop(String filePath) async {
-    final result = await FilePreviewService.openFile(filePath);
-    if (result.success && mounted) {
+    final success = await FilePreviewService.openFile(filePath);
+    if (success && mounted) {
       Navigator.of(context).pop();
-    } else if (!result.success && mounted) {
-      AppToast.error(context, result.message);
+    } else if (!success && mounted) {
+      AppToast.error(context, '无法打开文件');
     }
   }
 
@@ -822,9 +822,9 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
 
     try {
       // 使用 FilePreviewService，iOS 上会使用自定义预览器（无分享按钮）
-      final result = await FilePreviewService.openFile(_downloadedPath!);
-      if (!result.success && mounted) {
-        AppToast.error(context, result.message);
+      final success = await FilePreviewService.openFile(_downloadedPath!);
+      if (!success && mounted) {
+        AppToast.error(context, '无法打开文件');
       }
     } catch (e) {
       if (mounted) {
