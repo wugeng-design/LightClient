@@ -107,11 +107,24 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   /// 3. 最后调用 API 获取 presigned URL
   Future<void> _loadAccessUrl() async {
     try {
+      // 🔍 调试日志：打印初始参数
+      debugPrint('[AttachmentViewer] ========== 开始加载文件 ==========');
+      debugPrint('[AttachmentViewer] 文件名: ${widget.filename}');
+      debugPrint('[AttachmentViewer] URL: ${widget.url}');
+      debugPrint('[AttachmentViewer] localFilePath: ${widget.localFilePath}');
+      debugPrint('[AttachmentViewer] messageId: ${widget.messageId}');
+
       // 🔧 优先检查 localFilePath（IM 发送的本地文件）
       if (widget.localFilePath != null && widget.localFilePath!.isNotEmpty) {
+        debugPrint('[AttachmentViewer] 🔍 检查本地文件路径...');
         final localFile = File(widget.localFilePath!);
-        if (await localFile.exists()) {
-          debugPrint('[AttachmentViewer] 使用本地文件: ${widget.localFilePath}');
+        final exists = await localFile.exists();
+        debugPrint('[AttachmentViewer] 本地文件是否存在: $exists');
+
+        if (exists) {
+          final fileSize = await localFile.length();
+          debugPrint('[AttachmentViewer] ✅ 使用本地文件: ${widget.localFilePath}');
+          debugPrint('[AttachmentViewer] 文件大小: ${fileSize} bytes');
           if (mounted) {
             setState(() {
               // 🔧 使用本地文件路径作为 _accessUrl，这样 _effectiveUrl 返回本地路径
@@ -123,15 +136,18 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
 
             // Office 文件有本地文件时直接打开
             if (_isOfficeFile(widget.filename)) {
+              debugPrint('[AttachmentViewer] 📄 Office 文件，直接打开');
               _openAndPop(widget.localFilePath!);
             }
           }
           return;
         } else {
-          debugPrint('[AttachmentViewer] 本地文件不存在: ${widget.localFilePath}');
+          debugPrint('[AttachmentViewer] ❌ 本地文件不存在: ${widget.localFilePath}');
           // 本地文件不存在，清理数据库并触发回调
           _handleLocalFileNotFound();
         }
+      } else {
+        debugPrint('[AttachmentViewer] ⚠️ 未提供 localFilePath，将从远程下载');
       }
 
       // 优化：检查本地是否已有缓存文件

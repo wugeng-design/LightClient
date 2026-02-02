@@ -125,6 +125,12 @@ class ReplyMessageBubble extends StatelessWidget {
                   // 获取本地文件路径，避免重复下载
                   final localFilePath = original.media?.localFilePath;
 
+                  // 🔍 调试日志：检查引用图片的路径信息
+                  debugPrint('[ReplyBubble] 点击引用的图片消息');
+                  debugPrint('[ReplyBubble] 消息 ID: ${original.id}');
+                  debugPrint('[ReplyBubble] imageUrl: $imageUrl');
+                  debugPrint('[ReplyBubble] localFilePath: $localFilePath');
+
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (context) => ImagePreviewPage(
@@ -168,6 +174,13 @@ class ReplyMessageBubble extends StatelessWidget {
                 if (fileUrl != null && fileUrl.isNotEmpty) {
                   // 获取本地文件路径，避免重复下载
                   final localFilePath = original.media?.localFilePath;
+
+                  // 🔍 调试日志：检查引用文件的路径信息
+                  debugPrint('[ReplyBubble] 点击引用的文件消息');
+                  debugPrint('[ReplyBubble] 消息 ID: ${original.id}');
+                  debugPrint('[ReplyBubble] 文件名: ${original.media?.fileName}');
+                  debugPrint('[ReplyBubble] fileUrl: $fileUrl');
+                  debugPrint('[ReplyBubble] localFilePath: $localFilePath');
 
                   Navigator.of(context).push(
                     MaterialPageRoute(
