@@ -408,6 +408,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       scrollController: chatScrollController,
       selectionProvider: this,
       isGroupChat: isGroupChat,
+      isAnnouncementGroup: isAnnouncementGroup, // 公告群不显示头像，两边边距 40px
       onAvatarTap: isGroupChat ? handleAvatarTap : null,
       onAvatarLongPress: (isGroupChat && enableImDebug) ? handleAvatarLongPress : null,
       messageLookup: _lookupMessage,

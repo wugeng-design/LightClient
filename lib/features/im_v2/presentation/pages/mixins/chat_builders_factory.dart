@@ -58,6 +58,7 @@ class ChatBuildersFactory {
     required this.scrollController,
     required this.selectionProvider,
     this.isGroupChat = false,
+    this.isAnnouncementGroup = false,
     this.onAvatarTap,
     this.onAvatarLongPress,
     this.messageLookup,
@@ -80,6 +81,9 @@ class ChatBuildersFactory {
 
   /// 是否是群聊（用于显示发送人头像和昵称）
   final bool isGroupChat;
+
+  /// 是否是公告群（公告群不显示头像，两边边距 40px）
+  final bool isAnnouncementGroup;
 
   /// 头像点击回调
   final OnAvatarTap? onAvatarTap;
@@ -200,6 +204,7 @@ class ChatBuildersFactory {
   /// - 每条消息都显示头像和昵称（头像和昵称在同一行）
   /// - 系统消息：不显示头像和昵称
   /// - 撤回消息：不显示头像和昵称（居中显示）
+  /// - 公告群：不显示头像，两边边距 40px
   Widget _buildChatMessage(
     BuildContext context,
     chat_core.Message message,
@@ -215,6 +220,21 @@ class ChatBuildersFactory {
 
     // 撤回消息也不显示头像和昵称（居中显示为系统消息样式）
     final isRetracted = message.metadata?['isRetracted'] == true;
+
+    // 公告群：不显示头像，两边边距 40px
+    if (isAnnouncementGroup && !isSystemMessage && !isRetracted) {
+      return ChatMessage(
+        message: message,
+        index: index,
+        animation: animation,
+        isRemoved: isRemoved,
+        groupStatus: groupStatus,
+        verticalPadding: 18, // 消息间隔 18px
+        // 公告群消息两边边距 40px
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: child,
+      );
+    }
 
     // 系统消息、撤回消息：使用默认包装（不显示头像）
     if (isSystemMessage || isRetracted) {
