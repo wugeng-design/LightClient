@@ -404,9 +404,9 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     // IM Debug 开关: 使用统一的审核模式配置
     const enableImDebug = DistConfig.shouldShowDebugFeatures;
 
-    // 🔍 调试日志：检查公告群标识
+    // 🔍 调试日志：检查公告群/系统单聊标识
     debugPrint('[ChatDetailPage] isAnnouncementGroup: $isAnnouncementGroup');
-    debugPrint('[ChatDetailPage] conversation.isAnnouncementGroup: ${widget.conversation.isAnnouncementGroup}');
+    debugPrint('[ChatDetailPage] isSystemChat: ${widget.conversation.isSystemChat}');
     debugPrint('[ChatDetailPage] conversation.name: ${widget.conversation.name}');
 
     final buildersFactory = ChatBuildersFactory(
@@ -414,6 +414,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       selectionProvider: this,
       isGroupChat: isGroupChat,
       isAnnouncementGroup: isAnnouncementGroup, // 公告群不显示头像，两边边距 40px
+      isSystemChat: widget.conversation.isSystemChat, // 系统单聊不显示头像，两边边距 40px
       onAvatarTap: isGroupChat ? handleAvatarTap : null,
       onAvatarLongPress: (isGroupChat && enableImDebug) ? handleAvatarLongPress : null,
       messageLookup: _lookupMessage,

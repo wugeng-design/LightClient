@@ -59,6 +59,7 @@ class ChatBuildersFactory {
     required this.selectionProvider,
     this.isGroupChat = false,
     this.isAnnouncementGroup = false,
+    this.isSystemChat = false,
     this.onAvatarTap,
     this.onAvatarLongPress,
     this.messageLookup,
@@ -84,6 +85,9 @@ class ChatBuildersFactory {
 
   /// 是否是公告群（公告群不显示头像，两边边距 40px）
   final bool isAnnouncementGroup;
+
+  /// 是否是系统单聊（系统单聊不显示头像，两边边距 40px）
+  final bool isSystemChat;
 
   /// 头像点击回调
   final OnAvatarTap? onAvatarTap;
@@ -221,11 +225,11 @@ class ChatBuildersFactory {
     // 撤回消息也不显示头像和昵称（居中显示为系统消息样式）
     final isRetracted = message.metadata?['isRetracted'] == true;
 
-    // 🔍 调试日志：检查公告群判断
-    debugPrint('[ChatBuildersFactory] isAnnouncementGroup: $isAnnouncementGroup, isSystemMessage: $isSystemMessage, isRetracted: $isRetracted, msgId: ${message.id}');
+    // 🔍 调试日志：检查公告群/系统单聊判断
+    debugPrint('[ChatBuildersFactory] isAnnouncementGroup: $isAnnouncementGroup, isSystemChat: $isSystemChat, isSystemMessage: $isSystemMessage, isRetracted: $isRetracted, msgId: ${message.id}');
 
-    // 公告群：不显示头像，两边边距 40px
-    if (isAnnouncementGroup && !isSystemMessage && !isRetracted) {
+    // 公告群或系统单聊：不显示头像，两边边距 40px
+    if ((isAnnouncementGroup || isSystemChat) && !isSystemMessage && !isRetracted) {
       return ChatMessage(
         message: message,
         index: index,
@@ -233,7 +237,7 @@ class ChatBuildersFactory {
         isRemoved: isRemoved,
         groupStatus: groupStatus,
         verticalPadding: 18, // 消息间隔 18px
-        // 公告群消息：气泡包裹 Padding，两边边距 40px
+        // 公告群/系统单聊消息：气泡包裹 Padding，两边边距 40px
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 40),
           child: child,
