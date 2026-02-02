@@ -228,7 +228,7 @@ class ChatBuildersFactory {
     // 🔍 调试日志：检查公告群/系统单聊判断
     debugPrint('[ChatBuildersFactory] isAnnouncementGroup: $isAnnouncementGroup, isSystemChat: $isSystemChat, isSystemMessage: $isSystemMessage, isRetracted: $isRetracted, msgId: ${message.id}');
 
-    // 公告群或系统单聊：不显示头像，气泡固定宽度居中，两边边距 20px
+    // 公告群或系统单聊：不显示头像，气泡固定宽度居中，两边边距 20px，全圆角
     if ((isAnnouncementGroup || isSystemChat) && !isSystemMessage && !isRetracted) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -239,10 +239,13 @@ class ChatBuildersFactory {
           isRemoved: isRemoved,
           groupStatus: groupStatus,
           verticalPadding: 18, // 消息间隔 18px
-          // 强制气泡占满可用宽度（屏幕宽度 - 40px）
-          child: SizedBox(
-            width: double.infinity,
-            child: child,
+          // 强制气泡占满可用宽度（屏幕宽度 - 40px），并应用全圆角
+          child: ClipRRect(
+            borderRadius: MessageStyles.bubbleRadius, // 全圆角 12px
+            child: SizedBox(
+              width: double.infinity,
+              child: child,
+            ),
           ),
         ),
       );
