@@ -673,10 +673,15 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
 
   /// 构建加载占位符
   Widget _buildLoadingPlaceholder(ImColorScheme colors, Size displaySize) {
+    // 根据消息发送方向选择背景色
+    final backgroundColor = widget.isSentByMe
+        ? colors.messageBubbleSent
+        : colors.messageBubbleReceived;
+
     return Container(
       width: displaySize.width,
       height: displaySize.height,
-      color: colors.messageBubbleReceived,
+      color: backgroundColor,
       child: Center(
         child: Icon(
           Icons.image_outlined,
@@ -689,10 +694,15 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
 
   /// 构建错误占位符
   Widget _buildErrorPlaceholder(ImColorScheme colors, Size displaySize) {
+    // 根据消息发送方向选择背景色
+    final backgroundColor = widget.isSentByMe
+        ? colors.messageBubbleSent
+        : colors.messageBubbleReceived;
+
     return Container(
       width: displaySize.width,
       height: displaySize.height,
-      color: colors.messageBubbleReceived,
+      color: backgroundColor,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
