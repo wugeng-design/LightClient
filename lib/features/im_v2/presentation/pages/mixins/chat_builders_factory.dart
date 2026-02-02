@@ -221,6 +221,9 @@ class ChatBuildersFactory {
     // 撤回消息也不显示头像和昵称（居中显示为系统消息样式）
     final isRetracted = message.metadata?['isRetracted'] == true;
 
+    // 🔍 调试日志：检查公告群判断
+    debugPrint('[ChatBuildersFactory] isAnnouncementGroup: $isAnnouncementGroup, isSystemMessage: $isSystemMessage, isRetracted: $isRetracted, msgId: ${message.id}');
+
     // 公告群：不显示头像，两边边距 40px
     if (isAnnouncementGroup && !isSystemMessage && !isRetracted) {
       return ChatMessage(

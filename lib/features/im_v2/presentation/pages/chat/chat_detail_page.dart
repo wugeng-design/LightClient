@@ -404,6 +404,11 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
     // IM Debug 开关: 使用统一的审核模式配置
     const enableImDebug = DistConfig.shouldShowDebugFeatures;
 
+    // 🔍 调试日志：检查公告群标识
+    debugPrint('[ChatDetailPage] isAnnouncementGroup: $isAnnouncementGroup');
+    debugPrint('[ChatDetailPage] conversation.isAnnouncementGroup: ${widget.conversation.isAnnouncementGroup}');
+    debugPrint('[ChatDetailPage] conversation.name: ${widget.conversation.name}');
+
     final buildersFactory = ChatBuildersFactory(
       scrollController: chatScrollController,
       selectionProvider: this,
