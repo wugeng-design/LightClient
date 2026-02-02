@@ -230,16 +230,15 @@ class ChatBuildersFactory {
 
     // 公告群或系统单聊：不显示头像，两边边距 20px
     if ((isAnnouncementGroup || isSystemChat) && !isSystemMessage && !isRetracted) {
-      return ChatMessage(
-        message: message,
-        index: index,
-        animation: animation,
-        isRemoved: isRemoved,
-        groupStatus: groupStatus,
-        verticalPadding: 18, // 消息间隔 18px
-        // 公告群/系统单聊消息：气泡包裹 Padding，两边边距 20px
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: ChatMessage(
+          message: message,
+          index: index,
+          animation: animation,
+          isRemoved: isRemoved,
+          groupStatus: groupStatus,
+          verticalPadding: 18, // 消息间隔 18px
           child: child,
         ),
       );
