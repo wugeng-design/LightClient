@@ -288,6 +288,17 @@ class _MenuPopup extends StatelessWidget {
       onTap: () => Navigator.pop(context, MessageMenuAction.delete),
     ));
 
+    // 调试：复制消息详情（仅开发模式）
+    assert(() {
+      items.add(_MenuItemData(
+        icon: Icons.bug_report_outlined,
+        label: '调试',
+        action: MessageMenuAction.debug,
+        onTap: () => Navigator.pop(context, MessageMenuAction.debug),
+      ));
+      return true;
+    }());
+
     return items;
   }
 }
@@ -299,10 +310,12 @@ class _MenuItemData {
     required this.action,
     required this.onTap,
     this.iconPath,
+    this.icon,
     this.isDestructive = false,
   });
 
   final String? iconPath; // SVG 图标路径
+  final IconData? icon; // Material Icon（用于调试按钮）
   final String label;
   final MessageMenuAction action;
   final VoidCallback onTap;
@@ -410,7 +423,7 @@ class _MenuItem extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // 图标：24x24 SVG（Figma 设计稿）
+            // 图标：24x24 SVG（Figma 设计稿）或 Material Icon（调试按钮）
             if (data.iconPath != null)
               SvgPicture.asset(
                 data.iconPath!,
@@ -420,6 +433,12 @@ class _MenuItem extends StatelessWidget {
                   Color(0xFFFFFFFF), // Figma 设计稿：白色图标
                   BlendMode.srcIn,
                 ),
+              )
+            else if (data.icon != null)
+              Icon(
+                data.icon,
+                size: 24,
+                color: const Color(0xFFFFFFFF), // 白色图标
               ),
             const SizedBox(height: 2), // Figma 设计稿：2px 间距
             // 文字：12px 白色（Figma 设计稿）
