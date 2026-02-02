@@ -233,9 +233,11 @@ class ChatBuildersFactory {
         isRemoved: isRemoved,
         groupStatus: groupStatus,
         verticalPadding: 18, // 消息间隔 18px
-        // 公告群消息两边边距 40px
-        padding: const EdgeInsets.symmetric(horizontal: 40),
-        child: child,
+        // 公告群消息：气泡包裹 Padding，两边边距 40px
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 40),
+          child: child,
+        ),
       );
     }
 
