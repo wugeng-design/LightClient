@@ -41,7 +41,7 @@ class MessageLongPressMenu extends StatelessWidget {
   final VoidCallback? onDelete;
 
   /// 按钮尺寸（Figma 设计稿）
-  static const double _itemWidth = 24.0; // 图标宽度
+  static const double _itemWidth = 32.0; // 图标+文字的整体宽度（考虑2个汉字，12px字体）
   static const double _itemHeight = 42.0; // 图标(24) + 间距(2) + 文字(16)
 
   /// 图标间距（Figma 设计稿：24px）
@@ -403,36 +403,41 @@ class _MenuItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: data.onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 图标：24x24 SVG（Figma 设计稿）
-          if (data.iconPath != null)
-            SvgPicture.asset(
-              data.iconPath!,
-              width: 24,
-              height: 24,
-              colorFilter: const ColorFilter.mode(
-                Color(0xFFFFFFFF), // Figma 设计稿：白色图标
-                BlendMode.srcIn,
+      child: SizedBox(
+        width: MessageLongPressMenu._itemWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // 图标：24x24 SVG（Figma 设计稿）
+            if (data.iconPath != null)
+              SvgPicture.asset(
+                data.iconPath!,
+                width: 24,
+                height: 24,
+                colorFilter: const ColorFilter.mode(
+                  Color(0xFFFFFFFF), // Figma 设计稿：白色图标
+                  BlendMode.srcIn,
+                ),
               ),
+            const SizedBox(height: 2), // Figma 设计稿：2px 间距
+            // 文字：12px 白色（Figma 设计稿）
+            Text(
+              data.label,
+              style: const TextStyle(
+                fontFamily: 'PingFang SC',
+                fontSize: 12, // Figma 设计稿
+                fontWeight: FontWeight.w400,
+                color: Color(0xFFFFFFFF), // Figma 设计稿：白色文字
+                height: 1.5,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
             ),
-          const SizedBox(height: 2), // Figma 设计稿：2px 间距
-          // 文字：12px 白色（Figma 设计稿）
-          Text(
-            data.label,
-            style: const TextStyle(
-              fontFamily: 'PingFang SC',
-              fontSize: 12, // Figma 设计稿
-              fontWeight: FontWeight.w400,
-              color: Color(0xFFFFFFFF), // Figma 设计稿：白色文字
-              height: 1.5,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
