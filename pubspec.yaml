@@ -227,6 +227,7 @@ flutter:
     - assets/images/splash/
     - assets/images/icons/
     - assets/images/icons/attachment/
+    - assets/images/icons/message_menu/
     - assets/images/avatars/
     - assets/images/workspace/
     - assets/images/community/

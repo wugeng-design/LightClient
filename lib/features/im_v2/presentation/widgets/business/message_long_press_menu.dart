@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../theme/im_design_tokens.dart';
 
@@ -39,12 +40,12 @@ class MessageLongPressMenu extends StatelessWidget {
   final VoidCallback? onRetract;
   final VoidCallback? onDelete;
 
-  /// 每行按钮数量
-  static const int _itemsPerRow = 5;
+  /// 按钮尺寸（Figma 设计稿）
+  static const double _itemWidth = 24.0; // 图标宽度
+  static const double _itemHeight = 42.0; // 图标(24) + 间距(2) + 文字(16)
 
-  /// 按钮尺寸
-  static const double _itemWidth = 56.0;
-  static const double _itemHeight = 60.0;
+  /// 图标间距（Figma 设计稿：24px）
+  static const double _itemGap = 24.0;
 
   /// 显示长按菜单
   ///
@@ -151,13 +152,11 @@ class _MenuPopup extends StatelessWidget {
     final screenSize = MediaQuery.of(context).size;
     final safePadding = MediaQuery.of(context).padding;
 
-    // 计算菜单尺寸
-    final rowCount = (menuItems.length / MessageLongPressMenu._itemsPerRow).ceil();
-    final itemsInFirstRow = menuItems.length >= MessageLongPressMenu._itemsPerRow
-        ? MessageLongPressMenu._itemsPerRow
-        : menuItems.length;
-    final menuWidth = itemsInFirstRow * MessageLongPressMenu._itemWidth + 24; // padding
-    final menuHeight = rowCount * MessageLongPressMenu._itemHeight + 20; // padding
+    // 计算菜单尺寸（Figma 设计稿：横向单行布局）
+    // 宽度 = (图标宽度 + 间距) * 数量 - 最后一个间距 + 左右padding
+    final menuWidth = menuItems.length * (MessageLongPressMenu._itemWidth + MessageLongPressMenu._itemGap)
+        - MessageLongPressMenu._itemGap + 32; // padding: 16px * 2
+    final menuHeight = MessageLongPressMenu._itemHeight + 32; // padding: 16px * 2
 
     // 计算位置：优先显示在点击位置上方
     double left = tapPosition.dx - menuWidth / 2;
@@ -230,7 +229,7 @@ class _MenuPopup extends StatelessWidget {
     // 复制（仅文本消息，非失败状态）
     if (message is chat_core.TextMessage && !isFailed) {
       items.add(_MenuItemData(
-        icon: Icons.copy_outlined,
+        iconPath: 'assets/images/icons/message_menu/ic_message_copy.svg',
         label: '复制',
         action: MessageMenuAction.copy,
         onTap: () {
@@ -244,80 +243,49 @@ class _MenuPopup extends StatelessWidget {
     // 转发（非失败消息、非撤回消息）
     if (!isFailed && !isRetracted) {
       items.add(_MenuItemData(
-        icon: Icons.shortcut_outlined,
+        iconPath: 'assets/images/icons/message_menu/ic_message_forward.svg',
         label: '转发',
         action: MessageMenuAction.forward,
         onTap: () => Navigator.pop(context, MessageMenuAction.forward),
       ));
     }
 
-    // 回复（非失败消息，且非公告群/系统通知）
+    // 多选
+    items.add(_MenuItemData(
+      iconPath: 'assets/images/icons/message_menu/ic_message_multi_select.svg',
+      label: '多选',
+      action: MessageMenuAction.multiSelect,
+      onTap: () => Navigator.pop(context, MessageMenuAction.multiSelect),
+    ));
+
+    // 引用/回复（非失败消息，且非公告群/系统通知）
     if (!isFailed && !hideReply) {
       items.add(_MenuItemData(
-        icon: Icons.reply_outlined,
-        label: '回复',
+        iconPath: 'assets/images/icons/message_menu/ic_message_quote.svg',
+        label: '引用',
         action: MessageMenuAction.reply,
         onTap: () => Navigator.pop(context, MessageMenuAction.reply),
-      ));
-    }
-
-    // 编辑（仅自己发送的文本消息，非失败、非撤回状态）
-    if (isSentByMe && message is chat_core.TextMessage && !isFailed && !isRetracted) {
-      items.add(_MenuItemData(
-        icon: Icons.edit_outlined,
-        label: '编辑',
-        action: MessageMenuAction.edit,
-        onTap: () => Navigator.pop(context, MessageMenuAction.edit),
       ));
     }
 
     // 撤回（仅自己发送的消息，2分钟内，非失败状态）
     if (isSentByMe && !isFailed && MessageLongPressMenu.canRetract(message)) {
       items.add(_MenuItemData(
-        icon: Icons.undo_outlined,
+        iconPath: 'assets/images/icons/message_menu/ic_message_retract.svg',
         label: '撤回',
         action: MessageMenuAction.retract,
         onTap: () => Navigator.pop(context, MessageMenuAction.retract),
       ));
     }
 
-    // 重试（仅失败消息）
-    if (isFailed && isSentByMe) {
-      items.add(_MenuItemData(
-        icon: Icons.refresh_outlined,
-        label: '重试',
-        action: MessageMenuAction.retry,
-        onTap: () => Navigator.pop(context, MessageMenuAction.retry),
-      ));
-    }
-
-    // 多选
-    items.add(_MenuItemData(
-      icon: Icons.checklist_outlined,
-      label: '多选',
-      action: MessageMenuAction.multiSelect,
-      onTap: () => Navigator.pop(context, MessageMenuAction.multiSelect),
-    ));
-
     // 删除
     items.add(_MenuItemData(
-      icon: Icons.delete_outline,
+      iconPath: 'assets/images/icons/message_menu/ic_message_delete.svg',
       label: '删除',
       action: MessageMenuAction.delete,
       isDestructive: true,
       onTap: () => Navigator.pop(context, MessageMenuAction.delete),
     ));
-
-    // 调试：复制消息详情（仅开发模式）
-    assert(() {
-      items.add(_MenuItemData(
-        icon: Icons.bug_report_outlined,
-        label: '调试',
-        action: MessageMenuAction.debug,
-        onTap: () => Navigator.pop(context, MessageMenuAction.debug),
-      ));
-      return true;
-    }());
 
     return items;
   }
@@ -326,14 +294,14 @@ class _MenuPopup extends StatelessWidget {
 /// 菜单项数据
 class _MenuItemData {
   const _MenuItemData({
-    required this.icon,
     required this.label,
     required this.action,
     required this.onTap,
+    this.iconPath,
     this.isDestructive = false,
   });
 
-  final IconData icon;
+  final String? iconPath; // SVG 图标路径
   final String label;
   final MessageMenuAction action;
   final VoidCallback onTap;
@@ -352,26 +320,12 @@ class _MenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 按行分组
-    final rows = <List<_MenuItemData>>[];
-    for (var i = 0; i < items.length; i += MessageLongPressMenu._itemsPerRow) {
-      final end = (i + MessageLongPressMenu._itemsPerRow).clamp(0, items.length);
-      rows.add(items.sublist(i, end));
-    }
-
-    // 第一行的按钮数量（用于保持所有行宽度一致，左对齐）
-    final itemsInFirstRow = rows.isNotEmpty
-        ? (items.length >= MessageLongPressMenu._itemsPerRow
-            ? MessageLongPressMenu._itemsPerRow
-            : items.length)
-        : 0;
-
     return Material(
       color: Colors.transparent,
       child: Container(
         decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(12),
+          color: const Color(0xFF222222), // Figma 设计稿背景色
+          borderRadius: BorderRadius.circular(8), // Figma 设计稿：8px 圆角
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.12),
@@ -381,32 +335,26 @@ class _MenuCard extends StatelessWidget {
             ),
           ],
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Column(
+        padding: const EdgeInsets.all(16), // Figma 设计稿：16px padding
+        child: Row(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: rows.map((row) => _buildRow(row, itemsInFirstRow)).toList(),
+          children: [
+            for (int i = 0; i < items.length; i++) ...[
+              _MenuItem(
+                data: items[i],
+                colors: colors,
+              ),
+              if (i < items.length - 1)
+                SizedBox(width: MessageLongPressMenu._itemGap), // Figma 设计稿：24px 间距
+            ],
+          ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildRow(List<_MenuItemData> rowItems, int totalItemsInFirstRow) {
-    // 左对齐：即使第二行只有少量按钮也靠左
-    return SizedBox(
-      width: totalItemsInFirstRow * MessageLongPressMenu._itemWidth,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: rowItems.map((item) => _MenuItem(
-          data: item,
-          colors: colors,
-        )).toList(),
       ),
     );
   }
 }
 
-/// 菜单项（图标在上，文字在下）
+/// 菜单项（图标在上，文字在下）- Figma 设计稿样式
 class _MenuItem extends StatelessWidget {
   const _MenuItem({
     required this.data,
@@ -418,43 +366,38 @@ class _MenuItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = data.isDestructive ? colors.error : colors.textPrimary;
-
-    return InkWell(
+    return GestureDetector(
       onTap: data.onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        width: MessageLongPressMenu._itemWidth,
-        height: MessageLongPressMenu._itemHeight,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colors.surfaceVariant.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                data.icon,
-                size: 20,
-                color: color,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 图标：24x24 SVG（Figma 设计稿）
+          if (data.iconPath != null)
+            SvgPicture.asset(
+              data.iconPath!,
+              width: 24,
+              height: 24,
+              colorFilter: const ColorFilter.mode(
+                Color(0xFFFFFFFF), // Figma 设计稿：白色图标
+                BlendMode.srcIn,
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              data.label,
-              style: TextStyle(
-                fontSize: 10,
-                color: color,
-                height: 1.2,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          const SizedBox(height: 2), // Figma 设计稿：2px 间距
+          // 文字：12px 白色（Figma 设计稿）
+          Text(
+            data.label,
+            style: const TextStyle(
+              fontFamily: 'PingFang SC',
+              fontSize: 12, // Figma 设计稿
+              fontWeight: FontWeight.w400,
+              color: Color(0xFFFFFFFF), // Figma 设计稿：白色文字
+              height: 1.5,
             ),
-          ],
-        ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }
