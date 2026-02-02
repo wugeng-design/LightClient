@@ -67,30 +67,8 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
           top: BorderSide(color: colors.divider, width: 0.5),
         ),
       ),
-      padding: EdgeInsets.only(bottom: bottomPadding),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildHandle(colors),
-          _buildOptionsGrid(context, colors, options),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHandle(ImColorScheme colors) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Center(
-        child: Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(
-            color: colors.divider,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-      ),
+      padding: EdgeInsets.only(bottom: bottomPadding, top: 12),
+      child: _buildOptionsGrid(context, colors, options),
     );
   }
 
