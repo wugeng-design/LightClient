@@ -58,6 +58,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
     final options = _getOptions(context);
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Container(
       decoration: BoxDecoration(
@@ -66,6 +67,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
           top: BorderSide(color: colors.divider, width: 0.5),
         ),
       ),
+      padding: EdgeInsets.only(bottom: bottomPadding),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -112,7 +114,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
       padding: const EdgeInsets.only(
         left: AttachmentGridLayout.horizontalPadding,
         right: AttachmentGridLayout.horizontalPadding,
-        bottom: 16, // 底部内边距
+        bottom: 20, // 底部内边距
       ),
       child: Align(
         alignment: Alignment.topLeft,
@@ -127,72 +129,29 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
     );
   }
 
-  Widget _buildMobileGrid(ImColorScheme colors, GridLayout layout, List<AttachmentOption> options) {
-    final pageCount = AttachmentGridLayout.calculatePageCount(
-      options.length,
-      layout.itemsPerRow,
-    );
-
-    // 计算合适的高度：图标(60) + 间距(8) + 文字(24) + 底部内边距(16)
-    const contentHeight = 60.0 + 8.0 + 24.0 + 16.0;
-
-    return SizedBox(
-      height: contentHeight,
-      child: PageView.builder(
-        itemCount: pageCount,
-        itemBuilder: (context, pageIndex) {
-          final (startIndex, endIndex) = AttachmentGridLayout.getPageRange(
-            pageIndex,
-            options.length,
-            layout.itemsPerRow,
-          );
-          final pageOptions = options.sublist(startIndex, endIndex);
-
-          return Padding(
-            padding: const EdgeInsets.only(
-              left: AttachmentGridLayout.horizontalPadding,
-              right: AttachmentGridLayout.horizontalPadding,
-              bottom: 16, // 底部内边距
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: [
-                _buildOptionRow(
-                  colors,
-                  pageOptions.take(layout.itemsPerRow).toList(),
-                  layout.spacing,
-                ),
-                SizedBox(height: layout.spacing * 0.8),
-                if (pageOptions.length > layout.itemsPerRow)
-                  _buildOptionRow(
-                    colors,
-                    pageOptions
-                        .skip(layout.itemsPerRow)
-                        .take(layout.itemsPerRow)
-                        .toList(),
-                    layout.spacing,
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildOptionRow(
+  Widget _buildMobileGrid(
     ImColorScheme colors,
-    List<AttachmentOption> rowOptions,
-    double spacing,
+    GridLayout layout,
+    List<AttachmentOption> options,
   ) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.start,
-      children: [
-        for (int i = 0; i < rowOptions.length; i++) ...[
-          _buildOptionItem(colors, rowOptions[i]),
-          if (i < rowOptions.length - 1) SizedBox(width: spacing),
+    // 只显示前4个选项
+    final displayOptions = options.take(4).toList();
+
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: AttachmentGridLayout.horizontalPadding,
+        right: AttachmentGridLayout.horizontalPadding,
+        bottom: 20, // 底部内边距
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.start,
+        children: [
+          for (int i = 0; i < displayOptions.length; i++) ...[
+            _buildOptionItem(colors, displayOptions[i]),
+            if (i < displayOptions.length - 1) SizedBox(width: layout.spacing),
+          ],
         ],
-      ],
+      ),
     );
   }
 
