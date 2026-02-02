@@ -152,11 +152,11 @@ class _MenuPopup extends StatelessWidget {
     final screenSize = MediaQuery.of(context).size;
     final safePadding = MediaQuery.of(context).padding;
 
-    // 计算菜单尺寸（Figma 设计稿：横向单行布局）
+    // 计算菜单尺寸（Figma 设计稿：横向单行布局 + 箭头）
     // 宽度 = (图标宽度 + 间距) * 数量 - 最后一个间距 + 左右padding
     final menuWidth = menuItems.length * (MessageLongPressMenu._itemWidth + MessageLongPressMenu._itemGap)
         - MessageLongPressMenu._itemGap + 32; // padding: 16px * 2
-    final menuHeight = MessageLongPressMenu._itemHeight + 32; // padding: 16px * 2
+    final menuHeight = MessageLongPressMenu._itemHeight + 32 + 6; // padding: 16px * 2 + 箭头: 6px
 
     // 计算位置：优先显示在点击位置上方
     double left = tapPosition.dx - menuWidth / 2;
@@ -213,6 +213,7 @@ class _MenuPopup extends StatelessWidget {
               child: _MenuCard(
                 items: menuItems,
                 colors: colors,
+                showAbove: showAbove,
               ),
             ),
           ),
@@ -308,47 +309,81 @@ class _MenuItemData {
   final bool isDestructive;
 }
 
-/// 菜单卡片
+/// 菜单卡片（带指向消息的小箭头）
 class _MenuCard extends StatelessWidget {
   const _MenuCard({
     required this.items,
     required this.colors,
+    required this.showAbove,
   });
 
   final List<_MenuItemData> items;
   final ImColorScheme colors;
+  final bool showAbove; // true: 菜单在消息上方，箭头朝下；false: 菜单在消息下方，箭头朝上
 
   @override
   Widget build(BuildContext context) {
+    final menuContent = Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF222222), // Figma 设计稿背景色
+        borderRadius: BorderRadius.circular(8), // Figma 设计稿：8px 圆角
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            offset: const Offset(0, 4),
+            blurRadius: 16,
+            spreadRadius: 0,
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(16), // Figma 设计稿：16px padding
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < items.length; i++) ...[
+            _MenuItem(
+              data: items[i],
+              colors: colors,
+            ),
+            if (i < items.length - 1)
+              SizedBox(width: MessageLongPressMenu._itemGap), // Figma 设计稿：24px 间距
+          ],
+        ],
+      ),
+    );
+
     return Material(
       color: Colors.transparent,
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFF222222), // Figma 设计稿背景色
-          borderRadius: BorderRadius.circular(8), // Figma 设计稿：8px 圆角
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              offset: const Offset(0, 4),
-              blurRadius: 16,
-              spreadRadius: 0,
-            ),
-          ],
-        ),
-        padding: const EdgeInsets.all(16), // Figma 设计稿：16px padding
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (int i = 0; i < items.length; i++) ...[
-              _MenuItem(
-                data: items[i],
-                colors: colors,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 菜单在下方时，箭头朝上（旋转180度）
+          if (!showAbove)
+            Transform.rotate(
+              angle: 3.14159, // 180度 = π
+              child: SvgPicture.asset(
+                'assets/images/icons/message_menu/ic_menu_arrow.svg',
+                width: 8,
+                height: 6,
+                colorFilter: const ColorFilter.mode(
+                  Color(0xFF222222), // 和菜单背景色一致
+                  BlendMode.srcIn,
+                ),
               ),
-              if (i < items.length - 1)
-                SizedBox(width: MessageLongPressMenu._itemGap), // Figma 设计稿：24px 间距
-            ],
-          ],
-        ),
+            ),
+          menuContent,
+          // 菜单在上方时，箭头朝下（默认方向）
+          if (showAbove)
+            SvgPicture.asset(
+              'assets/images/icons/message_menu/ic_menu_arrow.svg',
+              width: 8,
+              height: 6,
+              colorFilter: const ColorFilter.mode(
+                Color(0xFF222222), // 和菜单背景色一致
+                BlendMode.srcIn,
+              ),
+            ),
+        ],
       ),
     );
   }
