@@ -475,9 +475,17 @@ class MessageParser extends StanzaParser<Message, ParsedMessage> {
       mediaWidth = media.width;
       mediaHeight = media.height;
       mediaDuration = media.duration;
-      // ❌ 删除：'SIMS 解析' - 详细日志
+
+      // 添加详细日志以追踪视频消息
+      if (mimeType?.startsWith('video/') == true) {
+        imLog('📥 收到 SIMS 视频消息: id=${message.id}', tag: 'MessageParser');
+        imLog('   MIME: $mimeType', tag: 'MessageParser');
+        imLog('   文件URL: $fileUrl', tag: 'MessageParser');
+        imLog('   缩略图URL: ${thumbnailUrl ?? "无"}', tag: 'MessageParser');
+        imLog('   尺寸: ${mediaWidth}x$mediaHeight', tag: 'MessageParser');
+        imLog('   时长: ${mediaDuration}ms', tag: 'MessageParser');
+      }
     }
-    // ❌ 删除：'未检测到 SIMS stanza' - 冗余日志
 
     // 如果没有 SIMS，尝试从 OOB 获取基本文件信息
     if (fileUrl == null) {

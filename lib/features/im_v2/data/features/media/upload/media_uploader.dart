@@ -173,6 +173,7 @@ class MediaUploader {
 
       // 2. 上传缩略图（如果有）(10-20%)
       if (thumbnailData != null) {
+        imLog('🖼️ 开始上传视频缩略图: $messageId', tag: 'MediaUploader');
         final thumbResult = await _uploadService.upload(
           filename: 'thumb_$messageId.jpg',
           data: thumbnailData,
@@ -180,7 +181,12 @@ class MediaUploader {
         );
         if (thumbResult.success) {
           thumbnailUrl = thumbResult.downloadUrl;
+          imLog('✅ 缩略图上传成功: $thumbnailUrl', tag: 'MediaUploader');
+        } else {
+          imLogWarn('⚠️ 缩略图上传失败: ${thumbResult.error}', tag: 'MediaUploader');
         }
+      } else {
+        imLogWarn('⚠️ 视频缩略图生成失败，将不包含缩略图', tag: 'MediaUploader');
       }
       onProgress?.call(0.20); // 缩略图上传完成
 
@@ -216,7 +222,9 @@ class MediaUploader {
 
       // 6. 完成
       onProgress?.call(1.0);
-      imLogSuccess('视频上传完成: $messageId -> $downloadUrl', tag: 'MediaUploader');
+      imLogSuccess('🎬 视频上传完成: $messageId', tag: 'MediaUploader');
+      imLog('   视频 URL: $downloadUrl', tag: 'MediaUploader');
+      imLog('   缩略图 URL: ${thumbnailUrl ?? "无"}', tag: 'MediaUploader');
 
       return MediaUploadResult.success(
         messageId: messageId,

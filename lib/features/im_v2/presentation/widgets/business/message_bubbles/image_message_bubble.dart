@@ -428,7 +428,10 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
                 ),
               ),
             // 发送状态指示器（上传完成后显示）
-            if (widget.isSentByMe && widget.uploadTaskId == null)
+            // 注意：仅显示发送中的转圈圈，错误指示器已移至消息气泡左侧（参照微信设计）
+            if (widget.isSentByMe &&
+                widget.uploadTaskId == null &&
+                widget.message.status == chat_core.MessageStatus.sending)
               _buildStatusIndicator(colors, displaySize),
           ],
         ),

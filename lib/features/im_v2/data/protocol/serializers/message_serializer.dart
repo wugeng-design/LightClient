@@ -82,6 +82,13 @@ class MessageSerializer {
         msg.makeOob(url: media.fileUrl, desc: media.fileName);
 
         // XEP-0385: SIMS (完整元数据：缩略图、尺寸、时长等)
+        imLog('📤 序列化 SIMS 媒体消息: id=${message.id}', tag: 'MessageSerializer');
+        imLog('   MIME: ${media.mimeType}', tag: 'MessageSerializer');
+        imLog('   文件URL: ${media.fileUrl}', tag: 'MessageSerializer');
+        imLog('   缩略图URL: ${media.thumbnailUrl ?? "无"}', tag: 'MessageSerializer');
+        imLog('   尺寸: ${media.mediaWidth}x${media.mediaHeight}', tag: 'MessageSerializer');
+        imLog('   时长: ${media.mediaDuration}ms', tag: 'MessageSerializer');
+
         msg.makeSims(whixp.SimsMedia(
           url: media.fileUrl,
           mimeType: media.mimeType,

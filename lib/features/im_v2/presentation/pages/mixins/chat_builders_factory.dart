@@ -16,6 +16,7 @@ import 'package:flutter_chat_ui/flutter_chat_ui.dart'
 import '../../theme/im_design_tokens.dart';
 import '../../theme/message_styles.dart';
 import '../../widgets/business/chat_state_widgets.dart';
+import '../../widgets/business/message_failed_indicator.dart';
 import 'message_bubble_builders.dart';
 
 // 导出 MessageLookup、SenderNameResolver、MediaUploadRetryCallback 和 MediaUploadResumeCallback 类型供外部使用
@@ -178,7 +179,28 @@ class ChatBuildersFactory {
         );
       },
       // 消息外层包装：群聊显示发送人头像和昵称
-      chatMessageBuilder: _buildChatMessage,
+      chatMessageBuilder: (
+        BuildContext context,
+        chat_core.Message message,
+        int index,
+        Animation<double> animation,
+        Widget child, {
+        bool? isRemoved,
+        required bool isSentByMe,
+        chat_core.MessageGroupStatus? groupStatus,
+      }) {
+        return _buildChatMessage(
+          context,
+          message,
+          index,
+          animation,
+          child,
+          isRemoved: isRemoved,
+          isSentByMe: isSentByMe,
+          groupStatus: groupStatus,
+          onRetry: onRetry,
+        );
+      },
       imageMessageBuilder: _bubbleBuilders.buildImageMessage,
       videoMessageBuilder: _bubbleBuilders.buildVideoMessage,
       audioMessageBuilder: _bubbleBuilders.buildAudioMessage,
@@ -209,6 +231,7 @@ class ChatBuildersFactory {
   /// - 系统消息：不显示头像和昵称
   /// - 撤回消息：不显示头像和昵称（居中显示）
   /// - 公告群/系统单聊：不显示头像，两边边距 20px
+  /// - 发送失败：在消息左侧显示红色感叹号（参照微信设计）
   Widget _buildChatMessage(
     BuildContext context,
     chat_core.Message message,
@@ -218,6 +241,7 @@ class ChatBuildersFactory {
     bool? isRemoved,
     required bool isSentByMe,
     chat_core.MessageGroupStatus? groupStatus,
+    void Function(String messageId)? onRetry,
   }) {
     // 系统消息不显示发送者头像和昵称
     final isSystemMessage = message is chat_core.SystemMessage;
@@ -334,6 +358,18 @@ class ChatBuildersFactory {
     }
 
     // 自己发送的消息
+    // 微信风格：发送失败时在消息左侧显示红色感叹号
+    final isError = message.status == chat_core.MessageStatus.error;
+    final errorIndicator = isError && onRetry != null
+        ? Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: MessageFailedIndicator(
+              onRetry: () => onRetry(message.id),
+              size: 20,
+            ),
+          )
+        : null;
+
     return ChatMessage(
       message: message,
       index: index,
@@ -342,7 +378,8 @@ class ChatBuildersFactory {
       groupStatus: groupStatus,
       verticalPadding: 18, // 消息间隔 18px (Figma: gap 18px)
       sentMessageRowAlignment: CrossAxisAlignment.start, // 头像和消息顶部对齐
-      trailingWidget: selfAvatarWidget,
+      leadingWidget: errorIndicator, // 发送失败指示器（左侧）
+      trailingWidget: selfAvatarWidget, // 头像（右侧）
       child: child,
     );
   }
