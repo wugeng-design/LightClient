@@ -122,12 +122,17 @@ class ReplyMessageBubble extends StatelessWidget {
               if (original.contentType == MessageContentType.image) {
                 final imageUrl = original.media?.fileUrl ?? original.media?.thumbnailUrl;
                 if (imageUrl != null && imageUrl.isNotEmpty) {
+                  // 获取本地文件路径，避免重复下载
+                  final localFilePath = original.media?.localFilePath;
+
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (context) => ImagePreviewPage(
                         imageUrl: imageUrl,
                         heroTag: 'reply_image_${original.id}',
                         fileName: original.media?.fileName,
+                        localFilePath: localFilePath,  // 传递本地文件路径，复用已下载的图片
+                        messageId: original.id,  // 传递消息 ID 用于清理无效的本地路径
                       ),
                     ),
                   );
@@ -139,12 +144,38 @@ class ReplyMessageBubble extends StatelessWidget {
               if (original.contentType == MessageContentType.video) {
                 final videoUrl = original.media?.fileUrl;
                 if (videoUrl != null && videoUrl.isNotEmpty) {
+                  // 获取本地文件路径，避免重复下载
+                  final localFilePath = original.media?.localFilePath;
+
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (context) => AttachmentViewerPage(
                         url: videoUrl,
                         filename: original.media?.fileName ?? 'video.mp4',
                         fileSize: original.media?.fileSize,
+                        localFilePath: localFilePath,  // 传递本地文件路径，复用已下载的视频
+                        messageId: original.id,
+                      ),
+                    ),
+                  );
+                  return;
+                }
+              }
+
+              // 文件消息：打开文件查看器
+              if (original.contentType == MessageContentType.file) {
+                final fileUrl = original.media?.fileUrl;
+                if (fileUrl != null && fileUrl.isNotEmpty) {
+                  // 获取本地文件路径，避免重复下载
+                  final localFilePath = original.media?.localFilePath;
+
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => AttachmentViewerPage(
+                        url: fileUrl,
+                        filename: original.media?.fileName ?? 'file',
+                        fileSize: original.media?.fileSize,
+                        localFilePath: localFilePath,  // 传递本地文件路径，复用已下载的文件
                         messageId: original.id,
                       ),
                     ),
