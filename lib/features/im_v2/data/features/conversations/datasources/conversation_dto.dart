@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../../core/utils/jid_helper.dart';
 import '../../../../domain/entities/conversation.dart';
 import '../../../../domain/usecases/conversation/conversation_permission.dart';
@@ -154,6 +156,9 @@ class ConversationDto {
   Conversation toDomain() {
     // 使用 ConversationPermission 计算权限
     final permission = ConversationPermission(this);
+
+    // 🔍 调试日志：检查会话类型
+    debugPrint('[ConversationDto] toDomain - name: $name, type: $type, isAnnouncementGroup: $isAnnouncementGroup');
 
     return Conversation(
       id: roomBareJid,
