@@ -83,10 +83,10 @@ class ChatBuildersFactory {
   /// 是否是群聊（用于显示发送人头像和昵称）
   final bool isGroupChat;
 
-  /// 是否是公告群（公告群不显示头像，两边边距 40px）
+  /// 是否是公告群（公告群不显示头像，两边边距 20px）
   final bool isAnnouncementGroup;
 
-  /// 是否是系统单聊（系统单聊不显示头像，两边边距 40px）
+  /// 是否是系统单聊（系统单聊不显示头像，两边边距 20px）
   final bool isSystemChat;
 
   /// 头像点击回调
@@ -208,7 +208,7 @@ class ChatBuildersFactory {
   /// - 每条消息都显示头像和昵称（头像和昵称在同一行）
   /// - 系统消息：不显示头像和昵称
   /// - 撤回消息：不显示头像和昵称（居中显示）
-  /// - 公告群：不显示头像，两边边距 40px
+  /// - 公告群/系统单聊：不显示头像，两边边距 20px
   Widget _buildChatMessage(
     BuildContext context,
     chat_core.Message message,
@@ -228,7 +228,7 @@ class ChatBuildersFactory {
     // 🔍 调试日志：检查公告群/系统单聊判断
     debugPrint('[ChatBuildersFactory] isAnnouncementGroup: $isAnnouncementGroup, isSystemChat: $isSystemChat, isSystemMessage: $isSystemMessage, isRetracted: $isRetracted, msgId: ${message.id}');
 
-    // 公告群或系统单聊：不显示头像，两边边距 40px
+    // 公告群或系统单聊：不显示头像，两边边距 20px
     if ((isAnnouncementGroup || isSystemChat) && !isSystemMessage && !isRetracted) {
       return ChatMessage(
         message: message,
@@ -237,9 +237,9 @@ class ChatBuildersFactory {
         isRemoved: isRemoved,
         groupStatus: groupStatus,
         verticalPadding: 18, // 消息间隔 18px
-        // 公告群/系统单聊消息：气泡包裹 Padding，两边边距 40px
+        // 公告群/系统单聊消息：气泡包裹 Padding，两边边距 20px
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           child: child,
         ),
       );
