@@ -1,6 +1,7 @@
 package ai.walkinlight.light
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -400,7 +401,7 @@ class FilePreviewActivity : AppCompatActivity() {
             android.util.Log.d("FilePreview", "可处理的应用: $resolveInfo")
 
             if (resolveInfo != null) {
-                android.util.Log.d("FilePreview", "找到默认应用: ${resolveInfo.activityInfo.packageName}")
+                android.util.Log.d("FilePreview", "找到默认应用: ${resolveInfo.packageName}")
                 startActivity(intent)
                 android.util.Log.d("FilePreview", "Intent 已发送")
             } else {
