@@ -619,11 +619,11 @@ class _ResourceCenterPageState extends ConsumerState<ResourceCenterPage> {
       );
     } else {
       // 其他文件使用系统预览器打开
-      final success = await FilePreviewService.openFile(filePath);
-      if (!success && context.mounted) {
+      final result = await FilePreviewService.openFile(filePath);
+      if (!result.success && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('无法打开此文件类型'),
+            content: Text(result.message),
             backgroundColor: Colors.orange,
           ),
         );
