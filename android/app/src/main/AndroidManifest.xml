@@ -54,6 +54,24 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- 自定义文件预览 Activity (隐藏分享按钮) -->
+        <activity
+            android:name=".FilePreviewActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Light.NoTitleBar.Fullscreen"
+            android:hardwareAccelerated="true" />
+
+        <!-- FileProvider (用于安全访问文件) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <!-- IM 前台服务 (后台保活) -->
         <service
             android:name=".im.ImForegroundService"

@@ -370,16 +370,16 @@ class ServerErrorMessages {
   /// [serverMsg] 服务器返回的原始消息
   /// [defaultMsg] 默认消息（当无映射且服务器消息为空时使用）
   ///
-  /// 优先级：服务器消息 > 映射消息 > 默认消息
+  /// 优先级：映射消息 > 服务器消息 > 默认消息
   static String getMessage(int code, String serverMsg, [String defaultMsg = '操作失败']) {
-    // 优先使用服务器返回的消息（如果非空）
-    if (serverMsg.isNotEmpty) {
-      return serverMsg;
-    }
-
-    // 其次使用映射的消息（中文）
+    // 优先使用客户端预定义的映射消息（中文）
     if (_zhMessages.containsKey(code)) {
       return _zhMessages[code]!;
+    }
+
+    // 其次使用服务器返回的消息（如果非空）
+    if (serverMsg.isNotEmpty) {
+      return serverMsg;
     }
 
     // 最后使用默认消息
@@ -393,25 +393,25 @@ class ServerErrorMessages {
   /// [languageCode] 语言代码（'zh' 或 'en'）
   /// [defaultMsg] 默认消息
   ///
-  /// 优先级：服务器消息 > 本地化映射消息 > 默认消息
+  /// 优先级：本地化映射消息 > 服务器消息 > 默认消息
   static String getLocalizedMessage(
     int code,
     String serverMsg, {
     String languageCode = 'zh',
     String? defaultMsg,
   }) {
-    // 优先使用服务器返回的消息（如果非空）
-    if (serverMsg.isNotEmpty) {
-      return serverMsg;
-    }
-
     // 根据语言选择消息映射
     final messages = languageCode == 'en' ? _enMessages : _zhMessages;
     final fallbackDefault = languageCode == 'en' ? 'Operation failed' : '操作失败';
 
-    // 其次使用映射的消息
+    // 优先使用客户端预定义的映射消息
     if (messages.containsKey(code)) {
       return messages[code]!;
+    }
+
+    // 其次使用服务器返回的消息（如果非空）
+    if (serverMsg.isNotEmpty) {
+      return serverMsg;
     }
 
     // 最后使用默认消息

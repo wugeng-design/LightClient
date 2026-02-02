@@ -129,7 +129,7 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
       data: {
         'email': email,
         'verificationCode': verificationCode,
-        'newPassword': newPassword,
+        'password': newPassword,
       },
     );
 

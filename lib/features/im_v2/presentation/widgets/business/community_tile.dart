@@ -47,7 +47,7 @@ class CommunityTile extends ConsumerWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
-          height: 72, // 固定高度（微信风格）
+          height: 78, // 固定高度（与普通会话保持一致）
           padding: const EdgeInsets.symmetric(
             horizontal: ImDesignTokens.pagePadding,
             vertical: ImDesignTokens.spacing12,

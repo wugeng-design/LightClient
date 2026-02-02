@@ -82,8 +82,8 @@ class CommunityDetailPage extends ConsumerWidget {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        // 只保留返回按钮，不显示标题
-        title: const SizedBox.shrink(),
+        title: Text(communityItem.typeName),
+        centerTitle: true,
         backgroundColor: _headerBackgroundColor,
         foregroundColor: colors.textPrimary,
         elevation: 0,
@@ -116,6 +116,12 @@ class CommunityDetailPage extends ConsumerWidget {
               },
               child: ListView(
               children: [
+                // 导航栏分割线
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: colors.divider,
+                ),
                 // 社区头部
                 _buildCommunityHeader(communityItem, colors),
 
@@ -169,42 +175,53 @@ class CommunityDetailPage extends ConsumerWidget {
     CommunityAggregateItem communityItem,
     ImColorScheme colors,
   ) {
-    return Container(
-      color: _headerBackgroundColor,
-      padding: const EdgeInsets.all(ImDesignTokens.pagePadding),
-      child: Row(
-        children: [
-          // 文本头像
-          _buildTextAvatar(communityItem, colors),
+    return Column(
+      children: [
+        Container(
+          color: _headerBackgroundColor,
+          padding: const EdgeInsets.all(ImDesignTokens.pagePadding),
+          child: Row(
+            children: [
+              // 文本头像
+              _buildTextAvatar(communityItem, colors),
 
-          const SizedBox(width: ImDesignTokens.spacing16),
+              const SizedBox(width: ImDesignTokens.spacing16),
 
-          // 社区信息
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  communityItem.name,
-                  style: TextStyle(
-                    fontSize: ImDesignTokens.fontSizeTitle,
-                    fontWeight: ImDesignTokens.fontWeightBold,
-                    color: colors.textPrimary,
-                  ),
+              // 社区信息
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      communityItem.name,
+                      style: TextStyle(
+                        fontSize: ImDesignTokens.fontSizeTitle,
+                        fontWeight: ImDesignTokens.fontWeightBold,
+                        color: colors.textPrimary,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: ImDesignTokens.spacing4),
+                    Text(
+                      communityItem.typeName,
+                      style: TextStyle(
+                        fontSize: ImDesignTokens.fontSizeSubtitle,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: ImDesignTokens.spacing4),
-                Text(
-                  communityItem.typeName,
-                  style: TextStyle(
-                    fontSize: ImDesignTokens.fontSizeSubtitle,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        // 社区头部底部间隔区块（露出背景色）
+        Container(
+          height: 12,
+          color: colors.background,
+        ),
+      ],
     );
   }
 

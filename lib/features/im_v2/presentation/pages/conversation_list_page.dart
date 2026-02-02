@@ -178,6 +178,7 @@ class ConversationListPage extends ConsumerWidget {
 
     return AppBar(
       title: const Text('消息'),
+      centerTitle: true,
       backgroundColor: colors.surface,
       elevation: 0,
       actions: [
@@ -577,9 +578,10 @@ class ConversationListPage extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
+    // 通栏分割线（无缩进）
     return Divider(
       height: 1,
-      indent: ImDesignTokens.pagePadding + ImDesignTokens.avatarSizeMedium + ImDesignTokens.spacing12,
+      thickness: 1,
       color: colors.divider,
     );
   }
