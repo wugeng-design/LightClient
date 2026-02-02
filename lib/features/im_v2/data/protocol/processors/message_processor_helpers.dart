@@ -73,8 +73,17 @@ mixin MessageProcessorHelpers {
         imLog('检测到视频消息: mimeType=$mimeType, url=$fileUrl', tag: 'MessageProcessor');
         return MessageContentType.video;
       } else if (mimeType.startsWith('audio/')) {
-        imLog('检测到音频消息: mimeType=$mimeType, url=$fileUrl', tag: 'MessageProcessor');
-        return MessageContentType.audio;
+        // 区分语音消息和音频文件
+        // 语音消息：m4a, aac（移动设备录音格式）→ 显示为语音气泡
+        // 音频文件：mp3, wav, ogg, flac（其他音频格式）→ 显示为文件卡片
+        if (mimeType == 'audio/mp4' || mimeType == 'audio/m4a' || mimeType == 'audio/aac' || mimeType == 'audio/x-m4a') {
+          imLog('检测到语音消息: mimeType=$mimeType, url=$fileUrl', tag: 'MessageProcessor');
+          return MessageContentType.audio;
+        } else {
+          // MP3/WAV/OGG/FLAC 等音频文件作为文件处理
+          imLog('检测到音频文件(非语音): mimeType=$mimeType, url=$fileUrl', tag: 'MessageProcessor');
+          return MessageContentType.file;
+        }
       } else {
         // 未知 MIME 类型，作为文件处理
         imLog('检测到文件消息: mimeType=$mimeType, url=$fileUrl', tag: 'MessageProcessor');
