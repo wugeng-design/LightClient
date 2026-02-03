@@ -372,13 +372,14 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
         ),
         actions: [
           // 下载完成后显示"打开文件"按钮
-          if (_downloadedPath != null && !canPreview)
+          // Office 文件会自动下载并由系统应用打开，隐藏这些按钮
+          if (_downloadedPath != null && !canPreview && !_isOfficeFile(widget.filename))
             IconButton(
               icon: const Icon(Icons.open_in_new),
               tooltip: '打开文件',
               onPressed: _openFile,
             ),
-          if (!canPreview)
+          if (!canPreview && !_isOfficeFile(widget.filename))
             IconButton(
               icon: const Icon(Icons.download),
               tooltip: '下载',
