@@ -214,14 +214,13 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
   Future<void> _openAndPop(String filePath) async {
     final result = await FilePreviewService.openFile(filePath);
     if (result.success && mounted) {
-      // Office 文件不自动 pop，让用户查看完后手动返回
-      // 原因：FilePreviewActivity 立即返回成功，然后才启动系统应用
-      // 如果立即 pop 会导致白屏闪烁
+      // Office 文件由系统应用打开，用户返回后需手动关闭此页面
+      // 其他文件由自定义预览器打开，直接 pop
       if (!_isOfficeFile(widget.filename)) {
         Navigator.of(context).pop();
       }
-      // Office 文件：用户会看到系统应用打开文件，返回后再手动关闭此页面
     } else if (!result.success && mounted) {
+      // 显示错误（如"无法打开此文件，请确保已安装 WPS 或 Office 应用"）
       AppToast.error(context, result.message);
     }
   }

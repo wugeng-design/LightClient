@@ -2,6 +2,7 @@ package ai.walkinlight.light
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -89,9 +90,18 @@ class MainActivity : FlutterActivity() {
                 return
             }
 
+            val extension = file.extension.lowercase()
+
+            // Office 文件直接调用系统应用打开，不经过 FilePreviewActivity
+            if (extension in listOf("doc", "docx", "xls", "xlsx", "ppt", "pptx")) {
+                android.util.Log.d("FilePreview", "📄 检测到 Office 文件，直接调用系统应用")
+                openOfficeFileWithSystemApp(file, result)
+                return
+            }
+
             android.util.Log.d("FilePreview", "✅ 文件检查通过，准备启动 FilePreviewActivity")
 
-            // 启动自定义预览 Activity
+            // 其他文件启动自定义预览 Activity
             val intent = Intent(this, FilePreviewActivity::class.java).apply {
                 putExtra(FilePreviewActivity.EXTRA_FILE_PATH, filePath)
                 // 添加 FLAG_ACTIVITY_NEW_TASK 避免某些情况下的闪退
@@ -111,6 +121,65 @@ class MainActivity : FlutterActivity() {
             result.error("OPEN_FAILED", "打开文件失败: ${e.message}", null)
         } finally {
             android.util.Log.d("FilePreview", "========== MainActivity.openFilePreview 结束 ==========")
+        }
+    }
+
+    /**
+     * 使用系统应用打开 Office 文件
+     *
+     * 直接在 MainActivity 中处理，失败时返回错误给 Flutter 显示 Toast
+     */
+    private fun openOfficeFileWithSystemApp(file: File, result: MethodChannel.Result) {
+        try {
+            val fileUri = FileProvider.getUriForFile(
+                this,
+                "${applicationContext.packageName}.fileprovider",
+                file
+            )
+            android.util.Log.d("FilePreview", "FileProvider URI: $fileUri")
+
+            val mimeType = getOfficeMimeType(file.extension.lowercase())
+            android.util.Log.d("FilePreview", "MIME 类型: $mimeType")
+
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(fileUri, mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
+            // 检查是否有应用可以处理
+            val resolveInfo = intent.resolveActivity(packageManager)
+            if (resolveInfo != null) {
+                android.util.Log.d("FilePreview", "找到应用: ${resolveInfo.packageName}")
+                startActivity(intent)
+                result.success(true)
+                android.util.Log.d("FilePreview", "✅ Office 文件已发送给系统应用")
+            } else {
+                // 尝试显示应用选择器
+                android.util.Log.w("FilePreview", "没有默认应用，显示选择器")
+                val chooser = Intent.createChooser(intent, "选择应用打开")
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(chooser)
+                result.success(true)
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("FilePreview", "❌ Office 文件打开失败: ${e.message}", e)
+            result.error("OPEN_FAILED", "无法打开此文件，请确保已安装 WPS 或 Office 应用", null)
+        }
+    }
+
+    /**
+     * 获取 Office 文件的 MIME 类型
+     */
+    private fun getOfficeMimeType(extension: String): String {
+        return when (extension) {
+            "doc" -> "application/msword"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "xls" -> "application/vnd.ms-excel"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "ppt" -> "application/vnd.ms-powerpoint"
+            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            else -> "*/*"
         }
     }
 }
