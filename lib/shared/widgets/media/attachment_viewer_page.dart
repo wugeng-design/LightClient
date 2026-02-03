@@ -856,10 +856,16 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
     return ['mp4', 'avi', 'mov', 'mkv', 'webm'].contains(ext);
   }
 
-  /// 判断是否为 Office 文件（PPT、Word、Excel）
+  /// 判断是否为需要系统应用打开的文件（Office、文本文件等）
+  /// 这些文件由 Android 系统应用打开，不使用自定义预览器
   bool _isOfficeFile(String filename) {
     final ext = filename.toLowerCase().split('.').last;
-    return ['ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx'].contains(ext);
+    return [
+      // Office 文档
+      'ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx',
+      // 文本文件
+      'txt', 'text', 'md', 'log', 'json', 'xml',
+    ].contains(ext);
   }
 
   /// 判断是否为音频文件
