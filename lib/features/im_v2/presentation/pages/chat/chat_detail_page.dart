@@ -15,7 +15,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart' show Chat;
-import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
+import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core
+    show InMemoryChatController, UserCache;
 
 import '../../../../../core/config/dist_config.dart';
 import '../../../core/logging/im_logger.dart';
@@ -93,6 +94,14 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   /// 每次收到 UserInfoUpdated 事件时递增
   int _userInfoRefreshCount = 0;
 
+  /// 🔧 修复头像闪烁：持久化 UserCache
+  ///
+  /// 原问题：Chat widget 重建时内部 UserCache 会被重置，导致头像闪烁
+  /// 解决方案：在 State 中创建 UserCache 实例，跨 widget 重建保持数据
+  ///
+  /// maxSize: 500 - 支持更多用户缓存（默认 100 太小）
+  late final chat_core.UserCache _userCache;
+
   // ===========================================================================
   // ChatDetailStateBase 抽象属性实现
   // ===========================================================================
@@ -120,6 +129,8 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
   @override
   void initState() {
     super.initState();
+    // 🔧 初始化持久化 UserCache（修复头像闪烁）
+    _userCache = chat_core.UserCache(maxSize: 500);
     // 🔍 调试：打印输入框显示条件
     print('🔍 [ChatDetailPage] conversation.showInputBar: ${widget.conversation.showInputBar}');
     print('🔍 [ChatDetailPage] conversation.isSystemChat: ${widget.conversation.isSystemChat}');
@@ -428,6 +439,9 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       key: ValueKey('${chatController.hashCode}_$_userInfoRefreshCount'),
       chatController: chatController!,
       currentUserId: currentUserBareJid,
+      // 🔧 修复头像闪烁：使用持久化 UserCache
+      // 避免 Chat widget 重建时 UserCache 被重置
+      userCache: _userCache,
       resolveUser: (String id) => resolveUser(
         id,
         currentUserBareJid,
