@@ -150,15 +150,8 @@ class ChatBuildersFactory {
         return ChatAnimatedList(
           itemBuilder: itemBuilder,
           scrollController: scrollController,
-          // 🔧 主流聊天 UI 方案：reversed + shrinkWrap + Align
-          //
-          // 行为说明：
-          // - 消息少时：shrinkWrap 让列表只占内容大小，Align 将其对齐到顶部
-          // - 消息多时：列表填满视口，自然显示在底部
-          //
-          // 参考：微信、Telegram 等主流聊天应用的实现方式
+          // 🔧 使用 reversed 模式，新消息在底部
           reversed: true,
-          shrinkWrap: true,  // 关键：让列表只占用内容所需空间
           onEndReached: loadMoreHistory,
           onVisibleMessagesChanged: onVisibleMessagesChanged,
           // 自动滚动行为配置
