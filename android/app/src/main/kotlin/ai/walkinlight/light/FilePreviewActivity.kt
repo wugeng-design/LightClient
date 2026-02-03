@@ -262,14 +262,40 @@ class FilePreviewActivity : AppCompatActivity() {
                     }
                 }
 
-                // Office 文档 - 直接调用系统默认应用打开
+                // Office 文档 - 显示暂不支持提示（原始实现，避免闪退）
                 extension in listOf("doc", "docx", "xls", "xlsx", "ppt", "pptx") -> {
-                    android.util.Log.d("FilePreview", "检测到 Office 文档 ($extension)，直接调用系统应用")
-                    // 不在 WebView 中预览，直接调用系统默认应用
-                    openWithSystemApp(file)
-                    // 打开后关闭预览页面
-                    android.util.Log.d("FilePreview", "Office 文档已打开，关闭预览 Activity")
-                    finish()
+                    android.util.Log.d("FilePreview", "检测到 Office 文档 ($extension)，显示不支持提示")
+                    val html = """
+                        <!DOCTYPE html>
+                        <html>
+                        <head>
+                            <meta charset="UTF-8">
+                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                            <style>
+                                body {
+                                    display: flex;
+                                    justify-content: center;
+                                    align-items: center;
+                                    height: 100vh;
+                                    margin: 0;
+                                    font-family: sans-serif;
+                                    color: #666;
+                                    text-align: center;
+                                    padding: 20px;
+                                }
+                            </style>
+                        </head>
+                        <body>
+                            <div>
+                                <p>暂不支持预览此类型文件</p>
+                                <p style="font-size: 12px; color: #999; margin-top: 20px;">
+                                    文件名: ${file.name}
+                                </p>
+                            </div>
+                        </body>
+                        </html>
+                    """.trimIndent()
+                    webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                 }
 
             // 文本文件 - 读取并显示
