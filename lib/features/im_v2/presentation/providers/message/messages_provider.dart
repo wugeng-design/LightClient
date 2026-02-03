@@ -351,13 +351,15 @@ class MessageActions {
 
     try {
       // Phase 20 Bugfix: 检查是否是媒体消息且需要重新上传
-      // 条件：是文件消息 + fileUrl 是本地路径（不是远程 URL）
+      // 条件：是媒体消息 + fileUrl 为空或是本地路径（不是远程 URL）
+      //
+      // 🐛 Bug Fix: 当 fileUrl 为空时（上传失败），也需要重新上传
+      // 之前的逻辑会在 fileUrl 为空时直接 resendMessage，导致发送纯文本 [文件] xxx
       final fileUrl = message.media?.fileUrl;
       final isMediaNeedsReupload = message.isFileMessage &&
-          fileUrl != null &&
-          fileUrl.isNotEmpty &&
-          !fileUrl.startsWith('http://') &&
-          !fileUrl.startsWith('https://');
+          (fileUrl == null ||
+           fileUrl.isEmpty ||
+           (!fileUrl.startsWith('http://') && !fileUrl.startsWith('https://')));
 
       if (isMediaNeedsReupload) {
         // 媒体消息需要重新上传
