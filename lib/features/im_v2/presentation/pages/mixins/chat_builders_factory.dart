@@ -11,7 +11,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import 'package:flutter_chat_ui/flutter_chat_ui.dart'
-    show ChatAnimatedList, Avatar, Username, ChatMessage;
+    show ChatAnimatedList, Avatar, Username, ChatMessage, InitialScrollToEndMode;
 
 import '../../theme/im_design_tokens.dart';
 import '../../theme/message_styles.dart';
@@ -150,8 +150,14 @@ class ChatBuildersFactory {
         return ChatAnimatedList(
           itemBuilder: itemBuilder,
           scrollController: scrollController,
-          // 🔧 使用 reversed 模式，新消息在底部
-          reversed: true,
+          // 🔧 消息少时从顶部显示，消息多时从底部开始
+          //
+          // 方案：reversed: false + initialScrollToEndMode: jump
+          // - 消息从顶部开始排列（少量消息时显示在顶部）
+          // - initialScrollToEndMode: jump 在初始化时直接跳转到底部，避免闪烁
+          // - 用户进入时看到最新消息
+          reversed: false,
+          initialScrollToEndMode: InitialScrollToEndMode.jump,
           onEndReached: loadMoreHistory,
           onVisibleMessagesChanged: onVisibleMessagesChanged,
           // 自动滚动行为配置
