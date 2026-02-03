@@ -7,7 +7,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:dio/dio.dart';
-import 'package:open_file/open_file.dart';
 import '../../services/file_preview_service.dart';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
@@ -213,46 +212,17 @@ class _AttachmentViewerPageState extends ConsumerState<AttachmentViewerPage> {
 
   /// 打开文件并返回上一页
   Future<void> _openAndPop(String filePath) async {
-    // Office 文件使用 open_file 插件直接调用系统应用打开
-    // 绕过自定义的 FilePreviewActivity，避免显示"暂不支持"页面
-    if (_isOfficeFile(widget.filename)) {
-      await _openOfficeFileWithSystem(filePath);
-      return;
-    }
-
     final result = await FilePreviewService.openFile(filePath);
     if (result.success && mounted) {
-      Navigator.of(context).pop();
+      // Office 文件不自动 pop，让用户查看完后手动返回
+      // 原因：FilePreviewActivity 立即返回成功，然后才启动系统应用
+      // 如果立即 pop 会导致白屏闪烁
+      if (!_isOfficeFile(widget.filename)) {
+        Navigator.of(context).pop();
+      }
+      // Office 文件：用户会看到系统应用打开文件，返回后再手动关闭此页面
     } else if (!result.success && mounted) {
       AppToast.error(context, result.message);
-    }
-  }
-
-  /// 使用系统应用打开 Office 文件
-  Future<void> _openOfficeFileWithSystem(String filePath) async {
-    try {
-      final result = await OpenFile.open(filePath);
-      debugPrint('[AttachmentViewer] OpenFile 结果: ${result.type}');
-
-      if (result.type == ResultType.done) {
-        // 打开成功，返回上一页
-        if (mounted) {
-          Navigator.of(context).pop();
-        }
-      } else if (result.type == ResultType.noAppToOpen) {
-        if (mounted) {
-          AppToast.error(context, '没有应用可以打开此文件');
-        }
-      } else {
-        if (mounted) {
-          AppToast.error(context, result.message);
-        }
-      }
-    } catch (e) {
-      debugPrint('[AttachmentViewer] 打开 Office 文件失败: $e');
-      if (mounted) {
-        AppToast.error(context, '打开文件失败: $e');
-      }
     }
   }
 

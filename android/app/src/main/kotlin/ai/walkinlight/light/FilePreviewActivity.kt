@@ -262,40 +262,17 @@ class FilePreviewActivity : AppCompatActivity() {
                     }
                 }
 
-                // Office 文档 - 显示暂不支持提示（原始实现，避免闪退）
+                // Office 文档 - 直接调用系统应用打开
                 extension in listOf("doc", "docx", "xls", "xlsx", "ppt", "pptx") -> {
-                    android.util.Log.d("FilePreview", "检测到 Office 文档 ($extension)，显示不支持提示")
-                    val html = """
-                        <!DOCTYPE html>
-                        <html>
-                        <head>
-                            <meta charset="UTF-8">
-                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                            <style>
-                                body {
-                                    display: flex;
-                                    justify-content: center;
-                                    align-items: center;
-                                    height: 100vh;
-                                    margin: 0;
-                                    font-family: sans-serif;
-                                    color: #666;
-                                    text-align: center;
-                                    padding: 20px;
-                                }
-                            </style>
-                        </head>
-                        <body>
-                            <div>
-                                <p>暂不支持预览此类型文件</p>
-                                <p style="font-size: 12px; color: #999; margin-top: 20px;">
-                                    文件名: ${file.name}
-                                </p>
-                            </div>
-                        </body>
-                        </html>
-                    """.trimIndent()
-                    webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                    android.util.Log.d("FilePreview", "检测到 Office 文档 ($extension)，使用系统应用打开")
+                    try {
+                        openWithSystemApp(file)
+                        android.util.Log.d("FilePreview", "Office 文档已发送给系统应用，关闭预览 Activity")
+                        finish()
+                    } catch (e: Exception) {
+                        android.util.Log.e("FilePreview", "Office 文档打开失败: ${e.message}", e)
+                        showError("无法打开此文件，请确保已安装 WPS 或 Office 应用")
+                    }
                 }
 
             // 文本文件 - 读取并显示
