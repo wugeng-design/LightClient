@@ -502,12 +502,12 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
   /// 🔧 优化：优先使用本地文件，避免上传完成后切换到远程 URL 导致闪烁
   Widget _buildImage(ImColorScheme colors, Size displaySize) {
     // 🔍 调试日志：打印图片加载信息
-    debugPrint('[ImageBubble] 🔍 开始加载图片: msgId=${widget.message.id}');
+    imLog('🔍 开始加载图片: msgId=${widget.message.id}', tag: 'ImageBubble');
 
     // 🔧 优先级 1：metadata 中的本地文件路径（上传完成后仍保留）
     // 这样上传完成后不会切换到远程 URL，避免闪烁
     final metadataLocalPath = widget.message.metadata?['localFilePath'] as String?;
-    debugPrint('[ImageBubble] 🔍 metadata localFilePath: $metadataLocalPath');
+    imLog('🔍 metadata localFilePath: $metadataLocalPath', tag: 'ImageBubble');
 
     if (metadataLocalPath != null && metadataLocalPath.isNotEmpty) {
       final filePath = metadataLocalPath.startsWith('file://')
@@ -515,39 +515,39 @@ class _ImageMessageBubbleState extends State<ImageMessageBubble> {
           : metadataLocalPath;
       final file = File(filePath);
       final exists = file.existsSync();
-      debugPrint('[ImageBubble] 🔍 检查文件存在: $filePath, exists=$exists');
+      imLog('🔍 检查文件存在: $filePath, exists=$exists', tag: 'ImageBubble');
 
       // 同步检查文件是否存在（避免 async 导致的闪烁）
       if (exists) {
-        debugPrint('[ImageBubble] ✅ 使用 metadata 本地文件');
+        imLog('✅ 使用 metadata 本地文件', tag: 'ImageBubble');
         return _buildLocalFileImage(colors, displaySize, filePath);
       }
     }
 
     // 🔧 优先级 2：下载后的本地缓存
     if (_localCachePath != null) {
-      debugPrint('[ImageBubble] ✅ 使用下载缓存: $_localCachePath');
+      imLog('✅ 使用下载缓存: $_localCachePath', tag: 'ImageBubble');
       return _buildLocalFileImage(colors, displaySize, _localCachePath!);
     }
 
     final imageUrl = widget.message.source;
-    debugPrint('[ImageBubble] 🔍 source: $imageUrl');
+    imLog('🔍 source: $imageUrl', tag: 'ImageBubble');
 
     if (imageUrl.isEmpty) {
-      debugPrint('[ImageBubble] ❌ source 为空，显示错误占位符');
+      imLogWarn('❌ source 为空，显示错误占位符', tag: 'ImageBubble');
       return _buildErrorPlaceholder(colors, displaySize);
     }
 
     // 🔧 优先级 3：source 是本地路径（发送中的图片）
     if (imageUrl.startsWith('/') || imageUrl.startsWith('file://')) {
       final filePath = imageUrl.startsWith('file://') ? imageUrl.substring(7) : imageUrl;
-      debugPrint('[ImageBubble] ✅ source 是本地路径: $filePath');
+      imLog('✅ source 是本地路径: $filePath', tag: 'ImageBubble');
       return _buildLocalFileImage(colors, displaySize, filePath);
     }
 
     // 网络图片：如果正在下载或需要下载，显示占位符
     if (_isDownloading || (_needsDownload && !_hasLocalFile)) {
-      debugPrint('[ImageBubble] ⏳ 显示加载占位符: isDownloading=$_isDownloading, needsDownload=$_needsDownload, hasLocalFile=$_hasLocalFile');
+      imLog('⏳ 显示加载占位符: isDownloading=$_isDownloading, needsDownload=$_needsDownload, hasLocalFile=$_hasLocalFile', tag: 'ImageBubble');
       return _buildLoadingPlaceholder(colors, displaySize);
     }
 
