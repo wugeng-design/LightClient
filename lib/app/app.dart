@@ -223,6 +223,11 @@ class _AriseEdxAppState extends ConsumerState<AriseEdxApp> {
           path: '/reset-password',
           builder: (context, state) => const ResetPasswordPage(),
         ),
+        // 🔥 防止竞态条件：登录成功后可能短暂访问 '/'，重定向到 /login
+        GoRoute(
+          path: '/',
+          redirect: (context, state) => '/login',
+        ),
       ],
     );
   }
