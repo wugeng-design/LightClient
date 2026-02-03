@@ -214,3 +214,124 @@ class ConversationListSyncingState extends StatelessWidget {
     );
   }
 }
+
+/// 会话列表骨架屏
+///
+/// 数据加载中时显示占位内容，避免白屏
+class ConversationListSkeleton extends StatelessWidget {
+  const ConversationListSkeleton({
+    super.key,
+    required this.colors,
+    this.itemCount = 10,
+  });
+
+  final ImColorScheme colors;
+  final int itemCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: itemCount,
+      separatorBuilder: (context, index) => Divider(
+        height: 1,
+        thickness: 1,
+        color: colors.divider,
+      ),
+      itemBuilder: (context, index) => _ConversationSkeletonTile(colors: colors),
+    );
+  }
+}
+
+/// 单个会话骨架项
+class _ConversationSkeletonTile extends StatelessWidget {
+  const _ConversationSkeletonTile({required this.colors});
+
+  final ImColorScheme colors;
+
+  @override
+  Widget build(BuildContext context) {
+    // 使用 surfaceVariant 作为骨架颜色
+    final shimmerColor = colors.surfaceVariant;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          // 头像占位
+          _SkeletonBox(
+            width: 48,
+            height: 48,
+            borderRadius: 24,
+            color: shimmerColor,
+          ),
+          const SizedBox(width: 12),
+          // 文本占位
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    // 名称
+                    Expanded(
+                      child: _SkeletonBox(
+                        width: 120,
+                        height: 16,
+                        borderRadius: 4,
+                        color: shimmerColor,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // 时间
+                    _SkeletonBox(
+                      width: 40,
+                      height: 12,
+                      borderRadius: 4,
+                      color: shimmerColor,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                // 最后消息
+                _SkeletonBox(
+                  width: double.infinity,
+                  height: 14,
+                  borderRadius: 4,
+                  color: shimmerColor,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 骨架占位框
+class _SkeletonBox extends StatelessWidget {
+  const _SkeletonBox({
+    required this.width,
+    required this.height,
+    required this.borderRadius,
+    required this.color,
+  });
+
+  final double width;
+  final double height;
+  final double borderRadius;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(borderRadius),
+      ),
+    );
+  }
+}

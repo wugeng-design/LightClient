@@ -139,7 +139,8 @@ class ConversationListPage extends ConsumerWidget {
     // 断开/错误时顶部 ImConnectionBanner 会提示用户
     return listItemsAsync.when(
       data: (items) => _buildConversationList(context, ref, items, colors),
-      loading: () => const Center(child: CircularProgressIndicator()),
+      // 🔧 优化：使用骨架屏替代简单的 loading，避免白屏
+      loading: () => ConversationListSkeleton(colors: colors),
       error: (error, stack) => ConversationListErrorState(error: error, colors: colors),
     );
   }

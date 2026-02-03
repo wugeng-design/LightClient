@@ -11,7 +11,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 import 'package:flutter_chat_ui/flutter_chat_ui.dart'
-    show ChatAnimatedList, Avatar, Username, ChatMessage, InitialScrollToEndMode;
+    show ChatAnimatedList, Avatar, Username, ChatMessage;
 
 import '../../theme/im_design_tokens.dart';
 import '../../theme/message_styles.dart';
@@ -150,24 +150,21 @@ class ChatBuildersFactory {
         return ChatAnimatedList(
           itemBuilder: itemBuilder,
           scrollController: scrollController,
-          // 🔧 修复：使用 reversed: false + initialScrollToEndMode 解决消息对齐问题
+          // 🔧 主流聊天 UI 方案：reversed + shrinkWrap + Align
           //
-          // 问题1：reversed: true 时，消息少的时候会显示在底部而不是顶部
-          // 问题2：reversed: false 时，列表从顶部渲染，然后跳转到底部有闪烁
+          // 行为说明：
+          // - 消息少时：shrinkWrap 让列表只占内容大小，Align 将其对齐到顶部
+          // - 消息多时：列表填满视口，自然显示在底部
           //
-          // 解决方案：reversed: false + initialScrollToEndMode: jump
-          //         - 消息从顶部开始排列（少量消息时显示在顶部）
-          //         - initialScrollToEndMode: jump 在初始化时直接跳转到底部，避免闪烁
-          //         - 用户进入时直接看到最新消息，消息少时也能看到顶部
-          reversed: false,
-          initialScrollToEndMode: InitialScrollToEndMode.jump,
+          // 参考：微信、Telegram 等主流聊天应用的实现方式
+          reversed: true,
+          shrinkWrap: true,  // 关键：让列表只占用内容所需空间
           onEndReached: loadMoreHistory,
           onVisibleMessagesChanged: onVisibleMessagesChanged,
           // 自动滚动行为配置
           shouldScrollToEndWhenSendingMessage: true,  // 发送消息后自动滚动到底部
           shouldScrollToEndWhenAtBottom: true,        // 在底部时接收新消息自动滚动
           scrollToBottomAppearanceThreshold: 300.0,   // 滚动按钮出现阈值
-          // 注意：cacheExtent 参数在新版本中已被移除
         );
       },
       composerBuilder: (context) => const SizedBox.shrink(),
