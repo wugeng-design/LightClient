@@ -60,7 +60,12 @@ class AppToast {
     _dismiss();
 
     final config = _getConfig(type);
-    final overlay = Overlay.of(context);
+    // 使用根 Navigator 的 Overlay，确保 Toast 覆盖整个屏幕并居中显示
+    final overlay = Navigator.of(context, rootNavigator: true).overlay;
+    if (overlay == null) {
+      debugPrint('⚠️ AppToast.show: Overlay not available');
+      return;
+    }
 
     _currentEntry = OverlayEntry(
       builder: (context) => _ToastWidget(
