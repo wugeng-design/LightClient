@@ -279,8 +279,29 @@ class FilePreviewActivity : AppCompatActivity() {
             extension in listOf("txt", "text", "md", "log", "json", "xml", "html", "htm") -> {
                 android.util.Log.d("FilePreview", "检测到文本文件 ($extension)，读取内容")
                 try {
-                    val content = file.readText(Charsets.UTF_8)
-                    android.util.Log.d("FilePreview", "文本内容长度: ${content.length} 字符")
+                    // 限制文件大小，避免大文件导致内存溢出
+                    val maxSize = 500 * 1024L // 500KB
+                    val fileSize = file.length()
+                    android.util.Log.d("FilePreview", "文件大小: $fileSize bytes, 限制: $maxSize bytes")
+
+                    val content: String
+                    val isTruncated: Boolean
+
+                    if (fileSize > maxSize) {
+                        android.util.Log.w("FilePreview", "文件过大，截取前 $maxSize 字节")
+                        content = file.inputStream().bufferedReader(Charsets.UTF_8).use { reader ->
+                            val buffer = CharArray(maxSize.toInt())
+                            val read = reader.read(buffer)
+                            String(buffer, 0, read)
+                        }
+                        isTruncated = true
+                    } else {
+                        content = file.readText(Charsets.UTF_8)
+                        isTruncated = false
+                    }
+
+                    android.util.Log.d("FilePreview", "文本内容长度: ${content.length} 字符, 是否截断: $isTruncated")
+
                     val escapedContent = content
                         .replace("&", "&amp;")
                         .replace("<", "&lt;")
@@ -288,6 +309,12 @@ class FilePreviewActivity : AppCompatActivity() {
                         .replace("\"", "&quot;")
                         .replace("\n", "<br>")
                         .replace(" ", "&nbsp;")
+
+                    val truncatedNotice = if (isTruncated) {
+                        """<div style="background:#fff3cd;color:#856404;padding:12px;margin-bottom:16px;border-radius:4px;font-family:sans-serif;">
+                            文件过大，仅显示前 ${maxSize / 1024}KB 内容
+                        </div>"""
+                    } else ""
 
                     val html = """
                         <!DOCTYPE html>
@@ -307,12 +334,13 @@ class FilePreviewActivity : AppCompatActivity() {
                                 }
                             </style>
                         </head>
-                        <body>$escapedContent</body>
+                        <body>$truncatedNotice$escapedContent</body>
                         </html>
                     """.trimIndent()
                     webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                 } catch (e: Exception) {
-                    showError("无法读取文件内容")
+                    android.util.Log.e("FilePreview", "文本文件读取失败: ${e.message}", e)
+                    showError("无法读取文件内容: ${e.message}")
                 }
             }
 
