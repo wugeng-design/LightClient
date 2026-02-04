@@ -101,10 +101,11 @@ class ImMessageFormatParser {
   );
 
   /// 无协议域名正则表达式
-  /// 匹配 baidu.com、www.google.com 等格式
+  /// 匹配 baidu.com、www.google.com、example.com:8080 等格式
   /// 支持常见顶级域名：com, cn, org, net, io, co, me, edu, gov, info, xyz, app, dev 等
+  /// 支持端口号：example.com:8080
   static final _domainRegExp = RegExp(
-    r'(?<![a-zA-Z0-9@/])(?:www\.)?[a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)*\.(?:com|cn|org|net|io|co|me|edu|gov|info|xyz|app|dev|ai|cc|tv|uk|jp|kr|hk|tw|sg|us|de|fr|ru|in|br|au|ca|nl|it|es|pl|se|no|fi|dk|at|ch|be|cz|hu|pt|ro|bg|gr|tr|ua|vn|th|my|ph|id|nz|za|ar|mx|cl|pe|co\.uk|com\.cn|com\.hk|com\.tw|co\.jp|co\.kr)(?:/[^\s\u4e00-\u9fa5\[\]()（）【】<>《》""'']*)?',
+    r'(?<![a-zA-Z0-9@/])(?:www\.)?[a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)*\.(?:com|cn|org|net|io|co|me|edu|gov|info|xyz|app|dev|ai|cc|tv|uk|jp|kr|hk|tw|sg|us|de|fr|ru|in|br|au|ca|nl|it|es|pl|se|no|fi|dk|at|ch|be|cz|hu|pt|ro|bg|gr|tr|ua|vn|th|my|ph|id|nz|za|ar|mx|cl|pe|co\.uk|com\.cn|com\.hk|com\.tw|co\.jp|co\.kr)(?::\d{1,5})?(?:/[^\s\u4e00-\u9fa5\[\]()（）【】<>《》""'']*)?',
     caseSensitive: false,
   );
   /// 解析格式文本
@@ -240,6 +241,22 @@ class ImMessageFormatParser {
     for (final match in domainMatches) {
       final matchStart = match.start;
       final matchEnd = match.end;
+      final matchText = match.group(0)!;
+
+      // 排除文件扩展名误匹配（如 .jpg 中的 .jp，.png 中的 .pl）
+      // 如果匹配结束后紧跟字母，说明是文件扩展名的一部分
+      if (matchEnd < text.length) {
+        final nextChar = text[matchEnd];
+        if (RegExp(r'[a-zA-Z]').hasMatch(nextChar)) {
+          continue; // 跳过，不是有效域名
+        }
+      }
+
+      // 排除常见文件扩展名模式（如 filename.jpg, document.pdf）
+      // 检查是否匹配到了文件名而非域名
+      if (_isLikelyFileName(matchText)) {
+        continue;
+      }
 
       // 检查是否与已有的 URL 匹配重叠
       final isOverlapping = allMatches.any((existing) =>
@@ -251,7 +268,7 @@ class ImMessageFormatParser {
         allMatches.add(_LinkMatch(
           start: matchStart,
           end: matchEnd,
-          text: match.group(0)!,
+          text: matchText,
           needsProtocol: true, // 需要添加协议
         ));
       }
@@ -426,6 +443,50 @@ class ImMessageFormatParser {
       node: MessageFormatNode(type: MessageFormatType.title, text: titleText),
       endIndex: endIndex + 1,
     );
+  }
+
+  // ===========================================================================
+  // 辅助方法
+  // ===========================================================================
+
+  /// 检查文本是否像文件名而非域名
+  ///
+  /// 排除类似 "document.co" "image.in" 这样可能是文件名的情况
+  /// 真正的域名通常包含多个点或有明确的路径
+  static bool _isLikelyFileName(String text) {
+    // 如果包含路径分隔符或端口号，更可能是域名
+    if (text.contains('/') || text.contains(':')) return false;
+
+    // 如果只有一个点，检查是否像文件名
+    final parts = text.split('.');
+    if (parts.length == 2) {
+      final name = parts[0];
+
+      // 文件名常见特征：
+      // 1. 以 -数字 或 _数字 结尾（如 image-01, file_123）
+      // 2. 以 数字- 或 数字_ 开头（如 01-report, 2024_doc）
+      // 3. 包含多个连续数字（如 IMG20240101）
+      // 4. 名称过长（超过20字符）
+      // 5. 包含大写字母混合（如 BingWallpaper, MyDocument）
+      if (name.contains(RegExp(r'[-_]\d+$')) || // 以 -数字 或 _数字 结尾
+          name.contains(RegExp(r'^\d+[-_]')) || // 以 数字- 或 数字_ 开头
+          name.contains(RegExp(r'\d{4,}')) || // 包含4位以上连续数字
+          name.length > 20 || // 名称过长
+          (name.contains(RegExp(r'[A-Z]')) &&
+              name.contains(RegExp(r'[a-z]')) &&
+              name.length > 8)) {
+        // 大小写混合且较长
+        return true;
+      }
+
+      // 检查是否是常见的二级域名后缀（这些不太可能是文件名）
+      const commonDomainPrefixes = ['www', 'mail', 'api', 'app', 'blog', 'm'];
+      if (commonDomainPrefixes.contains(name.toLowerCase())) {
+        return false; // 是域名
+      }
+    }
+
+    return false;
   }
 
   // ===========================================================================
