@@ -210,7 +210,10 @@ class ReplyMessageBubble extends StatelessWidget {
             }
           },
           child: Container(
-            constraints: BoxConstraints(maxWidth: maxWidth),
+            constraints: BoxConstraints(
+              maxWidth: maxWidth,
+              maxHeight: 28, // Figma 设计稿：引用气泡高度最高 28px
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
               color: const Color(0xFFF2F2F2), // Figma: #F2F2F2
