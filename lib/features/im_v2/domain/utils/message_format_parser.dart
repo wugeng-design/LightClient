@@ -99,6 +99,14 @@ class ImMessageFormatParser {
     r'https?://[^\s\u4e00-\u9fa5\[\]()（）【】<>《》""'']+',
     caseSensitive: false,
   );
+
+  /// 无协议域名正则表达式
+  /// 匹配 baidu.com、www.google.com 等格式
+  /// 支持常见顶级域名：com, cn, org, net, io, co, me, edu, gov, info, xyz, app, dev 等
+  static final _domainRegExp = RegExp(
+    r'(?<![a-zA-Z0-9@/])(?:www\.)?[a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)*\.(?:com|cn|org|net|io|co|me|edu|gov|info|xyz|app|dev|ai|cc|tv|uk|jp|kr|hk|tw|sg|us|de|fr|ru|in|br|au|ca|nl|it|es|pl|se|no|fi|dk|at|ch|be|cz|hu|pt|ro|bg|gr|tr|ua|vn|th|my|ph|id|nz|za|ar|mx|cl|pe|co\.uk|com\.cn|com\.hk|com\.tw|co\.jp|co\.kr)(?:/[^\s\u4e00-\u9fa5\[\]()（）【】<>《》""'']*)?',
+    caseSensitive: false,
+  );
   /// 解析格式文本
   static ParsedMessage parse(String text) {
     if (text.isEmpty) {
@@ -213,8 +221,43 @@ class ImMessageFormatParser {
   ) {
     if (text.isEmpty) return;
 
-    final matches = _urlRegExp.allMatches(text).toList();
-    if (matches.isEmpty) {
+    // 合并两种匹配：完整 URL 和无协议域名
+    final urlMatches = _urlRegExp.allMatches(text).toList();
+    final domainMatches = _domainRegExp.allMatches(text).toList();
+
+    // 合并所有匹配并按位置排序，去除重叠
+    final allMatches = <_LinkMatch>[];
+
+    for (final match in urlMatches) {
+      allMatches.add(_LinkMatch(
+        start: match.start,
+        end: match.end,
+        text: match.group(0)!,
+        needsProtocol: false, // 已有协议
+      ));
+    }
+
+    for (final match in domainMatches) {
+      final matchStart = match.start;
+      final matchEnd = match.end;
+
+      // 检查是否与已有的 URL 匹配重叠
+      final isOverlapping = allMatches.any((existing) =>
+          (matchStart >= existing.start && matchStart < existing.end) ||
+          (matchEnd > existing.start && matchEnd <= existing.end) ||
+          (matchStart <= existing.start && matchEnd >= existing.end));
+
+      if (!isOverlapping) {
+        allMatches.add(_LinkMatch(
+          start: matchStart,
+          end: matchEnd,
+          text: match.group(0)!,
+          needsProtocol: true, // 需要添加协议
+        ));
+      }
+    }
+
+    if (allMatches.isEmpty) {
       // 没有 URL，直接添加普通文本
       nodes.add(MessageFormatNode(
         type: MessageFormatType.text,
@@ -223,9 +266,12 @@ class ImMessageFormatParser {
       return;
     }
 
+    // 按位置排序
+    allMatches.sort((a, b) => a.start.compareTo(b.start));
+
     // 有 URL，拆分文本
     int lastEnd = 0;
-    for (final match in matches) {
+    for (final match in allMatches) {
       // 添加 URL 前的普通文本
       if (match.start > lastEnd) {
         nodes.add(MessageFormatNode(
@@ -235,10 +281,13 @@ class ImMessageFormatParser {
       }
 
       // 添加 URL 作为链接
-      final url = match.group(0)!;
+      // 无协议的域名需要添加 https:// 前缀
+      final displayText = match.text;
+      final url = match.needsProtocol ? 'https://${match.text}' : match.text;
+
       nodes.add(MessageFormatNode(
         type: MessageFormatType.link,
-        text: url,
+        text: displayText,
         metadata: {'url': url},
       ));
 
@@ -433,5 +482,20 @@ class _MentionParseResult {
     required this.node,
     required this.info,
     required this.endIndex,
+  });
+}
+
+/// 链接匹配结果（内部使用）
+class _LinkMatch {
+  final int start;
+  final int end;
+  final String text;
+  final bool needsProtocol;
+
+  const _LinkMatch({
+    required this.start,
+    required this.end,
+    required this.text,
+    required this.needsProtocol,
   });
 }
