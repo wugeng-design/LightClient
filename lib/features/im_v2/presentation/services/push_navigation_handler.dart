@@ -257,42 +257,59 @@ class PushNavigationHandler {
         elevation: 0,
         backgroundColor: Colors.white,
         insetPadding: const EdgeInsets.symmetric(horizontal: 40),
-        child: SizedBox(
-          width: 284,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // 标题
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: textDark,
-                    height: 1.375,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                if (body.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  // 内容
-                  Text(
-                    body,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      color: textSecondary,
-                      height: 1.57,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: 295, // Figma 设计稿宽度
+            maxHeight: 400, // 最大高度，超出滚动
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min, // 内容少时自适应高度
+            children: [
+              // 内容区域（可滚动）
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 0), // Figma: padding 24px 左右
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 标题
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontFamily: 'PingFang SC',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: textDark,
+                            height: 1.375,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        if (body.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          // 内容（左对齐）
+                          Text(
+                            body,
+                            style: const TextStyle(
+                              fontFamily: 'PingFang SC',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              color: textSecondary,
+                              height: 1.57,
+                            ),
+                            textAlign: TextAlign.left, // Figma: 左对齐
+                          ),
+                        ],
+                      ],
                     ),
-                    textAlign: TextAlign.center,
                   ),
-                ],
-                const SizedBox(height: 16),
-                // 按钮
-                GestureDetector(
+                ),
+              ),
+              // 按钮区域
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: GestureDetector(
                   onTap: () async {
                     // 关闭弹窗
                     Navigator.of(dialogContext).pop();
@@ -326,6 +343,7 @@ class PushNavigationHandler {
                     child: const Text(
                       '我知道了',
                       style: TextStyle(
+                        fontFamily: 'PingFang SC',
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
                         color: primaryBlue,
@@ -333,8 +351,8 @@ class PushNavigationHandler {
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
