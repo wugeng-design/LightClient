@@ -269,6 +269,16 @@ class _MenuPopup extends StatelessWidget {
       ));
     }
 
+    // 编辑（仅自己发送的文本消息，非失败状态，非撤回消息）
+    if (isSentByMe && message is chat_core.TextMessage && !isFailed && !isRetracted) {
+      items.add(_MenuItemData(
+        iconPath: 'assets/images/icons/message_menu/ic_message_edit.svg',
+        label: '编辑',
+        action: MessageMenuAction.edit,
+        onTap: () => Navigator.pop(context, MessageMenuAction.edit),
+      ));
+    }
+
     // 撤回（仅自己发送的消息，2分钟内，非失败状态）
     if (isSentByMe && !isFailed && MessageLongPressMenu.canRetract(message)) {
       items.add(_MenuItemData(
