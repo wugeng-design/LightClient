@@ -112,9 +112,11 @@ class MessageMapper {
       senderNickname: row.senderNickname,
       contentType: MessageContentType.values.byName(row.contentType),
       // 媒体信息（扁平 → 嵌套）
-      media: row.fileUrl != null
+      // 注意：fileUrl 可能为空字符串（发送中），但 localFilePath 有值
+      // 需要同时检查 fileUrl 和 localFilePath
+      media: _hasMediaInfo(row)
           ? MessageMediaInfo(
-              fileUrl: row.fileUrl!,
+              fileUrl: row.fileUrl ?? '',
               localFilePath: row.localFilePath,
               fileName: row.fileName,
               fileSize: row.fileSize,
@@ -154,6 +156,16 @@ class MessageMapper {
       // 软删除标记
       isDeleted: row.isDeleted,
     );
+  }
+
+  /// 检查数据库行是否包含媒体信息
+  ///
+  /// 当 fileUrl 或 localFilePath 任一有值时，认为有媒体信息
+  /// 这样可以正确处理发送中（fileUrl 为空但 localFilePath 有值）的情况
+  static bool _hasMediaInfo(db.Message row) {
+    final hasFileUrl = row.fileUrl != null && row.fileUrl!.isNotEmpty;
+    final hasLocalPath = row.localFilePath != null && row.localFilePath!.isNotEmpty;
+    return hasFileUrl || hasLocalPath;
   }
 
   /// 批量转换 Drift → Domain

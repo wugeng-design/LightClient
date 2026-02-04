@@ -88,18 +88,29 @@ class MessageRepositoryImpl implements MessageRepository {
       throw Exception(errorMsg);
     }
 
-    // 3. 检查本地文件是否存在
-    final localFilePath = message.media?.fileUrl;
+    // 3. 获取本地文件路径
+    // 优先使用 localFilePath，如果为空则尝试 fileUrl（非远程 URL 的情况）
+    String? localFilePath = message.media?.localFilePath;
+
+    // 如果 localFilePath 为空，尝试使用 fileUrl
+    if (localFilePath == null || localFilePath.isEmpty) {
+      final fileUrl = message.media?.fileUrl;
+      // 检查 fileUrl 是否是远程 URL
+      if (fileUrl != null && fileUrl.isNotEmpty) {
+        if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) {
+          // 已上传成功，无需重试
+          imLog('消息已上传成功，无需重试: $messageId', tag: tag);
+          return;
+        }
+        // fileUrl 是本地路径
+        localFilePath = fileUrl;
+      }
+    }
+
     if (localFilePath == null || localFilePath.isEmpty) {
       const errorMsg = '本地文件路径为空';
       imLogError('$errorMsg: $messageId', tag: tag);
       throw Exception(errorMsg);
-    }
-
-    // 检查是否是远程URL（已上传成功的消息不需要重试）
-    if (localFilePath.startsWith('http://') || localFilePath.startsWith('https://')) {
-      imLog('消息已上传成功，无需重试: $messageId', tag: tag);
-      return;
     }
 
     final file = File(localFilePath);
