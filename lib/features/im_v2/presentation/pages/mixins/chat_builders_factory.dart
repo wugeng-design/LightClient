@@ -373,7 +373,8 @@ class ChatBuildersFactory {
       isRemoved: isRemoved,
       groupStatus: groupStatus,
       verticalPadding: 18, // 消息间隔 18px (Figma: gap 18px)
-      sentMessageRowAlignment: CrossAxisAlignment.start, // 头像和消息顶部对齐
+      // 有错误指示器时居中对齐，否则顶部对齐（头像和消息顶部对齐）
+      sentMessageRowAlignment: isError ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       leadingWidget: errorIndicator, // 发送失败指示器（左侧）
       trailingWidget: selfAvatarWidget, // 头像（右侧）
       child: child,
