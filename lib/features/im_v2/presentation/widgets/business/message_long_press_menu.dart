@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
@@ -12,6 +14,7 @@ import '../../theme/im_design_tokens.dart';
 /// - 智能定位：在消息上方或下方显示
 /// - 弹性动画：缩放 + 淡入效果
 /// - 每行最多 5 个按钮
+/// - 使用 Overlay 实现，不影响键盘焦点
 ///
 /// 支持的操作：
 /// - 复制（文本消息）
@@ -47,7 +50,13 @@ class MessageLongPressMenu extends StatelessWidget {
   /// 图标间距（Figma 设计稿：24px）
   static const double _itemGap = 24.0;
 
-  /// 显示长按菜单
+  /// 每行最大按钮数
+  static const int _maxItemsPerRow = 5;
+
+  /// 行间距
+  static const double _rowGap = 16.0;
+
+  /// 显示长按菜单（使用 Overlay，不影响键盘）
   ///
   /// [hideReply] - 是否隐藏回复按钮（公告群、系统通知场景使用）
   static Future<MessageMenuAction?> show({
@@ -60,14 +69,31 @@ class MessageLongPressMenu extends StatelessWidget {
     // 触觉反馈
     HapticFeedback.mediumImpact();
 
-    return Navigator.of(context).push<MessageMenuAction>(
-      _MenuPopupRoute(
+    final completer = Completer<MessageMenuAction?>();
+    late OverlayEntry overlayEntry;
+    late _MenuOverlayState menuState;
+
+    overlayEntry = OverlayEntry(
+      builder: (context) => _MenuOverlay(
         message: message,
         isSentByMe: isSentByMe,
         tapPosition: position,
         hideReply: hideReply,
+        onSelect: (action) {
+          menuState.dismiss().then((_) {
+            overlayEntry.remove();
+            completer.complete(action);
+          });
+        },
+        onStateCreated: (state) {
+          menuState = state;
+        },
       ),
     );
+
+    Overlay.of(context).insert(overlayEntry);
+
+    return completer.future;
   }
 
   /// 检查是否可以撤回（2分钟内）
@@ -84,66 +110,66 @@ class MessageLongPressMenu extends StatelessWidget {
   }
 }
 
-/// 自定义 PopupRoute，实现弹性动画
-class _MenuPopupRoute extends PopupRoute<MessageMenuAction> {
-  _MenuPopupRoute({
+/// 菜单 Overlay 组件
+class _MenuOverlay extends StatefulWidget {
+  const _MenuOverlay({
     required this.message,
     required this.isSentByMe,
     required this.tapPosition,
-    this.hideReply = false,
+    required this.hideReply,
+    required this.onSelect,
+    required this.onStateCreated,
   });
 
   final chat_core.Message message;
   final bool isSentByMe;
   final Offset tapPosition;
   final bool hideReply;
+  final void Function(MessageMenuAction?) onSelect;
+  final void Function(_MenuOverlayState state) onStateCreated;
 
   @override
-  Color? get barrierColor => Colors.black26;
-
-  @override
-  bool get barrierDismissible => true;
-
-  @override
-  String? get barrierLabel => 'Dismiss';
-
-  @override
-  Duration get transitionDuration => const Duration(milliseconds: 200);
-
-  @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 150);
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) {
-    return _MenuPopup(
-      message: message,
-      isSentByMe: isSentByMe,
-      tapPosition: tapPosition,
-      animation: animation,
-      hideReply: hideReply,
-    );
-  }
+  State<_MenuOverlay> createState() => _MenuOverlayState();
 }
 
-/// 菜单弹出层
-class _MenuPopup extends StatelessWidget {
-  const _MenuPopup({
-    required this.message,
-    required this.isSentByMe,
-    required this.tapPosition,
-    required this.animation,
-    this.hideReply = false,
-  });
+class _MenuOverlayState extends State<_MenuOverlay>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
+  late Animation<double> _fadeAnimation;
 
-  final chat_core.Message message;
-  final bool isSentByMe;
-  final Offset tapPosition;
-  final Animation<double> animation;
-  final bool hideReply;
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+    );
+    _scaleAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutBack,
+    );
+    _fadeAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+    );
+    _controller.forward();
+    widget.onStateCreated(this);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> dismiss() async {
+    await _controller.reverse();
+  }
+
+  void _handleTapOutside() {
+    widget.onSelect(null);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -151,16 +177,33 @@ class _MenuPopup extends StatelessWidget {
     final menuItems = _buildMenuItems(context, colors);
     final screenSize = MediaQuery.of(context).size;
     final safePadding = MediaQuery.of(context).padding;
+    final viewInsets = MediaQuery.of(context).viewInsets;
 
-    // 计算菜单尺寸（Figma 设计稿：横向单行布局 + 箭头）
-    // 宽度 = (图标宽度 + 间距) * 数量 - 最后一个间距 + 左右padding
-    final menuWidth = menuItems.length * (MessageLongPressMenu._itemWidth + MessageLongPressMenu._itemGap)
-        - MessageLongPressMenu._itemGap + 32; // padding: 16px * 2
-    final menuHeight = MessageLongPressMenu._itemHeight + 32 + 6; // padding: 16px * 2 + 箭头: 6px
+    // 计算行数和每行项目数
+    final itemCount = menuItems.length;
+    final rowCount =
+        (itemCount / MessageLongPressMenu._maxItemsPerRow).ceil();
+    final itemsInFirstRow = itemCount > MessageLongPressMenu._maxItemsPerRow
+        ? MessageLongPressMenu._maxItemsPerRow
+        : itemCount;
+
+    // 计算菜单尺寸
+    final menuWidth = itemsInFirstRow *
+            (MessageLongPressMenu._itemWidth + MessageLongPressMenu._itemGap) -
+        MessageLongPressMenu._itemGap +
+        32;
+
+    final menuHeight = rowCount * MessageLongPressMenu._itemHeight +
+        (rowCount - 1) * MessageLongPressMenu._rowGap +
+        32 +
+        6;
+
+    // 计算可用屏幕高度（排除键盘）
+    final availableHeight = screenSize.height - viewInsets.bottom;
 
     // 计算位置：优先显示在点击位置上方
-    double left = tapPosition.dx - menuWidth / 2;
-    double top = tapPosition.dy - menuHeight - 16;
+    double left = widget.tapPosition.dx - menuWidth / 2;
+    double top = widget.tapPosition.dy - menuHeight - 16;
     bool showAbove = true;
 
     // 左右边界检查
@@ -173,57 +216,60 @@ class _MenuPopup extends StatelessWidget {
 
     // 上方空间不够，显示在下方
     if (top < safePadding.top + 8) {
-      top = tapPosition.dy + 16;
+      top = widget.tapPosition.dy + 16;
       showAbove = false;
     }
 
-    // 下方也不够（理论上不会发生），强制显示在屏幕中央
-    if (top + menuHeight > screenSize.height - safePadding.bottom - 8) {
-      top = (screenSize.height - menuHeight) / 2;
+    // 下方也不够（考虑键盘），强制显示在屏幕中央可用区域
+    if (top + menuHeight > availableHeight - safePadding.bottom - 8) {
+      top = (availableHeight - menuHeight) / 2;
     }
 
-    // 动画
-    final scaleAnimation = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutBack,
-    );
-    final fadeAnimation = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOut,
-    );
-
-    return Stack(
-      children: [
-        // 点击空白关闭
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            behavior: HitTestBehavior.opaque,
-          ),
-        ),
-        // 菜单
-        Positioned(
-          left: left,
-          top: top,
-          child: FadeTransition(
-            opacity: fadeAnimation,
-            child: ScaleTransition(
-              scale: scaleAnimation,
-              alignment: showAbove ? Alignment.bottomCenter : Alignment.topCenter,
-              child: _MenuCard(
-                items: menuItems,
-                colors: colors,
-                showAbove: showAbove,
+    return Material(
+      color: Colors.transparent,
+      child: Stack(
+        children: [
+          // 半透明背景 + 点击关闭
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: _handleTapOutside,
+              child: AnimatedBuilder(
+                animation: _fadeAnimation,
+                builder: (context, child) => ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.26 * _fadeAnimation.value),
+                ),
               ),
             ),
           ),
-        ),
-      ],
+          // 菜单
+          Positioned(
+            left: left,
+            top: top,
+            child: FadeTransition(
+              opacity: _fadeAnimation,
+              child: ScaleTransition(
+                scale: _scaleAnimation,
+                alignment:
+                    showAbove ? Alignment.bottomCenter : Alignment.topCenter,
+                child: _MenuCard(
+                  items: menuItems,
+                  colors: colors,
+                  showAbove: showAbove,
+                  onSelect: widget.onSelect,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  List<_MenuItemData> _buildMenuItems(BuildContext context, ImColorScheme colors) {
+  List<_MenuItemData> _buildMenuItems(
+      BuildContext context, ImColorScheme colors) {
     final items = <_MenuItemData>[];
+    final message = widget.message;
+    final isSentByMe = widget.isSentByMe;
     final isFailed = message.status == chat_core.MessageStatus.error;
     final isRetracted = message.metadata?['isRetracted'] == true;
 
@@ -234,9 +280,8 @@ class _MenuPopup extends StatelessWidget {
         label: '复制',
         action: MessageMenuAction.copy,
         onTap: () {
-          final textMessage = message as chat_core.TextMessage;
-          Clipboard.setData(ClipboardData(text: textMessage.text));
-          Navigator.pop(context, MessageMenuAction.copy);
+          Clipboard.setData(ClipboardData(text: message.text));
+          widget.onSelect(MessageMenuAction.copy);
         },
       ));
     }
@@ -247,7 +292,7 @@ class _MenuPopup extends StatelessWidget {
         iconPath: 'assets/images/icons/message_menu/ic_message_forward.svg',
         label: '转发',
         action: MessageMenuAction.forward,
-        onTap: () => Navigator.pop(context, MessageMenuAction.forward),
+        onTap: () => widget.onSelect(MessageMenuAction.forward),
       ));
     }
 
@@ -256,36 +301,41 @@ class _MenuPopup extends StatelessWidget {
       iconPath: 'assets/images/icons/message_menu/ic_message_multi_select.svg',
       label: '多选',
       action: MessageMenuAction.multiSelect,
-      onTap: () => Navigator.pop(context, MessageMenuAction.multiSelect),
+      onTap: () => widget.onSelect(MessageMenuAction.multiSelect),
     ));
 
     // 引用/回复（非失败消息，且非公告群/系统通知）
-    if (!isFailed && !hideReply) {
+    if (!isFailed && !widget.hideReply) {
       items.add(_MenuItemData(
         iconPath: 'assets/images/icons/message_menu/ic_message_quote.svg',
         label: '引用',
         action: MessageMenuAction.reply,
-        onTap: () => Navigator.pop(context, MessageMenuAction.reply),
+        onTap: () => widget.onSelect(MessageMenuAction.reply),
       ));
     }
 
     // 编辑（仅自己发送的文本消息，非失败状态，非撤回消息）
-    if (isSentByMe && message is chat_core.TextMessage && !isFailed && !isRetracted) {
+    if (isSentByMe &&
+        message is chat_core.TextMessage &&
+        !isFailed &&
+        !isRetracted) {
       items.add(_MenuItemData(
         iconPath: 'assets/images/icons/message_menu/ic_message_edit.svg',
         label: '编辑',
         action: MessageMenuAction.edit,
-        onTap: () => Navigator.pop(context, MessageMenuAction.edit),
+        onTap: () => widget.onSelect(MessageMenuAction.edit),
       ));
     }
 
     // 撤回（仅自己发送的消息，2分钟内，非失败状态）
-    if (isSentByMe && !isFailed && MessageLongPressMenu.canRetract(message)) {
+    if (isSentByMe &&
+        !isFailed &&
+        MessageLongPressMenu.canRetract(message)) {
       items.add(_MenuItemData(
         iconPath: 'assets/images/icons/message_menu/ic_message_retract.svg',
         label: '撤回',
         action: MessageMenuAction.retract,
-        onTap: () => Navigator.pop(context, MessageMenuAction.retract),
+        onTap: () => widget.onSelect(MessageMenuAction.retract),
       ));
     }
 
@@ -295,7 +345,7 @@ class _MenuPopup extends StatelessWidget {
       label: '删除',
       action: MessageMenuAction.delete,
       isDestructive: true,
-      onTap: () => Navigator.pop(context, MessageMenuAction.delete),
+      onTap: () => widget.onSelect(MessageMenuAction.delete),
     ));
 
     // 调试：复制消息详情（仅开发模式）
@@ -304,7 +354,7 @@ class _MenuPopup extends StatelessWidget {
         icon: Icons.bug_report_outlined,
         label: '调试',
         action: MessageMenuAction.debug,
-        onTap: () => Navigator.pop(context, MessageMenuAction.debug),
+        onTap: () => widget.onSelect(MessageMenuAction.debug),
       ));
       return true;
     }());
@@ -324,8 +374,8 @@ class _MenuItemData {
     this.isDestructive = false,
   });
 
-  final String? iconPath; // SVG 图标路径
-  final IconData? icon; // Material Icon（用于调试按钮）
+  final String? iconPath;
+  final IconData? icon;
   final String label;
   final MessageMenuAction action;
   final VoidCallback onTap;
@@ -338,18 +388,29 @@ class _MenuCard extends StatelessWidget {
     required this.items,
     required this.colors,
     required this.showAbove,
+    required this.onSelect,
   });
 
   final List<_MenuItemData> items;
   final ImColorScheme colors;
-  final bool showAbove; // true: 菜单在消息上方，箭头朝下；false: 菜单在消息下方，箭头朝上
+  final bool showAbove;
+  final void Function(MessageMenuAction?) onSelect;
 
   @override
   Widget build(BuildContext context) {
+    // 构建多行布局
+    final rows = <List<_MenuItemData>>[];
+    for (var i = 0; i < items.length; i += MessageLongPressMenu._maxItemsPerRow) {
+      final end = (i + MessageLongPressMenu._maxItemsPerRow > items.length)
+          ? items.length
+          : i + MessageLongPressMenu._maxItemsPerRow;
+      rows.add(items.sublist(i, end));
+    }
+
     final menuContent = Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF222222), // Figma 设计稿背景色
-        borderRadius: BorderRadius.circular(8), // Figma 设计稿：8px 圆角
+        color: const Color(0xFF222222),
+        borderRadius: BorderRadius.circular(8),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.12),
@@ -359,60 +420,65 @@ class _MenuCard extends StatelessWidget {
           ),
         ],
       ),
-      padding: const EdgeInsets.all(16), // Figma 设计稿：16px padding
-      child: Row(
+      padding: const EdgeInsets.all(16),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (int i = 0; i < items.length; i++) ...[
-            _MenuItem(
-              data: items[i],
-              colors: colors,
+          for (int rowIndex = 0; rowIndex < rows.length; rowIndex++) ...[
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (int i = 0; i < rows[rowIndex].length; i++) ...[
+                  _MenuItem(
+                    data: rows[rowIndex][i],
+                    colors: colors,
+                  ),
+                  if (i < rows[rowIndex].length - 1)
+                    SizedBox(width: MessageLongPressMenu._itemGap),
+                ],
+              ],
             ),
-            if (i < items.length - 1)
-              SizedBox(width: MessageLongPressMenu._itemGap), // Figma 设计稿：24px 间距
+            if (rowIndex < rows.length - 1)
+              SizedBox(height: MessageLongPressMenu._rowGap),
           ],
         ],
       ),
     );
 
-    return Material(
-      color: Colors.transparent,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 菜单在下方时，箭头朝上（旋转180度）
-          if (!showAbove)
-            Transform.rotate(
-              angle: 3.14159, // 180度 = π
-              child: SvgPicture.asset(
-                'assets/images/icons/message_menu/ic_menu_arrow.svg',
-                width: 8,
-                height: 6,
-                colorFilter: const ColorFilter.mode(
-                  Color(0xFF222222), // 和菜单背景色一致
-                  BlendMode.srcIn,
-                ),
-              ),
-            ),
-          menuContent,
-          // 菜单在上方时，箭头朝下（默认方向）
-          if (showAbove)
-            SvgPicture.asset(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!showAbove)
+          Transform.rotate(
+            angle: 3.14159,
+            child: SvgPicture.asset(
               'assets/images/icons/message_menu/ic_menu_arrow.svg',
               width: 8,
               height: 6,
               colorFilter: const ColorFilter.mode(
-                Color(0xFF222222), // 和菜单背景色一致
+                Color(0xFF222222),
                 BlendMode.srcIn,
               ),
             ),
-        ],
-      ),
+          ),
+        menuContent,
+        if (showAbove)
+          SvgPicture.asset(
+            'assets/images/icons/message_menu/ic_menu_arrow.svg',
+            width: 8,
+            height: 6,
+            colorFilter: const ColorFilter.mode(
+              Color(0xFF222222),
+              BlendMode.srcIn,
+            ),
+          ),
+      ],
     );
   }
 }
 
-/// 菜单项（图标在上，文字在下）- Figma 设计稿样式
+/// 菜单项（图标在上，文字在下）
 class _MenuItem extends StatelessWidget {
   const _MenuItem({
     required this.data,
@@ -426,6 +492,7 @@ class _MenuItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: data.onTap,
+      behavior: HitTestBehavior.opaque,
       child: SizedBox(
         width: MessageLongPressMenu._itemWidth,
         child: Column(
@@ -433,14 +500,13 @@ class _MenuItem extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // 图标：24x24 SVG（Figma 设计稿）或 Material Icon（调试按钮）
             if (data.iconPath != null)
               SvgPicture.asset(
                 data.iconPath!,
                 width: 24,
                 height: 24,
                 colorFilter: const ColorFilter.mode(
-                  Color(0xFFFFFFFF), // Figma 设计稿：白色图标
+                  Color(0xFFFFFFFF),
                   BlendMode.srcIn,
                 ),
               )
@@ -448,17 +514,16 @@ class _MenuItem extends StatelessWidget {
               Icon(
                 data.icon,
                 size: 24,
-                color: const Color(0xFFFFFFFF), // 白色图标
+                color: const Color(0xFFFFFFFF),
               ),
-            const SizedBox(height: 2), // Figma 设计稿：2px 间距
-            // 文字：12px 白色（Figma 设计稿）
+            const SizedBox(height: 2),
             Text(
               data.label,
               style: const TextStyle(
                 fontFamily: 'PingFang SC',
-                fontSize: 12, // Figma 设计稿
+                fontSize: 12,
                 fontWeight: FontWeight.w400,
-                color: Color(0xFFFFFFFF), // Figma 设计稿：白色文字
+                color: Color(0xFFFFFFFF),
                 height: 1.5,
               ),
               maxLines: 1,
@@ -474,30 +539,13 @@ class _MenuItem extends StatelessWidget {
 
 /// 菜单操作类型
 enum MessageMenuAction {
-  /// 复制
   copy,
-
-  /// 编辑（Phase 14: 消息编辑）
   edit,
-
-  /// 回复
   reply,
-
-  /// 转发
   forward,
-
-  /// 撤回
   retract,
-
-  /// 删除
   delete,
-
-  /// 重试发送（仅失败消息）
   retry,
-
-  /// Phase 21: 多选
   multiSelect,
-
-  /// 调试：复制 ImMessage JSON
   debug,
 }

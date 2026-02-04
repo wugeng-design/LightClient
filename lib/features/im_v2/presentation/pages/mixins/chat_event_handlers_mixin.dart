@@ -72,6 +72,9 @@ mixin ChatEventHandlersMixin<T extends ConsumerStatefulWidget>
     final position = details?.globalPosition ?? Offset.zero;
     if (position == Offset.zero) return;
 
+    // 不收起键盘，让菜单直接显示在键盘上方
+    // 菜单的位置计算会考虑键盘高度 (viewInsets)
+
     final isSentByMe = message.authorId == currentUserBareJid;
     // 公告群或系统通知隐藏回复按钮
     final hideReply = conversation.isAnnouncementGroup || conversation.isSystemChat;
