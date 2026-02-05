@@ -230,6 +230,10 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
   ) {
     final chapters = detail.chapters ?? [];
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
+
+    // 检查是否有任何课节
+    final hasAnyLesson = chapters.any((c) => c.lessons.isNotEmpty);
+
     return RefreshIndicator(
       color: theme.primary,
       onRefresh: () async {
@@ -237,15 +241,47 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
             .read(courseDetailProvider(_currentCourseId).notifier)
             .refresh();
       },
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.only(top: 8, bottom: 8 + bottomPadding),
-        itemCount: chapters.length,
-        itemBuilder: (context, index) {
-          final chapter = chapters[index];
-          return _buildChapterSection(context, chapter, theme, l10n);
-        },
-      ),
+      child: hasAnyLesson
+          ? ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.only(top: 8, bottom: 8 + bottomPadding),
+              itemCount: chapters.length,
+              itemBuilder: (context, index) {
+                final chapter = chapters[index];
+                return _buildChapterSection(context, chapter, theme, l10n);
+              },
+            )
+          : _buildEmptyLessons(theme, l10n),
+    );
+  }
+
+  Widget _buildEmptyLessons(AppThemeExtension theme, AppLocalizations l10n) {
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.menu_book_outlined,
+                  size: 64,
+                  color: theme.textTertiary,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  l10n.noData,
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: theme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
