@@ -562,6 +562,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   /// 格式化登录错误信息为用户友好的提示
   String _formatLoginError(Object error) {
     final l10n = AppLocalizations.of(context);
+
+    // 如果是 Exception，优先使用其消息（已经被 ServerErrorMessages 格式化过）
+    if (error is Exception) {
+      final message = error.toString();
+      // Exception.toString() 格式为 "Exception: 消息内容"
+      if (message.startsWith('Exception: ')) {
+        final extractedMessage = message.substring(11);
+        if (extractedMessage.isNotEmpty) {
+          return extractedMessage;
+        }
+      }
+    }
+
     final errorStr = error.toString().toLowerCase();
 
     // 根据错误类型返回友好提示
