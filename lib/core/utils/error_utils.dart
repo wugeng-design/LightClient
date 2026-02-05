@@ -59,6 +59,18 @@ class ErrorUtils {
       return _extractDioMessage(error, detailed: false);
     }
 
+    // Exception 类型：提取业务错误消息（如 "用户不属于此班级"）
+    if (error is Exception) {
+      final message = error.toString();
+      // 移除 "Exception: " 前缀，获取实际错误消息
+      if (message.startsWith('Exception: ')) {
+        final extracted = message.substring('Exception: '.length);
+        if (extracted.isNotEmpty) {
+          return extracted;
+        }
+      }
+    }
+
     // 其他错误返回通用消息
     return fallback ?? _defaultMessage;
   }

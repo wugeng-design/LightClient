@@ -17,7 +17,8 @@ class CourseDetailState {
 
   final CourseDetailStatus status;
   final Course? course;
-  final String? error;
+  /// 错误对象（保留原始类型以便 ErrorUtils 提取业务错误消息）
+  final Object? error;
 
   bool get isLoading => status == CourseDetailStatus.loading;
   bool get isLoaded => status == CourseDetailStatus.loaded;
@@ -26,7 +27,7 @@ class CourseDetailState {
   CourseDetailState copyWith({
     CourseDetailStatus? status,
     Course? course,
-    String? error,
+    Object? error,
   }) {
     return CourseDetailState(
       status: status ?? this.status,
@@ -72,7 +73,7 @@ class CourseDetailNotifier extends StateNotifier<CourseDetailState> {
       if (!mounted) return;
       state = CourseDetailState(
         status: CourseDetailStatus.error,
-        error: e.toString(),
+        error: e, // 保留原始错误对象，让 ErrorUtils 提取业务错误消息
       );
     }
   }
