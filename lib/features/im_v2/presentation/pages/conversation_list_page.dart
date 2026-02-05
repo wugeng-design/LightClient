@@ -116,6 +116,10 @@ class ConversationListPage extends ConsumerWidget {
   /// - connecting/reconnecting → 显示等待状态
   /// - connected → 显示会话列表
   /// - disconnected/error → 直接显示列表（顶部 Banner 已提示）
+  ///
+  /// 🔧 优化：连接恢复期间显示骨架屏，避免闪烁
+  /// - 当连接处于 error 状态但数据库暂时不可用时
+  /// - 显示骨架屏而不是错误页面，与 Banner 的防抖保持一致
   Widget _buildBody(
     BuildContext context,
     WidgetRef ref,
@@ -126,7 +130,7 @@ class ConversationListPage extends ConsumerWidget {
 
     // 正在连接或重连时显示等待状态
     if (connectionState.isConnecting || connectionState.isReconnecting) {
-      return _buildConnectingState(colors);
+      return _buildConnectingState(context, colors);
     }
 
     // 已连接时触发班级群同步检查（5 分钟内不重复）
@@ -142,12 +146,22 @@ class ConversationListPage extends ConsumerWidget {
       data: (items) => _buildConversationList(context, ref, items, colors),
       // 🔧 优化：使用骨架屏替代简单的 loading，避免白屏
       loading: () => ConversationListSkeleton(colors: colors),
-      error: (error, stack) => ConversationListErrorState(error: error, colors: colors),
+      error: (error, stack) {
+        // 🔧 优化：连接恢复期间，数据库暂时不可用时显示骨架屏
+        // 避免错误页面闪烁（与 ImConnectionBanner 的 2 秒防抖保持一致）
+        if (connectionState.hasError) {
+          // 连接处于 error 状态，可能正在恢复中
+          // 显示骨架屏而不是错误页面
+          return ConversationListSkeleton(colors: colors);
+        }
+        return ConversationListErrorState(error: error, colors: colors);
+      },
     );
   }
 
   /// 构建连接中状态
-  Widget _buildConnectingState(ImColorScheme colors) {
+  Widget _buildConnectingState(BuildContext context, ImColorScheme colors) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -162,7 +176,7 @@ class ConversationListPage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '正在连接...',
+            l10n.imConnecting,
             style: TextStyle(
               fontSize: 14,
               color: colors.textSecondary,

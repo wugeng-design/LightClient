@@ -21,7 +21,7 @@ import '../../theme/im_design_tokens.dart';
 import '../../widgets/business/chat_state_widgets.dart';
 import '../../providers/message/messages_provider.dart'
     show conversationMessagesProvider, JumpToMessageParams, jumpToMessagesProvider, preloadMessagesProvider;
-import '../../providers/connection/connection_provider.dart' show connectedImJidProvider;
+import '../../providers/connection/connection_provider.dart' show connectedImJidProvider, connectionProvider;
 import '../../providers/user/im_session_provider.dart' show imXmppDomainRequiredProvider;
 import '../../../domain/entities/group_member.dart' show ImGroupMember;
 import '../../providers/group/group_members_provider.dart'
@@ -79,8 +79,11 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
   ///
   /// 🔧 优化：loading 时使用缓存消息，避免白屏闪烁
   /// 优先级：sessionCache > preloadMessagesProvider > loading 指示器
+  ///
+  /// 🔧 优化：连接恢复期间显示 loading，避免错误页面闪烁
   Widget _buildNormalModeList(ImColorScheme colors, String currentUserBareJid) {
     final messagesAsync = ref.watch(conversationMessagesProvider(conversationId));
+    final connectionState = ref.watch(connectionProvider);
 
     return messagesAsync.when(
       data: (messages) {
@@ -106,7 +109,20 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
           error: (_, __) => const Center(child: CircularProgressIndicator()),
         );
       },
-      error: (error, stack) => ChatErrorState(error: error, colors: colors),
+      error: (error, stack) {
+        // 🔧 优化：连接恢复期间显示 loading，避免错误页面闪烁
+        // 当连接处于 error 或正在重连状态时，可能是 App 从后台恢复
+        // 此时显示 loading 而不是错误页面，与 ImConnectionBanner 的防抖保持一致
+        if (connectionState.hasError || connectionState.isReconnecting) {
+          // 尝试使用缓存消息
+          final cachedMessages = sessionCache.cachedMessages;
+          if (cachedMessages != null && cachedMessages.isNotEmpty) {
+            return _buildMessageListContent(cachedMessages, colors, currentUserBareJid);
+          }
+          return const Center(child: CircularProgressIndicator());
+        }
+        return ChatErrorState(error: error, colors: colors);
+      },
     );
   }
 
@@ -117,6 +133,7 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       targetMessageId: scrollToMessageId!,
     );
     final messagesAsync = ref.watch(jumpToMessagesProvider(params));
+    final connectionState = ref.watch(connectionProvider);
 
     return messagesAsync.when(
       data: (messages) {
@@ -128,7 +145,13 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
         return _buildMessageListContent(messages, colors, currentUserBareJid);
       },
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, stack) => ChatErrorState(error: error, colors: colors),
+      error: (error, stack) {
+        // 🔧 优化：连接恢复期间显示 loading，避免错误页面闪烁
+        if (connectionState.hasError || connectionState.isReconnecting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return ChatErrorState(error: error, colors: colors);
+      },
     );
   }
 
@@ -190,6 +213,13 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
       // 🔧 防灰屏：捕获消息处理异常
       debugPrint('🔴 [ChatMessageList] 消息处理异常: $e');
       debugPrint('🔴 [ChatMessageList] Stack: $stackTrace');
+
+      // 🔧 优化：连接恢复期间显示 loading，避免错误页面闪烁
+      // 当 App 从后台恢复时，数据库可能暂时不可用
+      final connectionState = ref.read(connectionProvider);
+      if (connectionState.hasError || connectionState.isReconnecting) {
+        return const Center(child: CircularProgressIndicator());
+      }
 
       // 显示错误界面
       return ChatRenderErrorState(
