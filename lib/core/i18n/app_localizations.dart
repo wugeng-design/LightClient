@@ -1232,6 +1232,12 @@ class AppLocalizations {
   // 日期时间
   String get today =>
       _localizedValues[locale.languageCode]?['today'] ?? '今天';
+  String get yesterday =>
+      _localizedValues[locale.languageCode]?['yesterday'] ?? '昨天';
+  String get tomorrow =>
+      _localizedValues[locale.languageCode]?['tomorrow'] ?? '明天';
+  String get justNow =>
+      _localizedValues[locale.languageCode]?['justNow'] ?? '刚刚';
   String get weekdayMonday =>
       _localizedValues[locale.languageCode]?['weekdayMonday'] ?? '周一';
   String get weekdayTuesday =>
@@ -1696,6 +1702,9 @@ class AppLocalizations {
       'selectMember': '选择成员',
       // 日期时间
       'today': '今天',
+      'yesterday': '昨天',
+      'tomorrow': '明天',
+      'justNow': '刚刚',
       'weekdayMonday': '周一',
       'weekdayTuesday': '周二',
       'weekdayWednesday': '周三',
@@ -2161,6 +2170,9 @@ class AppLocalizations {
       'selectMember': 'Select Member',
       // Date and Time
       'today': 'Today',
+      'yesterday': 'Yesterday',
+      'tomorrow': 'Tomorrow',
+      'justNow': 'Just now',
       'weekdayMonday': 'Mon',
       'weekdayTuesday': 'Tue',
       'weekdayWednesday': 'Wed',

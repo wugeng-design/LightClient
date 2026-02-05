@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/i18n/app_localizations.dart';
 import '../../theme/im_design_tokens.dart';
 
 /// IM 时间标签组件
@@ -34,8 +35,9 @@ class ImTimeLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
+    final l10n = AppLocalizations.of(context);
     final localTime = utcTime.toLocal(); // 转本地时区
-    final formatted = _formatTime(localTime, format);
+    final formatted = _formatTime(localTime, format, l10n);
 
     return Text(
       formatted,
@@ -48,14 +50,14 @@ class ImTimeLabel extends StatelessWidget {
   }
 
   /// 格式化时间
-  String _formatTime(DateTime localTime, TimeLabelFormat format) {
+  String _formatTime(DateTime localTime, TimeLabelFormat format, AppLocalizations l10n) {
     switch (format) {
       case TimeLabelFormat.conversation:
-        return _formatConversationTime(localTime);
+        return _formatConversationTime(localTime, l10n);
       case TimeLabelFormat.detailed:
-        return _formatDetailedTime(localTime);
+        return _formatDetailedTime(localTime, l10n);
       case TimeLabelFormat.relative:
-        return _formatRelativeTime(localTime);
+        return _formatRelativeTime(localTime, l10n);
     }
   }
 
@@ -66,7 +68,7 @@ class ImTimeLabel extends StatelessWidget {
   /// - 本周：周一
   /// - 本年：11/07
   /// - 更早：2023/11/07
-  String _formatConversationTime(DateTime localTime) {
+  String _formatConversationTime(DateTime localTime, AppLocalizations l10n) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
@@ -78,10 +80,10 @@ class ImTimeLabel extends StatelessWidget {
       return _formatHourMinute(localTime);
     } else if (messageDate == yesterday) {
       // 昨天
-      return '昨天';
+      return l10n.yesterday;
     } else if (today.difference(messageDate).inDays < 7) {
       // 本周：周一
-      return _getShortWeekday(localTime.weekday);
+      return _getShortWeekday(localTime.weekday, l10n);
     } else if (localTime.year == now.year) {
       // 本年：11/07
       return _formatMonthDay(localTime);
@@ -98,7 +100,7 @@ class ImTimeLabel extends StatelessWidget {
   /// - 本周：周一 14:30
   /// - 本年：11/07 14:30
   /// - 更早：2023/11/07 14:30
-  String _formatDetailedTime(DateTime localTime) {
+  String _formatDetailedTime(DateTime localTime, AppLocalizations l10n) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
@@ -108,11 +110,11 @@ class ImTimeLabel extends StatelessWidget {
     final time = _formatHourMinute(localTime);
 
     if (messageDate == today) {
-      return '今天 $time';
+      return '${l10n.today} $time';
     } else if (messageDate == yesterday) {
-      return '昨天 $time';
+      return '${l10n.yesterday} $time';
     } else if (today.difference(messageDate).inDays < 7) {
-      return '${_getShortWeekday(localTime.weekday)} $time';
+      return '${_getShortWeekday(localTime.weekday, l10n)} $time';
     } else if (localTime.year == now.year) {
       return '${_formatMonthDay(localTime)} $time';
     } else {
@@ -126,19 +128,19 @@ class ImTimeLabel extends StatelessWidget {
   /// - 3分钟前（1-59分钟）
   /// - 1小时前（1-23小时）
   /// - 回退到会话列表格式
-  String _formatRelativeTime(DateTime localTime) {
+  String _formatRelativeTime(DateTime localTime, AppLocalizations l10n) {
     final now = DateTime.now();
     final difference = now.difference(localTime);
 
     if (difference.inSeconds < 60) {
-      return '刚刚';
+      return l10n.justNow;
     } else if (difference.inMinutes < 60) {
       return '${difference.inMinutes}分钟前';
     } else if (difference.inHours < 24) {
       return '${difference.inHours}小时前';
     } else {
       // 超过 24 小时，回退到会话列表格式
-      return _formatConversationTime(localTime);
+      return _formatConversationTime(localTime, l10n);
     }
   }
 
@@ -165,8 +167,16 @@ class ImTimeLabel extends StatelessWidget {
   }
 
   /// 获取星期几简称（周一）
-  String _getShortWeekday(int weekday) {
-    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  String _getShortWeekday(int weekday, AppLocalizations l10n) {
+    final weekdays = [
+      l10n.weekdayMonday,
+      l10n.weekdayTuesday,
+      l10n.weekdayWednesday,
+      l10n.weekdayThursday,
+      l10n.weekdayFriday,
+      l10n.weekdaySaturday,
+      l10n.weekdaySunday,
+    ];
     return weekdays[weekday - 1];
   }
 }

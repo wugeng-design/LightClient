@@ -6,6 +6,8 @@
 /// - 格式化消息时间
 /// - 格式化日期分隔符
 
+import '../../../../core/i18n/app_localizations.dart';
+
 class TimeFormatter {
   /// 格式化消息时间（用于聊天列表 - 紧凑格式）
   ///
@@ -14,7 +16,7 @@ class TimeFormatter {
   /// - 昨天：昨天
   /// - 本周：周一
   /// - 更早：11/07
-  static String formatMessageTime(DateTime dateTime) {
+  static String formatMessageTime(DateTime dateTime, {AppLocalizations? l10n}) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
@@ -23,9 +25,9 @@ class TimeFormatter {
     if (messageDate == today) {
       return formatTime(dateTime);
     } else if (messageDate == yesterday) {
-      return '昨天';
+      return l10n?.yesterday ?? '昨天';
     } else if (today.difference(messageDate).inDays < 7) {
-      return _getShortWeekday(dateTime.weekday);
+      return _getShortWeekday(dateTime.weekday, l10n: l10n);
     } else if (dateTime.year == now.year) {
       return _formatMonthDay(dateTime);
     } else {
@@ -48,18 +50,18 @@ class TimeFormatter {
   /// - 本周：星期一
   /// - 今年：12月15日
   /// - 更早：2024年12月15日
-  static String formatDateSeparator(DateTime dateTime) {
+  static String formatDateSeparator(DateTime dateTime, {AppLocalizations? l10n}) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
     final messageDate = DateTime(dateTime.year, dateTime.month, dateTime.day);
 
     if (messageDate == today) {
-      return '今天';
+      return l10n?.today ?? '今天';
     } else if (messageDate == yesterday) {
-      return '昨天';
+      return l10n?.yesterday ?? '昨天';
     } else if (today.difference(messageDate).inDays < 7) {
-      return _getFullWeekday(dateTime.weekday);
+      return _getFullWeekday(dateTime.weekday, l10n: l10n);
     } else if (dateTime.year == now.year) {
       return '${dateTime.month}月${dateTime.day}日';
     } else {
@@ -80,12 +82,37 @@ class TimeFormatter {
     return '$year-$month-$day';
   }
 
-  static String _getShortWeekday(int weekday) {
+  static String _getShortWeekday(int weekday, {AppLocalizations? l10n}) {
+    if (l10n != null) {
+      final weekdays = [
+        l10n.weekdayMonday,
+        l10n.weekdayTuesday,
+        l10n.weekdayWednesday,
+        l10n.weekdayThursday,
+        l10n.weekdayFriday,
+        l10n.weekdaySaturday,
+        l10n.weekdaySunday,
+      ];
+      return weekdays[weekday - 1];
+    }
     const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
     return weekdays[weekday - 1];
   }
 
-  static String _getFullWeekday(int weekday) {
+  static String _getFullWeekday(int weekday, {AppLocalizations? l10n}) {
+    if (l10n != null) {
+      // For full weekday, use the same as short in English context
+      final weekdays = [
+        l10n.weekdayMonday,
+        l10n.weekdayTuesday,
+        l10n.weekdayWednesday,
+        l10n.weekdayThursday,
+        l10n.weekdayFriday,
+        l10n.weekdaySaturday,
+        l10n.weekdaySunday,
+      ];
+      return weekdays[weekday - 1];
+    }
     const weekdays = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
     return weekdays[weekday - 1];
   }
