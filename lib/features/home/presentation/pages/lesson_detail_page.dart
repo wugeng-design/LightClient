@@ -280,6 +280,12 @@ class _LessonDetailPageState extends ConsumerState<LessonDetailPage> {
     final detail = state.lesson;
     final displayDetail = detail ?? widget.lesson;
 
+    // 初次加载时（API 数据还未返回），显示加载中
+    // 避免先显示列表页传入的数据，再切换到错误页面导致闪烁
+    if (state.isLoading && detail == null) {
+      return Center(child: CircularProgressIndicator(color: theme.primary));
+    }
+
     if (state.isError) {
       return _buildError(ref, state, theme, l10n);
     }
