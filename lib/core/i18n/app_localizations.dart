@@ -197,6 +197,31 @@ class AppLocalizations {
   String get otherCourses =>
       _localizedValues[locale.languageCode]?['otherCourses'] ?? '其他课程';
 
+  // 学习统计
+  String get myLearningStatistics =>
+      _localizedValues[locale.languageCode]?['myLearningStatistics'] ?? '我的学习统计';
+  String get overdueLessons =>
+      _localizedValues[locale.languageCode]?['overdueLessons'] ?? '已逾期课程';
+  String get incompleteLessons =>
+      _localizedValues[locale.languageCode]?['incompleteLessons'] ?? '未完成课程';
+  String get overdueTag =>
+      _localizedValues[locale.languageCode]?['overdueTag'] ?? '已逾期';
+  String completedPercent(int percent) =>
+      (_localizedValues[locale.languageCode]?['completedPercent'] ?? '完成{percent}%')
+          .replaceAll('{percent}', percent.toString());
+  String deadlineAt(String datetime) =>
+      (_localizedValues[locale.languageCode]?['deadlineAt'] ?? '截止于 {datetime}')
+          .replaceAll('{datetime}', datetime);
+  String get learner =>
+      _localizedValues[locale.languageCode]?['learner'] ?? '学员';
+  String get completionRate =>
+      _localizedValues[locale.languageCode]?['completionRate'] ?? '完成度';
+  String overdueCount(int count) =>
+      (_localizedValues[locale.languageCode]?['overdueCount'] ?? '逾期 {count}')
+          .replaceAll('{count}', count.toString());
+  String get noLearners =>
+      _localizedValues[locale.languageCode]?['noLearners'] ?? '暂无学员';
+
   /// 格式化月份标签（如：第一个月）
   String formatMonth(int month) {
     final key = 'month$month';
@@ -1497,6 +1522,17 @@ class AppLocalizations {
       'openLiveFailed': '打开直播失败',
       'lessonAvailableOnTemplate': '{date} 可进入',
       'otherCourses': '其他课程',
+      // 学习统计
+      'myLearningStatistics': '我的学习统计',
+      'overdueLessons': '已逾期课程',
+      'incompleteLessons': '未完成课程',
+      'overdueTag': '已逾期',
+      'completedPercent': '完成{percent}%',
+      'deadlineAt': '截止于 {datetime}',
+      'learner': '学员',
+      'completionRate': '完成度',
+      'overdueCount': '逾期 {count}',
+      'noLearners': '暂无学员',
       'month1': '第一个月',
       'month2': '第二个月',
       'month3': '第三个月',
@@ -1634,6 +1670,7 @@ class AppLocalizations {
       'admin': '管理员',
       'teacher': '教师',
       'noContacts': '暂无联系人',
+      'contacts': '通讯录',
       'chatSettings': '聊天设置',
       'muteNotifications': '消息免打扰',
       'pinChat': '置顶聊天',
@@ -2049,6 +2086,17 @@ class AppLocalizations {
       'openLiveFailed': 'Failed to open live',
       'lessonAvailableOnTemplate': 'Available on {date}',
       'otherCourses': 'Other Courses',
+      // Learning Statistics
+      'myLearningStatistics': 'My Learning Statistics',
+      'overdueLessons': 'Overdue Lessons',
+      'incompleteLessons': 'Incomplete Lessons',
+      'overdueTag': 'Overdue',
+      'completedPercent': '{percent}% Completed',
+      'deadlineAt': 'Due {datetime}',
+      'learner': 'Learner',
+      'completionRate': 'Completion',
+      'overdueCount': '{count} Overdue',
+      'noLearners': 'No learners',
       'month1': 'Month 1',
       'month2': 'Month 2',
       'month3': 'Month 3',
@@ -2186,6 +2234,7 @@ class AppLocalizations {
       'admin': 'Administrator',
       'teacher': 'Teacher',
       'noContacts': 'No contacts',
+      'contacts': 'Contacts',
       'chatSettings': 'Chat Settings',
       'muteNotifications': 'Mute Notifications',
       'pinChat': 'Pin Chat',

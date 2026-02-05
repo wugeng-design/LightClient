@@ -55,7 +55,7 @@ class StudentLessonDetailPage extends ConsumerWidget {
       backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(
-          isStudentSelf ? '我的学习统计' : studentName,
+          isStudentSelf ? AppLocalizations.of(context).myLearningStatistics : studentName,
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w500,
@@ -122,6 +122,7 @@ class StudentLessonDetailPage extends ConsumerWidget {
           // 学生自己查看时显示进度统计卡片
           if (isStudentSelf) ...[
             _buildProgressCards(
+              context,
               theme,
               videoCompleted: videoCompleted,
               videoTotal: videoTotal,
@@ -136,7 +137,7 @@ class StudentLessonDetailPage extends ConsumerWidget {
             _buildLessonSection(
               context,
               theme,
-              title: '已逾期课程',
+              title: AppLocalizations.of(context).overdueLessons,
               count: overdueLessons.length,
               isOverdue: true,
               lessons: overdueLessons,
@@ -149,7 +150,7 @@ class StudentLessonDetailPage extends ConsumerWidget {
             _buildLessonSection(
               context,
               theme,
-              title: '未完成课程',
+              title: AppLocalizations.of(context).incompleteLessons,
               count: incompleteLessons.length,
               isOverdue: false,
               lessons: incompleteLessons,
@@ -165,19 +166,22 @@ class StudentLessonDetailPage extends ConsumerWidget {
 
   /// 进度统计卡片（录播课 + 图文课）
   Widget _buildProgressCards(
+    BuildContext context,
     AppThemeExtension theme, {
     required int videoCompleted,
     required int videoTotal,
     required int textCompleted,
     required int textTotal,
   }) {
+    final l10n = AppLocalizations.of(context);
     return Row(
       children: [
         // 录播课卡片
         Expanded(
           child: _buildProgressCard(
+            context,
             theme,
-            title: '录播课',
+            title: l10n.lessonTypeVideo,
             completed: videoCompleted,
             total: videoTotal,
             iconColor: const Color(0xFF166FFF),
@@ -188,8 +192,9 @@ class StudentLessonDetailPage extends ConsumerWidget {
         // 图文课卡片
         Expanded(
           child: _buildProgressCard(
+            context,
             theme,
-            title: '图文课',
+            title: l10n.lessonTypeText,
             completed: textCompleted,
             total: textTotal,
             iconColor: const Color(0xFF00B65E),
@@ -202,6 +207,7 @@ class StudentLessonDetailPage extends ConsumerWidget {
 
   /// 单个进度卡片
   Widget _buildProgressCard(
+    BuildContext context,
     AppThemeExtension theme, {
     required String title,
     required int completed,
@@ -209,8 +215,10 @@ class StudentLessonDetailPage extends ConsumerWidget {
     required Color iconColor,
     required Color progressColor,
   }) {
+    final l10n = AppLocalizations.of(context);
     final progress = total > 0 ? completed / total : 0.0;
     final percentage = (progress * 100).toInt();
+    final isVideoLesson = title == l10n.lessonTypeVideo;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -230,7 +238,7 @@ class StudentLessonDetailPage extends ConsumerWidget {
               borderRadius: BorderRadius.circular(4),
             ),
             child: Icon(
-              title == '录播课' ? Icons.play_circle_outline : Icons.article_outlined,
+              isVideoLesson ? Icons.play_circle_outline : Icons.article_outlined,
               size: 14,
               color: iconColor,
             ),
@@ -286,7 +294,7 @@ class StudentLessonDetailPage extends ConsumerWidget {
           const SizedBox(height: 8),
           // 完成百分比
           Text(
-            '完成$percentage%',
+            l10n.completedPercent(percentage),
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w400,
@@ -394,10 +402,11 @@ class StudentLessonDetailPage extends ConsumerWidget {
         : const Color(0xFF00B65E);
 
     // 格式化截止时间
+    final l10n = AppLocalizations.of(context);
     String deadlineText = '';
     if (lesson.endTime != null && lesson.endTime! > 0) {
       final deadline = DateTime.fromMillisecondsSinceEpoch(lesson.endTime!);
-      deadlineText = '截止于 ${_formatDateTime(deadline)}';
+      deadlineText = l10n.deadlineAt(_formatDateTime(deadline));
     }
 
     return Stack(
@@ -474,10 +483,10 @@ class StudentLessonDetailPage extends ConsumerWidget {
                       color: const Color(0xFF166FFF),
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    child: const Center(
+                    child: Center(
                       child: Text(
-                        '去学习',
-                        style: TextStyle(
+                        l10n.lessonActionStudy,
+                        style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: Colors.white,
@@ -503,10 +512,10 @@ class StudentLessonDetailPage extends ConsumerWidget {
                   bottomRight: Radius.circular(12),
                 ),
               ),
-              child: const Center(
+              child: Center(
                 child: Text(
-                  '已逾期',
-                  style: TextStyle(
+                  l10n.overdueTag,
+                  style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w400,
                     color: Color(0xFFFD5D60),

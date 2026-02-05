@@ -302,6 +302,7 @@ class ConversationListPage extends ConsumerWidget {
 
   /// 显示自定义深色弹窗菜单
   void _showAddMenuPopup(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     final RenderBox button = context.findRenderObject() as RenderBox;
     // 使用全局屏幕坐标计算按钮位置
     final buttonPosition = button.localToGlobal(Offset.zero);
@@ -318,7 +319,7 @@ class ConversationListPage extends ConsumerWidget {
       if (permissions.canCreateGroup) {
         menuItems.add(_AddMenuItem(
           icon: 'assets/im/ic_contacts.png',
-          label: '创建群聊',
+          label: l10n.createGroup,
           onTap: () {
             Navigator.of(context).pop();
             _createGroup(context, ref);
@@ -331,7 +332,7 @@ class ConversationListPage extends ConsumerWidget {
     if (_shouldShowContacts(ref)) {
       menuItems.add(_AddMenuItem(
         icon: 'assets/im/ic_create_group.png',
-        label: '通讯录',
+        label: l10n.contacts,
         onTap: () {
           Navigator.of(context).pop();
           _navigateToContacts(context);

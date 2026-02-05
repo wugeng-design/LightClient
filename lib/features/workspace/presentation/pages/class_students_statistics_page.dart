@@ -75,14 +75,14 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
     ClassStudentsStatistics data,
   ) {
     if (data.students.isEmpty) {
-      return _buildEmptyState(theme);
+      return _buildEmptyState(context, theme);
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 表头
-        _buildTableHeader(theme),
+        _buildTableHeader(context, theme),
         // 学员列表卡片
         Expanded(
           child: Padding(
@@ -113,7 +113,8 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
   }
 
   /// 表头：学员 | 录播课 | 图文课 | 完成度
-  Widget _buildTableHeader(AppThemeExtension theme) {
+  Widget _buildTableHeader(BuildContext context, AppThemeExtension theme) {
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Row(
@@ -122,7 +123,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
           SizedBox(
             width: 120,
             child: Text(
-              '学员',
+              l10n.learner,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -134,7 +135,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
           // 录播课
           Expanded(
             child: Text(
-              '录播课',
+              l10n.lessonTypeVideo,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -147,7 +148,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
           // 图文课
           Expanded(
             child: Text(
-              '图文课',
+              l10n.lessonTypeText,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -160,7 +161,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
           // 完成度
           Expanded(
             child: Text(
-              '完成度',
+              l10n.completionRate,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -182,6 +183,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
     StudentStatistics student,
     ClassStudentsStatistics data,
   ) {
+    final l10n = AppLocalizations.of(context);
     // 颜色定义（来自 Figma）
     const overdueRed = Color(0xFFFD5D60);
     const completionGreen = Color(0xFF00B65E);
@@ -271,7 +273,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
                               borderRadius: BorderRadius.circular(16),
                             ),
                             child: Text(
-                              '逾期 ${student.overdueCount}',
+                              l10n.overdueCount(student.overdueCount),
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w400,
@@ -368,7 +370,8 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(AppThemeExtension theme) {
+  Widget _buildEmptyState(BuildContext context, AppThemeExtension theme) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -380,7 +383,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '暂无学员',
+            l10n.noLearners,
             style: TextStyle(
               fontSize: 16,
               color: theme.textSecondary,
@@ -397,6 +400,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
     AppThemeExtension theme,
     Object error,
   ) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -408,7 +412,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '加载失败',
+            l10n.loadFailed,
             style: TextStyle(
               fontSize: 16,
               color: theme.textSecondary,
@@ -431,7 +435,7 @@ class ClassStudentsStatisticsPage extends ConsumerWidget {
             onPressed: () {
               ref.invalidate(classStudentsStatisticsProvider(classId));
             },
-            child: const Text('重试'),
+            child: Text(l10n.retry),
           ),
         ],
       ),
