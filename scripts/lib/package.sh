@@ -138,7 +138,10 @@ package_macos() {
         echo "[$(date +%H:%M:%S)] 检查签名证书..." >> "$log_file"
 
         # 查找 Developer ID 证书
-        local cert_count=$(security find-identity -v -p codesigning 2>/dev/null | grep -c "Developer ID Application" || echo "0")
+        local cert_count
+        cert_count=$(security find-identity -v -p codesigning 2>/dev/null | grep -c "Developer ID Application" 2>/dev/null || true)
+        cert_count=${cert_count:-0}
+        cert_count=$(echo "$cert_count" | tr -d '[:space:]')
         local cert_sha=""
 
         if [[ "$cert_count" -gt 1 ]]; then

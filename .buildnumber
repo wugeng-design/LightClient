@@ -7,27 +7,27 @@
 # - 5 位数字 (10000-99999): Debug/Dev 环境
 
 # Android Build 号
-android_production=135
+android_production=139
 android_staging=1010
 android_dev=10000
 
 # iOS Build 号
-ios_production=153
-ios_staging=1010
-ios_dev=10000
+ios_production=159
+ios_staging=1014
+ios_dev=10002
 
 # macOS Build 号
-macos_production=134
-macos_staging=1010
-macos_dev=10000
+macos_production=140
+macos_staging=1015
+macos_dev=10005
 
 # 最后更新时间（格式: 平台_环境=时间戳,git_commit）
-last_update_android_production=2026-01-20 03:09:31,e3879c8
+last_update_android_production=2026-02-03 03:20:20,7d67438
 last_update_android_staging=
 last_update_android_dev=
-last_update_ios_production=2026-01-31 23:56:10,6d95fa1
-last_update_ios_staging=2025-12-31 01:12:50,86e7119
-last_update_ios_dev=
-last_update_macos_production=2026-01-05 00:02:03,1a8ab42
-last_update_macos_staging=2025-12-31 01:12:50,86e7119
-last_update_macos_dev=
+last_update_ios_production=2026-02-04 04:55:20,bb9657d
+last_update_ios_staging=2026-02-04 05:01:23,bb9657d
+last_update_ios_dev=2026-02-04 06:06:59,bb9657d
+last_update_macos_production=2026-02-03 02:04:00,7d67438
+last_update_macos_staging=2026-02-04 19:04:44,eeced76
+last_update_macos_dev=2026-02-04 05:41:09,bb9657d

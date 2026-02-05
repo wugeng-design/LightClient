@@ -10,12 +10,24 @@
 #
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# 将 BUILD_MODE 映射到 .buildnumber 的环境名
+# 将 BUILD_MODE 和 SERVER_ENV 映射到 .buildnumber 的环境名
 mode_to_env() {
-    case "$1" in
-        debug) echo "dev" ;;
-        release) echo "production" ;;
-        *) echo "dev" ;;
+    local build_mode=$1
+
+    # debug 模式总是用 dev 构建号
+    if [[ "$build_mode" == "debug" ]]; then
+        echo "dev"
+        return
+    fi
+
+    # release 模式根据 SERVER_ENV 选择
+    # 注意：staging 用小构建号，production 用大构建号
+    # 这样正式发布的构建号总是比测试版大（Apple 要求递增）
+    case "${SERVER_ENV:-production}" in
+        production) echo "staging" ;;
+        staging) echo "production" ;;
+        dev) echo "dev" ;;
+        *) echo "staging" ;;
     esac
 }
 
