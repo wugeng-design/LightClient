@@ -14,6 +14,9 @@ enum EmptyStateType {
   /// 服务器异常
   serverError,
 
+  /// 网络错误
+  networkError,
+
   /// 内容访问错误
   contentAccessError,
 
@@ -40,6 +43,7 @@ class EmptyStateAssets {
   static const String systemError = '$_basePath/empty_system_error.png';
   static const String pageLoadFailure = '$_basePath/empty_page_load_failure.png';
   static const String serverError = '$_basePath/empty_server_error.png';
+  static const String networkError = 'assets/images/empty_network_error.png';
   static const String contentAccessError = '$_basePath/empty_content_access.png';
   static const String noPermission = '$_basePath/empty_no_permission.png';
   static const String emptyNotifications = '$_basePath/empty_notifications.png';
@@ -55,6 +59,8 @@ class EmptyStateAssets {
         return pageLoadFailure;
       case EmptyStateType.serverError:
         return serverError;
+      case EmptyStateType.networkError:
+        return networkError;
       case EmptyStateType.contentAccessError:
         return contentAccessError;
       case EmptyStateType.noPermission:
