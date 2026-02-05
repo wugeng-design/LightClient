@@ -131,6 +131,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['teacherSchedule'] ?? '教师课程表';
   String get classCourseList =>
       _localizedValues[locale.languageCode]?['classCourseList'] ?? '班级课程列表';
+  String get classSchedule =>
+      _localizedValues[locale.languageCode]?['classSchedule'] ?? '班级课表';
   String get noTeachingLessons =>
       _localizedValues[locale.languageCode]?['noTeachingLessons'] ?? '你没有授课的课节';
   String get noTeachingLessonsOther =>
@@ -1288,6 +1290,9 @@ class AppLocalizations {
       'workspaceNewHomeworkDesc': '创建新的作业任务',
       'workspaceHomeworkListDesc': '查看已发布的作业',
       'studyComingSoon': '学习功能即将上线',
+      'mySchedule': '我的课表',
+      'teacherSchedule': '教师课表',
+      'classSchedule': '班级课表',
       'lessonTypeLive': '直播课',
       'lessonTypeVideo': '录播课',
       'lessonTypeText': '图文课',
@@ -1747,6 +1752,9 @@ class AppLocalizations {
       'workspaceNewHomeworkDesc': 'Create a new assignment',
       'workspaceHomeworkListDesc': 'View published assignments',
       'studyComingSoon': 'Study features coming soon',
+      'mySchedule': 'My Schedule',
+      'teacherSchedule': 'Teacher Schedule',
+      'classSchedule': 'Class Schedule',
       'lessonTypeLive': 'Live',
       'lessonTypeVideo': 'Video',
       'lessonTypeText': 'Article',

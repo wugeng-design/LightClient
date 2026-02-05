@@ -89,7 +89,7 @@ class CourseMenuPage extends ConsumerWidget {
                     context: context,
                     theme: theme,
                     imageAsset: 'assets/workspace_icons/my_schedule.png',
-                    label: '我的课表',
+                    label: l10n.mySchedule,
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
@@ -103,7 +103,7 @@ class CourseMenuPage extends ConsumerWidget {
                       context: context,
                       theme: theme,
                       imageAsset: 'assets/workspace_icons/teacher_schedule.png',
-                      label: '教师课表',
+                      label: l10n.teacherSchedule,
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
@@ -117,7 +117,7 @@ class CourseMenuPage extends ConsumerWidget {
                       context: context,
                       theme: theme,
                       imageAsset: 'assets/workspace_icons/class_schedule.png',
-                      label: '班级课表',
+                      label: l10n.classSchedule,
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
