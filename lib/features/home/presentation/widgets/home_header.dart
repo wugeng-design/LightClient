@@ -8,25 +8,14 @@ import '../../../../core/core.dart';
 /// 显示：
 /// - 用户头像
 /// - 问候语
-/// - "全部课程"入口按钮（运营/财务角色隐藏）
 class HomeHeader extends ConsumerWidget {
-  const HomeHeader({
-    super.key,
-    this.onAllCoursesPressed,
-  });
-
-  /// 点击"全部课程"回调
-  final VoidCallback? onAllCoursesPressed;
+  const HomeHeader({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = AppTheme.of(ref);
     final l10n = AppLocalizations.of(context);
     final user = ref.watch(currentUserProvider);
-    // 运营（机构员工）和财务角色隐藏"全部课程"按钮
-    final isFinance = ref.watch(isFinanceProvider);
-    final isOrgStaff = ref.watch(isOrgStaffProvider);
-    final hideAllCourses = isFinance || isOrgStaff;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -68,34 +57,6 @@ class HomeHeader extends ConsumerWidget {
               ],
             ),
           ),
-
-          // 全部课程按钮 - Figma: 日历图标 + "全部课程"
-          // 运营/财务角色隐藏
-          if (!hideAllCourses)
-            TextButton(
-              onPressed: onAllCoursesPressed,
-              style: TextButton.styleFrom(
-                foregroundColor: theme.textPrimary,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.calendar_today_outlined,
-                    size: 16,
-                    color: theme.textPrimary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    l10n.allCourses,
-                    style: AppTypography.labelMedium.copyWith(
-                      color: theme.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     );

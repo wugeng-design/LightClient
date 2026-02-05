@@ -10,7 +10,6 @@ import '../widgets/lesson/teacher_info.dart';
 import '../providers/home_provider.dart';
 import '../widgets/home_header.dart';
 import '../widgets/lesson_action_button.dart';
-import 'course_detail_page.dart';
 import 'lesson_detail_page.dart';
 
 /// 首页 - 显示课时列表
@@ -55,16 +54,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
         child: Column(
           children: [
             // 头部
-            HomeHeader(
-              onAllCoursesPressed: homeState.lessons.isNotEmpty
-                  ? () {
-                      final firstLesson = homeState.lessons.first;
-                      Navigator.of(
-                        context,
-                      ).push(MaterialPageRoute(builder: (_) => CourseDetailPage(courseId: firstLesson.courseId)));
-                    }
-                  : null,
-            ),
+            const HomeHeader(),
 
             // 内容区域
             Expanded(child: _buildContent(context, ref, homeState, theme, l10n)),
