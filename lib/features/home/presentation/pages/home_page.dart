@@ -336,15 +336,15 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       timeInfo = showTime ? '${l10n.today} $timeRange' : l10n.today;
     } else if (difference == 1) {
       // 明天
-      timeInfo = showTime ? '明天 $timeRange' : '明天';
+      timeInfo = showTime ? '${l10n.tomorrow} $timeRange' : l10n.tomorrow;
     } else {
       // 其他日期
-      final monthDayFormat = DateFormat('M月d日');
       final dayOfWeek = _getWeekdayName(context, startDateTime.weekday);
+      final monthDayWeekday = l10n.monthDayWeekday(startDateTime.month, startDateTime.day, dayOfWeek);
       if (showTime) {
-        timeInfo = '${monthDayFormat.format(startDateTime)} $dayOfWeek $timeRange';
+        timeInfo = '$monthDayWeekday $timeRange';
       } else {
-        timeInfo = '${monthDayFormat.format(startDateTime)} $dayOfWeek';
+        timeInfo = monthDayWeekday;
       }
     }
 

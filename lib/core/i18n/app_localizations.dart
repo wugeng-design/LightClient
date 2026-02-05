@@ -373,6 +373,19 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['noLessons'] ?? '暂无课节';
   String get lessonStatusEnded =>
       _localizedValues[locale.languageCode]?['lessonStatusEnded'] ?? '已结束';
+  String get recordedVideo =>
+      _localizedValues[locale.languageCode]?['recordedVideo'] ?? '录播视频';
+  String get teachingNotes =>
+      _localizedValues[locale.languageCode]?['teachingNotes'] ?? '教学备注';
+  String get discussionGroup =>
+      _localizedValues[locale.languageCode]?['discussionGroup'] ?? '讨论群';
+  String get classGroupChat =>
+      _localizedValues[locale.languageCode]?['classGroupChat'] ?? '班级群聊';
+  String monthDayWeekday(int month, int day, String weekday) =>
+      (_localizedValues[locale.languageCode]?['monthDayWeekday'] ?? '{month}月{day}日 {weekday}')
+          .replaceAll('{month}', month.toString())
+          .replaceAll('{day}', day.toString())
+          .replaceAll('{weekday}', weekday);
 
   // 消息
   String get messagesTitle =>
@@ -1570,6 +1583,11 @@ class AppLocalizations {
       'fileProcessing': '文件正在处理中，请稍后重试',
       'noLessons': '暂无课节',
       'lessonStatusEnded': '已结束',
+      'recordedVideo': '录播视频',
+      'teachingNotes': '教学备注',
+      'discussionGroup': '讨论群',
+      'classGroupChat': '班级群聊',
+      'monthDayWeekday': '{month}月{day}日 {weekday}',
       'messagesTitle': '消息中心',
       'messagesChat': '聊天',
       'groupDetail': '群聊详情',
@@ -2117,6 +2135,11 @@ class AppLocalizations {
       'fileProcessing': 'File is being processed, please try again later',
       'noLessons': 'No lessons',
       'lessonStatusEnded': 'Ended',
+      'recordedVideo': 'Recorded Video',
+      'teachingNotes': 'Teaching Notes',
+      'discussionGroup': 'Discussion Group',
+      'classGroupChat': 'Class Group',
+      'monthDayWeekday': '{month}/{day} {weekday}',
       'messagesTitle': 'Messages',
       'messagesChat': 'Chat',
       'groupDetail': 'Group Details',

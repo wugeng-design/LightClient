@@ -66,14 +66,14 @@ class LessonDetailCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _buildInfoField(
-                  label: '课程名称',
+                  label: l10n.courseName,
                   value: detail.displayCourseName,
                 ),
               ),
               const SizedBox(width: 16),
               Expanded(
                 child: _buildInfoField(
-                  label: '所属章节',
+                  label: l10n.relatedChapter,
                   value: detail.displayChapterName,
                 ),
               ),
@@ -83,14 +83,14 @@ class LessonDetailCard extends StatelessWidget {
 
           // 录播视频（仅录播课显示）
           if (detail.lessonType == LessonType.video) ...[
-            _buildInfoField(label: '录播视频', value: '${detail.name}.mp4'),
+            _buildInfoField(label: l10n.recordedVideo, value: '${detail.name}.mp4'),
             const SizedBox(height: 16),
           ],
 
           // 课程内容 (富文本显示)
           if (detail.content != null && detail.content!.isNotEmpty) ...[
             Text(
-              '课程内容',
+              l10n.courseContent,
               style: AppTypography.bodySmall.copyWith(
                 color: theme.textSecondary,
                 height: 1.2,
@@ -138,7 +138,7 @@ class LessonDetailCard extends StatelessWidget {
           const SizedBox(height: 16),
 
           // 教学备注
-          _buildInfoField(label: '教学备注', value: detail.remark ?? ''),
+          _buildInfoField(label: l10n.teachingNotes, value: detail.remark ?? ''),
         ],
       ),
     );
@@ -234,7 +234,7 @@ class LessonDetailCard extends StatelessWidget {
         l10n.weekdaySunday,
       ];
       final weekday = weekdays[date.weekday - 1];
-      return '${date.month}月${date.day}日 $weekday';
+      return l10n.monthDayWeekday(date.month, date.day, weekday);
     }
   }
 }

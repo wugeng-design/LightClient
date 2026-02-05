@@ -569,11 +569,12 @@ class HomeworkDetailPage extends ConsumerWidget {
     }
 
     // 否则跳转到班级群聊
+    final l10n = AppLocalizations.of(context);
     await ImNavigationService.openGroupChat(
       context: context,
       ref: ref,
       groupBareJid: classBareJid,
-      groupName: className ?? courseName ?? '班级群聊',
+      groupName: className ?? courseName ?? l10n.classGroupChat,
     );
   }
 

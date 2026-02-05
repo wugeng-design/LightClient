@@ -90,10 +90,11 @@ class LessonAttachmentsList extends ConsumerWidget {
       ),
     );
 
+    final l10n = AppLocalizations.of(context);
     try {
       final md5 = attachment.md5;
       if (md5 == null || md5.isEmpty) {
-        throw Exception('文件信息不完整');
+        throw Exception(l10n.fileInfoIncomplete);
       }
 
       // 使用 provider 获取 service，预先验证能获取到 access-url
@@ -125,10 +126,10 @@ class LessonAttachmentsList extends ConsumerWidget {
 
       // 显示错误提示
       if (context.mounted) {
-        String errorMsg = '加载失败';
+        String errorMsg = l10n.loadFailed;
         if (e.toString().contains('thumbnail processing') ||
             e.toString().contains('please wait')) {
-          errorMsg = '文件正在处理中，请稍后重试';
+          errorMsg = l10n.fileProcessing;
         }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(errorMsg)),

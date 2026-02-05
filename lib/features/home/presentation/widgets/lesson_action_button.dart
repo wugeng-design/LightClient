@@ -190,11 +190,12 @@ class LessonActionButton extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) async {
+    final l10n = AppLocalizations.of(context);
     await ImNavigationService.openGroupChat(
       context: context,
       ref: ref,
       groupBareJid: classBareJid,
-      groupName: className ?? '讨论群',
+      groupName: className ?? l10n.discussionGroup,
     );
   }
 
@@ -294,11 +295,12 @@ class LessonActionButton extends ConsumerWidget {
     }
 
     // 否则跳转到班级群聊
+    final l10n = AppLocalizations.of(context);
     await ImNavigationService.openGroupChat(
       context: context,
       ref: ref,
       groupBareJid: classBareJid,
-      groupName: className ?? '班级群聊',
+      groupName: className ?? l10n.classGroupChat,
     );
   }
 }
