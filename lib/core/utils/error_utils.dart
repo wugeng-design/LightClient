@@ -71,6 +71,22 @@ class ErrorUtils {
       }
     }
 
+    // String 类型：可能是错误消息字符串（如从 e.toString() 存储的错误）
+    // 这种情况常见于 Provider 将 Exception 转为 String 存储
+    if (error is String) {
+      // 移除 "Exception: " 前缀
+      if (error.startsWith('Exception: ')) {
+        final extracted = error.substring('Exception: '.length);
+        if (extracted.isNotEmpty) {
+          return extracted;
+        }
+      }
+      // 直接返回非空字符串
+      if (error.isNotEmpty) {
+        return error;
+      }
+    }
+
     // 其他错误返回通用消息
     return fallback ?? _defaultMessage;
   }
