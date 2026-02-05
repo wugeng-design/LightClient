@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../core/i18n/app_localizations.dart';
 import '../../../core/logging/im_logger.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -241,6 +242,7 @@ class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
                     child: CircularProgressIndicator(color: Colors.white),
                   );
                 }
+                final l10n = AppLocalizations.of(context);
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -250,16 +252,16 @@ class _ImagePreviewPageState extends ConsumerState<ImagePreviewPage> {
                       color: Colors.white54,
                     ),
                     const SizedBox(height: 16),
-                    const Text(
-                      '图片加载失败',
-                      style: TextStyle(color: Colors.white70),
+                    Text(
+                      l10n.imageLoadFailed,
+                      style: const TextStyle(color: Colors.white70),
                     ),
                     const SizedBox(height: 8),
                     TextButton(
                       onPressed: () {
                         setState(() {});
                       },
-                      child: const Text('点击重试'),
+                      child: Text(l10n.tapToRetry),
                     ),
                   ],
                 );

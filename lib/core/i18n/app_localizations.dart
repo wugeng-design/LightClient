@@ -1169,6 +1169,10 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['preparing'] ?? '准备中...';
   String get imageLoadFailed =>
       _localizedValues[locale.languageCode]?['imageLoadFailed'] ?? '图片加载失败';
+  String get videoLoadFailed =>
+      _localizedValues[locale.languageCode]?['videoLoadFailed'] ?? '视频加载失败';
+  String get playbackFailed =>
+      _localizedValues[locale.languageCode]?['playbackFailed'] ?? '播放失败';
   String get retrying =>
       _localizedValues[locale.languageCode]?['retrying'] ?? '重试中...';
   String get unknownError =>
@@ -1677,6 +1681,10 @@ class AppLocalizations {
       'imagePickFailed': '图片选择失败',
       'videoPickFailed': '视频选择失败',
       'filePickFailed': '文件选择失败',
+      // 媒体加载
+      'imageLoadFailed': '图片加载失败',
+      'videoLoadFailed': '视频加载失败',
+      'playbackFailed': '播放失败',
       'album': '相册',
       'camera': '拍照',
       'video': '视频',
@@ -2145,6 +2153,10 @@ class AppLocalizations {
       'imagePickFailed': 'Failed to pick image',
       'videoPickFailed': 'Failed to pick video',
       'filePickFailed': 'Failed to pick file',
+      // Media Loading
+      'imageLoadFailed': 'Image loading failed',
+      'videoLoadFailed': 'Video loading failed',
+      'playbackFailed': 'Playback failed',
       'album': 'Album',
       'camera': 'Camera',
       'video': 'Video',

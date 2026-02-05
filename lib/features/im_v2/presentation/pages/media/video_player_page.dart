@@ -10,6 +10,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../../../core/i18n/app_localizations.dart';
 import '../../../core/logging/im_logger.dart';
 import 'package:chewie/chewie.dart';
 
@@ -65,6 +66,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           ),
         ),
         errorBuilder: (context, errorMessage) {
+          final l10n = AppLocalizations.of(context);
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -75,9 +77,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   size: 60,
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  '播放失败',
-                  style: TextStyle(color: Colors.white),
+                Text(
+                  l10n.playbackFailed,
+                  style: const TextStyle(color: Colors.white),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -90,7 +92,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 ElevatedButton.icon(
                   onPressed: _retryPlay,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('重试'),
+                  label: Text(l10n.retry),
                 ),
               ],
             ),
@@ -135,6 +137,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -146,12 +149,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         ),
       ),
       body: Center(
-        child: _buildContent(),
+        child: _buildContent(l10n),
       ),
     );
   }
 
-  Widget _buildContent() {
+  Widget _buildContent(AppLocalizations l10n) {
     if (_isLoading) {
       return const CircularProgressIndicator(
         valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
@@ -168,9 +171,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             size: 60,
           ),
           const SizedBox(height: 16),
-          const Text(
-            '视频加载失败',
-            style: TextStyle(color: Colors.white),
+          Text(
+            l10n.videoLoadFailed,
+            style: const TextStyle(color: Colors.white),
           ),
           const SizedBox(height: 8),
           Padding(
@@ -185,7 +188,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           ElevatedButton.icon(
             onPressed: _retryPlay,
             icon: const Icon(Icons.refresh),
-            label: const Text('重试'),
+            label: Text(l10n.retry),
           ),
         ],
       );
