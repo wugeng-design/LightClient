@@ -209,14 +209,37 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   }
 
   /// 获取有效的成员数
+  ///
+  /// 优先级：
+  /// 1. 外部传入的 memberCount 参数
+  /// 2. groupMembersProvider（实际成员列表长度，最准确）
+  /// 3. unifiedGroupInfoProvider.memberCount（API 返回的数量，作为备选）
+  ///
+  /// 返回 null 的情况：
+  /// - 非群聊
+  /// - 成员数为 0 或未知（避免显示 "0人"）
   int? _getEffectiveMemberCount(WidgetRef ref) {
     // 优先使用外部传入的
-    if (memberCount != null) return memberCount;
+    if (memberCount != null && memberCount! > 0) return memberCount;
 
     // 群聊时从 Provider 获取
     if (conversation.isGroup) {
+      // 优先从成员列表获取（最准确）
       final membersAsync = ref.watch(groupMembersProvider(conversation.id));
-      return membersAsync.valueOrNull?.length;
+      final membersCount = membersAsync.valueOrNull?.length;
+      if (membersCount != null && membersCount > 0) {
+        return membersCount;
+      }
+
+      // 成员列表为空时，从统一群信息获取 memberCount（API 返回的数量）
+      final groupInfo = ref.watch(unifiedGroupInfoProvider(conversation.id));
+      final apiMemberCount = groupInfo.valueOrNull?.memberCount;
+      if (apiMemberCount != null && apiMemberCount > 0) {
+        return apiMemberCount;
+      }
+
+      // 都没有有效数据时返回 null（不显示成员数）
+      return null;
     }
 
     return null;
