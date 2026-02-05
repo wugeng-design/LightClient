@@ -161,7 +161,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
           Text(l10n.homeWelcome, style: AppTypography.titleMedium.copyWith(color: theme.textPrimary)),
           const SizedBox(height: 8),
           Text(
-            '您目前没有待学习的课程',
+            l10n.noCoursesToLearn,
             style: AppTypography.bodyMedium.copyWith(color: theme.textSecondary),
           ),
         ],

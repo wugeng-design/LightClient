@@ -11,6 +11,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
+import '../../../../../../core/i18n/app_localizations.dart';
 import '../../../theme/im_design_tokens.dart';
 import '../../../theme/message_styles.dart';
 
@@ -51,15 +52,16 @@ class RetractedMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
+    final l10n = AppLocalizations.of(context);
 
     // 构建撤回消息文案
     final String retractText;
     if (isSentByMe) {
-      retractText = '你撤回了一条消息';
+      retractText = l10n.youRecalledMessage;
     } else if (senderDisplayName != null && senderDisplayName!.isNotEmpty) {
-      retractText = '$senderDisplayName撤回了一条消息';
+      retractText = l10n.recalledMessageWithName(senderDisplayName!);
     } else {
-      retractText = '对方撤回了一条消息';
+      retractText = l10n.otherRecalledMessage;
     }
 
     // 显示为居中的系统消息样式
@@ -72,7 +74,7 @@ class RetractedMessageBubble extends StatelessWidget {
           colors.surfaceVariant.withValues(alpha: 0.5),
         ),
         child: isSentByMe && onReEdit != null
-            ? _buildWithReEdit(colors, retractText)
+            ? _buildWithReEdit(context, colors, retractText)
             : _buildTextOnly(colors, retractText),
       ),
     );
@@ -87,7 +89,8 @@ class RetractedMessageBubble extends StatelessWidget {
   }
 
   /// 构建带"重新编辑"的样式
-  Widget _buildWithReEdit(ImColorScheme colors, String text) {
+  Widget _buildWithReEdit(BuildContext context, ImColorScheme colors, String text) {
+    final l10n = AppLocalizations.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -98,9 +101,9 @@ class RetractedMessageBubble extends StatelessWidget {
         const SizedBox(width: 8),
         GestureDetector(
           onTap: () => onReEdit?.call(message.id),
-          child: const Text(
-            '重新编辑',
-            style: TextStyle(
+          child: Text(
+            l10n.reedit,
+            style: const TextStyle(
               fontSize: 12,
               color: Color(0xFF3A548C),
             ),

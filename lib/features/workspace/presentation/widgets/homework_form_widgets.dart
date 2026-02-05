@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/i18n/app_localizations.dart';
 import '../../../../shared/services/upload_service.dart';
 import '../../../../shared/widgets/upload/attachment_upload_widget.dart';
 
@@ -163,7 +164,7 @@ class HomeworkFormInputRow extends StatelessWidget {
                   validator: isRequired
                       ? (value) {
                           if (value == null || value.isEmpty) {
-                            return '请输入$label';
+                            return AppLocalizations.of(context).pleaseEnterLabel(label);
                           }
                           return null;
                         }
@@ -205,8 +206,8 @@ class HomeworkFormTimeRow extends StatelessWidget {
   final bool isRequired;
   final bool showDivider;
 
-  String _formatTime(DateTime? time) {
-    if (time == null) return '请选择';
+  String _formatTime(BuildContext context, DateTime? time) {
+    if (time == null) return AppLocalizations.of(context).pleaseSelect;
     return '${time.month}/${time.day} ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
   }
 
@@ -238,7 +239,7 @@ class HomeworkFormTimeRow extends StatelessWidget {
                   onStartTap();
                 },
                 child: Text(
-                  _formatTime(startTime),
+                  _formatTime(context, startTime),
                   style: TextStyle(
                     fontSize: 14,
                     color: startTime != null
@@ -260,7 +261,7 @@ class HomeworkFormTimeRow extends StatelessWidget {
                   onEndTap();
                 },
                 child: Text(
-                  _formatTime(endTime),
+                  _formatTime(context, endTime),
                   style: TextStyle(
                     fontSize: 14,
                     color: endTime != null
@@ -303,14 +304,14 @@ class HomeworkFormAttachmentRow extends StatefulWidget {
     required this.uploadService,
     required this.maxFiles,
     required this.onFilesChanged,
-    this.hint = '支持pdf、ppt、png、jpeg格式文件，大小不超过20mb',
+    this.hint,
   });
 
   final String label;
   final UploadService uploadService;
   final int maxFiles;
   final void Function(List<AttachmentInfo> files) onFilesChanged;
-  final String hint;
+  final String? hint;
 
   @override
   State<HomeworkFormAttachmentRow> createState() =>
@@ -344,7 +345,7 @@ class _HomeworkFormAttachmentRowState extends State<HomeworkFormAttachmentRow> {
             uploadService: widget.uploadService,
             maxFiles: widget.maxFiles,
             onFilesChanged: widget.onFilesChanged,
-            hint: widget.hint,
+            hint: widget.hint ?? AppLocalizations.of(context).attachmentFormatHint,
           ),
         ],
       ),
@@ -396,18 +397,18 @@ class _AttachmentUploadContentState extends State<_AttachmentUploadContent> {
                 border: Border.all(color: const Color(0xFFD9D9D9)),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.cloud_upload_outlined,
                     size: 16,
                     color: HomeworkFormColors.primaryBlue,
                   ),
-                  SizedBox(width: 4),
+                  const SizedBox(width: 4),
                   Text(
-                    '上传附件',
-                    style: TextStyle(
+                    AppLocalizations.of(context).uploadAttachment,
+                    style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: HomeworkFormColors.primaryBlue,
@@ -442,8 +443,9 @@ class _AttachmentUploadContentState extends State<_AttachmentUploadContent> {
 
   /// 选择文件
   Future<void> _pickFiles() async {
+    final l10n = AppLocalizations.of(context);
     if (_attachments.length >= widget.maxFiles) {
-      _showToast('最多只能上传 ${widget.maxFiles} 个文件');
+      _showToast(l10n.maxFilesExceeded(widget.maxFiles));
       return;
     }
 
@@ -464,7 +466,7 @@ class _AttachmentUploadContentState extends State<_AttachmentUploadContent> {
       const maxFileSize = 20 * 1024 * 1024; // 20MB
       if (platformFile.size > maxFileSize) {
         final sizeMB = (platformFile.size / (1024 * 1024)).toStringAsFixed(1);
-        _showToast('文件大小 ${sizeMB}MB 超过限制（最大 20MB）');
+        _showToast(l10n.fileSizeExceeded(sizeMB));
         return;
       }
 
@@ -482,7 +484,7 @@ class _AttachmentUploadContentState extends State<_AttachmentUploadContent> {
       widget.onFilesChanged(_attachments);
       _uploadFile(_attachments.length - 1);
     } catch (e) {
-      _showToast('选择文件失败: ${e.toString()}');
+      _showToast(l10n.pickFileFailed(e.toString()));
     }
   }
 
@@ -526,7 +528,7 @@ class _AttachmentUploadContentState extends State<_AttachmentUploadContent> {
       } else if (mounted) {
         setState(() {
           attachment.isUploading = false;
-          attachment.error = result.error ?? '上传失败';
+          attachment.error = result.error ?? AppLocalizations.of(context).uploadFailed;
         });
         widget.onFilesChanged(_attachments);
       }

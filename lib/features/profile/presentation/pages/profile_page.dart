@@ -124,7 +124,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           if (AppSettings.canModifyConfig)
                             ProfileSettingItem(
                               icon: Icons.swap_horiz,
-                              title: '环境切换',
+                              title: l10n.envSwitch,
                               subtitle: AppSettings.serverTag,
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(

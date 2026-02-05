@@ -9,6 +9,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as chat_core;
 
+import 'package:arise_edx/core/i18n/app_localizations.dart';
 import 'package:arise_edx/shared/widgets/common/file_type_icon.dart';
 import 'package:arise_edx/shared/widgets/media/attachment_viewer_page.dart';
 import '../../theme/im_design_tokens.dart';
@@ -35,6 +36,7 @@ class ImFileMessageWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ImDesignTokens.colorSchemeOf(context);
+    final l10n = AppLocalizations.of(context);
 
     return GestureDetector(
       onTap: () => _onTap(context),
@@ -74,7 +76,7 @@ class ImFileMessageWidget extends StatelessWidget {
                   const SizedBox(height: 4),
                   // 文件大小
                   Text(
-                    _formatFileSize(message.size),
+                    _formatFileSize(message.size, l10n.unknownSize),
                     style: TextStyle(
                       fontSize: 12,
                       color: colors.textSecondary,
@@ -95,8 +97,8 @@ class ImFileMessageWidget extends StatelessWidget {
     );
   }
 
-  String _formatFileSize(int? bytes) {
-    if (bytes == null) return '未知大小';
+  String _formatFileSize(int? bytes, String unknownSizeText) {
+    if (bytes == null) return unknownSizeText;
 
     if (bytes < 1024) {
       return '$bytes B';

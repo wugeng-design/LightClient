@@ -142,7 +142,15 @@ class CourseLessonItem extends StatelessWidget {
   }
 
   String _getWeekdayString(int weekday) {
-    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    final weekdays = [
+      l10n.weekdayMonday,
+      l10n.weekdayTuesday,
+      l10n.weekdayWednesday,
+      l10n.weekdayThursday,
+      l10n.weekdayFriday,
+      l10n.weekdaySaturday,
+      l10n.weekdaySunday,
+    ];
     return weekdays[weekday - 1];
   }
 }

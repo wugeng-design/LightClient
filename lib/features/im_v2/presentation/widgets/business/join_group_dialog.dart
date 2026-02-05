@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/overlay/overlay.dart';
 import '../../../core/config/im_config.dart';
 import '../../../core/utils/jid_helper.dart';
@@ -87,9 +88,10 @@ class _JoinGroupDialogContentState extends State<JoinGroupDialogContent> {
   }
 
   Future<void> _handleJoinGroup() async {
+    final l10n = AppLocalizations.of(context);
     final groupId = widget.controller.text.trim();
     if (groupId.isEmpty) {
-      setState(() => _errorText = '请输入群ID');
+      setState(() => _errorText = l10n.enterGroupId);
       return;
     }
 
@@ -118,7 +120,8 @@ class _JoinGroupDialogContentState extends State<JoinGroupDialogContent> {
     if (result.success) {
       Navigator.pop(context);
       if (widget.parentContext.mounted) {
-        AppToast.success(widget.parentContext, '已加入群聊: ${result.group?.name ?? groupId}');
+        final successL10n = AppLocalizations.of(widget.parentContext);
+        AppToast.success(widget.parentContext, successL10n.joinedGroup(result.group?.name ?? groupId));
         // 跳转到群聊页面
         await ImNavigationService.openGroupChat(
           context: widget.parentContext,
@@ -128,12 +131,13 @@ class _JoinGroupDialogContentState extends State<JoinGroupDialogContent> {
         );
       }
     } else {
-      setState(() => _errorText = result.errorMessage ?? '加入群聊失败');
+      setState(() => _errorText = result.errorMessage ?? l10n.joinGroupFailed);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     const primaryBlue = Color(0xFF166FFF);
     const textDark = Color(0xFF222222);
     const textSecondary = Color(0xFF666666);
@@ -154,9 +158,9 @@ class _JoinGroupDialogContentState extends State<JoinGroupDialogContent> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // 标题
-              const Text(
-                '加入群聊',
-                style: TextStyle(
+              Text(
+                l10n.joinGroup,
+                style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
                   color: textDark,
@@ -171,8 +175,8 @@ class _JoinGroupDialogContentState extends State<JoinGroupDialogContent> {
                 autofocus: true,
                 enabled: !_isLoading,
                 decoration: InputDecoration(
-                  hintText: '输入群名称 (如: testing_ange)',
-                  helperText: '只需输入群名称，无需完整地址',
+                  hintText: l10n.groupIdHint,
+                  helperText: l10n.groupIdHelperText,
                   helperStyle: const TextStyle(
                     color: textSecondary,
                     fontSize: 12,
@@ -207,7 +211,7 @@ class _JoinGroupDialogContentState extends State<JoinGroupDialogContent> {
                         height: 44,
                         alignment: Alignment.center,
                         child: Text(
-                          '取消',
+                          l10n.cancel,
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w500,
@@ -226,7 +230,7 @@ class _JoinGroupDialogContentState extends State<JoinGroupDialogContent> {
                         height: 44,
                         alignment: Alignment.center,
                         child: Text(
-                          '加入',
+                          l10n.join,
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w500,

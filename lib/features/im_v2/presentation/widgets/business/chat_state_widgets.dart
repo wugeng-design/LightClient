@@ -4,6 +4,7 @@
 ///
 /// 提取自 ChatDetailPage，保持单文件 < 300 行
 import 'package:flutter/material.dart';
+import '../../../../../core/i18n/app_localizations.dart';
 import '../../../../../shared/widgets/common/loading_widget.dart';
 import '../../theme/im_design_tokens.dart';
 
@@ -18,6 +19,7 @@ class ChatEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -30,7 +32,7 @@ class ChatEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '暂无消息',
+            l10n.noMessages,
             style: TextStyle(
               color: colors.textSecondary,
               fontSize: 16,
@@ -55,6 +57,7 @@ class ChatErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -67,7 +70,7 @@ class ChatErrorState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '加载失败',
+            l10n.loadFailed,
             style: TextStyle(
               color: colors.textPrimary,
               fontSize: 16,
@@ -105,6 +108,7 @@ class ChatRenderErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -119,7 +123,7 @@ class ChatRenderErrorState extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '消息加载异常',
+              l10n.messageLoadError,
               style: TextStyle(
                 color: colors.textPrimary,
                 fontSize: 18,
@@ -128,7 +132,7 @@ class ChatRenderErrorState extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '页面渲染出现问题，请返回重试',
+              l10n.renderErrorHint,
               style: TextStyle(
                 color: colors.textSecondary,
                 fontSize: 14,
@@ -139,7 +143,7 @@ class ChatRenderErrorState extends StatelessWidget {
             ElevatedButton.icon(
               onPressed: onBack,
               icon: const Icon(Icons.arrow_back),
-              label: const Text('返回'),
+              label: Text(l10n.goBack),
               style: ElevatedButton.styleFrom(
                 backgroundColor: colors.primary,
                 foregroundColor: Colors.white,

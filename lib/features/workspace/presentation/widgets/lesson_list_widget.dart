@@ -22,12 +22,13 @@ class LessonListWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     if (lessons.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Text(
-            '暂无课节',
+            l10n.noLessons,
             style: TextStyle(
               fontSize: 14,
               color: theme.textSecondary,
@@ -114,7 +115,7 @@ class LessonListWidget extends StatelessWidget {
                 ),
               ),
               // 状态标签
-              _buildStatusTag(lesson.status),
+              _buildStatusTag(context, lesson.status),
             ],
           ),
         ),
@@ -155,19 +156,20 @@ class LessonListWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildStatusTag(LessonStatus status) {
+  Widget _buildStatusTag(BuildContext context, LessonStatus status) {
+    final l10n = AppLocalizations.of(context);
     final String label;
     final Color color;
 
     switch (status) {
       case LessonStatus.notStarted: // 未开始
-        label = '未开始';
+        label = l10n.lessonStatusNotStarted;
         color = const Color(0xFFFAAD14);
       case LessonStatus.ongoing: // 进行中
-        label = '进行中';
+        label = l10n.lessonStatusInProgress;
         color = const Color(0xFF1890FF);
       case LessonStatus.completed: // 已结束
-        label = '已结束';
+        label = l10n.lessonStatusEnded;
         color = const Color(0xFF8C8C8C);
     }
 

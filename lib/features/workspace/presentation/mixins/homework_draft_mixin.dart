@@ -280,7 +280,7 @@ mixin HomeworkDraftMixin<T extends StatefulWidget> on State<T> {
     );
 
     if (mounted) {
-      AppToast.success(context, '草稿保存成功');
+      AppToast.success(context, AppLocalizations.of(context).draftSavedSuccess);
     }
   }
 

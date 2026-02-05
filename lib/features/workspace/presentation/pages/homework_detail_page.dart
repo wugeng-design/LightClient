@@ -150,9 +150,9 @@ class HomeworkDetailPage extends ConsumerWidget {
               onPressed: () {
                 // TODO: 跳转到全部课程
               },
-              child: const Text(
-                '全部课程',
-                style: TextStyle(
+              child: Text(
+                AppLocalizations.of(context).allCourses,
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w500,
                   color: _primaryBlue,
@@ -173,7 +173,7 @@ class HomeworkDetailPage extends ConsumerWidget {
               child: Column(
                 children: [
                   // 作业信息卡片
-                  _buildInfoCard(),
+                  _buildInfoCard(context),
                   const SizedBox(height: 16),
                   // 附件列表
                   if (attachments.isNotEmpty) _buildAttachmentList(context, ref),
@@ -189,7 +189,8 @@ class HomeworkDetailPage extends ConsumerWidget {
   }
 
   /// 作业信息卡片
-  Widget _buildInfoCard() {
+  Widget _buildInfoCard(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -201,7 +202,7 @@ class HomeworkDetailPage extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 标题行：标签 + 作业名称
-          _buildTitleRow(),
+          _buildTitleRow(context),
           const SizedBox(height: 8),
           // 时间范围
           _buildDateRange(),
@@ -210,20 +211,20 @@ class HomeworkDetailPage extends ConsumerWidget {
           Container(height: 1, color: _dividerColor),
           const SizedBox(height: 16),
           // 课程名称 + 所属章节
-          _buildCourseAndChapter(),
+          _buildCourseAndChapter(l10n),
           const SizedBox(height: 16),
           // 课程内容
-          _buildContentSection(),
+          _buildContentSection(l10n),
           const SizedBox(height: 16),
           // 老师
-          _buildTeacherSection(),
+          _buildTeacherSection(l10n),
         ],
       ),
     );
   }
 
   /// 标题行
-  Widget _buildTitleRow() {
+  Widget _buildTitleRow(BuildContext context) {
     return Row(
       children: [
         // 紫色标签
@@ -237,9 +238,9 @@ class HomeworkDetailPage extends ConsumerWidget {
               bottomLeft: Radius.circular(6),
             ),
           ),
-          child: const Text(
-            '作业',
-            style: TextStyle(
+          child: Text(
+            AppLocalizations.of(context).lessonTypeAssignment,
+            style: const TextStyle(
               fontSize: 11,
               color: Colors.white,
             ),
@@ -279,32 +280,32 @@ class HomeworkDetailPage extends ConsumerWidget {
   }
 
   /// 课程名称 + 所属章节
-  Widget _buildCourseAndChapter() {
+  Widget _buildCourseAndChapter(AppLocalizations l10n) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 课程名称
         Expanded(
-          child: _buildInfoItem('课程名称', courseName ?? '-'),
+          child: _buildInfoItem(l10n.courseName, courseName ?? '-'),
         ),
         // 所属章节
         Expanded(
-          child: _buildInfoItem('所属章节', chapter ?? '-'),
+          child: _buildInfoItem(l10n.relatedChapter, chapter ?? '-'),
         ),
       ],
     );
   }
 
   /// 课程内容
-  Widget _buildContentSection() {
+  Widget _buildContentSection(AppLocalizations l10n) {
     final hasContent = content != null && content!.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '课程内容',
-          style: TextStyle(
+        Text(
+          l10n.courseContent,
+          style: const TextStyle(
             fontSize: 12,
             color: _textSecondary,
           ),
@@ -326,8 +327,8 @@ class HomeworkDetailPage extends ConsumerWidget {
   }
 
   /// 老师
-  Widget _buildTeacherSection() {
-    return _buildInfoItem('老师', teachers ?? '-');
+  Widget _buildTeacherSection(AppLocalizations l10n) {
+    return _buildInfoItem(l10n.teacher, teachers ?? '-');
   }
 
   /// 信息项
@@ -451,15 +452,16 @@ class HomeworkDetailPage extends ConsumerWidget {
     }
 
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: EdgeInsets.fromLTRB(30, 16, 30, 16 + bottomPadding),
       color: _background,
       child: Column(
         children: [
           // 提示文字
-          const Text(
-            '请前往班级群聊上传作业',
-            style: TextStyle(
+          Text(
+            l10n.goToChatToSubmit,
+            style: const TextStyle(
               fontSize: 12,
               color: _textSecondary,
             ),
@@ -483,9 +485,9 @@ class HomeworkDetailPage extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(30),
                 ),
               ),
-              child: const Text(
-                '交作业',
-                style: TextStyle(
+              child: Text(
+                l10n.submitAssignment,
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
                 ),
@@ -508,10 +510,11 @@ class HomeworkDetailPage extends ConsumerWidget {
       ),
     );
 
+    final l10n = AppLocalizations.of(context);
     try {
       final md5 = attachment.md5;
       if (md5 == null || md5.isEmpty) {
-        throw Exception('文件信息不完整');
+        throw Exception(l10n.fileInfoIncomplete);
       }
 
       // 使用 provider 获取 service，预先验证能获取到 access-url
@@ -545,10 +548,10 @@ class HomeworkDetailPage extends ConsumerWidget {
 
       // 显示错误提示
       if (context.mounted) {
-        String errorMsg = '加载失败';
+        String errorMsg = l10n.loadFailed;
         if (e.toString().contains('thumbnail processing') ||
             e.toString().contains('please wait')) {
-          errorMsg = '文件正在处理中，请稍后重试';
+          errorMsg = l10n.fileProcessing;
         }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(errorMsg)),

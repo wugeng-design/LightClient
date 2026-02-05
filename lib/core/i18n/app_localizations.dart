@@ -225,9 +225,9 @@ class AppLocalizations {
   String get lessonRoleAssistant =>
       _localizedValues[locale.languageCode]?['lessonRoleAssistant'] ?? '助教';
 
-  // 问题反馈
+  // 产品反馈
   String get feedbackTitle =>
-      _localizedValues[locale.languageCode]?['feedbackTitle'] ?? '问题反馈';
+      _localizedValues[locale.languageCode]?['feedbackTitle'] ?? '产品反馈';
   String get feedbackType =>
       _localizedValues[locale.languageCode]?['feedbackType'] ?? '问题类型';
   String get feedbackDescription =>
@@ -297,6 +297,82 @@ class AppLocalizations {
           .replaceAll('{error}', error);
   String get waitForUpload =>
       _localizedValues[locale.languageCode]?['waitForUpload'] ?? '请等待附件上传完成';
+
+  // 作业表单
+  String get saveDraft =>
+      _localizedValues[locale.languageCode]?['saveDraft'] ?? '存草稿';
+  String get draftSavedSuccess =>
+      _localizedValues[locale.languageCode]?['draftSavedSuccess'] ?? '草稿保存成功';
+  String get relatedCourse =>
+      _localizedValues[locale.languageCode]?['relatedCourse'] ?? '关联课程';
+  String get enterAssignmentName =>
+      _localizedValues[locale.languageCode]?['enterAssignmentName'] ?? '请输入作业名称';
+  String get enterCourseContent =>
+      _localizedValues[locale.languageCode]?['enterCourseContent'] ?? '请输入课程内容';
+  String get untitledAssignment =>
+      _localizedValues[locale.languageCode]?['untitledAssignment'] ?? '未命名作业';
+  String get loadClassDataFailed =>
+      _localizedValues[locale.languageCode]?['loadClassDataFailed'] ?? '加载班级数据失败';
+  String get loadChaptersFailed =>
+      _localizedValues[locale.languageCode]?['loadChaptersFailed'] ?? '加载章节失败';
+  String get pleaseSelectClassFirst =>
+      _localizedValues[locale.languageCode]?['pleaseSelectClassFirst'] ?? '请先选择班级';
+  String get noCoursesInClass =>
+      _localizedValues[locale.languageCode]?['noCoursesInClass'] ?? '该班级暂无课程';
+  String get pleaseSelectCourseFirst =>
+      _localizedValues[locale.languageCode]?['pleaseSelectCourseFirst'] ?? '请先选择课程';
+  String get noChaptersInCourse =>
+      _localizedValues[locale.languageCode]?['noChaptersInCourse'] ?? '该课程暂无章节';
+  String get noTeachersInClass =>
+      _localizedValues[locale.languageCode]?['noTeachersInClass'] ?? '该班级暂无老师';
+  String get pleaseSelectClass =>
+      _localizedValues[locale.languageCode]?['pleaseSelectClass'] ?? '请选择班级';
+  String get pleaseSelectCourse =>
+      _localizedValues[locale.languageCode]?['pleaseSelectCourse'] ?? '请选择课程';
+  String get pleaseSelectChapter =>
+      _localizedValues[locale.languageCode]?['pleaseSelectChapter'] ?? '请选择章节';
+  String get pleaseSelectTimezone =>
+      _localizedValues[locale.languageCode]?['pleaseSelectTimezone'] ?? '请选择时区';
+  String get pleaseSelectCourseTime =>
+      _localizedValues[locale.languageCode]?['pleaseSelectCourseTime'] ?? '请选择课程时间';
+  String get pleaseSelectTeacher =>
+      _localizedValues[locale.languageCode]?['pleaseSelectTeacher'] ?? '请选择老师';
+  String get uploadAttachment =>
+      _localizedValues[locale.languageCode]?['uploadAttachment'] ?? '上传附件';
+
+  // 作业表单扩展
+  String pleaseEnterLabel(String label) =>
+      (_localizedValues[locale.languageCode]?['pleaseEnterLabel'] ?? '请输入{label}')
+          .replaceAll('{label}', label);
+  String get attachmentFormatHint =>
+      _localizedValues[locale.languageCode]?['attachmentFormatHint'] ?? '支持pdf、ppt、png、jpeg格式文件，大小不超过20mb';
+  String maxFilesExceeded(int maxFiles) =>
+      (_localizedValues[locale.languageCode]?['maxFilesExceeded'] ?? '最多只能上传 {maxFiles} 个文件')
+          .replaceAll('{maxFiles}', maxFiles.toString());
+  String fileSizeExceeded(String sizeMB) =>
+      (_localizedValues[locale.languageCode]?['fileSizeExceeded'] ?? '文件大小 {sizeMB}MB 超过限制（最大 20MB）')
+          .replaceAll('{sizeMB}', sizeMB);
+  String pickFileFailed(String error) =>
+      (_localizedValues[locale.languageCode]?['pickFileFailed'] ?? '选择文件失败: {error}')
+          .replaceAll('{error}', error);
+  String get uploadFailed =>
+      _localizedValues[locale.languageCode]?['uploadFailed'] ?? '上传失败';
+  String get selectCourse =>
+      _localizedValues[locale.languageCode]?['selectCourse'] ?? '选择课程';
+  String get selectChapter =>
+      _localizedValues[locale.languageCode]?['selectChapter'] ?? '选择章节';
+  String get selectTeacherTitle =>
+      _localizedValues[locale.languageCode]?['selectTeacherTitle'] ?? '选择老师';
+  String get courseName =>
+      _localizedValues[locale.languageCode]?['courseName'] ?? '课程名称';
+  String get fileInfoIncomplete =>
+      _localizedValues[locale.languageCode]?['fileInfoIncomplete'] ?? '文件信息不完整';
+  String get fileProcessing =>
+      _localizedValues[locale.languageCode]?['fileProcessing'] ?? '文件正在处理中，请稍后重试';
+  String get noLessons =>
+      _localizedValues[locale.languageCode]?['noLessons'] ?? '暂无课节';
+  String get lessonStatusEnded =>
+      _localizedValues[locale.languageCode]?['lessonStatusEnded'] ?? '已结束';
 
   // 消息
   String get messagesTitle =>
@@ -616,6 +692,37 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['helpFeedback'] ?? '帮助与反馈';
   String get aboutUs =>
       _localizedValues[locale.languageCode]?['aboutUs'] ?? '关于我们';
+
+  // 关于我们页面 - 功能介绍
+  String get featureOnlineCourses =>
+      _localizedValues[locale.languageCode]?['featureOnlineCourses'] ?? '在线课程';
+  String get featureOnlineCoursesDesc =>
+      _localizedValues[locale.languageCode]?['featureOnlineCoursesDesc'] ?? '丰富的课程资源，随时随地学习';
+  String get featureInstantMessaging =>
+      _localizedValues[locale.languageCode]?['featureInstantMessaging'] ?? '即时通讯';
+  String get featureInstantMessagingDesc =>
+      _localizedValues[locale.languageCode]?['featureInstantMessagingDesc'] ?? '与老师、同学实时交流互动';
+  String get featureLearningSpace =>
+      _localizedValues[locale.languageCode]?['featureLearningSpace'] ?? '学习空间';
+  String get featureLearningSpaceDesc =>
+      _localizedValues[locale.languageCode]?['featureLearningSpaceDesc'] ?? '个性化的学习管理和进度追踪';
+
+  // 关于我们页面 - 核心优势
+  String get coreAdvantages =>
+      _localizedValues[locale.languageCode]?['coreAdvantages'] ?? '核心优势';
+  String get coreAdvantage1 =>
+      _localizedValues[locale.languageCode]?['coreAdvantage1'] ?? '构建了"教-学-管-评"的闭环生态，全面覆盖教学过程的各个环节';
+  String get coreAdvantage2 =>
+      _localizedValues[locale.languageCode]?['coreAdvantage2'] ?? '通过资源中心的权限管控，保护核心知识产权，防止教学内容外泄';
+  String get coreAdvantage3 =>
+      _localizedValues[locale.languageCode]?['coreAdvantage3'] ?? '依托自动化流程，运营效率实现指数级提升，大幅降低人工成本';
+  String get coreAdvantage4 =>
+      _localizedValues[locale.languageCode]?['coreAdvantage4'] ?? '沉淀可追溯的教学过程数据，为决策优化提供科学支撑';
+
+  // 环境切换
+  String get envSwitch =>
+      _localizedValues[locale.languageCode]?['envSwitch'] ?? '环境切换';
+
   String get privacyPolicy =>
       _localizedValues[locale.languageCode]?['privacyPolicy'] ?? '隐私政策';
   String get userAgreement =>
@@ -1209,6 +1316,57 @@ class AppLocalizations {
   // 消息删除
   String get messageDeleted =>
       _localizedValues[locale.languageCode]?['messageDeleted'] ?? '消息已删除';
+  String get messageRecalled =>
+      _localizedValues[locale.languageCode]?['messageRecalled'] ?? '消息已撤回';
+
+  // 消息撤回
+  String get youRecalledMessage =>
+      _localizedValues[locale.languageCode]?['youRecalledMessage'] ?? '你撤回了一条消息';
+  String get otherRecalledMessage =>
+      _localizedValues[locale.languageCode]?['otherRecalledMessage'] ?? '对方撤回了一条消息';
+  String recalledMessageWithName(String name) =>
+      (_localizedValues[locale.languageCode]?['recalledMessageWithName'] ?? '{name}撤回了一条消息')
+          .replaceAll('{name}', name);
+  String get reedit =>
+      _localizedValues[locale.languageCode]?['reedit'] ?? '重新编辑';
+
+  // 加入群聊
+  String get joinGroup =>
+      _localizedValues[locale.languageCode]?['joinGroup'] ?? '加入群聊';
+  String get joinGroupFailed =>
+      _localizedValues[locale.languageCode]?['joinGroupFailed'] ?? '加入群聊失败';
+  String get enterGroupId =>
+      _localizedValues[locale.languageCode]?['enterGroupId'] ?? '请输入群ID';
+  String get groupIdHint =>
+      _localizedValues[locale.languageCode]?['groupIdHint'] ?? '输入群名称';
+  String get groupIdHelperText =>
+      _localizedValues[locale.languageCode]?['groupIdHelperText'] ?? '只需输入群名称，无需完整地址';
+
+  // 文件消息
+  String get unknownSize =>
+      _localizedValues[locale.languageCode]?['unknownSize'] ?? '未知大小';
+
+  // 首页
+  String get noCoursesToLearn =>
+      _localizedValues[locale.languageCode]?['noCoursesToLearn'] ?? '您目前没有待学习的课程';
+
+  // 消息加载
+  String get messageLoadError =>
+      _localizedValues[locale.languageCode]?['messageLoadError'] ?? '消息加载异常';
+  String get loadMoreHistory =>
+      _localizedValues[locale.languageCode]?['loadMoreHistory'] ?? '加载更多历史消息';
+  String get serverHasMoreHistory =>
+      _localizedValues[locale.languageCode]?['serverHasMoreHistory'] ?? '服务器还有更多历史消息';
+  String get tapToLoadOlderMessages =>
+      _localizedValues[locale.languageCode]?['tapToLoadOlderMessages'] ?? '点击加载更早的聊天记录';
+  String get firstLoginSyncHint =>
+      _localizedValues[locale.languageCode]?['firstLoginSyncHint'] ?? '首次登录需要同步历史数据';
+  String get syncingMessages =>
+      _localizedValues[locale.languageCode]?['syncingMessages'] ?? '正在同步消息...';
+  String get renderErrorHint =>
+      _localizedValues[locale.languageCode]?['renderErrorHint'] ?? '页面渲染出现问题，请返回重试';
+  String get goBack =>
+      _localizedValues[locale.languageCode]?['goBack'] ?? '返回';
 
   // 会话列表
   String get noMessages =>
@@ -1344,7 +1502,7 @@ class AppLocalizations {
       'lessonRoleSeniorTeacher': '大使',
       'lessonRoleTeacher': '教师',
       'lessonRoleAssistant': '助教',
-      'feedbackTitle': '问题反馈',
+      'feedbackTitle': '产品反馈',
       'feedbackType': '问题类型',
       'feedbackDescription': '问题描述',
       'feedbackImages': '上传截图',
@@ -1376,6 +1534,42 @@ class AppLocalizations {
       'homeworkCreateSuccess': '作业创建成功！',
       'homeworkCreateFailed': '创建作业失败：{error}',
       'waitForUpload': '请等待附件上传完成',
+      // 作业表单
+      'saveDraft': '存草稿',
+      'draftSavedSuccess': '草稿保存成功',
+      'relatedCourse': '关联课程',
+      'enterAssignmentName': '请输入作业名称',
+      'enterCourseContent': '请输入课程内容',
+      'untitledAssignment': '未命名作业',
+      'loadClassDataFailed': '加载班级数据失败',
+      'loadChaptersFailed': '加载章节失败',
+      'pleaseSelectClassFirst': '请先选择班级',
+      'noCoursesInClass': '该班级暂无课程',
+      'pleaseSelectCourseFirst': '请先选择课程',
+      'noChaptersInCourse': '该课程暂无章节',
+      'noTeachersInClass': '该班级暂无老师',
+      'pleaseSelectClass': '请选择班级',
+      'pleaseSelectCourse': '请选择课程',
+      'pleaseSelectChapter': '请选择章节',
+      'pleaseSelectTimezone': '请选择时区',
+      'pleaseSelectCourseTime': '请选择课程时间',
+      'pleaseSelectTeacher': '请选择老师',
+      'uploadAttachment': '上传附件',
+      // 作业表单扩展
+      'pleaseEnterLabel': '请输入{label}',
+      'attachmentFormatHint': '支持pdf、ppt、png、jpeg格式文件，大小不超过20mb',
+      'maxFilesExceeded': '最多只能上传 {maxFiles} 个文件',
+      'fileSizeExceeded': '文件大小 {sizeMB}MB 超过限制（最大 20MB）',
+      'pickFileFailed': '选择文件失败: {error}',
+      'uploadFailed': '上传失败',
+      'selectCourse': '选择课程',
+      'selectChapter': '选择章节',
+      'selectTeacherTitle': '选择老师',
+      'courseName': '课程名称',
+      'fileInfoIncomplete': '文件信息不完整',
+      'fileProcessing': '文件正在处理中，请稍后重试',
+      'noLessons': '暂无课节',
+      'lessonStatusEnded': '已结束',
       'messagesTitle': '消息中心',
       'messagesChat': '聊天',
       'groupDetail': '群聊详情',
@@ -1499,6 +1693,21 @@ class AppLocalizations {
       'more': '更多',
       'helpFeedback': '帮助与反馈',
       'aboutUs': '关于我们',
+      // 关于我们页面 - 功能介绍
+      'featureOnlineCourses': '在线课程',
+      'featureOnlineCoursesDesc': '丰富的课程资源，随时随地学习',
+      'featureInstantMessaging': '即时通讯',
+      'featureInstantMessagingDesc': '与老师、同学实时交流互动',
+      'featureLearningSpace': '学习空间',
+      'featureLearningSpaceDesc': '个性化的学习管理和进度追踪',
+      // 关于我们页面 - 核心优势
+      'coreAdvantages': '核心优势',
+      'coreAdvantage1': '构建了"教-学-管-评"的闭环生态，全面覆盖教学过程的各个环节',
+      'coreAdvantage2': '通过资源中心的权限管控，保护核心知识产权，防止教学内容外泄',
+      'coreAdvantage3': '依托自动化流程，运营效率实现指数级提升，大幅降低人工成本',
+      'coreAdvantage4': '沉淀可追溯的教学过程数据，为决策优化提供科学支撑',
+      // 环境切换
+      'envSwitch': '环境切换',
       'privacyPolicy': '隐私政策',
       'userAgreement': '用户协议',
       'agreementLoading': '加载中...',
@@ -1698,6 +1907,33 @@ class AppLocalizations {
       'editMessage': '编辑消息',
       'replyTo': '回复 {name}',
       'edited': '已编辑',
+      'reedit': '重新编辑',
+      // 消息撤回
+      'messageDeleted': '消息已删除',
+      'messageRecalled': '消息已撤回',
+      'youRecalledMessage': '你撤回了一条消息',
+      'otherRecalledMessage': '对方撤回了一条消息',
+      'recalledMessageWithName': '{name}撤回了一条消息',
+      // 加入群聊
+      'joinGroup': '加入群聊',
+      'joinGroupFailed': '加入群聊失败',
+      'enterGroupId': '请输入群ID',
+      'groupIdHint': '输入群名称',
+      'groupIdHelperText': '只需输入群名称，无需完整地址',
+      // 文件消息
+      'unknownSize': '未知大小',
+      // 首页
+      'noCoursesToLearn': '您目前没有待学习的课程',
+      // 消息加载
+      'noMessages': '暂无消息',
+      'messageLoadError': '消息加载异常',
+      'loadMoreHistory': '加载更多历史消息',
+      'serverHasMoreHistory': '服务器还有更多历史消息',
+      'tapToLoadOlderMessages': '点击加载更早的聊天记录',
+      'firstLoginSyncHint': '首次登录需要同步历史数据',
+      'syncingMessages': '正在同步消息...',
+      'renderErrorHint': '页面渲染出现问题，请返回重试',
+      'goBack': '返回',
       // 消息搜索
       'searchChatHistoryHint': '输入关键词搜索聊天记录',
       'noMessagesFound': '没有找到相关消息',
@@ -1813,7 +2049,7 @@ class AppLocalizations {
       'lessonRoleSeniorTeacher': 'Ambassador',
       'lessonRoleTeacher': 'Instructor',
       'lessonRoleAssistant': 'Assistant',
-      'feedbackTitle': 'Feedback',
+      'feedbackTitle': 'Product Feedback',
       'feedbackType': 'Issue Type',
       'feedbackDescription': 'Description',
       'feedbackImages': 'Upload Screenshots',
@@ -1845,6 +2081,42 @@ class AppLocalizations {
       'homeworkCreateSuccess': 'Assignment created successfully!',
       'homeworkCreateFailed': 'Failed to create assignment: {error}',
       'waitForUpload': 'Please wait for attachments to upload',
+      // Assignment Form
+      'saveDraft': 'Save Draft',
+      'draftSavedSuccess': 'Draft saved successfully',
+      'relatedCourse': 'Related Course',
+      'enterAssignmentName': 'Enter assignment name',
+      'enterCourseContent': 'Enter course content',
+      'untitledAssignment': 'Untitled Assignment',
+      'loadClassDataFailed': 'Failed to load class data',
+      'loadChaptersFailed': 'Failed to load chapters',
+      'pleaseSelectClassFirst': 'Please select a class first',
+      'noCoursesInClass': 'No courses in this class',
+      'pleaseSelectCourseFirst': 'Please select a course first',
+      'noChaptersInCourse': 'No chapters in this course',
+      'noTeachersInClass': 'No teachers in this class',
+      'pleaseSelectClass': 'Please select a class',
+      'pleaseSelectCourse': 'Please select a course',
+      'pleaseSelectChapter': 'Please select a chapter',
+      'pleaseSelectTimezone': 'Please select a timezone',
+      'pleaseSelectCourseTime': 'Please select course time',
+      'pleaseSelectTeacher': 'Please select a teacher',
+      'uploadAttachment': 'Upload Attachment',
+      // Assignment Form Extension
+      'pleaseEnterLabel': 'Please enter {label}',
+      'attachmentFormatHint': 'Supports pdf, ppt, png, jpeg files, max size 20MB',
+      'maxFilesExceeded': 'Maximum {maxFiles} files allowed',
+      'fileSizeExceeded': 'File size {sizeMB}MB exceeds limit (max 20MB)',
+      'pickFileFailed': 'Failed to pick file: {error}',
+      'uploadFailed': 'Upload failed',
+      'selectCourse': 'Select Course',
+      'selectChapter': 'Select Chapter',
+      'selectTeacherTitle': 'Select Teacher',
+      'courseName': 'Course Name',
+      'fileInfoIncomplete': 'File info incomplete',
+      'fileProcessing': 'File is being processed, please try again later',
+      'noLessons': 'No lessons',
+      'lessonStatusEnded': 'Ended',
       'messagesTitle': 'Messages',
       'messagesChat': 'Chat',
       'groupDetail': 'Group Details',
@@ -1971,6 +2243,21 @@ class AppLocalizations {
       'account': 'Account',
       'helpFeedback': 'Help & Feedback',
       'aboutUs': 'About Us',
+      // About Us - Features
+      'featureOnlineCourses': 'Online Courses',
+      'featureOnlineCoursesDesc': 'Rich course resources, learn anytime, anywhere',
+      'featureInstantMessaging': 'Instant Messaging',
+      'featureInstantMessagingDesc': 'Real-time communication with teachers and classmates',
+      'featureLearningSpace': 'Learning Space',
+      'featureLearningSpaceDesc': 'Personalized learning management and progress tracking',
+      // About Us - Core Advantages
+      'coreAdvantages': 'Core Advantages',
+      'coreAdvantage1': 'Built a closed-loop ecosystem of "teaching-learning-management-evaluation", covering all aspects of the teaching process',
+      'coreAdvantage2': 'Protect core intellectual property through resource center access control, preventing teaching content leaks',
+      'coreAdvantage3': 'Exponentially improve operational efficiency through automation, significantly reducing labor costs',
+      'coreAdvantage4': 'Accumulate traceable teaching process data to provide scientific support for decision optimization',
+      // Environment Switch
+      'envSwitch': 'Environment Switch',
       'privacyPolicy': 'Privacy Policy',
       'userAgreement': 'User Agreement',
       'agreementLoading': 'Loading...',
@@ -2170,6 +2457,33 @@ class AppLocalizations {
       'editMessage': 'Edit Message',
       'replyTo': 'Reply to {name}',
       'edited': 'Edited',
+      'reedit': 'Re-edit',
+      // Message Recall
+      'messageDeleted': 'Message deleted',
+      'messageRecalled': 'Message recalled',
+      'youRecalledMessage': 'You recalled a message',
+      'otherRecalledMessage': 'Message was recalled',
+      'recalledMessageWithName': '{name} recalled a message',
+      // Join Group
+      'joinGroup': 'Join Group',
+      'joinGroupFailed': 'Failed to join group',
+      'enterGroupId': 'Please enter group ID',
+      'groupIdHint': 'Enter group name',
+      'groupIdHelperText': 'Just enter the group name, no full address needed',
+      // File Message
+      'unknownSize': 'Unknown size',
+      // Home
+      'noCoursesToLearn': 'You have no courses to study',
+      // Message Loading
+      'noMessages': 'No messages',
+      'messageLoadError': 'Message loading error',
+      'loadMoreHistory': 'Load more history',
+      'serverHasMoreHistory': 'Server has more history',
+      'tapToLoadOlderMessages': 'Tap to load older messages',
+      'firstLoginSyncHint': 'First login requires syncing history',
+      'syncingMessages': 'Syncing messages...',
+      'renderErrorHint': 'Page rendering error, please go back and retry',
+      'goBack': 'Go Back',
       // Message Search
       'searchChatHistoryHint': 'Search chat history',
       'noMessagesFound': 'No messages found',

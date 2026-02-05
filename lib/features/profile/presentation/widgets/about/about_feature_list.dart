@@ -26,21 +26,22 @@ class AboutFeatureList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final features = [
-      const AboutFeature(
+      AboutFeature(
         icon: Icons.video_library_outlined,
-        title: '在线课程',
-        description: '丰富的课程资源，随时随地学习',
+        title: l10n.featureOnlineCourses,
+        description: l10n.featureOnlineCoursesDesc,
       ),
-      const AboutFeature(
+      AboutFeature(
         icon: Icons.chat_bubble_outline,
-        title: '即时通讯',
-        description: '与老师、同学实时交流互动',
+        title: l10n.featureInstantMessaging,
+        description: l10n.featureInstantMessagingDesc,
       ),
-      const AboutFeature(
+      AboutFeature(
         icon: Icons.workspace_premium_outlined,
-        title: '学习空间',
-        description: '个性化的学习管理和进度追踪',
+        title: l10n.featureLearningSpace,
+        description: l10n.featureLearningSpaceDesc,
       ),
     ];
 

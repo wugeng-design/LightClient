@@ -86,7 +86,7 @@ class AboutPage extends ConsumerWidget {
                     const SizedBox(height: 24),
 
                     // 核心优势
-                    _buildCoreAdvantages(theme),
+                    _buildCoreAdvantages(context, theme),
                     const SizedBox(height: 32),
 
                     // 功能介绍
@@ -126,12 +126,13 @@ class AboutPage extends ConsumerWidget {
   }
 
   /// 核心优势列表
-  Widget _buildCoreAdvantages(AppThemeExtension theme) {
+  Widget _buildCoreAdvantages(BuildContext context, AppThemeExtension theme) {
+    final l10n = AppLocalizations.of(context);
     final advantages = [
-      '构建了"教-学-管-评"的闭环生态，全面覆盖教学过程的各个环节',
-      '通过资源中心的权限管控，保护核心知识产权，防止教学内容外泄',
-      '依托自动化流程，运营效率实现指数级提升，大幅降低人工成本',
-      '沉淀可追溯的教学过程数据，为决策优化提供科学支撑',
+      l10n.coreAdvantage1,
+      l10n.coreAdvantage2,
+      l10n.coreAdvantage3,
+      l10n.coreAdvantage4,
     ];
 
     return Column(
@@ -140,7 +141,7 @@ class AboutPage extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            '核心优势',
+            l10n.coreAdvantages,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,

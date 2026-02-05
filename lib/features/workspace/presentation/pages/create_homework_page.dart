@@ -191,7 +191,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
       debugPrint('❌ [CreateHomework] 加载班级数据失败: $e');
       debugPrint('$stack');
       if (mounted) {
-        AppToast.error(context, '加载班级数据失败');
+        AppToast.error(context, AppLocalizations.of(context).loadClassDataFailed);
       }
     }
   }
@@ -206,7 +206,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
       }
     } catch (e) {
       if (mounted) {
-        AppToast.error(context, '加载章节失败');
+        AppToast.error(context, AppLocalizations.of(context).loadChaptersFailed);
       }
     }
   }
@@ -239,14 +239,15 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
   }
 
   void _selectCourse() {
+    final l10n = AppLocalizations.of(context);
     debugPrint('🔍 [CreateHomework] _selectCourse 被调用, _classId=$_classId, _courses.length=${_courses.length}');
     if (_classId == null) {
-      AppToast.warning(context, '请先选择班级');
+      AppToast.warning(context, l10n.pleaseSelectClassFirst);
       return;
     }
     if (_courses.isEmpty) {
       debugPrint('⚠️ [CreateHomework] _courses 为空，显示警告');
-      AppToast.warning(context, '该班级暂无课程');
+      AppToast.warning(context, l10n.noCoursesInClass);
       return;
     }
 
@@ -269,12 +270,13 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
   }
 
   void _selectChapter() {
+    final l10n = AppLocalizations.of(context);
     if (_courseId == null) {
-      AppToast.warning(context, '请先选择课程');
+      AppToast.warning(context, l10n.pleaseSelectCourseFirst);
       return;
     }
     if (_chapters.isEmpty) {
-      AppToast.warning(context, '该课程暂无章节');
+      AppToast.warning(context, l10n.noChaptersInCourse);
       return;
     }
 
@@ -294,12 +296,13 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
 
 
   void _selectTeacher() {
+    final l10n = AppLocalizations.of(context);
     if (_classId == null) {
-      AppToast.warning(context, '请先选择班级');
+      AppToast.warning(context, l10n.pleaseSelectClassFirst);
       return;
     }
     if (_teachers.isEmpty) {
-      AppToast.warning(context, '该班级暂无老师');
+      AppToast.warning(context, l10n.noTeachersInClass);
       return;
     }
 
@@ -354,13 +357,14 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
   }
 
   Future<void> _openContentEditor() async {
+    final l10n = AppLocalizations.of(context);
     final result = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => FullscreenEditorPage(
-          title: '课程内容',
+          title: l10n.courseContent,
           uploadBizType: UploadBizType.homework,
           initialContent: _content,
-          hint: '请输入课程内容',
+          hint: l10n.enterCourseContent,
         ),
       ),
     );
@@ -372,12 +376,13 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
   // ========== 提交操作 ==========
 
   void _preview() {
+    final l10n = AppLocalizations.of(context);
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => HomeworkDetailPage.preview(
           title: _nameController.text.trim().isNotEmpty
               ? _nameController.text.trim()
-              : '未命名作业',
+              : l10n.untitledAssignment,
           courseName: _courseName,
           chapter: _chapterName,
           content: _content,
@@ -454,12 +459,13 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
   }
 
   String? _validateForm() {
-    if (_classId == null) return '请选择班级';
-    if (_courseId == null) return '请选择课程';
-    if (_chapterId == null) return '请选择章节';
-    if (_timezone == null) return '请选择时区';
-    if (_startTime == null || _endTime == null) return '请选择课程时间';
-    if (_teacherId == null) return '请选择老师';
+    final l10n = AppLocalizations.of(context);
+    if (_classId == null) return l10n.pleaseSelectClass;
+    if (_courseId == null) return l10n.pleaseSelectCourse;
+    if (_chapterId == null) return l10n.pleaseSelectChapter;
+    if (_timezone == null) return l10n.pleaseSelectTimezone;
+    if (_startTime == null || _endTime == null) return l10n.pleaseSelectCourseTime;
+    if (_teacherId == null) return l10n.pleaseSelectTeacher;
     return null;
   }
 
@@ -505,9 +511,9 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
       actions: [
         TextButton(
           onPressed: saveDraft,
-          child: const Text(
-            '存草稿',
-            style: TextStyle(fontSize: 15, color: HomeworkFormColors.primaryBlue),
+          child: Text(
+            l10n.saveDraft,
+            style: const TextStyle(fontSize: 15, color: HomeworkFormColors.primaryBlue),
           ),
         ),
       ],
@@ -538,7 +544,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
                 showDivider: true,
               ),
               HomeworkFormSelectorRow(
-                label: '关联课程',
+                label: l10n.relatedCourse,
                 value: _courseName,
                 placeholder: l10n.pleaseSelect,
                 onTap: _selectCourse,
@@ -548,7 +554,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
               HomeworkFormInputRow(
                 label: l10n.assignmentName,
                 controller: _nameController,
-                placeholder: '请输入作业名称',
+                placeholder: l10n.enterAssignmentName,
                 isRequired: true,
                 showDivider: true,
               ),
@@ -562,8 +568,8 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
               ),
               HomeworkFormSelectorRow(
                 label: l10n.courseContent,
-                value: _content.isNotEmpty ? '已编辑' : null,
-                placeholder: '请输入课程内容',
+                value: _content.isNotEmpty ? l10n.edited : null,
+                placeholder: l10n.enterCourseContent,
                 onTap: _openContentEditor,
                 showDivider: true,
               ),

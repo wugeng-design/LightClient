@@ -219,12 +219,20 @@ class LessonDetailCard extends StatelessWidget {
     final difference = targetDay.difference(today).inDays;
 
     if (difference == 0) {
-      return '今天';
+      return l10n.today;
     } else if (difference == 1) {
-      return '明天';
+      return l10n.tomorrow;
     } else {
       // 9月1日 周一
-      final weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+      final weekdays = [
+        l10n.weekdayMonday,
+        l10n.weekdayTuesday,
+        l10n.weekdayWednesday,
+        l10n.weekdayThursday,
+        l10n.weekdayFriday,
+        l10n.weekdaySaturday,
+        l10n.weekdaySunday,
+      ];
       final weekday = weekdays[date.weekday - 1];
       return '${date.month}月${date.day}日 $weekday';
     }

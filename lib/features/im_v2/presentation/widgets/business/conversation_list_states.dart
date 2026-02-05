@@ -181,6 +181,7 @@ class ConversationListSyncingState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -195,7 +196,7 @@ class ConversationListSyncingState extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            '正在同步消息...',
+            l10n.syncingMessages,
             style: TextStyle(
               fontSize: 16,
               color: colors.textPrimary,
@@ -203,7 +204,7 @@ class ConversationListSyncingState extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '首次登录需要同步历史数据',
+            l10n.firstLoginSyncHint,
             style: TextStyle(
               fontSize: 14,
               color: colors.textSecondary,

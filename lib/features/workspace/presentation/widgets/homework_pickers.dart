@@ -245,10 +245,11 @@ class HomeworkPickerHelper {
     required int? selectedId,
     required void Function(Course) onSelect,
   }) {
+    final l10n = AppLocalizations.of(context);
     showModalBottomSheet(
       context: context,
       builder: (_) => ObjectPickerBottomSheet<Course>(
-        title: '选择课程',
+        title: l10n.selectCourse,
         items: courses,
         selectedId: selectedId,
         itemBuilder: (course) => course.name,
@@ -264,10 +265,11 @@ class HomeworkPickerHelper {
     required int? selectedId,
     required void Function(Chapter) onSelect,
   }) {
+    final l10n = AppLocalizations.of(context);
     showModalBottomSheet(
       context: context,
       builder: (_) => ObjectPickerBottomSheet<Chapter>(
-        title: '选择章节',
+        title: l10n.selectChapter,
         items: chapters,
         selectedId: selectedId,
         itemBuilder: (chapter) => chapter.name,
@@ -283,10 +285,11 @@ class HomeworkPickerHelper {
     required int? selectedId,
     required void Function(MemberInfo) onSelect,
   }) {
+    final l10n = AppLocalizations.of(context);
     showModalBottomSheet(
       context: context,
       builder: (_) => ObjectPickerBottomSheet<MemberInfo>(
-        title: '选择老师',
+        title: l10n.selectTeacherTitle,
         items: teachers,
         selectedId: selectedId,
         itemBuilder: (teacher) => teacher.nickname,
