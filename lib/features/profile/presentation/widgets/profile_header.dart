@@ -16,6 +16,7 @@ class ProfileHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = AppTheme.of(ref);
+    final l10n = AppLocalizations.of(context);
     final user = ref.watch(currentUserProvider);
 
     return Container(
@@ -39,7 +40,7 @@ class ProfileHeader extends ConsumerWidget {
 
           // 昵称
           Text(
-            user?.nickname ?? '未登录',
+            user?.nickname ?? l10n.notLoggedIn,
             style: AppTypography.titleLarge.copyWith(
               color: theme.textPrimary,
               fontWeight: FontWeight.w600,
