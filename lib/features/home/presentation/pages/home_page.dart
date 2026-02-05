@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import '../../../../core/core.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../../../../shared/widgets/overlay/app_toast.dart';
-import '../../../workspace/presentation/pages/course_list_page.dart';
 import '../widgets/lesson/lesson_card.dart';
 import '../widgets/lesson/teacher_info.dart';
 import '../providers/home_provider.dart';
@@ -184,45 +183,12 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
       color: theme.primary,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: lessons.length + 1, // +1 for footer
+        itemCount: lessons.length,
         separatorBuilder: (context, index) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
-          // 底部提示：始终导航到课程列表页
-          if (index == lessons.length) {
-            return _buildAllCoursesFooter(context, theme, l10n);
-          }
-
-          // 课节卡片
           final lesson = lessons[index];
           return _buildLessonCard(context, lesson);
         },
-      ),
-    );
-  }
-
-  Widget _buildAllCoursesFooter(BuildContext context, AppThemeExtension theme, AppLocalizations l10n) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24),
-        child: GestureDetector(
-          onTap: () {
-            // 底部 footer 始终导航到课程列表页
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CourseListPage()));
-          },
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(l10n.homeViewAllCourses, style: AppTypography.bodyMedium.copyWith(color: theme.textSecondary)),
-              const SizedBox(width: 4),
-              Text(
-                l10n.homeAllCourses,
-                style: AppTypography.bodyMedium.copyWith(color: theme.primary, fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(width: 4),
-              Text(l10n.homeViewAllCoursesSuffix, style: AppTypography.bodyMedium.copyWith(color: theme.textSecondary)),
-            ],
-          ),
-        ),
       ),
     );
   }
