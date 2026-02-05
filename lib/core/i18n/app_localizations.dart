@@ -200,6 +200,14 @@ class AppLocalizations {
   // 学习统计
   String get myLearningStatistics =>
       _localizedValues[locale.languageCode]?['myLearningStatistics'] ?? '我的学习统计';
+  String get showingClassesYouTeach =>
+      _localizedValues[locale.languageCode]?['showingClassesYouTeach'] ?? '以下显示您任教的班级';
+  String get classLearningStatistics =>
+      _localizedValues[locale.languageCode]?['classLearningStatistics'] ?? '班级学习统计';
+  String get myLearningStatisticsDesc =>
+      _localizedValues[locale.languageCode]?['myLearningStatisticsDesc'] ?? '查看自己的学习进度和未完成课节';
+  String get classLearningStatisticsDesc =>
+      _localizedValues[locale.languageCode]?['classLearningStatisticsDesc'] ?? '查看班级学员的学习完成情况';
   String get overdueLessons =>
       _localizedValues[locale.languageCode]?['overdueLessons'] ?? '已逾期课程';
   String get incompleteLessons =>
@@ -304,6 +312,109 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['timezone'] ?? '时区';
   String get selectTimezone =>
       _localizedValues[locale.languageCode]?['selectTimezone'] ?? '选择时区';
+
+  // 时区城市名称
+  String get timezoneCityBeijingShanghai =>
+      _localizedValues[locale.languageCode]?['timezoneCityBeijingShanghai'] ?? '北京/上海';
+  String get timezoneCityHongKong =>
+      _localizedValues[locale.languageCode]?['timezoneCityHongKong'] ?? '香港';
+  String get timezoneCityTaipei =>
+      _localizedValues[locale.languageCode]?['timezoneCityTaipei'] ?? '台北';
+  String get timezoneCitySingapore =>
+      _localizedValues[locale.languageCode]?['timezoneCitySingapore'] ?? '新加坡';
+  String get timezoneCityTokyo =>
+      _localizedValues[locale.languageCode]?['timezoneCityTokyo'] ?? '东京';
+  String get timezoneCitySeoul =>
+      _localizedValues[locale.languageCode]?['timezoneCitySeoul'] ?? '首尔';
+  String get timezoneCityBangkok =>
+      _localizedValues[locale.languageCode]?['timezoneCityBangkok'] ?? '曼谷';
+  String get timezoneCityDubai =>
+      _localizedValues[locale.languageCode]?['timezoneCityDubai'] ?? '迪拜';
+  String get timezoneCityMumbai =>
+      _localizedValues[locale.languageCode]?['timezoneCityMumbai'] ?? '孟买';
+  String get timezoneCityLondon =>
+      _localizedValues[locale.languageCode]?['timezoneCityLondon'] ?? '伦敦';
+  String get timezoneCityParis =>
+      _localizedValues[locale.languageCode]?['timezoneCityParis'] ?? '巴黎';
+  String get timezoneCityBerlin =>
+      _localizedValues[locale.languageCode]?['timezoneCityBerlin'] ?? '柏林';
+  String get timezoneCityMoscow =>
+      _localizedValues[locale.languageCode]?['timezoneCityMoscow'] ?? '莫斯科';
+  String get timezoneCityNewYork =>
+      _localizedValues[locale.languageCode]?['timezoneCityNewYork'] ?? '纽约';
+  String get timezoneCityChicago =>
+      _localizedValues[locale.languageCode]?['timezoneCityChicago'] ?? '芝加哥';
+  String get timezoneCityDenver =>
+      _localizedValues[locale.languageCode]?['timezoneCityDenver'] ?? '丹佛';
+  String get timezoneCityLosAngeles =>
+      _localizedValues[locale.languageCode]?['timezoneCityLosAngeles'] ?? '洛杉矶';
+  String get timezoneCityVancouver =>
+      _localizedValues[locale.languageCode]?['timezoneCityVancouver'] ?? '温哥华';
+  String get timezoneCityToronto =>
+      _localizedValues[locale.languageCode]?['timezoneCityToronto'] ?? '多伦多';
+  String get timezoneCitySaoPaulo =>
+      _localizedValues[locale.languageCode]?['timezoneCitySaoPaulo'] ?? '圣保罗';
+  String get timezoneCitySydney =>
+      _localizedValues[locale.languageCode]?['timezoneCitySydney'] ?? '悉尼';
+  String get timezoneCityMelbourne =>
+      _localizedValues[locale.languageCode]?['timezoneCityMelbourne'] ?? '墨尔本';
+  String get timezoneCityAuckland =>
+      _localizedValues[locale.languageCode]?['timezoneCityAuckland'] ?? '奥克兰';
+
+  /// 根据时区ID获取本地化城市名称
+  String getTimezoneCityName(String timezoneId) {
+    switch (timezoneId) {
+      case 'Asia/Shanghai':
+        return timezoneCityBeijingShanghai;
+      case 'Asia/Hong_Kong':
+        return timezoneCityHongKong;
+      case 'Asia/Taipei':
+        return timezoneCityTaipei;
+      case 'Asia/Singapore':
+        return timezoneCitySingapore;
+      case 'Asia/Tokyo':
+        return timezoneCityTokyo;
+      case 'Asia/Seoul':
+        return timezoneCitySeoul;
+      case 'Asia/Bangkok':
+        return timezoneCityBangkok;
+      case 'Asia/Dubai':
+        return timezoneCityDubai;
+      case 'Asia/Kolkata':
+        return timezoneCityMumbai;
+      case 'Europe/London':
+        return timezoneCityLondon;
+      case 'Europe/Paris':
+        return timezoneCityParis;
+      case 'Europe/Berlin':
+        return timezoneCityBerlin;
+      case 'Europe/Moscow':
+        return timezoneCityMoscow;
+      case 'America/New_York':
+        return timezoneCityNewYork;
+      case 'America/Chicago':
+        return timezoneCityChicago;
+      case 'America/Denver':
+        return timezoneCityDenver;
+      case 'America/Los_Angeles':
+        return timezoneCityLosAngeles;
+      case 'America/Vancouver':
+        return timezoneCityVancouver;
+      case 'America/Toronto':
+        return timezoneCityToronto;
+      case 'America/Sao_Paulo':
+        return timezoneCitySaoPaulo;
+      case 'Australia/Sydney':
+        return timezoneCitySydney;
+      case 'Australia/Melbourne':
+        return timezoneCityMelbourne;
+      case 'Pacific/Auckland':
+        return timezoneCityAuckland;
+      default:
+        return timezoneId;
+    }
+  }
+
   String get courseTime =>
       _localizedValues[locale.languageCode]?['courseTime'] ?? '课程时间';
   String get selectTeacher =>
@@ -616,6 +727,14 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['networkError'] ?? '网络连接异常';
   String get serverError =>
       _localizedValues[locale.languageCode]?['serverError'] ?? '服务器错误，请稍后重试';
+  String get sessionExpired =>
+      _localizedValues[locale.languageCode]?['sessionExpired'] ?? '登录凭证已过期';
+  String get pleaseLoginAgain =>
+      _localizedValues[locale.languageCode]?['pleaseLoginAgain'] ?? '请重新登录';
+  String get accountConflict =>
+      _localizedValues[locale.languageCode]?['accountConflict'] ?? '账号在其他设备登录';
+  String get connectionUnstable =>
+      _localizedValues[locale.languageCode]?['connectionUnstable'] ?? '连接不稳定';
   String get loginInvalidCredentials =>
       _localizedValues[locale.languageCode]?['loginInvalidCredentials'] ??
       '邮箱或密码错误';
@@ -1526,6 +1645,10 @@ class AppLocalizations {
       'otherCourses': '其他课程',
       // 学习统计
       'myLearningStatistics': '我的学习统计',
+      'showingClassesYouTeach': '以下显示您任教的班级',
+      'classLearningStatistics': '班级学习统计',
+      'myLearningStatisticsDesc': '查看自己的学习进度和未完成课节',
+      'classLearningStatisticsDesc': '查看班级学员的学习完成情况',
       'overdueLessons': '已逾期课程',
       'incompleteLessons': '未完成课程',
       'overdueTag': '已逾期',
@@ -1577,6 +1700,30 @@ class AppLocalizations {
       'relatedChapter': '所属章节',
       'timezone': '时区',
       'selectTimezone': '选择时区',
+      // 时区城市名称
+      'timezoneCityBeijingShanghai': '北京/上海',
+      'timezoneCityHongKong': '香港',
+      'timezoneCityTaipei': '台北',
+      'timezoneCitySingapore': '新加坡',
+      'timezoneCityTokyo': '东京',
+      'timezoneCitySeoul': '首尔',
+      'timezoneCityBangkok': '曼谷',
+      'timezoneCityDubai': '迪拜',
+      'timezoneCityMumbai': '孟买',
+      'timezoneCityLondon': '伦敦',
+      'timezoneCityParis': '巴黎',
+      'timezoneCityBerlin': '柏林',
+      'timezoneCityMoscow': '莫斯科',
+      'timezoneCityNewYork': '纽约',
+      'timezoneCityChicago': '芝加哥',
+      'timezoneCityDenver': '丹佛',
+      'timezoneCityLosAngeles': '洛杉矶',
+      'timezoneCityVancouver': '温哥华',
+      'timezoneCityToronto': '多伦多',
+      'timezoneCitySaoPaulo': '圣保罗',
+      'timezoneCitySydney': '悉尼',
+      'timezoneCityMelbourne': '墨尔本',
+      'timezoneCityAuckland': '奥克兰',
       'courseTime': '课程时间',
       'selectTeacher': '老师',
       'preview': '预览',
@@ -1700,6 +1847,10 @@ class AppLocalizations {
       'noClasses': '暂无班级',
       'networkError': '网络连接异常',
       'serverError': '服务器错误，请稍后重试',
+      'sessionExpired': '登录凭证已过期',
+      'pleaseLoginAgain': '请重新登录',
+      'accountConflict': '账号在其他设备登录',
+      'connectionUnstable': '连接不稳定',
       'loginInvalidCredentials': '邮箱或密码错误',
       'retry': '重试',
       'confirm': '确认',
@@ -2091,6 +2242,10 @@ class AppLocalizations {
       'otherCourses': 'Other Courses',
       // Learning Statistics
       'myLearningStatistics': 'My Learning Statistics',
+      'showingClassesYouTeach': 'Showing classes you teach',
+      'classLearningStatistics': 'Class Learning Statistics',
+      'myLearningStatisticsDesc': 'View your learning progress and incomplete lessons',
+      'classLearningStatisticsDesc': 'View class members\' learning completion',
       'overdueLessons': 'Overdue Lessons',
       'incompleteLessons': 'Incomplete Lessons',
       'overdueTag': 'Overdue',
@@ -2142,6 +2297,30 @@ class AppLocalizations {
       'relatedChapter': 'Chapter',
       'timezone': 'Timezone',
       'selectTimezone': 'Select Timezone',
+      // Timezone city names
+      'timezoneCityBeijingShanghai': 'Beijing/Shanghai',
+      'timezoneCityHongKong': 'Hong Kong',
+      'timezoneCityTaipei': 'Taipei',
+      'timezoneCitySingapore': 'Singapore',
+      'timezoneCityTokyo': 'Tokyo',
+      'timezoneCitySeoul': 'Seoul',
+      'timezoneCityBangkok': 'Bangkok',
+      'timezoneCityDubai': 'Dubai',
+      'timezoneCityMumbai': 'Mumbai',
+      'timezoneCityLondon': 'London',
+      'timezoneCityParis': 'Paris',
+      'timezoneCityBerlin': 'Berlin',
+      'timezoneCityMoscow': 'Moscow',
+      'timezoneCityNewYork': 'New York',
+      'timezoneCityChicago': 'Chicago',
+      'timezoneCityDenver': 'Denver',
+      'timezoneCityLosAngeles': 'Los Angeles',
+      'timezoneCityVancouver': 'Vancouver',
+      'timezoneCityToronto': 'Toronto',
+      'timezoneCitySaoPaulo': 'São Paulo',
+      'timezoneCitySydney': 'Sydney',
+      'timezoneCityMelbourne': 'Melbourne',
+      'timezoneCityAuckland': 'Auckland',
       'courseTime': 'Course Time',
       'selectTeacher': 'Teacher',
       'preview': 'Preview',
@@ -2265,6 +2444,10 @@ class AppLocalizations {
       'noClasses': 'No Classes',
       'networkError': 'Network Error',
       'serverError': 'Server error, please try again later',
+      'sessionExpired': 'Session expired',
+      'pleaseLoginAgain': 'Please login again',
+      'accountConflict': 'Account logged in on another device',
+      'connectionUnstable': 'Connection unstable',
       'loginInvalidCredentials': 'Invalid email or password',
       'retry': 'Retry',
       'confirm': 'Confirm',

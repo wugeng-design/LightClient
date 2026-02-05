@@ -32,7 +32,7 @@ class ClassCourseListPage extends ConsumerWidget {
       backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(
-          '班级课程列表',
+          l10n.classCourseList,
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w500,

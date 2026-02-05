@@ -145,12 +145,15 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
       allowSelfSignedCert: !kReleaseMode, // 非 Release 模式允许自签名证书
     );
     _draftService = ref.read(homeworkDraftServiceProvider);
-    // 自动设置用户默认时区
-    final currentTimezone = TimezoneUtils.getCurrentTimezone();
-    _timezone = currentTimezone.id;
-    _timezoneDisplayName = currentTimezone.displayName;
-    // 延迟检查草稿，等待 context 可用
+    // 延迟初始化，等待 context 可用
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // 自动设置用户默认时区（需要 context 获取本地化）
+      final l10n = AppLocalizations.of(context);
+      final currentTimezone = TimezoneUtils.getCurrentTimezone(l10n);
+      setState(() {
+        _timezone = currentTimezone.id;
+        _timezoneDisplayName = currentTimezone.displayName;
+      });
       checkAndLoadDraft(); // 使用 mixin 提供的方法
     });
   }
@@ -322,7 +325,7 @@ class _CreateHomeworkPageState extends ConsumerState<CreateHomeworkPage>
 
   void _selectTimezone() {
     final l10n = AppLocalizations.of(context);
-    final timezones = TimezoneUtils.getCommonTimezones();
+    final timezones = TimezoneUtils.getCommonTimezones(l10n);
 
     HomeworkPickerHelper.showTimezonePicker(
       context: context,

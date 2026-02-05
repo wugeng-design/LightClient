@@ -253,7 +253,7 @@ class TeamSchedulePage extends ConsumerWidget {
       backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(
-          '教师课程表', // TODO: Add to l10n
+          l10n.teacherSchedule,
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w500,

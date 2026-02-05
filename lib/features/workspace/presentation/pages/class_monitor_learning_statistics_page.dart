@@ -26,6 +26,7 @@ class ClassMonitorLearningStatisticsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = AppTheme.of(ref);
+    final l10n = AppLocalizations.of(context);
     final currentUser = ref.watch(currentUserProvider);
     final classListAsync = ref.watch(_classMonitorClassListProvider);
 
@@ -33,7 +34,7 @@ class ClassMonitorLearningStatisticsPage extends ConsumerWidget {
       backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(
-          '学习统计',
+          l10n.workspaceLearningStats,
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w500,
@@ -61,11 +62,12 @@ class ClassMonitorLearningStatisticsPage extends ConsumerWidget {
           context,
           ref,
           theme,
+          l10n,
           classes,
           currentUser,
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => _buildError(context, ref, theme, error),
+        error: (error, stack) => _buildError(context, ref, theme, l10n, error),
       ),
     );
   }
@@ -74,6 +76,7 @@ class ClassMonitorLearningStatisticsPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     AppThemeExtension theme,
+    AppLocalizations l10n,
     List<ClassInfo> classes,
     User? currentUser,
   ) {
@@ -86,8 +89,8 @@ class ClassMonitorLearningStatisticsPage extends ConsumerWidget {
             context: context,
             theme: theme,
             iconAsset: 'assets/workspace_icons/my_learning_statistics.png',
-            title: '我的学习统计',
-            subtitle: '查看自己的学习进度和未完成课节',
+            title: l10n.myLearningStatistics,
+            subtitle: l10n.myLearningStatisticsDesc,
             isHighlighted: false,
             onTap: () => _navigateToMyStatistics(context),
           ),
@@ -97,8 +100,8 @@ class ClassMonitorLearningStatisticsPage extends ConsumerWidget {
             context: context,
             theme: theme,
             iconAsset: 'assets/workspace_icons/class_learning_statistics.png',
-            title: '班级学习统计',
-            subtitle: '查看班级学员的学习完成情况',
+            title: l10n.classLearningStatistics,
+            subtitle: l10n.classLearningStatisticsDesc,
             isHighlighted: true,
             onTap: () => _navigateToClassStatistics(
               context,
@@ -239,6 +242,7 @@ class ClassMonitorLearningStatisticsPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     AppThemeExtension theme,
+    AppLocalizations l10n,
     Object error,
   ) {
     return Center(
@@ -252,7 +256,7 @@ class ClassMonitorLearningStatisticsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '加载失败',
+            l10n.loadFailed,
             style: TextStyle(
               fontSize: 16,
               color: theme.textSecondary,
@@ -275,7 +279,7 @@ class ClassMonitorLearningStatisticsPage extends ConsumerWidget {
             onPressed: () {
               ref.invalidate(_classMonitorClassListProvider);
             },
-            child: const Text('重试'),
+            child: Text(l10n.retry),
           ),
         ],
       ),
@@ -295,6 +299,7 @@ class _ClassSelectionSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -310,9 +315,9 @@ class _ClassSelectionSheet extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    '请选择班级',
-                    style: TextStyle(
+                  Text(
+                    l10n.pleaseSelectClass,
+                    style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w500,
                     ),

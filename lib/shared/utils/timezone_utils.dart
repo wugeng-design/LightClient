@@ -1,3 +1,5 @@
+import '../../core/i18n/app_localizations.dart';
+
 /// 时区工具类
 ///
 /// 提供常用时区列表和友好显示格式
@@ -34,32 +36,43 @@ class TimezoneUtils {
     'Pacific/Auckland': 12 * 60, // UTC+12
   };
 
-  /// 时区数据：id -> 显示名称
-  static const Map<String, String> _timezoneNames = {
-    'Asia/Shanghai': 'UTC+8 北京/上海',
-    'Asia/Hong_Kong': 'UTC+8 香港',
-    'Asia/Taipei': 'UTC+8 台北',
-    'Asia/Singapore': 'UTC+8 新加坡',
-    'Asia/Tokyo': 'UTC+9 东京',
-    'Asia/Seoul': 'UTC+9 首尔',
-    'Asia/Bangkok': 'UTC+7 曼谷',
-    'Asia/Dubai': 'UTC+4 迪拜',
-    'Asia/Kolkata': 'UTC+5:30 孟买',
-    'Europe/London': 'UTC+0 伦敦',
-    'Europe/Paris': 'UTC+1 巴黎',
-    'Europe/Berlin': 'UTC+1 柏林',
-    'Europe/Moscow': 'UTC+3 莫斯科',
-    'America/New_York': 'UTC-5 纽约',
-    'America/Chicago': 'UTC-6 芝加哥',
-    'America/Denver': 'UTC-7 丹佛',
-    'America/Los_Angeles': 'UTC-8 洛杉矶',
-    'America/Vancouver': 'UTC-8 温哥华',
-    'America/Toronto': 'UTC-5 多伦多',
-    'America/Sao_Paulo': 'UTC-3 圣保罗',
-    'Australia/Sydney': 'UTC+10 悉尼',
-    'Australia/Melbourne': 'UTC+10 墨尔本',
-    'Pacific/Auckland': 'UTC+12 奥克兰',
-  };
+  /// 支持的时区 ID 列表（按显示顺序）
+  static const List<String> _timezoneIds = [
+    'Asia/Shanghai',
+    'Asia/Hong_Kong',
+    'Asia/Taipei',
+    'Asia/Singapore',
+    'Asia/Tokyo',
+    'Asia/Seoul',
+    'Asia/Bangkok',
+    'Asia/Dubai',
+    'Asia/Kolkata',
+    'Europe/London',
+    'Europe/Paris',
+    'Europe/Berlin',
+    'Europe/Moscow',
+    'America/New_York',
+    'America/Chicago',
+    'America/Denver',
+    'America/Los_Angeles',
+    'America/Vancouver',
+    'America/Toronto',
+    'America/Sao_Paulo',
+    'Australia/Sydney',
+    'Australia/Melbourne',
+    'Pacific/Auckland',
+  ];
+
+  /// 格式化 UTC 偏移量字符串
+  static String _formatUtcOffset(int offsetMinutes) {
+    final hours = offsetMinutes ~/ 60;
+    final minutes = offsetMinutes.abs() % 60;
+    final sign = hours >= 0 ? '+' : '';
+    if (minutes == 0) {
+      return 'UTC$sign$hours';
+    }
+    return 'UTC$sign$hours:${minutes.toString().padLeft(2, '0')}';
+  }
 
   /// 系统时区缩写 -> 时区 ID 的映射
   /// 用于根据系统返回的缩写推断完整时区 ID
@@ -128,25 +141,38 @@ class TimezoneUtils {
 
   /// 获取常用时区列表（用于选择器）
   ///
+  /// [l10n] 本地化对象，用于获取本地化城市名称
   /// 返回 TimezoneInfo 列表，包含 id 和友好显示名称
-  static List<TimezoneInfo> getCommonTimezones() {
-    return _timezoneNames.entries
-        .map((e) => TimezoneInfo(id: e.key, displayName: e.value))
-        .toList();
+  static List<TimezoneInfo> getCommonTimezones(AppLocalizations l10n) {
+    return _timezoneIds.map((id) {
+      return TimezoneInfo(
+        id: id,
+        displayName: getDisplayName(id, l10n),
+      );
+    }).toList();
   }
 
   /// 根据时区 ID 获取友好显示名称
   ///
+  /// [timezoneId] 时区 ID（如 'Asia/Shanghai'）
+  /// [l10n] 本地化对象，用于获取本地化城市名称
   /// 如果未找到，返回原始 ID
-  static String getDisplayName(String timezoneId) {
-    return _timezoneNames[timezoneId] ?? timezoneId;
+  static String getDisplayName(String timezoneId, AppLocalizations l10n) {
+    final offsetMinutes = _timezoneOffsets[timezoneId];
+    if (offsetMinutes == null) {
+      return timezoneId;
+    }
+    final utcPrefix = _formatUtcOffset(offsetMinutes);
+    final cityName = l10n.getTimezoneCityName(timezoneId);
+    return '$utcPrefix $cityName';
   }
 
   /// 获取用户当前时区
   ///
+  /// [l10n] 本地化对象，用于获取本地化城市名称
   /// 尝试根据系统时区缩写推断完整时区 ID，
   /// 如果无法推断则返回 Asia/Shanghai 作为默认值
-  static TimezoneInfo getCurrentTimezone() {
+  static TimezoneInfo getCurrentTimezone(AppLocalizations l10n) {
     final now = DateTime.now();
     final timezoneName = now.timeZoneName;
     final offsetHours = now.timeZoneOffset.inHours;
@@ -165,7 +191,7 @@ class TimezoneUtils {
 
     return TimezoneInfo(
       id: timezoneId,
-      displayName: getDisplayName(timezoneId),
+      displayName: getDisplayName(timezoneId, l10n),
     );
   }
 
@@ -205,7 +231,7 @@ class TimezoneUtils {
 
   /// 检查时区 ID 是否有效
   static bool isValidTimezone(String timezoneId) {
-    return _timezoneNames.containsKey(timezoneId);
+    return _timezoneOffsets.containsKey(timezoneId);
   }
 
   /// 获取时区的 UTC 偏移量（分钟）

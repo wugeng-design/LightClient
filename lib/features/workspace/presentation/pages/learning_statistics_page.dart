@@ -34,13 +34,14 @@ class LearningStatisticsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = AppTheme.of(ref);
+    final l10n = AppLocalizations.of(context);
     final classStatistics = ref.watch(classStatisticsProvider);
 
     return Scaffold(
       backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(
-          '学习统计',
+          l10n.workspaceLearningStats,
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w500,
@@ -64,9 +65,9 @@ class LearningStatisticsPage extends ConsumerWidget {
         ),
       ),
       body: classStatistics.when(
-        data: (classes) => _buildContent(context, theme, classes),
+        data: (classes) => _buildContent(context, theme, l10n, classes),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => _buildError(context, ref, theme, error),
+        error: (error, stack) => _buildError(context, ref, theme, l10n, error),
       ),
     );
   }
@@ -74,10 +75,11 @@ class LearningStatisticsPage extends ConsumerWidget {
   Widget _buildContent(
     BuildContext context,
     AppThemeExtension theme,
+    AppLocalizations l10n,
     List<ClassStatistics> classes,
   ) {
     if (classes.isEmpty) {
-      return _buildEmptyState(theme);
+      return _buildEmptyState(theme, l10n);
     }
 
     return Column(
@@ -87,7 +89,7 @@ class LearningStatisticsPage extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
           child: Text(
-            '以下显示您任教的班级',
+            l10n.showingClassesYouTeach,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w400,
@@ -173,7 +175,7 @@ class LearningStatisticsPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(AppThemeExtension theme) {
+  Widget _buildEmptyState(AppThemeExtension theme, AppLocalizations l10n) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -185,7 +187,7 @@ class LearningStatisticsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '暂无任教班级',
+            l10n.noClasses,
             style: TextStyle(
               fontSize: 16,
               color: theme.textSecondary,
@@ -200,6 +202,7 @@ class LearningStatisticsPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     AppThemeExtension theme,
+    AppLocalizations l10n,
     Object error,
   ) {
     return Center(
@@ -213,7 +216,7 @@ class LearningStatisticsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '加载失败',
+            l10n.loadFailed,
             style: TextStyle(
               fontSize: 16,
               color: theme.textSecondary,
@@ -233,7 +236,7 @@ class LearningStatisticsPage extends ConsumerWidget {
             onPressed: () {
               ref.invalidate(classStatisticsProvider);
             },
-            child: const Text('重试'),
+            child: Text(l10n.retry),
           ),
         ],
       ),

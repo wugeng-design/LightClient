@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../core/core.dart' show AppLocalizations;
 import '../../../../../core/config/app_settings.dart';
 import '../../../../../core/config/dist_config.dart';
 import '../../../../../core/storage/secure_storage_service.dart';
@@ -445,13 +446,17 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
     // 获取图标
     final errorIcon = _getErrorIcon(errorInfo.type);
 
+    // 获取本地化的错误消息
+    final l10n = AppLocalizations.of(context);
+    final (localizedMessage, localizedHint) = _getLocalizedErrorInfo(l10n, errorInfo.type);
+
     // 构建主消息和副消息
     // 🔧 优化：在 Debug 模式下显示错误码
     final errorCodeSuffix = (DistConfig.shouldShowDebugFeatures && connectionState.errorCode != null)
         ? ' (${connectionState.errorCode})'
         : '';
-    final mainMessage = '${errorInfo.message}$errorCodeSuffix';
-    final subMessage = connectionState.reconnectProgressText ?? errorInfo.hint;
+    final mainMessage = '$localizedMessage$errorCodeSuffix';
+    final subMessage = connectionState.reconnectProgressText ?? localizedHint;
 
     return GestureDetector(
       // 不可重试时禁用点击
@@ -516,6 +521,24 @@ class _ImConnectionBannerState extends ConsumerState<ImConnectionBanner> {
         return Icons.signal_cellular_connected_no_internet_4_bar;
       case ConnectionErrorType.unknown:
         return Icons.error_outline;
+    }
+  }
+
+  /// 根据错误类型获取本地化的错误消息和提示
+  (String message, String? hint) _getLocalizedErrorInfo(AppLocalizations l10n, ConnectionErrorType type) {
+    switch (type) {
+      case ConnectionErrorType.network:
+        return (l10n.networkError, l10n.tapToRetry);
+      case ConnectionErrorType.authentication:
+        return (l10n.sessionExpired, l10n.pleaseLoginAgain);
+      case ConnectionErrorType.server:
+        return (l10n.serverError, l10n.tapToRetry);
+      case ConnectionErrorType.conflict:
+        return (l10n.accountConflict, l10n.pleaseLoginAgain);
+      case ConnectionErrorType.unstable:
+        return (l10n.connectionUnstable, l10n.tapToRetry);
+      case ConnectionErrorType.unknown:
+        return (l10n.unknownError, l10n.tapToRetry);
     }
   }
 

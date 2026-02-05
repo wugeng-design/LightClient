@@ -84,7 +84,7 @@ class MySchedulePage extends ConsumerWidget {
       backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(
-          '我的课程表',
+          l10n.mySchedule,
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w500,
