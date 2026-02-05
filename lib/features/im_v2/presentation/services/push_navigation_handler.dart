@@ -250,45 +250,50 @@ class PushNavigationHandler {
     Logger.info('📬 调用 showDialog...');
     showDialog(
       context: context,
-      builder: (dialogContext) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        elevation: 0,
-        backgroundColor: Colors.white,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 40),
-        child: SizedBox(
-          width: 295, // Figma 设计稿宽度
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 内容区域（可滚动，有最大高度限制）
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxHeight: 300, // 内容区域最大高度
+      builder: (dialogContext) {
+        // 计算最大内容高度：屏幕高度的 50%
+        final screenHeight = MediaQuery.of(dialogContext).size.height;
+        final maxContentHeight = screenHeight * 0.5;
+
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          elevation: 0,
+          backgroundColor: Colors.white,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+          child: SizedBox(
+            width: 295, // Figma 设计稿宽度
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 标题区域（固定）
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: 'PingFang SC',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: textDark,
+                      height: 1.375,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // 标题
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontFamily: 'PingFang SC',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: textDark,
-                          height: 1.375,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      if (body.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        // 内容（左对齐）
-                        Text(
+                // 内容区域（自适应高度，超出可滚动）
+                if (body.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: maxContentHeight,
+                    ),
+                    child: Scrollbar(
+                      thumbVisibility: true,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(
                           body,
                           style: const TextStyle(
                             fontFamily: 'PingFang SC',
@@ -299,59 +304,59 @@ class PushNavigationHandler {
                           ),
                           textAlign: TextAlign.left,
                         ),
-                      ],
-                    ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              // 按钮区域
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: GestureDetector(
-                  onTap: () async {
-                    Navigator.of(dialogContext).pop();
-                    // 标记通知已读
-                    if (notificationId != null && _markAsReadCallback != null) {
-                      Logger.info('📬 标记通知 $notificationId 为已读...');
-                      try {
-                        final success = await _markAsReadCallback!(notificationId);
-                        if (success) {
-                          Logger.info('📬 ✅ 通知 $notificationId 已标记为已读');
-                        } else {
-                          Logger.debug('📬 ⚠️ 通知 $notificationId 标记已读失败');
+                ],
+                // 按钮区域
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: GestureDetector(
+                    onTap: () async {
+                      Navigator.of(dialogContext).pop();
+                      // 标记通知已读
+                      if (notificationId != null && _markAsReadCallback != null) {
+                        Logger.info('📬 标记通知 $notificationId 为已读...');
+                        try {
+                          final success = await _markAsReadCallback!(notificationId);
+                          if (success) {
+                            Logger.info('📬 ✅ 通知 $notificationId 已标记为已读');
+                          } else {
+                            Logger.debug('📬 ⚠️ 通知 $notificationId 标记已读失败');
+                          }
+                        } catch (e) {
+                          Logger.error('📬 ❌ 标记通知已读时出错', error: e);
                         }
-                      } catch (e) {
-                        Logger.error('📬 ❌ 标记通知已读时出错', error: e);
+                      } else {
+                        if (notificationId == null) {
+                          Logger.debug('📬 ⚠️ 通知ID为空，跳过标记已读');
+                        }
+                        if (_markAsReadCallback == null) {
+                          Logger.debug('📬 ⚠️ 标记已读回调未设置');
+                        }
                       }
-                    } else {
-                      if (notificationId == null) {
-                        Logger.debug('📬 ⚠️ 通知ID为空，跳过标记已读');
-                      }
-                      if (_markAsReadCallback == null) {
-                        Logger.debug('📬 ⚠️ 标记已读回调未设置');
-                      }
-                    }
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    height: 44,
-                    alignment: Alignment.center,
-                    child: const Text(
-                      '我知道了',
-                      style: TextStyle(
-                        fontFamily: 'PingFang SC',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: primaryBlue,
+                    },
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      height: 44,
+                      alignment: Alignment.center,
+                      child: const Text(
+                        '我知道了',
+                        style: TextStyle(
+                          fontFamily: 'PingFang SC',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: primaryBlue,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
