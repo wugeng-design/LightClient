@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../../../app/layout/main_layout.dart' show currentTabIndexProvider;
+import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/config/dist_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -174,11 +175,12 @@ class ConversationListPage extends ConsumerWidget {
 
   /// 构建 AppBar
   PreferredSizeWidget _buildAppBar(BuildContext context, WidgetRef ref, ImColorScheme colors) {
+    final l10n = AppLocalizations.of(context);
     final showSubscriptionUI = ref.watch(showSubscriptionUIProvider);
     final pendingCount = ref.watch(pendingSubscriptionCountProvider);
 
     return AppBar(
-      title: const Text('消息'),
+      title: Text(l10n.tabMessages),
       centerTitle: true,
       backgroundColor: colors.surface,
       elevation: 0,
