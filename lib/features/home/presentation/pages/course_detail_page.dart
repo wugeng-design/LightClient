@@ -265,15 +265,15 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.menu_book_outlined,
-                  size: 64,
-                  color: theme.textTertiary,
+                Image.asset(
+                  'assets/images/empty_course.png',
+                  width: 124,
+                  height: 124,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 Text(
                   l10n.noData,
-                  style: AppTypography.bodyMedium.copyWith(
+                  style: AppTypography.bodySmall.copyWith(
                     color: theme.textSecondary,
                   ),
                 ),
