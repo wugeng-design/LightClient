@@ -80,7 +80,7 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
         icon: Icon(Icons.arrow_back_ios, color: colors.textPrimary),
         onPressed: onBackPressed ?? () => Navigator.of(context).pop(),
       ),
-      title: _buildTitle(ref, colors),
+      title: _buildTitle(context, ref, colors),
       centerTitle: true,
       // 公告群和系统通知不显示更多按钮
       actions: (conversation.isAnnouncementGroup || conversation.isSystemChat)
@@ -120,13 +120,13 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   }
 
   /// 构建标题区域（头像 + 名称 + 输入状态）
-  Widget _buildTitle(WidgetRef ref, ImColorScheme colors) {
+  Widget _buildTitle(BuildContext context, WidgetRef ref, ImColorScheme colors) {
     // 获取群成员数（用于显示"群聊 (N)"）
     final effectiveMemberCount = _getEffectiveMemberCount(ref);
 
     // 单聊：从 ImUserCache 获取对方最新昵称
     // conversation.id 对于单聊是对方的 bareJid
-    final displayName = _getDisplayName(ref);
+    final displayName = _getDisplayName(context, ref);
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -183,10 +183,10 @@ class ChatAppBar extends ConsumerWidget implements PreferredSizeWidget {
   /// 单聊：优先从 ApiUsers 获取业务昵称，fallback 到 conversation.name
   /// 群聊：优先从统一群信息 Provider 获取最新群名，fallback 到 conversation.name
   /// 公告群：只显示"公告"
-  String _getDisplayName(WidgetRef ref) {
+  String _getDisplayName(BuildContext context, WidgetRef ref) {
     // 公告群：只显示"公告"，不显示社区名称后缀
     if (conversation.isAnnouncementGroup) {
-      return '公告';
+      return AppLocalizations.of(context).announcement;
     }
 
     if (conversation.isGroup) {

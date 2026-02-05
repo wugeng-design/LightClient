@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
+import '../../../../../core/i18n/app_localizations.dart';
 import '../../../core/async/cancellation_token.dart';
 import '../../../data/features/conversations/datasources/api_conversation_list_source.dart';
 import '../../../data/features/conversations/datasources/conversation_dto.dart';
@@ -138,7 +139,7 @@ class CommunityDetailPage extends ConsumerWidget {
                           ref,
                           communityItem.announcementGroup!,
                           colors,
-                          displayName: '公告',
+                          displayName: AppLocalizations.of(context).announcement,
                         ),
                       // 群聊
                       if (communityItem.otherGroups.isNotEmpty) ...[
@@ -151,7 +152,7 @@ class CommunityDetailPage extends ConsumerWidget {
                             endIndent: ImDesignTokens.pagePadding,
                             color: colors.divider,
                           ),
-                        _buildSectionHeader('群聊', colors),
+                        _buildSectionHeader(AppLocalizations.of(context).groupChat, colors),
                         ...communityItem.otherGroups.map(
                           (group) => _buildGroupItem(context, ref, group, colors),
                         ),

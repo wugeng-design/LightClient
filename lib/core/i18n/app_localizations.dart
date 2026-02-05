@@ -494,6 +494,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['groupAnnouncement'] ?? '群公告';
   String get noAnnouncement =>
       _localizedValues[locale.languageCode]?['noAnnouncement'] ?? '暂无公告';
+  String get announcement =>
+      _localizedValues[locale.languageCode]?['announcement'] ?? '公告';
   String get searchMembers =>
       _localizedValues[locale.languageCode]?['searchMembers'] ?? '搜索成员';
   String get noMembersFound =>
@@ -1654,6 +1656,7 @@ class AppLocalizations {
       'operationFailed': '操作失败',
       'groupAnnouncement': '群公告',
       'noAnnouncement': '暂无公告',
+      'announcement': '公告',
       'searchMembers': '搜索成员',
       'noMembersFound': '未找到相关成员',
       'noMembers': '暂无成员',
@@ -2218,6 +2221,7 @@ class AppLocalizations {
       'operationFailed': 'Operation failed',
       'groupAnnouncement': 'Announcement',
       'noAnnouncement': 'No announcement',
+      'announcement': 'Announcement',
       'searchMembers': 'Search members',
       'noMembersFound': 'No members found',
       'noMembers': 'No members',
