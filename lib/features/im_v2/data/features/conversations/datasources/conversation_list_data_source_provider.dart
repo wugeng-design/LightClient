@@ -11,6 +11,8 @@ import '../../../../presentation/providers/conversation/conversation_provider.da
         groupsDaoProvider,
         imConfigProvider,
         vCardsDaoProvider;
+import '../../../../presentation/providers/message/messages_provider.dart'
+    show messagesDaoProvider;
 import '../../../../presentation/providers/infrastructure/api_data_providers.dart'
     show apiGroupsDaoRequiredProvider, apiGroupMembersDaoRequiredProvider;
 import '../../../../presentation/providers/user/im_session_provider.dart'
@@ -101,6 +103,7 @@ final conversationListDataSourceProvider =
       final apiUsersDao = ref.watch(apiUsersDaoProvider);
       final vCardsDao = ref.watch(vCardsDaoProvider);
       final conversationsDao = ref.watch(conversationsDaoProvider);
+      final messagesDao = ref.watch(messagesDaoProvider);
 
       // 激活群 API 同步触发器（监听 XMPP 消息，自动同步未知群）
       ref.watch(groupApiSyncTriggerProvider);
@@ -113,6 +116,7 @@ final conversationListDataSourceProvider =
         apiUsersDao: apiUsersDao,
         vCardsDao: vCardsDao,
         conversationsDao: conversationsDao,
+        messagesDao: messagesDao,
       );
   }
 });

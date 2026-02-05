@@ -7,6 +7,7 @@ import '../../../../domain/repositories/conversation_repository.dart';
 import '../../../infrastructure/database/daos/api_groups_dao.dart';
 import '../../../infrastructure/database/daos/api_users_dao.dart';
 import '../../../infrastructure/database/daos/conversations_dao.dart';
+import '../../../infrastructure/database/daos/messages_dao.dart';
 import '../../../infrastructure/database/daos/vcards_dao.dart';
 import '../../communities/community_dto.dart';
 import '../../sync/api/api_group_sync_service.dart';
@@ -48,13 +49,15 @@ class ApiConversationListSource implements ConversationListDataSource {
     required ApiUsersDao apiUsersDao,
     required VCardsDao vCardsDao,
     required ConversationsDao conversationsDao,
+    required MessagesDao messagesDao,
   })  : _apiDatasource = conversationApiDatasource,
         _conversationRepository = conversationRepository,
         _apiGroupSyncService = apiGroupSyncService,
         _apiGroupsDao = apiGroupsDao,
         _apiUsersDao = apiUsersDao,
         _vCardsDao = vCardsDao,
-        _conversationsDao = conversationsDao;
+        _conversationsDao = conversationsDao,
+        _messagesDao = messagesDao;
 
   final ConversationApiDatasource _apiDatasource;
   final ConversationRepository _conversationRepository;
@@ -63,6 +66,7 @@ class ApiConversationListSource implements ConversationListDataSource {
   final ApiUsersDao _apiUsersDao;
   final VCardsDao _vCardsDao;
   final ConversationsDao _conversationsDao;
+  final MessagesDao _messagesDao;
 
   /// API 获取的会话缓存（业务信息）
   final Map<String, ConversationDto> _apiConversationsCache = {};
@@ -1062,6 +1066,21 @@ class ApiConversationListSource implements ConversationListDataSource {
     try {
       final bareJid = localConv.id as String;
 
+      // 0. 获取 lastMessage：优先用本地会话数据，为空则从 Messages 表查询
+      String? lastMessage = localConv.lastMessage as String?;
+      DateTime lastMessageTime = localConv.lastMessageTime as DateTime? ?? DateTime.now();
+      if (lastMessage == null || lastMessage.isEmpty) {
+        final lastMsg = await _messagesDao.getLastMessage(bareJid);
+        if (lastMsg != null) {
+          lastMessage = lastMsg.body;
+          lastMessageTime = DateTime.fromMillisecondsSinceEpoch(lastMsg.timestamp, isUtc: true);
+          imLog(
+            '📋 ApiSource: 从 Messages 表补充 lastMessage for $bareJid',
+            tag: 'DataSource',
+          );
+        }
+      }
+
       // 1. 尝试从 ApiGroups 表获取业务数据
       final apiGroup = await _apiGroupsDao.getGroup(bareJid);
 
@@ -1108,8 +1127,8 @@ class ApiConversationListSource implements ConversationListDataSource {
           muteAll: false,
           myRole: myRole,
           myMuted: localConv.isMuted ?? false,
-          lastMessage: localConv.lastMessage,
-          lastMessageTime: localConv.lastMessageTime ?? DateTime.now(),
+          lastMessage: lastMessage,
+          lastMessageTime: lastMessageTime,
           unreadCount: localConv.unreadCount ?? 0,
           isPinned: localConv.isPinned ?? false,
           draft: localConv.draft,
@@ -1144,8 +1163,8 @@ class ApiConversationListSource implements ConversationListDataSource {
         muteAll: false,
         myRole: 0,
         myMuted: localConv.isMuted ?? false,
-        lastMessage: localConv.lastMessage,
-        lastMessageTime: localConv.lastMessageTime ?? DateTime.now(),
+        lastMessage: lastMessage,
+        lastMessageTime: lastMessageTime,
         unreadCount: localConv.unreadCount ?? 0,
         isPinned: localConv.isPinned ?? false,
         draft: localConv.draft,
