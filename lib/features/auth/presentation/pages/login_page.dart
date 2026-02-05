@@ -423,9 +423,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         color: Colors.white,
                       ),
                     )
-                  : const Text(
-                      '登录',
-                      style: TextStyle(
+                  : Text(
+                      l10n.login,
+                      style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
                       ),
