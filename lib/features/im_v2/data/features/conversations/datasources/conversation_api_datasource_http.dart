@@ -157,9 +157,17 @@ class ConversationApiDatasourceHttp implements ConversationApiDatasource {
       final result = MemberListResponse.fromJson(data);
       if (result.isSuccess) {
         imLog(
-          '📡 API: getMembers success, count=${result.data.members.length}, total=${result.data.total}',
+          '📡 API: getMembers success, count=${result.data.members.length}, total=${result.data.total}, hasMore=${result.data.hasMore}, version=${result.data.version}',
           tag: 'ConversationApi',
         );
+        // 打印成员列表（仅前5个）
+        for (var i = 0; i < result.data.members.length && i < 5; i++) {
+          final m = result.data.members[i];
+          imLog('📡   成员[$i]: ${m.userName} (uid=${m.userId}, jid=${m.bareJid})', tag: 'ConversationApi');
+        }
+        if (result.data.members.length > 5) {
+          imLog('📡   ... 还有 ${result.data.members.length - 5} 个成员', tag: 'ConversationApi');
+        }
         return result.data;
       }
 

@@ -196,6 +196,8 @@ class ApiGroupSyncService implements SyncService {
       const pageSize = 50;
       bool hasMore = true;
       int latestVersion = currentVersion ?? 0;
+      int expectedTotal = 0; // 服务端返回的预期总数
+      bool fetchIncomplete = false; // 标记分页获取是否不完整
 
       while (hasMore) {
         final result = await _apiDatasource.getMembers(
@@ -205,9 +207,26 @@ class ApiGroupSyncService implements SyncService {
           pageSize: pageSize,
         );
 
+        // 检查是否为空结果（可能是 API 调用失败）
+        if (result.members.isEmpty && page > 1 && hasMore) {
+          // 中间页返回空，说明分页获取不完整
+          imLogWarn(
+            '📁 ApiGroupSyncService: 分页获取中断 (page=$page，已获取 ${allMembers.length} 个)',
+            tag: 'ApiGroupSync',
+          );
+          fetchIncomplete = true;
+          break;
+        }
+
         allMembers.addAll(result.members);
         latestVersion = result.version;
         hasMore = result.hasMore;
+
+        // 记录服务端返回的预期总数（取最大值，因为可能有增量）
+        if (result.total > expectedTotal) {
+          expectedTotal = result.total;
+        }
+
         page++;
 
         // 安全限制：最多 20 页（1000 个成员）
@@ -216,6 +235,7 @@ class ApiGroupSyncService implements SyncService {
             '📁 ApiGroupSyncService: 成员数量过多，达到分页上限',
             tag: 'ApiGroupSync',
           );
+          fetchIncomplete = true;
           break;
         }
       }
@@ -228,8 +248,34 @@ class ApiGroupSyncService implements SyncService {
         return MemberSyncResult.empty;
       }
 
-      // 2. 保存成员到数据库
-      await _saveMembersToLocal(normalizedJid, allMembers);
+      // 检查获取是否完整：如果获取到的成员数量明显少于预期，不执行软删除
+      // 允许 10% 的误差（因为可能有并发变化）
+      final isPartialFetch = fetchIncomplete ||
+          (expectedTotal > 0 && allMembers.length < expectedTotal * 0.9);
+
+      if (isPartialFetch) {
+        imLogWarn(
+          '📁 ApiGroupSyncService: 成员获取不完整 (获取 ${allMembers.length}，预期 $expectedTotal)，仅更新不删除',
+          tag: 'ApiGroupSync',
+        );
+      }
+
+      // 2. 保存成员到数据库（传入 isPartialFetch 参数控制是否执行软删除）
+      await _saveMembersToLocal(normalizedJid, allMembers, skipSoftDelete: isPartialFetch);
+
+      // 验证：查询数据库中实际的活跃成员数量
+      final actualCount = await _apiGroupMembersDao.getActiveMemberCount(normalizedJid);
+      if (actualCount != allMembers.length) {
+        imLogWarn(
+          '📁 ApiGroupSyncService: ⚠️ 数据库验证失败！写入 ${allMembers.length} 个，查询到 $actualCount 个活跃成员',
+          tag: 'ApiGroupSync',
+        );
+      } else {
+        imLog(
+          '📁 ApiGroupSyncService: ✅ 数据库验证通过，$actualCount 个活跃成员',
+          tag: 'ApiGroupSync',
+        );
+      }
 
       // 3. 更新 ApiGroups.memberVersion（API 返回的版本）
       await _apiGroupsDao.updateMemberVersion(normalizedJid, latestVersion);
@@ -258,15 +304,51 @@ class ApiGroupSyncService implements SyncService {
   }
 
   /// 保存成员到本地数据库
+  ///
+  /// [skipSoftDelete] 为 true 时，不执行软删除（不将缺失的成员标记为 inactive）
+  /// 用于分页获取不完整时，避免误删成员
   Future<void> _saveMembersToLocal(
     String roomBareJid,
-    List<MemberDto> members,
-  ) async {
+    List<MemberDto> members, {
+    bool skipSoftDelete = false,
+  }) async {
+    imLog(
+      '📁 ApiGroupSyncService: 保存成员到本地 - API返回 ${members.length} 个成员',
+      tag: 'ApiGroupSync',
+    );
+
     // 1. 转换为 ApiGroupMembersCompanion 列表
     final companions = members.map((m) => _toApiGroupMembersCompanion(roomBareJid, m)).toList();
 
+    // 检查 JID 是否有重复（规范化后）
+    final jidSet = <String>{};
+    final duplicates = <String>[];
+    for (final m in members) {
+      final normalizedJid = JidHelper.normalizeBareJid(m.bareJid);
+      if (jidSet.contains(normalizedJid)) {
+        duplicates.add('${m.userName}($normalizedJid)');
+      } else {
+        jidSet.add(normalizedJid);
+      }
+    }
+    if (duplicates.isNotEmpty) {
+      imLogWarn(
+        '📁 ApiGroupSyncService: 发现重复 JID: $duplicates',
+        tag: 'ApiGroupSync',
+      );
+    }
+
+    imLog(
+      '📁 ApiGroupSyncService: 转换后 companions=${companions.length}，去重后 jidSet=${jidSet.length}',
+      tag: 'ApiGroupSync',
+    );
+
     // 2. 批量同步到 ApiGroupMembers
-    await _apiGroupMembersDao.syncMembers(roomBareJid, companions);
+    await _apiGroupMembersDao.syncMembers(
+      roomBareJid,
+      companions,
+      skipSoftDelete: skipSoftDelete,
+    );
 
     // 3. 保存用户信息到 ApiUsers
     await _saveUserProfiles(members);

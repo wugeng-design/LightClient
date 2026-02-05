@@ -376,7 +376,18 @@ class ClassMemberSyncService implements SyncService {
       );
     }).toList();
 
-    await _apiGroupMembersDao.syncMembers(normalizedRoomJid, apiMembers);
+    // 检查是否需要跳过软删除：如果新获取的成员数量明显少于本地现有成员，可能是 API 返回不完整
+    final currentActiveCount = await _apiGroupMembersDao.getActiveMemberCount(normalizedRoomJid);
+    final skipSoftDelete = currentActiveCount > 0 && members.length < currentActiveCount * 0.5;
+
+    if (skipSoftDelete) {
+      imLogWarn(
+        '👥 班级成员获取可能不完整 (获取 ${members.length}，本地 $currentActiveCount)，仅更新不删除',
+        tag: 'ClassMemberSync',
+      );
+    }
+
+    await _apiGroupMembersDao.syncMembers(normalizedRoomJid, apiMembers, skipSoftDelete: skipSoftDelete);
 
     // 同时保存到 XMPP GroupMembers 表（初始 XMPP 角色）
     for (final m in members) {

@@ -18,6 +18,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/logging/im_logger.dart';
 import '../../../data/features/conversations/datasources/data_source_mode.dart';
 import '../../../data/features/conversations/datasources/conversation_list_data_source_provider.dart'
     show conversationListDataSourceModeProvider;
@@ -51,7 +52,7 @@ final groupMembersProvider =
     if (localDataSource != null) {
       return localDataSource.watchActiveMembers(groupBareJid).map((apiMembers) {
         // 转换 ApiGroupMemberInfo → ImGroupMember
-        return apiMembers.map((m) => ImGroupMember(
+        final result = apiMembers.map((m) => ImGroupMember(
           roomBareJid: groupBareJid,
           memberXmppJid: m.memberJid,
           nickname: m.nickname ?? '',
@@ -60,6 +61,11 @@ final groupMembersProvider =
           avatar: m.avatarUrl,
           joinedAt: m.joinedAt,
         )).toList();
+        imLog(
+          '📊 groupMembersProvider: 输入 ${apiMembers.length} 个 → 输出 ${result.length} 个成员',
+          tag: 'GroupMembersProvider',
+        );
+        return result;
       });
     }
     // localDataSource 为 null 时（IM 模块未初始化），回退到 XMPP 数据源

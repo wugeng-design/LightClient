@@ -192,8 +192,19 @@ class ApiGroupMemberDataSourceImpl implements GroupMemberDataSource {
       }
     }
 
-    // 3. 同步到本地（包含软删除）
-    final result = await _membersDao.syncMembers(bareJid, companions);
+    // 检查是否需要跳过软删除：如果新获取的成员数量明显少于本地现有成员，可能是 API 返回不完整
+    final currentActiveCount = await _membersDao.getActiveMemberCount(bareJid);
+    final skipSoftDelete = currentActiveCount > 0 && members.length < currentActiveCount * 0.5;
+
+    if (skipSoftDelete) {
+      imLogWarn(
+        '📡 成员获取可能不完整 (获取 ${members.length}，本地 $currentActiveCount)，仅更新不删除',
+        tag: 'GroupMember',
+      );
+    }
+
+    // 3. 同步到本地（可选跳过软删除）
+    final result = await _membersDao.syncMembers(bareJid, companions, skipSoftDelete: skipSoftDelete);
 
     // 4. 更新版本号
     await _groupsDao.updateMemberVersion(bareJid, newVersion);
@@ -347,6 +358,10 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
   Stream<List<ApiGroupMemberInfo>> watchActiveMembers(String roomBareJid) {
     return _membersDao.watchActiveMembersWithDetails(roomBareJid).map(
       (records) {
+        imLog(
+          '📁 LocalGroupMemberDataSource: watchActiveMembers($roomBareJid) 返回 ${records.length} 个成员',
+          tag: 'GroupMember',
+        );
         return records.map((record) {
           final member = record.member;
           final userInfo = record.userInfo;

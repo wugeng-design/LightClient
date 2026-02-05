@@ -589,8 +589,19 @@ class ClassSyncManagerImpl implements ClassSyncManager {
       );
     }).toList();
 
+    // 检查是否需要跳过软删除：如果新获取的成员数量明显少于本地现有成员，可能是 API 返回不完整
+    final currentActiveCount = await _apiGroupMembersDao.getActiveMemberCount(normalizedRoomJid);
+    final skipSoftDelete = currentActiveCount > 0 && members.length < currentActiveCount * 0.5;
+
+    if (skipSoftDelete) {
+      imLogWarn(
+        '👥 班级成员获取可能不完整 (获取 ${members.length}，本地 $currentActiveCount)，仅更新不删除',
+        tag: _tag,
+      );
+    }
+
     // v18: 使用 ApiGroupMembersDao 同步成员
-    await _apiGroupMembersDao.syncMembers(normalizedRoomJid, companions);
+    await _apiGroupMembersDao.syncMembers(normalizedRoomJid, companions, skipSoftDelete: skipSoftDelete);
     await _saveUserProfiles(members);
   }
 

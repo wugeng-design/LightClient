@@ -115,29 +115,66 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     if (_hasSyncedMembers) return;
     _hasSyncedMembers = true;
 
+    imLog('========== 进入成员页面，检查同步 ==========', tag: 'GroupMembersPage');
+
     try {
+      final mode = ref.read(conversationListDataSourceModeProvider);
+      imLog('当前模式: $mode', tag: 'GroupMembersPage');
+
       // v18: 从 ApiGroups 表获取业务字段（classId, syncedAt）
       final apiGroupsDao = ref.read(apiGroupsDaoProvider);
       final apiGroup = await apiGroupsDao?.getGroup(widget.groupBareJid);
 
-      // ⭐ 阶段3优化：直接从数据库获取 classId
-      final effectiveClassId = apiGroup?.classId;
-      if (effectiveClassId == null) return; // 非班级群，跳过
+      imLog('ApiGroup 信息: conversationId=${apiGroup?.conversationId}, classId=${apiGroup?.classId}, syncedAt=${apiGroup?.syncedAt}', tag: 'GroupMembersPage');
 
       // 检查缓存是否过期（1分钟 = 60秒，用户明确想查看成员）
-      // v18: 使用 ApiGroup.syncedAt 替代 memberSyncTime
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final lastSync = apiGroup?.syncedAt.millisecondsSinceEpoch ?? 0;
       final lastSyncSeconds = lastSync ~/ 1000;
       final elapsed = now - lastSyncSeconds;
 
-      if (elapsed >= 60) {
-        // 缓存过期，后台同步（不阻塞 UI）
-        final orchestrator = ref.read(dataSyncOrchestratorProvider);
-        await orchestrator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
+      // 缓存未过期，跳过同步
+      if (elapsed < 60) {
+        imLog('成员缓存未过期 (${elapsed}s < 60s)，跳过同步', tag: 'GroupMembersPage');
+        return;
       }
-    } catch (e) {
+
+      imLog('缓存已过期 (${elapsed}s >= 60s)，开始同步...', tag: 'GroupMembersPage');
+
+      // ⭐ 根据模式选择同步方式
+      final effectiveClassId = apiGroup?.classId;
+
+      if (mode == DataSourceMode.apiIncremental) {
+        // v2 API 模式：使用 ApiGroupSyncService
+        final conversationId = apiGroup?.conversationId;
+        imLog('v2 API 模式，conversationId=$conversationId', tag: 'GroupMembersPage');
+        if (conversationId != null) {
+          final apiGroupSyncService = ref.read(apiGroupSyncServiceProvider);
+          final result = await apiGroupSyncService.syncGroupMembers(
+            conversationId: conversationId,
+            roomBareJid: widget.groupBareJid,
+          );
+          // 刷新 UI
+          ref.invalidate(groupMembersProvider(widget.groupBareJid));
+          imLogSuccess('v2 API 成员自动同步完成，共 ${result.total} 个成员', tag: 'GroupMembersPage');
+        } else {
+          imLogWarn('conversationId 为空，无法同步', tag: 'GroupMembersPage');
+        }
+      } else if (effectiveClassId != null) {
+        // hybridClassId 模式 + 班级群：使用班级 API
+        imLog('hybridClassId 模式 + 班级群，classId=$effectiveClassId', tag: 'GroupMembersPage');
+        final orchestrator = ref.read(dataSyncOrchestratorProvider);
+        final count = await orchestrator.syncClassGroupMembers(widget.groupBareJid, effectiveClassId);
+        // 刷新 UI
+        ref.invalidate(groupMembersProvider(widget.groupBareJid));
+        imLogSuccess('班级成员自动同步完成，共 $count 个成员', tag: 'GroupMembersPage');
+      } else {
+        // hybridClassId 模式 + 非班级群：依赖 XMPP presence，不主动同步
+        imLog('hybridClassId 模式 + 非班级群，不主动同步', tag: 'GroupMembersPage');
+      }
+    } catch (e, stack) {
       // 同步失败，继续显示缓存数据
+      imLogError('成员自动同步失败: $e', tag: 'GroupMembersPage', stackTrace: stack);
     }
   }
 

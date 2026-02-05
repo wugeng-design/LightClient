@@ -65,20 +65,32 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
   ///
   /// [roomBareJid] 群组 JID
   /// [members] API 返回的成员列表
+  /// [skipSoftDelete] 为 true 时跳过软删除（不将缺失成员标记为 inactive）
   /// 返回同步结果统计
   Future<({int added, int updated, int removed})> syncMembers(
     String roomBareJid,
-    List<ApiGroupMembersCompanion> members,
-  ) async {
+    List<ApiGroupMembersCompanion> members, {
+    bool skipSoftDelete = false,
+  }) async {
     final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
     final newMemberJids = <String>{};
 
     int added = 0, updated = 0;
 
+    imLogInfo('📁 ApiGroupMembersDao: 开始同步 ${members.length} 个成员到 $bareRoomJid');
+
     // 1. 插入/更新新成员
     for (final member in members) {
       final bareMemberJid = JidHelper.normalizeBareJid(member.memberJid.value);
+
+      // 检查 Set 添加前是否已存在（检测重复 JID）
+      final wasAlreadyInSet = newMemberJids.contains(bareMemberJid);
       newMemberJids.add(bareMemberJid);
+
+      if (wasAlreadyInSet) {
+        imLogWarn('📁 ApiGroupMembersDao: 重复 JID 被跳过: $bareMemberJid (uid=${member.uid.value})');
+        continue; // 跳过重复的 JID，避免覆盖
+      }
 
       // 检查是否已存在
       final existing = await getMember(bareRoomJid, bareMemberJid);
@@ -95,10 +107,15 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
       }
     }
 
-    // 2. 标记不在列表中的成员为非活跃
-    final removed = await _markMissingAsInactive(bareRoomJid, newMemberJids);
+    imLogInfo('📁 ApiGroupMembersDao: 处理完成 - 输入 ${members.length} 个，去重后 ${newMemberJids.length} 个');
 
-    imLogInfo('📁 ApiGroupMembersDao: 同步 $bareRoomJid 成员 - 新增 $added，更新 $updated，移除 $removed');
+    // 2. 标记不在列表中的成员为非活跃（可选）
+    int removed = 0;
+    if (!skipSoftDelete) {
+      removed = await _markMissingAsInactive(bareRoomJid, newMemberJids);
+    }
+
+    imLogInfo('📁 ApiGroupMembersDao: 同步 $bareRoomJid 成员 - 新增 $added，更新 $updated，移除 $removed${skipSoftDelete ? ' (跳过软删除)' : ''}');
 
     return (added: added, updated: updated, removed: removed);
   }
