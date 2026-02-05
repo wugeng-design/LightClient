@@ -194,29 +194,42 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
     // 使用 ErrorUtils 提取用户友好的错误消息
     final errorMessage = ErrorUtils.extractMessage(state.error, fallback: l10n.networkError);
 
+    // 判断是否为网络错误（需要重试按钮）
+    final isNetworkError = ErrorUtils.isNetworkError(state.error);
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.error_outline, size: 64, color: theme.error),
-          const SizedBox(height: 16),
-          Text(
-            errorMessage,
-            style: AppTypography.titleMedium.copyWith(color: theme.textPrimary),
-            textAlign: TextAlign.center,
+          Image.asset(
+            'assets/images/empty_no_permission-426c35.png',
+            width: 124,
+            height: 124,
           ),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            onPressed: () => ref
-                .read(courseDetailProvider(_currentCourseId).notifier)
-                .refresh(),
-            icon: const Icon(Icons.refresh),
-            label: Text(l10n.retry),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: theme.primary,
-              foregroundColor: Colors.white,
+          const SizedBox(height: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(
+              errorMessage,
+              style: AppTypography.bodySmall.copyWith(color: theme.textSecondary),
+              textAlign: TextAlign.center,
             ),
           ),
+          // 仅网络错误时显示重试按钮
+          if (isNetworkError) ...[
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () => ref
+                  .read(courseDetailProvider(_currentCourseId).notifier)
+                  .refresh(),
+              icon: const Icon(Icons.refresh),
+              label: Text(l10n.retry),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: theme.primary,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
         ],
       ),
     );
