@@ -197,12 +197,17 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage>
     // 判断是否为网络错误（需要重试按钮）
     final isNetworkError = ErrorUtils.isNetworkError(state.error);
 
+    // 根据错误类型选择图片
+    final errorImage = isNetworkError
+        ? 'assets/images/empty_network_error.png'
+        : 'assets/images/empty_no_permission-426c35.png';
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Image.asset(
-            'assets/images/empty_no_permission-426c35.png',
+            errorImage,
             width: 124,
             height: 124,
           ),
