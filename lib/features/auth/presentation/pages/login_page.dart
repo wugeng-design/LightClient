@@ -538,7 +538,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         final authState = ref.read(authProvider);
         if (authState.isFirstLogin) {
           // 首次登录，跳转到修改密码页面
-          AppToast.info(context, '首次登录，请修改密码');
+          AppToast.info(context, AppLocalizations.of(context).firstLoginChangePassword);
           context.go('/change-password');
         } else {
           // 登录成功后检查通知权限（带 context 显示弹窗）

@@ -34,7 +34,7 @@ class StudentClassListPage extends ConsumerWidget {
       backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(
-          '班级列表',
+          AppLocalizations.of(context).classList,
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w500,

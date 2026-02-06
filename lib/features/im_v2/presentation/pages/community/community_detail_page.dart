@@ -83,7 +83,7 @@ class CommunityDetailPage extends ConsumerWidget {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        title: Text(communityItem.typeName),
+        title: Text(AppLocalizations.of(context).getCommunityTypeName(communityItem.type)),
         centerTitle: true,
         backgroundColor: _headerBackgroundColor,
         foregroundColor: colors.textPrimary,
@@ -205,7 +205,7 @@ class CommunityDetailPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: ImDesignTokens.spacing4),
                     Text(
-                      communityItem.typeName,
+                      AppLocalizations.of(context).getCommunityTypeName(communityItem.type),
                       style: TextStyle(
                         fontSize: ImDesignTokens.fontSizeSubtitle,
                         color: colors.textSecondary,

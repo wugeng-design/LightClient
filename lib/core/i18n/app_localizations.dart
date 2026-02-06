@@ -133,6 +133,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['classCourseList'] ?? '班级课程列表';
   String get classSchedule =>
       _localizedValues[locale.languageCode]?['classSchedule'] ?? '班级课表';
+  String get classList =>
+      _localizedValues[locale.languageCode]?['classList'] ?? '班级列表';
   String get noTeachingLessons =>
       _localizedValues[locale.languageCode]?['noTeachingLessons'] ?? '你没有授课的课节';
   String get noTeachingLessonsOther =>
@@ -206,6 +208,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['classLearningStatistics'] ?? '班级学习统计';
   String get myLearningStatisticsDesc =>
       _localizedValues[locale.languageCode]?['myLearningStatisticsDesc'] ?? '查看自己的学习进度和未完成课节';
+  String get selectClassToView =>
+      _localizedValues[locale.languageCode]?['selectClassToView'] ?? '请选择要查看的班级';
   String get classLearningStatisticsDesc =>
       _localizedValues[locale.languageCode]?['classLearningStatisticsDesc'] ?? '查看班级学员的学习完成情况';
   String get overdueLessons =>
@@ -982,6 +986,8 @@ class AppLocalizations {
       _localizedValues[locale.languageCode]?['forgotPassword'] ?? '忘记密码?';
   String get loginFailed =>
       _localizedValues[locale.languageCode]?['loginFailed'] ?? '登录失败';
+  String get firstLoginChangePassword =>
+      _localizedValues[locale.languageCode]?['firstLoginChangePassword'] ?? '首次登录，请修改密码';
   String get testAccounts =>
       _localizedValues[locale.languageCode]?['testAccounts'] ?? '测试账号';
   String get email => _localizedValues[locale.languageCode]?['email'] ?? '邮箱';
@@ -1370,6 +1376,28 @@ class AppLocalizations {
   String get groupChat =>
       _localizedValues[locale.languageCode]?['groupChat'] ?? '群聊';
 
+  // 社区类型
+  String get communityTypeTraining =>
+      _localizedValues[locale.languageCode]?['communityTypeTraining'] ?? '培训社区';
+  String get communityTypeCooperation =>
+      _localizedValues[locale.languageCode]?['communityTypeCooperation'] ?? '合作社区';
+  String get communityTypeEmployee =>
+      _localizedValues[locale.languageCode]?['communityTypeEmployee'] ?? '员工社区';
+
+  /// 根据社区类型值获取国际化名称
+  String getCommunityTypeName(int type) {
+    switch (type) {
+      case 1:
+        return communityTypeTraining;
+      case 2:
+        return communityTypeCooperation;
+      case 3:
+        return communityTypeEmployee;
+      default:
+        return communityTypeTraining;
+    }
+  }
+
   // 消息编辑和回复
   String get editMessage =>
       _localizedValues[locale.languageCode]?['editMessage'] ?? '编辑消息';
@@ -1620,6 +1648,8 @@ class AppLocalizations {
       'mySchedule': '我的课表',
       'teacherSchedule': '教师课表',
       'classSchedule': '班级课表',
+      'classCourseList': '班级课程列表',
+      'classList': '班级列表',
       'lessonTypeLive': '直播课',
       'lessonTypeVideo': '录播课',
       'lessonTypeText': '图文课',
@@ -1648,6 +1678,7 @@ class AppLocalizations {
       'showingClassesYouTeach': '以下显示您任教的班级',
       'classLearningStatistics': '班级学习统计',
       'myLearningStatisticsDesc': '查看自己的学习进度和未完成课节',
+      'selectClassToView': '请选择要查看的班级',
       'classLearningStatisticsDesc': '查看班级学员的学习完成情况',
       'overdueLessons': '已逾期课程',
       'incompleteLessons': '未完成课程',
@@ -1961,6 +1992,7 @@ class AppLocalizations {
       'loginSubtitle': '欢迎回来，请登录您的账户',
       'forgotPassword': '忘记密码?',
       'loginFailed': '登录失败',
+      'firstLoginChangePassword': '首次登录，请修改密码',
       'testAccounts': '测试账号',
       'email': '邮箱',
       'website': '官网',
@@ -2112,6 +2144,10 @@ class AppLocalizations {
       'searchConversation': '搜索会话',
       'noConversations': '暂无会话',
       'groupChat': '群聊',
+      // 社区类型
+      'communityTypeTraining': '培训社区',
+      'communityTypeCooperation': '合作社区',
+      'communityTypeEmployee': '员工社区',
       // 消息编辑和回复
       'editMessage': '编辑消息',
       'replyTo': '回复 {name}',
@@ -2217,6 +2253,8 @@ class AppLocalizations {
       'mySchedule': 'My Schedule',
       'teacherSchedule': 'Teacher Schedule',
       'classSchedule': 'Class Schedule',
+      'classCourseList': 'Class Course List',
+      'classList': 'Class List',
       'lessonTypeLive': 'Live',
       'lessonTypeVideo': 'Video',
       'lessonTypeText': 'Article',
@@ -2245,6 +2283,7 @@ class AppLocalizations {
       'showingClassesYouTeach': 'Showing classes you teach',
       'classLearningStatistics': 'Class Learning Statistics',
       'myLearningStatisticsDesc': 'View your learning progress and incomplete lessons',
+      'selectClassToView': 'Please select a class to view',
       'classLearningStatisticsDesc': 'View class members\' learning completion',
       'overdueLessons': 'Overdue Lessons',
       'incompleteLessons': 'Incomplete Lessons',
@@ -2561,6 +2600,7 @@ class AppLocalizations {
       'loginSubtitle': 'Welcome back, please sign in to your account',
       'forgotPassword': 'Forgot password?',
       'loginFailed': 'Login failed',
+      'firstLoginChangePassword': 'First login, please change your password',
       'testAccounts': 'Test Accounts',
       'email': 'Email',
       'website': 'Website',
@@ -2712,6 +2752,10 @@ class AppLocalizations {
       'searchConversation': 'Search conversations',
       'noConversations': 'No conversations',
       'groupChat': 'Group Chat',
+      // Community Types
+      'communityTypeTraining': 'Training Community',
+      'communityTypeCooperation': 'Cooperation Community',
+      'communityTypeEmployee': 'Employee Community',
       // Message Edit and Reply
       'editMessage': 'Edit Message',
       'replyTo': 'Reply to {name}',

@@ -32,7 +32,7 @@ class StudentLearningStatisticsPage extends ConsumerWidget {
       backgroundColor: theme.background,
       appBar: AppBar(
         title: Text(
-          '我的学习统计',
+          AppLocalizations.of(context).myLearningStatistics,
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w500,
@@ -101,7 +101,7 @@ class StudentLearningStatisticsPage extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
           child: Text(
-            '请选择要查看的班级',
+            AppLocalizations.of(context).selectClassToView,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w400,
