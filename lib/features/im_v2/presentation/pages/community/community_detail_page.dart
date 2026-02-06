@@ -124,7 +124,7 @@ class CommunityDetailPage extends ConsumerWidget {
                   color: colors.divider,
                 ),
                 // 社区头部
-                _buildCommunityHeader(communityItem, colors),
+                _buildCommunityHeader(context, communityItem, colors),
 
                 // 列表区域（白色背景）
                 Container(
@@ -173,6 +173,7 @@ class CommunityDetailPage extends ConsumerWidget {
 
   /// 构建社区头部
   Widget _buildCommunityHeader(
+    BuildContext context,
     CommunityAggregateItem communityItem,
     ImColorScheme colors,
   ) {
