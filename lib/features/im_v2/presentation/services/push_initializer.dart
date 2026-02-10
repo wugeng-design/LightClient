@@ -552,7 +552,7 @@ class PushInitializer {
   ///
   /// [ref] Ref 实例（来自 AuthNotifier）
   static Future<void> onUserLogout(Ref ref) async {
-    Logger.debug('========== 推送服务解绑开始 ==========');
+    Logger.info('========== 推送服务解绑开始 ==========');
     Logger.debug('📱 _isUserLoggedIn: $_isUserLoggedIn');
     Logger.debug('📱 _lastReportedToken: ${_lastReportedToken != null ? _truncateToken(_lastReportedToken!) : "null"}');
 
@@ -564,16 +564,16 @@ class PushInitializer {
 
       // 1. 通知服务端停止向此设备推送（REST API）
       // 服务端会将 (当前userId, deviceId) 的记录设为 inactive
-      Logger.debug('📱 步骤2: 通知服务端注销设备...');
+      Logger.info('📱 通知服务端注销设备...');
       try {
         final result = await ref.read(logoutPushDeviceProvider.future);
         if (result) {
-          Logger.debug('✅ 推送设备退出登录成功');
+          Logger.info('✅ 推送设备退出登录成功');
         } else {
-          Logger.debug('❌ 推送设备退出登录失败（服务端返回失败）');
+          Logger.warning('❌ 推送设备退出登录失败（服务端返回失败）');
         }
       } catch (e) {
-        Logger.debug('❌ 推送设备退出登录异常: $e');
+        Logger.warning('❌ 推送设备退出登录异常: $e');
         // 继续执行，不阻塞登出流程
       }
 
@@ -583,7 +583,7 @@ class PushInitializer {
 
       // 4. 清除别名
       await pushService.clearAlias();
-      Logger.debug('✅ 推送服务解除用户绑定');
+      Logger.info('✅ 推送服务解除用户绑定');
 
       // 5. 清除上报缓存（下次登录时会重新上报）
       Logger.debug('📱 步骤4: 清除本地缓存...');
@@ -594,10 +594,10 @@ class PushInitializer {
       await _clearReportRecord();
       Logger.debug('✅ 上报记录已清除');
 
-      Logger.debug('========== 推送服务解绑完成 ==========');
+      Logger.info('========== 推送服务解绑完成 ==========');
     } catch (e) {
-      Logger.debug('❌ 推送服务解除用户绑定失败: $e');
-      Logger.debug('========== 推送服务解绑失败 ==========');
+      Logger.warning('❌ 推送服务解除用户绑定失败: $e');
+      Logger.warning('========== 推送服务解绑失败 ==========');
     }
   }
 

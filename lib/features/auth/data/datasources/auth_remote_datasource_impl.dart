@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../../../core/error/codes/server_error_codes.dart';
+import '../../../../core/logging/logger.dart';
 import '../../../../core/utils/safe_json_parser.dart';
 import '../../../../shared/data/models/api_response.dart';
 import '../../../../shared/data/models/login_result_dto.dart';
@@ -150,7 +151,14 @@ class AuthRemoteDatasourceImpl implements AuthRemoteDatasource {
 
   @override
   Future<void> logout() async {
-    await _dio.post<Map<String, dynamic>>('/api/v1/auth/logout');
+    Logger.info('AuthRemoteDatasource: 调用登出接口 POST /api/v1/auth/logout');
+    try {
+      await _dio.post<Map<String, dynamic>>('/api/v1/auth/logout');
+      Logger.info('AuthRemoteDatasource: 登出接口调用成功');
+    } catch (e) {
+      Logger.warning('AuthRemoteDatasource: 登出接口调用失败', error: e);
+      rethrow;
+    }
   }
 
   @override

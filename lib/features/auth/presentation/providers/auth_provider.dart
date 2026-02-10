@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/cache/user_cache_manager.dart';
 import '../../../../core/logging/logger.dart';
@@ -92,6 +93,13 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
   Future<void> _initializeAuth() async {
     try {
       Logger.info('AuthNotifier: Initializing auth...');
+
+      // 🔄 检查覆盖安装待登出标记
+      if (await _checkAndHandleUpgradeLogout()) {
+        Logger.info('AuthNotifier: 覆盖安装登出完成，跳过正常初始化');
+        return;
+      }
+
       final authUseCases = _ref.watch(authUseCasesProvider);
       final session = await authUseCases.initializeAuthUseCase.execute();
 
@@ -266,9 +274,9 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     Logger.info('AuthNotifier: Step 1 - Cleanup IM session');
     _ref.read(imSessionProvider.notifier).cleanup();
 
-    // 2. 🔔 解除推送服务绑定
-    Logger.info('AuthNotifier: Step 2 - Unbind push service');
-    await PushInitializer.onUserLogout(_ref);
+    // 2. 📡 调用登出 API（在清除 Token 之前调用，确保请求带有有效 Token）
+    Logger.info('AuthNotifier: Step 2 - Call logout APIs');
+    await _callLogoutApis();
 
     // 3. 🧹 清理用户业务缓存（班级、作业草稿等）
     Logger.info('AuthNotifier: Step 3 - Cleanup user business cache');
@@ -280,18 +288,34 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
       // 继续执行，不阻塞 logout
     }
 
-    // 3. 🚪 设置状态为 unauthenticated，触发 UI 导航
+    // 4. 🚪 设置状态为 unauthenticated，触发 UI 导航
     //    ImModuleManager 监听到此状态变化会自动 shutdown
-    Logger.info('AuthNotifier: Step 3 - Set auth state to unauthenticated (IM 将自动断开)');
+    Logger.info('AuthNotifier: Step 4 - Set auth state to unauthenticated (IM 将自动断开)');
     state = const AuthState(status: AuthStatus.unauthenticated);
     _syncTokenToInterceptor();
-
-    // 4. 📡 API logout（fire-and-forget，不阻塞）
-    _callLogoutApi();
   }
 
-  /// 调用服务端 logout API（fire-and-forget）
-  Future<void> _callLogoutApi() async {
+  /// 调用登出相关 API（在清除 Token 之前调用）
+  ///
+  /// 包含：
+  /// 1. 推送设备注销 API (/api/v2/notification-devices/logout)
+  /// 2. 主登出 API (/api/v1/auth/logout)
+  ///
+  /// 使用 3 秒超时，避免阻塞登出流程
+  Future<void> _callLogoutApis() async {
+    // 1. 注销推送设备
+    Logger.info('AuthNotifier: Step 2.1 - Unbind push service');
+    await PushInitializer.onUserLogout(_ref);
+
+    // 2. 调用主登出 API
+    Logger.info('AuthNotifier: Step 2.2 - Call main logout API');
+    await _callMainLogoutApi();
+  }
+
+  /// 调用主登出 API (/api/v1/auth/logout)
+  ///
+  /// 使用 3 秒超时，避免阻塞登出流程
+  Future<void> _callMainLogoutApi() async {
     try {
       final authUseCases = _ref.read(authUseCasesProvider);
       await authUseCases.logoutUseCase.execute().timeout(
@@ -303,6 +327,83 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
       Logger.info('AuthNotifier: Logout API completed');
     } catch (e) {
       Logger.warning('AuthNotifier: Logout API failed', error: e);
+    }
+  }
+
+  /// 🔄 检查并处理覆盖安装待登出标记
+  ///
+  /// 当检测到版本变化（覆盖安装）时，main.dart 会设置 pending_upgrade_logout 标记
+  /// 此方法在 AuthNotifier 初始化时检查该标记，执行完整登出流程：
+  /// 1. 清理 IM 会话状态
+  /// 2. 调用推送设备注销 API
+  /// 3. 清理用户业务缓存
+  /// 4. 调用主登出 API
+  /// 5. 清除本地存储的 Token 和用户信息
+  /// 6. 设置状态为未认证
+  ///
+  /// 返回值：true 表示执行了登出，false 表示无需登出
+  Future<bool> _checkAndHandleUpgradeLogout() async {
+    const pendingLogoutKey = 'pending_upgrade_logout';
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final pendingLogout = prefs.getBool(pendingLogoutKey) ?? false;
+
+      if (!pendingLogout) {
+        return false;
+      }
+
+      Logger.info('AuthNotifier: 🔄 检测到覆盖安装待登出标记，执行完整登出流程...');
+
+      // 1. 清理 IM 会话状态
+      Logger.info('AuthNotifier: Step 1 - Cleanup IM session (upgrade logout)');
+      _ref.read(imSessionProvider.notifier).cleanup();
+
+      // 2. 解除推送服务绑定
+      Logger.info('AuthNotifier: Step 2 - Unbind push service (upgrade logout)');
+      await PushInitializer.onUserLogout(_ref);
+
+      // 3. 清理用户业务缓存
+      Logger.info('AuthNotifier: Step 3 - Cleanup user business cache (upgrade logout)');
+      try {
+        await _ref.read(userCacheManagerProvider).clearAllUserCache();
+        Logger.info('AuthNotifier: User cache cleared successfully');
+      } catch (e) {
+        Logger.warning('AuthNotifier: Failed to clear user cache', error: e);
+      }
+
+      // 4. 调用主登出 API
+      Logger.info('AuthNotifier: Step 4 - Call logout API (upgrade logout)');
+      await _callMainLogoutApi();
+
+      // 5. 清除本地存储的 Token 和用户信息
+      Logger.info('AuthNotifier: Step 5 - Clear auth session (upgrade logout)');
+      final secureStorage = _ref.read(secureStorageServiceProvider);
+      await secureStorage.delete('auth_access_token');
+      await secureStorage.delete('auth_refresh_token');
+      await secureStorage.delete('auth_expires_at');
+      await secureStorage.delete('auth_created_at');
+      await secureStorage.delete('user_info');
+      await secureStorage.delete(AuthRepositoryImpl.imAuthPasswordKey);
+
+      // 6. 设置状态为未认证
+      Logger.info('AuthNotifier: Step 6 - Set auth state to unauthenticated (upgrade logout)');
+      state = const AuthState(status: AuthStatus.unauthenticated);
+      _syncTokenToInterceptor();
+
+      // 清除待登出标记
+      await prefs.setBool(pendingLogoutKey, false);
+      Logger.info('AuthNotifier: ✅ 覆盖安装登出完成');
+
+      return true;
+    } catch (e) {
+      Logger.error('AuthNotifier: 覆盖安装登出失败', error: e);
+      // 出错时也清除标记，避免反复尝试
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(pendingLogoutKey, false);
+      } catch (_) {}
+      return false;
     }
   }
 
