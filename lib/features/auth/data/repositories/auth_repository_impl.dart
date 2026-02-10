@@ -151,14 +151,13 @@ class AuthRepositoryImpl implements AuthRepository {
         createdAt: DateTime.fromMillisecondsSinceEpoch(int.parse(createdAtStr)),
       );
 
-      if (!session.isValid) {
-        await clearSession();
-        return null;
-      }
-
+      // 注意：即使 session 过期也返回，让 InitializeAuthUseCase 决定是否刷新
+      // 不在这里清除数据，避免阻断 refresh token 流程
       return session;
     } catch (e) {
-      await clearSession();
+      // 读取异常时记录日志，但不清除 session
+      // 可能是 SecureStorage 暂时不可用（如 iOS 冷启动时 Keychain 未就绪）
+      Logger.warning('AuthRepository: 读取 session 失败', error: e);
       return null;
     }
   }
