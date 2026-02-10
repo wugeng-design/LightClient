@@ -117,6 +117,14 @@ class HomeNotifier extends StateNotifier<HomeState> {
   Future<void> loadLessons() async {
     try {
       if (!mounted) return;
+
+      // 检查用户是否已登录，未登录时不加载（避免登出时触发无效请求）
+      final user = _ref.read(currentUserProvider);
+      if (user == null) {
+        Logger.info('HomeNotifier: User not logged in, skip loading lessons');
+        return;
+      }
+
       state = state.copyWith(status: HomeStatus.loading);
       Logger.info('HomeNotifier: Loading homepage lessons...');
 
@@ -153,6 +161,13 @@ class HomeNotifier extends StateNotifier<HomeState> {
   /// - String: 刷新失败的错误信息
   Future<String?> refresh() async {
     try {
+      // 检查用户是否已登录
+      final user = _ref.read(currentUserProvider);
+      if (user == null) {
+        Logger.info('HomeNotifier: User not logged in, skip refresh');
+        return null;
+      }
+
       Logger.info('HomeNotifier: Refreshing homepage lessons...');
       final lessonRepository = _ref.read(lessonRepositoryProvider);
       final lessons = await lessonRepository.getHomepageLessons();
