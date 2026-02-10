@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/cache/user_cache_manager.dart';
+import '../../../../core/error/codes/server_error_codes.dart';
 import '../../../../core/logging/logger.dart';
 import '../../../../core/storage/secure_storage_service.dart';
 import '../../../../shared/domain/entities/auth_result.dart';
@@ -200,6 +205,12 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     }
   }
 
+  /// 处理 401 错误，尝试刷新 Token（带重试机制）
+  ///
+  /// 重试策略：
+  /// - 网络/超时错误：重试 3 次，指数退避 (1s, 2s, 4s)
+  /// - 600010 (RefreshToken 失效)：不重试，直接登出
+  /// - 其他服务器错误：不重试，直接登出
   Future<void> _handle401RefreshToken() async {
     Logger.info('🔄 [Auth401] 处理 401 错误，尝试刷新 Token...');
 
@@ -215,34 +226,122 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     }
 
     Logger.info('🔄 [Auth401] RefreshToken 前8位: ${_maskToken(refreshToken)}');
-    final startTime = DateTime.now();
 
-    try {
-      final authUseCases = _ref.watch(authUseCasesProvider);
-      final newSession = await authUseCases.refreshTokenUseCase.execute(refreshToken);
+    const maxRetries = 3;
+    const retryDelays = [
+      Duration(seconds: 1),
+      Duration(seconds: 2),
+      Duration(seconds: 4),
+    ];
 
-      final duration = DateTime.now().difference(startTime).inMilliseconds;
-      Logger.info('✅ [Auth401] Token 刷新成功 (耗时: ${duration}ms)');
-      Logger.info('✅ [Auth401] 新 Token 过期时间: ${newSession.expiresAt}');
+    for (int attempt = 0; attempt < maxRetries; attempt++) {
+      final startTime = DateTime.now();
 
-      state = state.copyWith(
-        accessToken: newSession.accessToken,
-        refreshToken: newSession.refreshToken,
-        expiresAt: newSession.expiresAt,
-        user: newSession.user,
-      );
-      _syncTokenToInterceptor();
-    } catch (e, stackTrace) {
-      final duration = DateTime.now().difference(startTime).inMilliseconds;
-      Logger.error('❌ [Auth401] Token 刷新失败 (耗时: ${duration}ms)');
-      Logger.error('❌ [Auth401] 错误: $e');
-      Logger.error('❌ [Auth401] 堆栈: $stackTrace');
-      Logger.error('🚪 [AuthLogout] ========== 被动登出 (401 Token 刷新失败) ==========');
-      Logger.error('🚪 [AuthLogout] 原因: Token 刷新 API 调用失败');
-      Logger.error('🚪 [AuthLogout] 用户: ${state.user?.email}');
-      state = const AuthState(status: AuthStatus.unauthenticated);
-      _syncTokenToInterceptor();
+      try {
+        final authUseCases = _ref.watch(authUseCasesProvider);
+        final newSession = await authUseCases.refreshTokenUseCase.execute(refreshToken);
+
+        final duration = DateTime.now().difference(startTime).inMilliseconds;
+        Logger.info('✅ [Auth401] Token 刷新成功 (耗时: ${duration}ms, 尝试: ${attempt + 1}/$maxRetries)');
+        Logger.info('✅ [Auth401] 新 Token 过期时间: ${newSession.expiresAt}');
+
+        state = state.copyWith(
+          accessToken: newSession.accessToken,
+          refreshToken: newSession.refreshToken,
+          expiresAt: newSession.expiresAt,
+          user: newSession.user,
+        );
+        _syncTokenToInterceptor();
+        return; // 成功，退出
+      } catch (e, stackTrace) {
+        final duration = DateTime.now().difference(startTime).inMilliseconds;
+        Logger.warning('⚠️ [Auth401] Token 刷新失败 (耗时: ${duration}ms, 尝试: ${attempt + 1}/$maxRetries)');
+        Logger.warning('⚠️ [Auth401] 错误: $e');
+
+        // 检查是否为 RefreshToken 失效 (600010)
+        if (_isRefreshTokenInvalid(e)) {
+          Logger.error('❌ [Auth401] RefreshToken 已失效 (600010)，不重试');
+          Logger.error('🚪 [AuthLogout] ========== 被动登出 (RefreshToken 失效) ==========');
+          Logger.error('🚪 [AuthLogout] 原因: 服务器返回 600010，RefreshToken 已过期');
+          Logger.error('🚪 [AuthLogout] 用户: ${state.user?.email}');
+          state = const AuthState(status: AuthStatus.unauthenticated);
+          _syncTokenToInterceptor();
+          return;
+        }
+
+        // 检查是否为可重试的网络错误
+        if (_isRetryableError(e)) {
+          if (attempt < maxRetries - 1) {
+            final delay = retryDelays[attempt];
+            Logger.info('🔄 [Auth401] 网络错误，${delay.inSeconds}s 后重试 (${attempt + 2}/$maxRetries)...');
+            await Future.delayed(delay);
+            continue; // 重试
+          } else {
+            // 重试次数用完，但是网络错误，不立即登出
+            // 保持当前状态，让用户下次操作时再触发刷新
+            Logger.warning('⚠️ [Auth401] 网络错误，重试次数用完，保持当前状态');
+            Logger.warning('⚠️ [Auth401] 下次 API 调用会再次尝试刷新');
+            // 不修改 state，不登出
+            return;
+          }
+        }
+
+        // 其他错误（非网络错误、非 600010），直接登出
+        Logger.error('❌ [Auth401] 堆栈: $stackTrace');
+        Logger.error('🚪 [AuthLogout] ========== 被动登出 (Token 刷新失败) ==========');
+        Logger.error('🚪 [AuthLogout] 原因: Token 刷新 API 调用失败 (非网络错误)');
+        Logger.error('🚪 [AuthLogout] 用户: ${state.user?.email}');
+        state = const AuthState(status: AuthStatus.unauthenticated);
+        _syncTokenToInterceptor();
+        return;
+      }
     }
+  }
+
+  /// 判断错误是否为 RefreshToken 失效 (600010)
+  bool _isRefreshTokenInvalid(dynamic error) {
+    // 检查 DioException 响应中的业务错误码
+    if (error is DioException) {
+      final response = error.response;
+      if (response != null && response.data is Map) {
+        final code = response.data['code'];
+        if (code == ServerAuthErrorCodes.refreshTokenInvalid) {
+          return true;
+        }
+      }
+    }
+    // 检查是否为包装的 AppError（如果 UseCase 层抛出）
+    final errorString = error.toString();
+    if (errorString.contains('600010')) {
+      return true;
+    }
+    return false;
+  }
+
+  /// 判断错误是否为可重试的网络错误
+  bool _isRetryableError(dynamic error) {
+    // Dio 网络相关错误
+    if (error is DioException) {
+      switch (error.type) {
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.sendTimeout:
+        case DioExceptionType.receiveTimeout:
+        case DioExceptionType.connectionError:
+          return true;
+        default:
+          // 检查原始错误是否为网络错误
+          final originalError = error.error;
+          if (originalError is SocketException) {
+            return true;
+          }
+          return false;
+      }
+    }
+    // dart:io 网络错误
+    if (error is SocketException || error is TimeoutException) {
+      return true;
+    }
+    return false;
   }
 
   Future<void> refreshToken() async {
