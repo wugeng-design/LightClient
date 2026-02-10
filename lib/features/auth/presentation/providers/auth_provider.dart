@@ -59,14 +59,16 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
 
   void _handleAppResumed() {
     if (_isAppInBackground) {
-      Logger.info('AuthNotifier: App resumed from background');
+      Logger.info('🔄 [AuthLifecycle] App 从后台返回');
       _isAppInBackground = false;
       _checkTokenOnAppResume();
     }
   }
 
   void _handleAppPaused() {
-    Logger.info('AuthNotifier: App paused');
+    Logger.info('⏸️ [AuthLifecycle] App 进入后台');
+    Logger.info('⏸️ [AuthLifecycle]   - Token 过期时间: ${state.expiresAt}');
+    Logger.info('⏸️ [AuthLifecycle]   - 当前时间: ${DateTime.now()}');
     _isAppInBackground = true;
   }
 
@@ -76,18 +78,34 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
   }
 
   Future<void> _checkTokenOnAppResume() async {
+    // 🔍 详细日志：记录当前认证状态
+    Logger.info('🔍 [AuthLifecycle] 检查 Token 状态:');
+    Logger.info('🔍 [AuthLifecycle]   - isAuthenticated: ${state.isAuthenticated}');
+    Logger.info('🔍 [AuthLifecycle]   - hasAccessToken: ${state.accessToken != null}');
+    Logger.info('🔍 [AuthLifecycle]   - hasRefreshToken: ${state.refreshToken != null}');
+    Logger.info('🔍 [AuthLifecycle]   - expiresAt: ${state.expiresAt}');
+    Logger.info('🔍 [AuthLifecycle]   - isTokenExpired: ${state.isTokenExpired}');
+    Logger.info('🔍 [AuthLifecycle]   - now: ${DateTime.now()}');
+
     if (!state.isAuthenticated || state.accessToken == null) {
+      Logger.warning('⚠️ [AuthLifecycle] 未认证或无 AccessToken，跳过刷新');
       return;
     }
 
-    Logger.info('AuthNotifier: Checking token status on app resume');
-
     if (state.isTokenExpired) {
-      Logger.info('AuthNotifier: Token expired, attempting refresh');
+      Logger.info('🔄 [AuthLifecycle] AccessToken 已过期，开始刷新...');
+      Logger.info('🔄 [AuthLifecycle] RefreshToken 前8位: ${_maskToken(state.refreshToken)}');
       await _refreshToken();
     } else {
-      Logger.info('AuthNotifier: Token is valid');
+      final remaining = state.expiresAt?.difference(DateTime.now());
+      Logger.info('✅ [AuthLifecycle] Token 有效，剩余时间: ${remaining?.inMinutes} 分钟');
     }
+  }
+
+  /// 脱敏显示 Token（只显示前8位）
+  String _maskToken(String? token) {
+    if (token == null || token.length < 8) return 'null';
+    return '${token.substring(0, 8)}...';
   }
 
   Future<void> _initializeAuth() async {
@@ -149,11 +167,21 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
 
   Future<void> _refreshToken() async {
     final refreshToken = state.refreshToken;
-    if (refreshToken == null) return;
+    if (refreshToken == null) {
+      Logger.warning('⚠️ [AuthRefresh] RefreshToken 为空，无法刷新');
+      return;
+    }
+
+    Logger.info('🔄 [AuthRefresh] 开始主动刷新 Token...');
+    final startTime = DateTime.now();
 
     try {
       final authUseCases = _ref.watch(authUseCasesProvider);
       final newSession = await authUseCases.refreshTokenUseCase.execute(refreshToken);
+
+      final duration = DateTime.now().difference(startTime).inMilliseconds;
+      Logger.info('✅ [AuthRefresh] Token 刷新成功 (耗时: ${duration}ms)');
+      Logger.info('✅ [AuthRefresh] 新 Token 过期时间: ${newSession.expiresAt}');
 
       state = state.copyWith(
         accessToken: newSession.accessToken,
@@ -162,25 +190,40 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
         user: newSession.user,
       );
       _syncTokenToInterceptor();
-
-      Logger.info('AuthNotifier: Token refresh successful');
-    } catch (e) {
-      Logger.error('AuthNotifier: Proactive token refresh failed', error: e);
+    } catch (e, stackTrace) {
+      final duration = DateTime.now().difference(startTime).inMilliseconds;
+      Logger.error('❌ [AuthRefresh] Token 刷新失败 (耗时: ${duration}ms)', error: e);
+      Logger.error('❌ [AuthRefresh] 错误详情: $e');
+      Logger.error('❌ [AuthRefresh] 堆栈: $stackTrace');
+      // 注意：这里不主动登出，让后续 API 调用触发 401 处理
+      // 如果服务器返回 600010，会由 AuthInterceptor 处理登出
     }
   }
 
   Future<void> _handle401RefreshToken() async {
+    Logger.info('🔄 [Auth401] 处理 401 错误，尝试刷新 Token...');
+
     final refreshToken = state.refreshToken;
     if (refreshToken == null) {
-      Logger.warning('AuthNotifier: No refresh token, setting unauthenticated');
+      Logger.error('❌ [Auth401] RefreshToken 为空，设置为未认证状态');
+      Logger.error('🚪 [AuthLogout] ========== 被动登出 (无 RefreshToken) ==========');
+      Logger.error('🚪 [AuthLogout] 原因: RefreshToken 为空，无法刷新');
+      Logger.error('🚪 [AuthLogout] 用户: ${state.user?.email}');
       state = const AuthState(status: AuthStatus.unauthenticated);
       _syncTokenToInterceptor();
       return;
     }
 
+    Logger.info('🔄 [Auth401] RefreshToken 前8位: ${_maskToken(refreshToken)}');
+    final startTime = DateTime.now();
+
     try {
       final authUseCases = _ref.watch(authUseCasesProvider);
       final newSession = await authUseCases.refreshTokenUseCase.execute(refreshToken);
+
+      final duration = DateTime.now().difference(startTime).inMilliseconds;
+      Logger.info('✅ [Auth401] Token 刷新成功 (耗时: ${duration}ms)');
+      Logger.info('✅ [Auth401] 新 Token 过期时间: ${newSession.expiresAt}');
 
       state = state.copyWith(
         accessToken: newSession.accessToken,
@@ -189,10 +232,14 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
         user: newSession.user,
       );
       _syncTokenToInterceptor();
-
-      Logger.info('AuthNotifier: 401 token refresh successful');
-    } catch (e) {
-      Logger.error('AuthNotifier: 401 token refresh failed, setting unauthenticated', error: e);
+    } catch (e, stackTrace) {
+      final duration = DateTime.now().difference(startTime).inMilliseconds;
+      Logger.error('❌ [Auth401] Token 刷新失败 (耗时: ${duration}ms)');
+      Logger.error('❌ [Auth401] 错误: $e');
+      Logger.error('❌ [Auth401] 堆栈: $stackTrace');
+      Logger.error('🚪 [AuthLogout] ========== 被动登出 (401 Token 刷新失败) ==========');
+      Logger.error('🚪 [AuthLogout] 原因: Token 刷新 API 调用失败');
+      Logger.error('🚪 [AuthLogout] 用户: ${state.user?.email}');
       state = const AuthState(status: AuthStatus.unauthenticated);
       _syncTokenToInterceptor();
     }
@@ -219,7 +266,8 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     // 🔥 登录前清除旧 session 的待处理请求
     // 解决竞态条件：旧请求的 600004 错误不应该触发登出
     _ref.read(globalAuthInterceptorProvider).clearPendingRequests();
-    Logger.info('AuthNotifier: Starting login, cleared pending requests');
+    Logger.info('🔐 [AuthLogin] ========== 开始登录流程 ==========');
+    Logger.info('🔐 [AuthLogin] 用户: $email');
 
     final authUseCases = _ref.watch(authUseCasesProvider);
 
@@ -236,7 +284,10 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
     );
     _syncTokenToInterceptor();
 
-    Logger.info('AuthNotifier: Login successful, isFirstLogin: ${session.isFirstLogin}');
+    Logger.info('✅ [AuthLogin] 登录成功');
+    Logger.info('✅ [AuthLogin]   - userId: ${session.user.id}');
+    Logger.info('✅ [AuthLogin]   - isFirstLogin: ${session.isFirstLogin}');
+    Logger.info('✅ [AuthLogin]   - Token 过期时间: ${session.expiresAt}');
 
     // 🔧 日志：显示用户角色信息（原始值 + 映射后的中文名称）
     final rawRoles = session.user.roles.map((r) => r.value).join(', ');
@@ -267,7 +318,15 @@ class AuthNotifier extends StateNotifier<AuthState> with WidgetsBindingObserver 
   /// 3. 设置 auth state 为 unauthenticated（ImModuleManager 会监听并自动 shutdown）
   /// 4. API logout（fire-and-forget）
   Future<void> logout() async {
-    Logger.info('AuthNotifier: Starting logout...');
+    Logger.info('🚪 [AuthLogout] ========== 开始登出流程 ==========');
+    Logger.info('🚪 [AuthLogout] 当前用户: ${state.user?.email}');
+    // 打印简化的调用栈帮助定位登出触发来源
+    try {
+      throw Exception('Logout triggered');
+    } catch (e, stack) {
+      final stackLines = stack.toString().split('\n').take(8).join('\n');
+      Logger.info('🚪 [AuthLogout] 调用来源:\n$stackLines');
+    }
 
     // 1. 🧹 清理 IM 会话状态
     //    ImModuleManager 会监听 Auth 状态变化并自动 shutdown

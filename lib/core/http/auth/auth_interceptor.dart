@@ -92,8 +92,12 @@ class SmartAuthInterceptor extends Interceptor {
 
     // 处理 600010: refreshToken 失效，需要登出
     if (ServerAuthErrorCodes.needsReLogin(businessCode)) {
-      Logger.warning('🔒 SmartAuthInterceptor: 检测到 code=$businessCode，refreshToken 失效，执行登出',
-          tag: 'AuthInterceptor');
+      final requestPath = response.requestOptions.path;
+      final responseData = response.data;
+      Logger.error('🚨 [AuthInterceptor] 服务器返回 600010 (RefreshToken 失效)');
+      Logger.error('🚨 [AuthInterceptor]   - 请求路径: $requestPath');
+      Logger.error('🚨 [AuthInterceptor]   - 响应数据: $responseData');
+      Logger.error('🚨 [AuthInterceptor]   - 执行强制登出...');
       _handleForceLogout();
       handler.next(response);
       return;
@@ -103,15 +107,17 @@ class SmartAuthInterceptor extends Interceptor {
     if (ServerAuthErrorCodes.needsTokenRefresh(businessCode)) {
       // 如果是 refreshToken 请求本身返回 600004，说明配置有问题，直接登出
       if (_isRefreshTokenRequest(response.requestOptions)) {
-        Logger.warning('🔒 SmartAuthInterceptor: refreshToken 请求返回 code=$businessCode，执行登出',
-            tag: 'AuthInterceptor');
+        final responseData = response.data;
+        Logger.error('🚨 [AuthInterceptor] RefreshToken API 返回 600004 (异常情况)');
+        Logger.error('🚨 [AuthInterceptor]   - 响应数据: $responseData');
+        Logger.error('🚨 [AuthInterceptor]   - 执行强制登出...');
         _handleForceLogout();
         handler.next(response);
         return;
       }
 
-      Logger.warning('🔒 SmartAuthInterceptor: 检测到 code=$businessCode，尝试刷新 Token',
-          tag: 'AuthInterceptor');
+      Logger.info('🔄 [AuthInterceptor] 检测到 600004，触发 Token 刷新');
+      Logger.info('🔄 [AuthInterceptor]   - 请求路径: ${response.requestOptions.path}');
       await _handleTokenExpiredWithRefresh(response, handler);
       return;
     }
@@ -161,6 +167,15 @@ class SmartAuthInterceptor extends Interceptor {
 
   /// 处理强制登出
   void _handleForceLogout() {
+    Logger.error('🚪 [AuthInterceptor] 开始执行强制登出...');
+    Logger.error('🚪 [AuthInterceptor] 调用栈:');
+    // 打印简化的调用栈帮助定位
+    try {
+      throw Exception('Force logout triggered');
+    } catch (e, stack) {
+      final stackLines = stack.toString().split('\n').take(10).join('\n');
+      Logger.error('🚪 [AuthInterceptor] $stackLines');
+    }
     final authNotifier = _ref.read(authProvider.notifier);
     authNotifier.logout();
   }
@@ -449,8 +464,12 @@ class SmartAuthInterceptor extends Interceptor {
 
   /// 尝试刷新Token
   Future<void> _attemptTokenRefresh() async {
+    Logger.info('🔄 [AuthInterceptor] 开始尝试 Token 刷新 (通过 AuthNotifier)...');
+    final startTime = DateTime.now();
     final authNotifier = _ref.read(authProvider.notifier);
     await authNotifier.handle401RefreshToken();
+    final duration = DateTime.now().difference(startTime).inMilliseconds;
+    Logger.info('🔄 [AuthInterceptor] Token 刷新调用完成 (耗时: ${duration}ms)');
   }
 
   /// 脱敏 Token，只显示前后各5位
