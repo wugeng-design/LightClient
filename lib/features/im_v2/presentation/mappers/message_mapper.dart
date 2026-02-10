@@ -396,6 +396,12 @@ class MessageMapper {
     String currentUserId,
     GroupMemberResolver? groupMemberResolver,
   ) {
+    // 🔧 修复：currentUserId 为空时（连接断开/登出），直接使用存储值
+    // 避免后续 JidHelper.getJidLocalpart('') 抛出 ArgumentError
+    if (currentUserId.isEmpty) {
+      return imMessage.isSentByMe;
+    }
+
     // 非群聊消息：直接使用存储值
     if (!imMessage.isGroupMessage) {
       return imMessage.isSentByMe;
@@ -420,6 +426,12 @@ class MessageMapper {
       // fromJid 格式：room@conference/nickname (如 class61@conference.domain/user70)
       // currentUserId 格式：user70@domain
       // 对比：nickname (user70) == localpart (user70)
+
+      // 🔧 修复：检查 fromJid 是否为空，避免 JidHelper 抛出 ArgumentError
+      if (imMessage.fromJid.isEmpty) {
+        return imMessage.isSentByMe;
+      }
+
       final occupantResource = JidHelper.getJidResource(imMessage.fromJid);
       final currentUserLocalpart = JidHelper.getJidLocalpart(currentUserId);
 

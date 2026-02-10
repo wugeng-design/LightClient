@@ -380,6 +380,16 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     String currentUserBareJid,
     String conversationName,
   ) async {
+    // 🔧 修复：currentUserBareJid 为空时（连接断开/登出），跳过当前用户检查
+    // 避免 JidHelper.equalsBareJid('', xxx) 抛出 ArgumentError
+    if (currentUserBareJid.isEmpty) {
+      // 无法判断是否为当前用户，使用 fallback 逻辑
+      if (isGroupChat) {
+        return _resolveGroupMemberUser(id);
+      }
+      return chat_core.User(id: id, name: conversationName);
+    }
+
     // 当前用户
     if (JidHelper.equalsBareJid(id, currentUserBareJid)) {
       // 尝试获取当前用户头像
