@@ -122,8 +122,37 @@ class AuthRepositoryImpl implements AuthRepository {
     return session != null && session.isValid;
   }
 
+  /// 获取当前会话（带重试机制）
+  ///
+  /// iOS 覆盖安装后 Keychain 可能暂时不可访问，添加重试机制
   @override
   Future<AuthSession?> getCurrentSession() async {
+    const maxRetries = 3;
+    const retryDelays = [
+      Duration(milliseconds: 100),
+      Duration(milliseconds: 300),
+      Duration(milliseconds: 500),
+    ];
+
+    for (int attempt = 0; attempt < maxRetries; attempt++) {
+      final session = await _tryReadSession(attempt + 1, maxRetries);
+      if (session != null) {
+        return session;
+      }
+
+      // 如果不是最后一次尝试，等待后重试
+      if (attempt < maxRetries - 1) {
+        Logger.info('🔐 [AuthSession] 等待 ${retryDelays[attempt].inMilliseconds}ms 后重试...');
+        await Future.delayed(retryDelays[attempt]);
+      }
+    }
+
+    Logger.warning('🔐 [AuthSession] 重试 $maxRetries 次后仍无法读取 Session');
+    return null;
+  }
+
+  /// 尝试读取 Session（单次尝试）
+  Future<AuthSession?> _tryReadSession(int attempt, int maxRetries) async {
     try {
       final accessToken = await _secureStorage.read('auth_access_token');
       final refreshToken = await _secureStorage.read('auth_refresh_token');
@@ -131,11 +160,19 @@ class AuthRepositoryImpl implements AuthRepository {
       final createdAtStr = await _secureStorage.read('auth_created_at');
       final userInfoStr = await _secureStorage.read('user_info');
 
+      // 🔍 详细日志：记录哪些字段缺失（帮助诊断覆盖安装后退登问题）
       if (accessToken == null ||
           refreshToken == null ||
           expiresAtStr == null ||
           createdAtStr == null ||
           userInfoStr == null) {
+        final missing = <String>[];
+        if (accessToken == null) missing.add('accessToken');
+        if (refreshToken == null) missing.add('refreshToken');
+        if (expiresAtStr == null) missing.add('expiresAt');
+        if (createdAtStr == null) missing.add('createdAt');
+        if (userInfoStr == null) missing.add('userInfo');
+        Logger.warning('🔐 [AuthSession] 尝试 $attempt/$maxRetries: 数据不完整，缺失: ${missing.join(", ")}');
         return null;
       }
 
@@ -151,13 +188,17 @@ class AuthRepositoryImpl implements AuthRepository {
         createdAt: DateTime.fromMillisecondsSinceEpoch(int.parse(createdAtStr)),
       );
 
+      if (attempt > 1) {
+        Logger.info('🔐 [AuthSession] 尝试 $attempt/$maxRetries: 读取成功');
+      }
+
       // 注意：即使 session 过期也返回，让 InitializeAuthUseCase 决定是否刷新
       // 不在这里清除数据，避免阻断 refresh token 流程
       return session;
     } catch (e) {
       // 读取异常时记录日志，但不清除 session
       // 可能是 SecureStorage 暂时不可用（如 iOS 冷启动时 Keychain 未就绪）
-      Logger.warning('AuthRepository: 读取 session 失败', error: e);
+      Logger.warning('🔐 [AuthSession] 尝试 $attempt/$maxRetries: 读取异常', error: e);
       return null;
     }
   }
