@@ -59,19 +59,9 @@ class CommunityTile extends ConsumerWidget {
 
               const SizedBox(width: ImDesignTokens.spacing12),
 
-              // 右侧：两行内容
+              // 右侧：内容（根据是否有消息决定布局）
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    // 第一行：Name + Time
-                    _buildFirstRow(colors),
-
-                    // 第二行：群数量 + Badge
-                    _buildSecondRow(colors, ref),
-                  ],
-                ),
+                child: _buildContent(colors, ref),
               ),
             ],
           ),
@@ -136,6 +126,35 @@ class CommunityTile extends ConsumerWidget {
     }
   }
 
+  /// 构建内容区域
+  ///
+  /// - 有消息时：两行布局（名称+时间 / 消息预览）
+  /// - 无消息时：单行布局（名称+时间，垂直居中）
+  Widget _buildContent(ImColorScheme colors, WidgetRef ref) {
+    final hasMessage = item.lastMessage != null && item.lastMessage!.isNotEmpty;
+
+    if (hasMessage) {
+      // 有消息：两行布局
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _buildFirstRow(colors),
+          _buildSecondRow(colors, ref),
+        ],
+      );
+    } else {
+      // 无消息：单行居中
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _buildFirstRow(colors),
+        ],
+      );
+    }
+  }
+
   /// 构建第一行：Name + Time
   Widget _buildFirstRow(ImColorScheme colors) {
     return Row(
@@ -169,23 +188,18 @@ class CommunityTile extends ConsumerWidget {
     );
   }
 
-  /// 构建第二行：最新消息/群数量 + Badge
+  /// 构建第二行：最新消息预览
   ///
-  /// 显示优先级：
-  /// 1. 有最新消息时显示 "[群名]: 消息内容"
-  /// 2. 无消息时显示 "N 个群"
+  /// 有消息时显示 "[群名]: 消息内容"，无消息时不显示内容
   Widget _buildSecondRow(ImColorScheme colors, WidgetRef ref) {
-    // 构建显示文本
-    String displayText;
+    // 构建显示文本：只在有消息时显示
+    String displayText = '';
     if (item.lastMessage != null && item.lastMessage!.isNotEmpty) {
       // 有最新消息：显示 "[群名]: 消息内容"
       final groupName = item.lastMessageGroupName ?? '';
       // 解析消息发送者昵称
       final resolvedMessage = _resolveGroupMessagePreview(item.lastMessage!, ref);
       displayText = '[$groupName] $resolvedMessage';
-    } else {
-      // 无消息：显示群数量
-      displayText = '${item.groupCount} 个群';
     }
 
     return Row(
