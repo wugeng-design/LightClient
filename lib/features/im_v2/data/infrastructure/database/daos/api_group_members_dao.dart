@@ -74,6 +74,7 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
   }) async {
     final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
     final newMemberJids = <String>{};
+    final seenUids = <int>{}; // 🔧 按 uid 去重
 
     int added = 0, updated = 0;
 
@@ -82,18 +83,37 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
     // 1. 插入/更新新成员
     for (final member in members) {
       final bareMemberJid = JidHelper.normalizeBareJid(member.memberJid.value);
+      final uid = member.uid.present ? member.uid.value : null;
+
+      // 🔧 优先按 uid 去重（同一用户可能有多个 JID）
+      if (uid != null) {
+        if (seenUids.contains(uid)) {
+          imLogWarn('📁 ApiGroupMembersDao: 重复 uid 被跳过: uid=$uid, jid=$bareMemberJid');
+          continue;
+        }
+        seenUids.add(uid);
+      }
 
       // 检查 Set 添加前是否已存在（检测重复 JID）
       final wasAlreadyInSet = newMemberJids.contains(bareMemberJid);
       newMemberJids.add(bareMemberJid);
 
       if (wasAlreadyInSet) {
-        imLogWarn('📁 ApiGroupMembersDao: 重复 JID 被跳过: $bareMemberJid (uid=${member.uid.value})');
+        imLogWarn('📁 ApiGroupMembersDao: 重复 JID 被跳过: $bareMemberJid (uid=$uid)');
         continue; // 跳过重复的 JID，避免覆盖
       }
 
       // 检查是否已存在
       final existing = await getMember(bareRoomJid, bareMemberJid);
+
+      // 🔧 清理旧 JID：如果同一 uid 存在不同的旧 JID，删除旧记录
+      if (uid != null) {
+        final oldRecord = await getMemberByUid(bareRoomJid, uid);
+        if (oldRecord != null && oldRecord.memberJid != bareMemberJid) {
+          imLogInfo('📁 ApiGroupMembersDao: 清理旧 JID ${oldRecord.memberJid} (uid=$uid 迁移到 $bareMemberJid)');
+          await deleteMember(bareRoomJid, oldRecord.memberJid);
+        }
+      }
 
       // 确保 isActive = true
       await upsertMember(member.copyWith(

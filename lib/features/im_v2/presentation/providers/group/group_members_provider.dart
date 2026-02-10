@@ -62,26 +62,41 @@ final groupMembersProvider =
           joinedAt: m.joinedAt,
         )).toList();
 
-        // 🔧 去重：按 memberXmppJid 去重，防止数据库有重复数据
-        final seen = <String>{};
+        // 🔧 去重：按 uid 去重（同一用户可能有多个 JID，如数据迁移后遗留旧数据）
+        // uid 为 null 时回退到按 JID 去重
+        final seenUids = <int>{};
+        final seenJids = <String>{};
         final result = <ImGroupMember>[];
         for (final m in allMembers) {
-          final normalizedJid = m.memberXmppJid.toLowerCase();
-          if (!seen.contains(normalizedJid)) {
-            seen.add(normalizedJid);
-            result.add(m);
+          final uid = m.uid;
+          if (uid != null) {
+            // 有 uid：按 uid 去重
+            if (!seenUids.contains(uid)) {
+              seenUids.add(uid);
+              result.add(m);
+            } else {
+              imLogWarn(
+                '⚠️ groupMembersProvider: 发现重复用户 uid=$uid, jid=${m.memberXmppJid}',
+                tag: 'GroupMembersProvider',
+              );
+            }
           } else {
-            imLogWarn(
-              '⚠️ groupMembersProvider: 发现重复成员 ${m.memberXmppJid} (uid=${m.uid})',
-              tag: 'GroupMembersProvider',
-            );
+            // 无 uid：按 JID 去重
+            final normalizedJid = m.memberXmppJid.toLowerCase();
+            if (!seenJids.contains(normalizedJid)) {
+              seenJids.add(normalizedJid);
+              result.add(m);
+            }
           }
         }
 
-        imLog(
-          '📊 groupMembersProvider: 输入 ${apiMembers.length} 个 → 去重后 ${result.length} 个成员',
-          tag: 'GroupMembersProvider',
-        );
+        // 🔍 调试日志（仅在有重复时打印详情）
+        if (apiMembers.length != result.length) {
+          imLog(
+            '📊 groupMembersProvider: 输入 ${apiMembers.length} 个 → 去重后 ${result.length} 个成员',
+            tag: 'GroupMembersProvider',
+          );
+        }
         return result;
       });
     }
