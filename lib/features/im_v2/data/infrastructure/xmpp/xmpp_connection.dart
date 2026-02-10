@@ -320,7 +320,7 @@ class XmppConnection {
         tag: 'XMPP-Layer',
       );
       try {
-        oldWhixp.disconnect();
+        await oldWhixp.disconnect();
       } catch (e) {
         imLogWarn('[L5] 清理旧连接时出错 (忽略): $e', tag: 'XMPP-Layer');
       }
@@ -508,10 +508,11 @@ class XmppConnection {
 
     // 关闭 XMPP 连接
     try {
-      whixp.disconnect();
+      await whixp.disconnect();
       imLogSuccess('已断开连接', tag: 'XMPP');
     } catch (e) {
-      imLogWarn('断开连接时出错: $e', tag: 'XMPP');
+      // 登出时服务器响应超时是正常的，不需要报错
+      imLogWarn('断开连接时出错 (已忽略): $e', tag: 'XMPP');
     }
   }
 

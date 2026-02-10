@@ -40,7 +40,7 @@ import 'package:arise_edx/features/im_v2/data/module/im_module_manager.dart';
 import '../infrastructure/coordinator_providers.dart' show dataSyncOrchestratorProvider, mucRejoinHandlerProvider;
 import '../message/messages_provider.dart' show currentConversationProvider;
 import '../user/im_session_provider.dart' show imUserIdProvider;
-import 'im_module_provider.dart' show imModuleManagerProvider, imEventBusRequiredProvider;
+import 'im_module_provider.dart' show imModuleManagerProvider, imEventBusProvider;
 
 /// 连接状态数据
 class ImConnectionState {
@@ -175,7 +175,13 @@ class ImConnectionState {
 /// - 通过 EventBus 事件驱动，解耦连接与初始化
 final connectionProvider =
     StateNotifierProvider<ConnectionNotifier, ImConnectionState>((ref) {
-      final eventBus = ref.watch(imEventBusRequiredProvider);
+      // 使用可选的 EventBus，在 IM 模块 shutdown 后不会抛出异常
+      final eventBus = ref.watch(imEventBusProvider);
+
+      // EventBus 为 null 时（IM 模块已 shutdown），返回断开状态的 Notifier
+      if (eventBus == null) {
+        return ConnectionNotifier.disconnected(ref: ref);
+      }
 
       return ConnectionNotifier(
         ref: ref,
@@ -201,7 +207,7 @@ final connectionProvider =
 /// - 断开顺序控制
 class ConnectionNotifier extends StateNotifier<ImConnectionState> {
   final Ref _ref;
-  final EventBus _eventBus;
+  final EventBus? _eventBus;
 
   /// 连接状态变化订阅
   StreamSubscription<ConnectionStateChanged>? _connectionSubscription;
@@ -223,20 +229,29 @@ class ConnectionNotifier extends StateNotifier<ImConnectionState> {
         _eventBus = eventBus,
         super(const ImConnectionState()) {
     // 订阅连接状态变化事件
-    _connectionSubscription = _eventBus.on<ConnectionStateChanged>().listen(
+    _connectionSubscription = _eventBus!.on<ConnectionStateChanged>().listen(
       _handleConnectionStateChanged,
     );
 
     // 🔧 优化：订阅 Token 过期事件
-    _tokenExpiredSubscription = _eventBus.on<ImTokenExpiredEvent>().listen(
+    _tokenExpiredSubscription = _eventBus!.on<ImTokenExpiredEvent>().listen(
       _handleTokenExpired,
     );
 
     // 🔧 优化：订阅连接不稳定事件
-    _unstableSubscription = _eventBus.on<ConnectionUnstable>().listen(
+    _unstableSubscription = _eventBus!.on<ConnectionUnstable>().listen(
       _handleConnectionUnstable,
     );
   }
+
+  /// 创建一个断开状态的 Notifier（IM 模块已 shutdown 时使用）
+  ///
+  /// 不订阅任何事件，仅返回断开状态
+  ConnectionNotifier.disconnected({
+    required Ref ref,
+  })  : _ref = ref,
+        _eventBus = null,
+        super(const ImConnectionState(status: ConnectionState.disconnected));
 
   /// 处理连接状态变化事件
   void _handleConnectionStateChanged(ConnectionStateChanged event) {
