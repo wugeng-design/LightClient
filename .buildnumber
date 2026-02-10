@@ -13,7 +13,7 @@ android_dev=10000
 
 # iOS Build 号
 ios_production=159
-ios_staging=1014
+ios_staging=1018
 ios_dev=10002
 
 # macOS Build 号
