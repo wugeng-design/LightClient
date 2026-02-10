@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 // 🏗️ Riverpod 状态管理库 - 提供现代化的状态管理解决方案
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart'; // Provides [Player], [Media], [Playlist] etc.
+import 'package:package_info_plus/package_info_plus.dart';
 
 // 💾 SharedPreferences - 本地存储
 import 'package:shared_preferences/shared_preferences.dart';
@@ -94,6 +95,9 @@ void main() async {
     // iOS Keychain 在删除 App 后不会被清除，会导致重装后出现旧 token
     // SharedPreferences 会在删除 App 时清除，所以用它来检测新安装
     await _clearKeychainIfFreshInstall(prefs);
+
+    // 🔄 覆盖安装检测：版本变化时强制登出（已禁用，保持登录态）
+    // await _logoutIfVersionChanged(prefs);
 
     // ⚙️ 🔥 应用设置统一初始化（在任何可能访问 API URL 的组件之前）
     // 一行搞定：服务器环境 + XMPP 传输类型 + 打印配置
@@ -182,5 +186,48 @@ Future<void> _clearKeychainIfFreshInstall(SharedPreferences prefs) async {
       // 即使清理失败，也设置标记，避免每次启动都尝试清理
       await prefs.setBool(installFlagKey, true);
     }
+  }
+}
+
+/// 🔄 覆盖安装检测：版本变化时设置待登出标记
+///
+/// 当应用版本号发生变化时（覆盖安装），设置标记让 AuthNotifier 执行完整登出流程
+/// 这确保了版本升级后：
+/// - 清理 IM 会话状态
+/// - 调用推送设备注销 API
+/// - 清理用户业务缓存
+/// - 调用主登出 API
+/// - 清除本地存储的 Token 和用户信息
+///
+/// 检测逻辑：
+/// - 获取当前应用版本号（version + buildNumber）
+/// - 与 SharedPreferences 中存储的上次版本号比较
+/// - 如果版本变化，设置 pending_upgrade_logout 标记
+/// - AuthNotifier 初始化时检查此标记并执行完整登出
+/// - 更新存储的版本号
+Future<void> _logoutIfVersionChanged(SharedPreferences prefs) async {
+  const lastVersionKey = 'app_last_version';
+  const pendingLogoutKey = 'pending_upgrade_logout';
+
+  try {
+    // 获取当前应用版本信息
+    final packageInfo = await PackageInfo.fromPlatform();
+    final currentVersion = '${packageInfo.version}+${packageInfo.buildNumber}';
+
+    // 获取上次存储的版本
+    final lastVersion = prefs.getString(lastVersionKey);
+
+    if (lastVersion != null && lastVersion != currentVersion) {
+      Logger.info('🔄 检测到版本变化: $lastVersion -> $currentVersion');
+      Logger.info('🔄 设置待登出标记，AuthNotifier 将执行完整登出流程');
+
+      // 设置待登出标记，让 AuthNotifier 执行完整登出
+      await prefs.setBool(pendingLogoutKey, true);
+    }
+
+    // 更新存储的版本号
+    await prefs.setString(lastVersionKey, currentVersion);
+  } catch (e) {
+    Logger.warning('⚠️ 版本检测失败', error: e);
   }
 }
