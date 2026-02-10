@@ -52,7 +52,7 @@ final groupMembersProvider =
     if (localDataSource != null) {
       return localDataSource.watchActiveMembers(groupBareJid).map((apiMembers) {
         // 转换 ApiGroupMemberInfo → ImGroupMember
-        final result = apiMembers.map((m) => ImGroupMember(
+        final allMembers = apiMembers.map((m) => ImGroupMember(
           roomBareJid: groupBareJid,
           memberXmppJid: m.memberJid,
           nickname: m.nickname ?? '',
@@ -61,8 +61,25 @@ final groupMembersProvider =
           avatar: m.avatarUrl,
           joinedAt: m.joinedAt,
         )).toList();
+
+        // 🔧 去重：按 memberXmppJid 去重，防止数据库有重复数据
+        final seen = <String>{};
+        final result = <ImGroupMember>[];
+        for (final m in allMembers) {
+          final normalizedJid = m.memberXmppJid.toLowerCase();
+          if (!seen.contains(normalizedJid)) {
+            seen.add(normalizedJid);
+            result.add(m);
+          } else {
+            imLogWarn(
+              '⚠️ groupMembersProvider: 发现重复成员 ${m.memberXmppJid} (uid=${m.uid})',
+              tag: 'GroupMembersProvider',
+            );
+          }
+        }
+
         imLog(
-          '📊 groupMembersProvider: 输入 ${apiMembers.length} 个 → 输出 ${result.length} 个成员',
+          '📊 groupMembersProvider: 输入 ${apiMembers.length} 个 → 去重后 ${result.length} 个成员',
           tag: 'GroupMembersProvider',
         );
         return result;
@@ -73,7 +90,24 @@ final groupMembersProvider =
 
   // 其他模式: 从 GroupMembers 表读取（XMPP 数据）
   final useCase = ref.watch(getGroupMembersUseCaseProvider);
-  return useCase.watch(groupBareJid);
+  return useCase.watch(groupBareJid).map((members) {
+    // 🔧 去重：按 memberXmppJid 去重，防止数据库有重复数据
+    final seen = <String>{};
+    final result = <ImGroupMember>[];
+    for (final m in members) {
+      final normalizedJid = m.memberXmppJid.toLowerCase();
+      if (!seen.contains(normalizedJid)) {
+        seen.add(normalizedJid);
+        result.add(m);
+      } else {
+        imLogWarn(
+          '⚠️ groupMembersProvider (XMPP): 发现重复成员 ${m.memberXmppJid}',
+          tag: 'GroupMembersProvider',
+        );
+      }
+    }
+    return result;
+  });
 });
 
 /// 将 BusinessRole 转换为 GroupRole
