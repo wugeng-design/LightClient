@@ -25,7 +25,8 @@ part 'api_group_members_dao.g.dart';
 /// - 按群查询成员
 /// - 活跃成员过滤（isActive）
 /// - LEFT JOIN ApiUsers 获取用户详情（名称、头像）
-@DriftAccessor(tables: [ApiGroupMembers, ApiUsers])
+/// - LEFT JOIN VCards 作为昵称 fallback（当 ApiUsers.name 为空时）
+@DriftAccessor(tables: [ApiGroupMembers, ApiUsers, VCards])
 class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
     with _$ApiGroupMembersDaoMixin {
   ApiGroupMembersDao(super.db);
@@ -258,8 +259,9 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
   /// 获取活跃成员（含用户详情）
   ///
   /// LEFT JOIN ApiUsers 获取昵称、头像、角色等信息
+  /// LEFT JOIN VCards 作为昵称 fallback（当 ApiUsers.name 为空时）
   /// v2.9.1: 改为 JOIN ApiUsers（apiIncremental 模式）
-  Future<List<({ApiGroupMember member, ApiUser? userInfo})>>
+  Future<List<({ApiGroupMember member, ApiUser? userInfo, VCard? vcard})>>
       getActiveMembersWithDetails(String roomBareJid) async {
     final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
 
@@ -267,6 +269,10 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
       leftOuterJoin(
         apiUsers,
         apiUsers.bareJid.equalsExp(apiGroupMembers.memberJid),
+      ),
+      leftOuterJoin(
+        vCards,
+        vCards.bareJid.equalsExp(apiGroupMembers.memberJid),
       ),
     ])
       ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid) &
@@ -283,14 +289,16 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
       return (
         member: row.readTable(apiGroupMembers),
         userInfo: row.readTableOrNull(apiUsers),
+        vcard: row.readTableOrNull(vCards),
       );
     }).toList();
   }
 
   /// 监听活跃成员（含用户详情）
   ///
+  /// LEFT JOIN VCards 作为昵称 fallback（当 ApiUsers.name 为空时）
   /// v2.9.1: 改为 JOIN ApiUsers（apiIncremental 模式）
-  Stream<List<({ApiGroupMember member, ApiUser? userInfo})>>
+  Stream<List<({ApiGroupMember member, ApiUser? userInfo, VCard? vcard})>>
       watchActiveMembersWithDetails(String roomBareJid) {
     final bareRoomJid = JidHelper.normalizeBareJid(roomBareJid);
 
@@ -298,6 +306,10 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
       leftOuterJoin(
         apiUsers,
         apiUsers.bareJid.equalsExp(apiGroupMembers.memberJid),
+      ),
+      leftOuterJoin(
+        vCards,
+        vCards.bareJid.equalsExp(apiGroupMembers.memberJid),
       ),
     ])
       ..where(apiGroupMembers.roomBareJid.equals(bareRoomJid) &
@@ -313,6 +325,7 @@ class ApiGroupMembersDao extends DatabaseAccessor<AppDatabase>
         return (
           member: row.readTable(apiGroupMembers),
           userInfo: row.readTableOrNull(apiUsers),
+          vcard: row.readTableOrNull(vCards),
         );
       }).toList();
     });

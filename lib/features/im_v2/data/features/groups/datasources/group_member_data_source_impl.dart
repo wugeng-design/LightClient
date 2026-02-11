@@ -250,12 +250,31 @@ class ApiGroupMemberDataSourceImpl implements GroupMemberDataSource {
 ///
 /// 封装 ApiGroupMembersDao，提供本地缓存查询
 /// v2.9.1: 改为 JOIN ApiUsers 获取用户信息（apiIncremental 模式）
+/// v2.9.3: 添加 VCards fallback（当 ApiUsers.name 为空时）
 class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
   final ApiGroupMembersDao _membersDao;
 
   LocalGroupMemberDataSourceImpl({
     required ApiGroupMembersDao membersDao,
   }) : _membersDao = membersDao;
+
+  /// 解析昵称（带 VCards fallback）
+  ///
+  /// 优先级：
+  /// 1. ApiUsers.name（HTTP API 数据）
+  /// 2. VCards.nickname（XMPP vCard 数据）
+  /// 3. null（无数据）
+  String? _resolveNickname(String? apiUserName, String? vcardNickname) {
+    // 优先使用 API 数据
+    if (apiUserName != null && apiUserName.isNotEmpty) {
+      return apiUserName;
+    }
+    // fallback 到 vCard 数据
+    if (vcardNickname != null && vcardNickname.isNotEmpty) {
+      return vcardNickname;
+    }
+    return null;
+  }
 
   @override
   Future<List<ApiGroupMemberInfo>> getActiveMembers(String roomBareJid) async {
@@ -265,14 +284,15 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
     return membersWithInfo.map((record) {
       final member = record.member;
       final userInfo = record.userInfo;
+      final vcard = record.vcard;
 
       return ApiGroupMemberInfo(
         memberJid: member.memberJid,
         uid: member.uid,
         // v18: businessRole 存在 ApiGroupMembers 表
         businessRole: BusinessRole.fromString(member.businessRole),
-        // v2.9.1: 改用 ApiUsers.name
-        nickname: userInfo?.name,
+        // v2.9.3: 添加 VCards fallback
+        nickname: _resolveNickname(userInfo?.name, vcard?.nickname),
         avatarUrl: userInfo?.avatar,
         joinedAt: member.joinedAt,
       );
@@ -365,14 +385,15 @@ class LocalGroupMemberDataSourceImpl implements GroupMemberLocalDataSource {
         return records.map((record) {
           final member = record.member;
           final userInfo = record.userInfo;
+          final vcard = record.vcard;
 
           return ApiGroupMemberInfo(
             memberJid: member.memberJid,
             uid: member.uid,
             // v18: businessRole 存在 ApiGroupMembers 表
             businessRole: BusinessRole.fromString(member.businessRole),
-            // v2.9.1: 改用 ApiUsers.name
-            nickname: userInfo?.name,
+            // v2.9.3: 添加 VCards fallback
+            nickname: _resolveNickname(userInfo?.name, vcard?.nickname),
             avatarUrl: userInfo?.avatar,
             joinedAt: member.joinedAt,
           );
