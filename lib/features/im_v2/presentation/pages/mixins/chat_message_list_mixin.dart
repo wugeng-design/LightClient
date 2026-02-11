@@ -510,16 +510,21 @@ mixin ChatMessageListMixin<T extends ConsumerStatefulWidget>
     final membersMapAsync = ref.read(groupMemberMapProvider(conversationId));
     return membersMapAsync.whenOrNull(
       data: (membersMap) {
-        // 优先按 memberJid 的 localpart 匹配
+        // 🔧 修复：大小写不敏感匹配
+        // memberJid 存储时通过 normalizeBareJid 转为小写
+        // xmppNickname 可能保留原始大小写，需要统一为小写比较
+        final xmppNicknameLower = xmppNickname.toLowerCase();
+
+        // 优先按 memberJid 的 localpart 匹配（大小写不敏感）
         for (final member in membersMap.values) {
           final memberLocalpart = JidHelper.getJidLocalpart(member.memberXmppJid);
-          if (memberLocalpart == xmppNickname) {
+          if (memberLocalpart == xmppNicknameLower) {
             return member;
           }
         }
-        // 兼容：按 nickname 字段匹配（旧数据或特殊配置）
+        // 兼容：按 nickname 字段匹配（大小写不敏感）
         for (final member in membersMap.values) {
-          if (member.nickname == xmppNickname) {
+          if (member.nickname.toLowerCase() == xmppNicknameLower) {
             return member;
           }
         }
