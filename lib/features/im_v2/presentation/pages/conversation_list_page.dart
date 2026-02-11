@@ -147,11 +147,12 @@ class ConversationListPage extends ConsumerWidget {
       // 🔧 优化：使用骨架屏替代简单的 loading，避免白屏
       loading: () => ConversationListSkeleton(colors: colors),
       error: (error, stack) {
-        // 🔧 优化：连接恢复期间，数据库暂时不可用时显示骨架屏
-        // 避免错误页面闪烁（与 ImConnectionBanner 的 2 秒防抖保持一致）
-        if (connectionState.hasError) {
-          // 连接处于 error 状态，可能正在恢复中
-          // 显示骨架屏而不是错误页面
+        // 🔧 优化：以下情况显示骨架屏而不是错误页面
+        // 1. 连接处于 error 状态（可能正在恢复中）
+        // 2. 数据库未初始化（IM 模块正在初始化中）
+        final isDatabaseNotReady = error is StateError &&
+            error.toString().contains('数据库未初始化');
+        if (connectionState.hasError || isDatabaseNotReady) {
           return ConversationListSkeleton(colors: colors);
         }
         return ConversationListErrorState(error: error, colors: colors);
