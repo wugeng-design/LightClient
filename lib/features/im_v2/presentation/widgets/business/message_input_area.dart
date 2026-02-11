@@ -25,6 +25,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../../../core/i18n/app_localizations.dart';
+import '../../../../../shared/widgets/overlay/app_toast.dart';
 import '../../../core/config/im_config.dart';
 import '../../theme/im_design_tokens.dart';
 import '../input/input.dart';
@@ -174,6 +176,27 @@ class MessageInputAreaState extends State<MessageInputArea>
   @override
   void Function(bool isTyping)? get onTypingStateChanged =>
       widget.onTypingStateChanged;
+
+  // ===========================================================================
+  // ChatMentionMixin 钩子
+  // ===========================================================================
+
+  /// @提及面板激活时检查成员昵称
+  ///
+  /// 如果有成员昵称为空，显示 Toast 提示用户
+  /// 这通常是因为后端 API 返回的 userName 为空导致
+  @override
+  void onMentionPanelActivated() {
+    // 检查是否有成员昵称为空
+    final hasEmptyNickname = widget.mentionableMembers.any(
+      (m) => m.nickname.isEmpty,
+    );
+
+    if (hasEmptyNickname) {
+      final l10n = AppLocalizations.of(context);
+      AppToast.warning(context, l10n.memberNicknameIncomplete);
+    }
+  }
 
   @override
   void initState() {

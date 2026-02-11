@@ -78,10 +78,26 @@ mixin ChatMentionMixin<T extends StatefulWidget> on State<T> {
 
     if (newResult.isActive != _mentionResult.isActive ||
         newResult.query != _mentionResult.query) {
+      // 🔧 检测面板是否刚被激活（从不活跃变为活跃）
+      final justActivated = newResult.isActive && !_mentionResult.isActive;
+
       setState(() {
         _mentionResult = newResult;
       });
+
+      // 面板刚激活时触发钩子
+      if (justActivated) {
+        onMentionPanelActivated();
+      }
     }
+  }
+
+  /// @提及面板激活时的钩子
+  ///
+  /// 子类可重写此方法，在 @ 面板首次显示时执行额外逻辑
+  /// 例如：检查成员昵称是否为空并显示提示
+  void onMentionPanelActivated() {
+    // 默认空实现，子类可重写
   }
 
   // ===========================================================================

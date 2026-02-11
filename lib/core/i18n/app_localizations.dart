@@ -1577,6 +1577,9 @@ class AppLocalizations {
   // @提及
   String get selectMember =>
       _localizedValues[locale.languageCode]?['selectMember'] ?? '选择成员';
+  String get memberNicknameIncomplete =>
+      _localizedValues[locale.languageCode]?['memberNicknameIncomplete'] ??
+      '部分成员信息不完整';
 
   // 日期时间
   String get today =>
@@ -2189,6 +2192,7 @@ class AppLocalizations {
       'sendFailedTapToRetry': '发送失败，点击重试',
       // @提及
       'selectMember': '选择成员',
+      'memberNicknameIncomplete': '部分成员信息不完整',
       // 日期时间
       'today': '今天',
       'yesterday': '昨天',
@@ -2797,6 +2801,7 @@ class AppLocalizations {
       'sendFailedTapToRetry': 'Send failed, tap to retry',
       // @Mention
       'selectMember': 'Select Member',
+      'memberNicknameIncomplete': 'Some member info is incomplete',
       // Date and Time
       'today': 'Today',
       'yesterday': 'Yesterday',
