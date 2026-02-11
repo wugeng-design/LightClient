@@ -800,11 +800,25 @@ isGroupChat: $isGroupChat
     }
   }
 
+  /// Phase 13: 检查是否有成员因昵称为空被过滤
+  ///
+  /// 用于在 @ 面板激活时显示 toast 提示
+  bool hasMembersWithEmptyNickname() {
+    if (!isGroupChat) return false;
+
+    final membersAsync = ref.read(groupMembersProvider(conversationId));
+    return membersAsync.whenOrNull(
+          data: (members) => members.any((m) => m.nickname.isEmpty),
+        ) ??
+        false;
+  }
+
   /// Phase 13: 获取可提及的群成员列表
   ///
   /// Fix: 添加去重和过滤逻辑
   /// - 根据 JID 去重（避免重复数据）
   /// - 过滤群聊 JID（只保留个人用户）
+  /// - 过滤昵称为空的成员
   List<MentionableMember> getMentionableMembers() {
     if (!isGroupChat) return const [];
 
@@ -835,9 +849,14 @@ isGroupChat: $isGroupChat
           }
           seenJids.add(memberBareJid);
 
+          // 🔧 过滤：跳过昵称为空的成员（后端数据问题，显示 toast 提示）
+          if (m.nickname.isEmpty) {
+            continue;
+          }
+
           result.add(MentionableMember(
             userBareJid: memberBareJid,
-            nickname: m.nickname, // v13: 直接使用，为空时显示空字符串
+            nickname: m.nickname,
             avatarUrl: null, // TODO: 添加成员头像
           ));
         }

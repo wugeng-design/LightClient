@@ -48,6 +48,7 @@ class MessageInputArea extends StatefulWidget {
     this.inputKey,
     this.isGroupChat = false,
     this.mentionableMembers = const [],
+    this.hasMembersWithEmptyNickname = false,
     // Phase 14: 编辑模式
     this.editingMessage,
     this.onCancelEdit,
@@ -88,6 +89,9 @@ class MessageInputArea extends StatefulWidget {
 
   /// Phase 13: 可提及的成员列表（群聊时提供）
   final List<MentionableMember> mentionableMembers;
+
+  /// 是否有成员因昵称为空被过滤（用于显示 toast 提示）
+  final bool hasMembersWithEmptyNickname;
 
   /// Phase 14: 正在编辑的消息（非 null 表示编辑模式）
   final EditingMessageInfo? editingMessage;
@@ -183,16 +187,11 @@ class MessageInputAreaState extends State<MessageInputArea>
 
   /// @提及面板激活时检查成员昵称
   ///
-  /// 如果有成员昵称为空，显示 Toast 提示用户
+  /// 如果有成员因昵称为空被过滤，显示 Toast 提示用户
   /// 这通常是因为后端 API 返回的 userName 为空导致
   @override
   void onMentionPanelActivated() {
-    // 检查是否有成员昵称为空
-    final hasEmptyNickname = widget.mentionableMembers.any(
-      (m) => m.nickname.isEmpty,
-    );
-
-    if (hasEmptyNickname) {
+    if (widget.hasMembersWithEmptyNickname) {
       final l10n = AppLocalizations.of(context);
       AppToast.warning(context, l10n.memberNicknameIncomplete);
     }

@@ -368,6 +368,7 @@ class _ChatDetailPageState extends ChatDetailStateBase<ChatDetailPage>
       // Phase 13: @提及功能
       isGroupChat: isGroupChat,
       mentionableMembers: getMentionableMembers(),
+      hasMembersWithEmptyNickname: hasMembersWithEmptyNickname(),
       // Phase 14: 消息编辑模式
       editingMessage: editingMessageId != null
           ? EditingMessageInfo(
